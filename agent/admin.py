@@ -416,6 +416,7 @@ class AgentAdminService:
         description: str = None,
         avatar: str = None,
         skills: Optional[Iterable[str]] = None,
+        tools: Optional[Iterable[str]] = None,
         knowledge: Optional[Iterable[str]] = None,
         knowledge_mode: str = None,
         skill_mode: str = None,
@@ -480,6 +481,8 @@ class AgentAdminService:
                 # a selection over the shared library, never a forked skills/.
                 if skills is None and source_profile.skills is not None:
                     skills = list(source_profile.skills)
+                if tools is None and source_profile.tools is not None:
+                    tools = list(source_profile.tools)
                 if knowledge is None and source_profile.knowledge is not None:
                     knowledge = list(source_profile.knowledge)
                 source_mode = self._knowledge_mode_of(
@@ -523,6 +526,9 @@ class AgentAdminService:
                     avatar=(avatar or None),
                     skills=(
                         None if skills is None else tuple(self._asset_list(list(skills), "skills"))
+                    ),
+                    tools=(
+                        None if tools is None else tuple(self._asset_list(list(tools), "tools"))
                     ),
                     knowledge=(
                         None
@@ -577,6 +583,7 @@ class AgentAdminService:
         model: str = None,
         bot_type: str = None,
         skills=_UNSET,
+        tools=_UNSET,
         knowledge=_UNSET,
         engine=_UNSET,
         revision: str = None,
@@ -647,6 +654,15 @@ class AgentAdminService:
             # that would be an Agent without any, so it takes the shared set.
             if to_builtin and skills is _UNSET and not new_skills:
                 new_skills = None
+            new_tools = (
+                current.tools
+                if tools is _UNSET
+                else (
+                    None
+                    if tools is None
+                    else tuple(self._asset_list(list(tools), "tools"))
+                )
+            )
             new_knowledge = (
                 current.knowledge
                 if knowledge is _UNSET
@@ -668,6 +684,7 @@ class AgentAdminService:
                 skills=new_skills,
                 knowledge=new_knowledge,
                 engine=new_engine,
+                tools=new_tools,
             )
             if to_builtin:
                 # What CowAgent keeps there and an engine did not: its own

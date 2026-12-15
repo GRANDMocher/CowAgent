@@ -29,7 +29,14 @@
                             <button type="button" class="agent-detail-tab" data-tab="files" onclick="selectAgentDetailTab('files')" data-i18n="agents_tab_files">核心文件</button>
                         </div>
                         <div id="agent-detail-profile" class="agent-detail-pane"></div>
-                        <div id="agent-detail-skills" class="agent-detail-pane hidden"></div>
+                        <div id="agent-detail-skills" class="agent-detail-pane hidden">
+                            <div class="agent-cap-tabs" role="tablist">
+                                <button type="button" class="agent-cap-tab active" data-cap="skills" onclick="selectAgentCapTab('skills')" data-i18n="agents_cap_skills">技能</button>
+                                <button type="button" class="agent-cap-tab" id="agent-cap-tab-tools" data-cap="tools" onclick="selectAgentCapTab('tools')" data-i18n="agents_cap_tools">工具</button>
+                            </div>
+                            <div id="agent-detail-cap-skills"></div>
+                            <div id="agent-detail-cap-tools" class="hidden"></div>
+                        </div>
                         <div id="agent-detail-files" class="agent-detail-pane hidden">
                             <div class="flex items-center gap-2 mb-3">
                                 <div id="agent-core-file" class="cfg-dropdown cfg-dropdown-xs" tabindex="0" style="width: 180px;">

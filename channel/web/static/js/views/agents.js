@@ -12,6 +12,8 @@ let defaultAgentId = localStorage.getItem('cow_default_agent') || 'default';
 let selectedAdminAgentId = '';
 let selectedCoreRevision = '';
 let installedSkills = [];
+let installedTools = [];
+let selectedAgentCapTab = 'skills';
 // What may follow a leading "@name"; keep in sync with _SEPARATORS in agent/team_addressing.py.
 const MENTION_BOUNDARY = '(?=[\\s,，:：、。！？；!?;]|$)';
 
@@ -208,11 +210,11 @@ function openAgentDetail(agentId) {
     if (fileDd) fileDd._ddValue = 'AGENT.md';
     setAgentCoreViewMode('edit');
     loadAgentCoreFile();
-    // The skills pane is drawn lazily by its tab, so switching Agent while that
-    // tab is open would otherwise keep showing the previous Agent's selection.
-    // Repaint it here (as the files pane already is) so it always reflects the
-    // Agent now selected.
-    renderAgentSkillsPane();
+    // The capability pane is drawn lazily by its tab, so switching Agent while
+    // that tab is open would otherwise keep showing the previous Agent's
+    // selection. Repaint it here (as the files pane already is) so it always
+    // reflects the Agent now selected.
+    renderAgentCapabilityPane();
     // The model picker is drawn from the same catalog the composer uses, which
     // depends on which providers have keys. Re-render once it has arrived.
     if (!_sessCfg) refreshSessionSettings().then(() => {
@@ -238,8 +240,34 @@ function selectAgentDetailTab(tab) {
     ['profile', 'skills', 'files'].forEach(name => {
         document.getElementById(`agent-detail-${name}`)?.classList.toggle('hidden', name !== tab);
     });
-    if (tab === 'skills') renderAgentSkillsPane();
+    if (tab === 'skills') renderAgentCapabilityPane();
     if (tab === 'files') loadAgentCoreFile();
+}
+
+function selectAgentCapTab(tab) {
+    if (!['skills', 'tools'].includes(tab)) tab = 'skills';
+    selectedAgentCapTab = tab;
+    renderAgentCapabilityPane();
+}
+
+// The capability pane has two sub-tabs: skills (shared library selection) and
+// tools (built-in tools this Agent may call). External engines bring their own
+// tools, so the tools tab is hidden for them.
+function renderAgentCapabilityPane() {
+    const agent = findAgent(selectedAdminAgentId);
+    if (!agent) return;
+    const external = !!agent.engine;
+    const toolsTab = document.getElementById('agent-cap-tab-tools');
+    if (toolsTab) toolsTab.classList.toggle('hidden', external);
+    if (external && selectedAgentCapTab === 'tools') selectedAgentCapTab = 'skills';
+    const tab = selectedAgentCapTab;
+    document.querySelectorAll('.agent-cap-tab').forEach(el => {
+        el.classList.toggle('active', el.dataset.cap === tab);
+    });
+    document.getElementById('agent-detail-cap-skills')?.classList.toggle('hidden', tab !== 'skills');
+    document.getElementById('agent-detail-cap-tools')?.classList.toggle('hidden', tab !== 'tools');
+    if (tab === 'tools') renderAgentToolsPane();
+    else renderAgentSkillsPane();
 }
 
 // A field label followed by a small info icon whose help shows on hover, so a
@@ -459,24 +487,26 @@ function agentModelDropdownOptions() {
     return opts;
 }
 
-// Persist an Agent's skill selection. Writes are serialized per Agent and
-// coalesce to the latest desired state, so ticking several boxes quickly sends
-// them in order (each with the revision the previous one returned) instead of
-// racing and tripping the stale-roster guard. No catalog reload happens, so the
-// grid, composer and avatars never flicker and the checkboxes never jump.
-//   null  -> use every installed skill (the "use all" master toggle)
+// Persist an Agent's capability selection (skills or tools). Writes are
+// serialized per Agent+field and coalesce to the latest desired state, so
+// ticking several boxes quickly sends them in order (each with the revision
+// the previous one returned) instead of racing and tripping the stale-roster
+// guard. No catalog reload happens, so the grid, composer and avatars never
+// flicker and the checkboxes never jump.
+//   null  -> use every item (the "use all" master toggle)
 //   [...] -> exactly this subset ([] means none)
-const _skillSaveState = {};  // agentId -> { inflight: bool, pending: skills|undefined }
+const _capabilitySaveState = {};  // "agentId:field" -> { inflight, pending }
 
-function saveAgentSkills(agent, skills) {
-    agent.skills = skills;  // optimistic; the pane already reflects it
-    const st = _skillSaveState[agent.id] || (_skillSaveState[agent.id] = { inflight: false, pending: undefined });
-    if (st.inflight) { st.pending = skills; return; }  // newest wins; drop stale intermediate
+function saveAgentCapability(agent, field, value) {
+    agent[field] = value;  // optimistic; the pane already reflects it
+    const key = `${agent.id}:${field}`;
+    const st = _capabilitySaveState[key] || (_capabilitySaveState[key] = { inflight: false, pending: undefined });
+    if (st.inflight) { st.pending = value; return; }  // newest wins; drop stale intermediate
     st.inflight = true;
     fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update', id: agent.id, revision: rosterRevision, skills }),
+        body: JSON.stringify({ action: 'update', id: agent.id, revision: rosterRevision, [field]: value }),
     }).then(r => r.json()).then(data => {
         if (data.status === 'success') {
             if (data.revision) rosterRevision = data.revision;
@@ -489,7 +519,7 @@ function saveAgentSkills(agent, skills) {
         if (st.pending !== undefined) {
             const next = st.pending;
             st.pending = undefined;
-            saveAgentSkills(agent, next);  // flush the latest queued state
+            saveAgentCapability(agent, field, next);  // flush the latest queued state
         }
     });
 }
@@ -531,7 +561,7 @@ async function setAgentKnowledgeMode(agentId, mode) {
 }
 
 function renderAgentSkillsPane() {
-    const pane = document.getElementById('agent-detail-skills');
+    const pane = document.getElementById('agent-detail-cap-skills');
     const agent = findAgent(selectedAdminAgentId);
     if (!pane || !agent) return;
     const render = () => {
@@ -559,25 +589,87 @@ function renderAgentSkillsPane() {
             // an empty list so the user picks up exactly what they want, and the
             // stored value is [] rather than a full enumeration.
             const next = e.target.checked ? null : [];
-            saveAgentSkills(agent, next);
+            saveAgentCapability(agent, 'skills', next);
             render();  // repaint in place — no page-wide reload, no flicker
         });
         pane.querySelectorAll('.agent-skill-item').forEach(box => {
             box.addEventListener('change', () => {
                 const names = Array.from(pane.querySelectorAll('.agent-skill-item:checked')).map(el => el.value);
-                saveAgentSkills(agent, names);
+                saveAgentCapability(agent, 'skills', names);
             });
         });
     };
-    if (installedSkills.length) {
-        render();
-        return;
-    }
+    // Paint at once from what we already have, then always re-read the library:
+    // a skill added on the Capabilities page must show here without a full page
+    // reload, and a one-shot cache would keep serving the list captured the
+    // first time this pane was opened.
+    if (installedSkills.length) render();
+    const agentId = agent.id;
     fetch('/api/skills').then(r => r.json()).then(data => {
+        // A slow reply must not repaint the pane after the user switched Agent.
+        if (selectedAdminAgentId !== agentId) return;
         installedSkills = data.skills || [];
         render();
     }).catch(() => {
-        pane.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_all'))}</p>`;
+        if (!installedSkills.length) {
+            pane.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_all'))}</p>`;
+        }
+    });
+}
+
+// Tools tab: built-in tools this Agent may call. Same stored shape as skills:
+// null = all of them, an array = explicit subset, [] = none.
+function renderAgentToolsPane() {
+    const pane = document.getElementById('agent-detail-cap-tools');
+    const agent = findAgent(selectedAdminAgentId);
+    if (!pane || !agent) return;
+    const render = () => {
+        const all = agent.tools == null;
+        const picked = new Set(all ? [] : agent.tools);
+        pane.innerHTML = `
+            <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-3">
+                <input type="checkbox" id="agent-tools-all" ${all ? 'checked' : ''}>
+                <span>${escapeHtml(t('agents_tools_all'))}</span>
+            </label>
+            <p class="text-xs text-slate-400 mb-3">${escapeHtml(t('agents_tools_pick'))}</p>
+            ${(!installedTools || !installedTools.length)
+                ? `<p class="text-sm text-slate-400">${escapeHtml(t('agents_tools_empty'))}</p>`
+                : installedTools.map(tool => {
+                    const name = tool.name;
+                    const checked = all || picked.has(name);
+                    return `<label class="agent-skill-row">
+                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''} ${all ? 'disabled' : ''}>
+                        <div>
+                            <div class="text-sm text-slate-700 dark:text-slate-200 font-mono">${escapeHtml(name)}</div>
+                            <div class="text-xs text-slate-400">${escapeHtml(tool.description || '')}</div>
+                        </div>
+                    </label>`;
+                }).join('')}`;
+        document.getElementById('agent-tools-all')?.addEventListener('change', (e) => {
+            const next = e.target.checked ? null : [];
+            saveAgentCapability(agent, 'tools', next);
+            render();
+        });
+        pane.querySelectorAll('.agent-tool-item').forEach(box => {
+            box.addEventListener('change', () => {
+                const names = Array.from(pane.querySelectorAll('.agent-tool-item:checked')).map(el => el.value);
+                saveAgentCapability(agent, 'tools', names);
+            });
+        });
+    };
+    // Paint from cache first, then refresh: the tool list is cheap to re-read
+    // and must not go stale if availability changed.
+    if (installedTools.length) render();
+    const agentId = agent.id;
+    fetch('/api/tools').then(r => r.json()).then(data => {
+        if (selectedAdminAgentId !== agentId) return;
+        if (data.status !== 'success') throw new Error('tools');
+        installedTools = data.tools || [];
+        render();
+    }).catch(() => {
+        if (!installedTools.length) {
+            pane.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t('agents_tools_empty'))}</p>`;
+        }
     });
 }
 
