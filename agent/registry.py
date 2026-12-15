@@ -51,6 +51,9 @@ class AgentProfile:
     #: A third-party engine this Agent runs on instead of CowAgent's own, e.g.
     #: ``{"protocol": "acp", "preset": "claude-code"}``. ``None`` is CowAgent.
     engine: Optional[Dict[str, Any]] = field(default=None, hash=False)
+    #: Built-in tools this Agent may call. Same shape as ``skills``: ``None``
+    #: means all of them, a tuple is an explicit subset, () means none.
+    tools: Optional[Tuple[str, ...]] = None
 
     @property
     def workspace_path(self) -> Path:
@@ -81,6 +84,8 @@ class AgentProfile:
             data["knowledge"] = list(self.knowledge)
         if self.engine:
             data["engine"] = dict(self.engine)
+        if self.tools is not None:
+            data["tools"] = list(self.tools)
         return data
 
 
@@ -191,6 +196,7 @@ def _profile_from_mapping(
         skills=_asset_selection(raw, agent_id, "skills"),
         knowledge=_asset_selection(raw, agent_id, "knowledge"),
         engine=_engine(raw, agent_id),
+        tools=_asset_selection(raw, agent_id, "tools"),
     )
 
 

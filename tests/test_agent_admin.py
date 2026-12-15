@@ -520,6 +520,37 @@ def test_per_agent_asset_selection_round_trips(admin):
     assert "skills" not in stored("research")
 
 
+def test_per_agent_tool_selection_round_trips(admin):
+    service, root, _ = admin
+
+    def stored(agent_id):
+        return next(
+            item for item in _saved(root)["agents"] if item["id"] == agent_id
+        )
+
+    service.create_agent(
+        "research", "Research", str(root / "research"), tools=["read", "write"]
+    )
+    assert stored("research")["tools"] == ["read", "write"]
+    assert "tools" not in stored("primary")
+
+    service.update_agent("research", tools=[])
+    assert stored("research")["tools"] == []
+
+    service.update_agent("research", tools=None)
+    assert "tools" not in stored("research")
+
+
+def test_clone_inherits_tools_subset(admin):
+    service, root, _ = admin
+    service.create_agent("research", "Research", str(root / "research"), tools=["read"])
+    (root / "research" / "AGENT.md").write_text("# Research", encoding="utf-8")
+
+    created = service.create_agent("copy", "Copy", str(root / "copy"), clone_from="research")
+
+    assert created["tools"] == ["read"]
+
+
 def test_an_agents_model_travels_with_its_provider(admin):
     """A model asked of the wrong vendor is an error, so the two move together."""
     service, root, _ = admin

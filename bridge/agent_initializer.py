@@ -168,9 +168,10 @@ class AgentInitializer:
         # Setup memory system
         memory_manager, memory_tools = self._setup_memory_system(workspace_root, session_id)
         
-        # Load tools
+        # Load tools (filtered to what this Agent's profile allows)
         tools = self._load_tools(
-            workspace_root, memory_manager, memory_tools, session_id, host_profile.id
+            workspace_root, memory_manager, memory_tools, session_id, host_profile.id,
+            tool_selection=profile.tools,
         )
         
         # Initialize scheduler if needed
@@ -968,13 +969,19 @@ class AgentInitializer:
             target=_run, daemon=True, name="memory-sync"
         ).start()
     
-    def _load_tools(self, workspace_root: str, memory_manager, memory_tools: List, session_id: Optional[str] = None, host_agent_id: Optional[str] = None):
-        """Load all tools"""
+    def _load_tools(self, workspace_root: str, memory_manager, memory_tools: List, session_id: Optional[str] = None, host_agent_id: Optional[str] = None, tool_selection=None):
+        """Load all tools allowed for this Agent.
+
+        ``tool_selection`` mirrors the profile's ``tools`` field: ``None`` means
+        every built-in tool, a collection is an explicit subset, an empty one
+        means no built-in tools. MCP, plugin and memory tools are not gated here.
+        """
         from config import conf
 
         tool_manager = ToolManager()
         tool_manager.load_tools()
-        
+
+        selected_tools = None if tool_selection is None else set(tool_selection)
         tools = []
         file_config = {
             "cwd": workspace_root,
@@ -983,6 +990,10 @@ class AgentInitializer:
         
         for tool_name in tool_manager.tool_classes.keys():
             try:
+                # Skip tools this Agent's profile has turned off.
+                if selected_tools is not None and tool_name not in selected_tools:
+                    continue
+
                 # Skip web_search if no API key is available
                 if tool_name == "web_search":
                     from agent.tools.web_search.web_search import WebSearch

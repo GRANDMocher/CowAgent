@@ -273,6 +273,7 @@ class AgentsHandler:
                     avatar=body.get("avatar") or None,
                     description=body.get("description") or None,
                     skills=body.get("skills"),
+                    tools=body.get("tools"),
                     knowledge=body.get("knowledge"),
                     knowledge_mode=body.get("knowledge_mode") or None,
                     engine=body.get("engine") or None,
@@ -291,6 +292,8 @@ class AgentsHandler:
                 }
                 if "skills" in body:
                     updates["skills"] = body.get("skills")
+                if "tools" in body:
+                    updates["tools"] = body.get("tools")
                 if "knowledge" in body:
                     updates["knowledge"] = body.get("knowledge")
                 if "engine" in body:
