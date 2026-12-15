@@ -208,6 +208,11 @@ function openAgentDetail(agentId) {
     if (fileDd) fileDd._ddValue = 'AGENT.md';
     setAgentCoreViewMode('edit');
     loadAgentCoreFile();
+    // The skills pane is drawn lazily by its tab, so switching Agent while that
+    // tab is open would otherwise keep showing the previous Agent's selection.
+    // Repaint it here (as the files pane already is) so it always reflects the
+    // Agent now selected.
+    renderAgentSkillsPane();
     // The model picker is drawn from the same catalog the composer uses, which
     // depends on which providers have keys. Re-render once it has arrived.
     if (!_sessCfg) refreshSessionSettings().then(() => {
