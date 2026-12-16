@@ -1,6 +1,7 @@
 # encoding:utf-8
 
 import ast
+import contextlib
 import hashlib
 import json
 import logging
@@ -8,6 +9,7 @@ import os
 import pickle
 import re
 import sys
+import threading
 import time
 
 from common.log import logger
@@ -1139,8 +1141,39 @@ def read_file(path):
         return f.read()
 
 
-def conf():
+# 按模拟用户隔离的个人配置覆盖：只作用于当前请求线程，不影响后台进程/其他请求。
+_conf_scope = threading.local()
+
+
+def base_conf():
+    """进程实际加载的全局配置（忽略当前请求的用户覆盖）。"""
     return config
+
+
+def conf():
+    overlay = getattr(_conf_scope, "overlay", None)
+    if overlay is not None:
+        return overlay
+    return config
+
+
+@contextlib.contextmanager
+def scoped_conf(overlay=None, path=None):
+    """在当前线程临时使用用户配置覆盖及其持久化路径。"""
+    prev_overlay = getattr(_conf_scope, "overlay", None)
+    prev_path = getattr(_conf_scope, "path", None)
+    _conf_scope.overlay = overlay
+    _conf_scope.path = path
+    try:
+        yield
+    finally:
+        _conf_scope.overlay = prev_overlay
+        _conf_scope.path = prev_path
+
+
+def active_config_override_path():
+    """当前请求的用户配置文件路径；默认用户或非个人请求返回 None。"""
+    return getattr(_conf_scope, "path", None)
 
 
 def get_appdata_dir():

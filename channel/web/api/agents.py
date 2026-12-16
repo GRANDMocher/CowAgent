@@ -253,6 +253,7 @@ class AgentsHandler:
             action = body.get("action")
             service = _agent_admin_service()
             revision = body.get("revision") or None
+            user_id = str(body.get("user_id") or "").strip() or None
             # Moving an Agent back to CowAgent (engine: null) stays possible.
             wants_engine = action in _ENGINE_ACTIONS or (action in ("create", "update") and body.get("engine"))
             if wants_engine and not _engines_supported():
@@ -277,7 +278,9 @@ class AgentsHandler:
                     knowledge=body.get("knowledge"),
                     knowledge_mode=body.get("knowledge_mode") or None,
                     engine=body.get("engine") or None,
+                    kind=body.get("kind") or "agent",
                     revision=revision,
+                    user_id=user_id,
                 )
             elif action == "update":
                 updates = {
@@ -298,7 +301,9 @@ class AgentsHandler:
                     updates["knowledge"] = body.get("knowledge")
                 if "engine" in body:
                     updates["engine"] = body.get("engine")
-                result = service.update_agent(body.get("id", ""), **updates)
+                result = service.update_agent(
+                    body.get("id", ""), user_id=user_id, **updates
+                )
             elif action == "set_persona":
                 result = service.set_persona(
                     body.get("id", ""),
@@ -306,6 +311,7 @@ class AgentsHandler:
                     avatar=body.get("avatar") or "",
                     personality=body.get("personality") or "",
                     user_name=body.get("user_name") or "",
+                    user_id=user_id,
                 )
                 try:
                     from bridge.bridge import Bridge
@@ -315,14 +321,18 @@ class AgentsHandler:
                 except Exception as e:
                     logger.warning(f"[WebChannel] Failed to evict agent after persona setup: {e}")
             elif action == "archive":
-                result = service.archive_agent(body.get("id", ""), revision=revision)
+                result = service.archive_agent(
+                    body.get("id", ""), revision=revision, user_id=user_id
+                )
             elif action == "delete":
-                result = service.delete_agent(body.get("id", ""), revision=revision)
+                result = service.delete_agent(
+                    body.get("id", ""), revision=revision, user_id=user_id
+                )
             elif action == "set_knowledge_mode":
                 # A filesystem toggle (symlink vs own dir), not a roster edit, so
                 # it doesn't participate in the roster revision guard.
                 result = service.set_knowledge_mode(
-                    body.get("id", ""), body.get("mode", "")
+                    body.get("id", ""), body.get("mode", ""), user_id=user_id
                 )
             elif action == "bind_channel_instance":
                 # members: list => set team; omitted/None => leave team untouched
@@ -396,6 +406,7 @@ class AgentCoreFileHandler:
                 filename,
                 body.get("content"),
                 body.get("revision", ""),
+                user_id=str(body.get("user_id") or "").strip() or None,
             )
             try:
                 from bridge.bridge import Bridge
@@ -536,11 +547,18 @@ class AgentAvatarHandler:
             from agent.registry import get_agent_registry
 
             get_agent_registry().get(agent_id, require_enabled=False)
+            service = _agent_admin_service()
+            params = _raw_web_input()
+            raw_user = params.get("user_id")
+            if isinstance(raw_user, bytes):
+                raw_user = raw_user.decode("utf-8", "ignore")
+            upload_user = raw_user.strip() if isinstance(raw_user, str) else None
+            # 先校验归属，再落盘头像文件，避免未授权覆盖他人的头像。
+            service.require_owner(agent_id, upload_user)
             # Read the multipart body raw. web.input() decodes it as UTF-8, which
             # dies on the first non-text byte of an image (a PNG starts with the
             # byte 0x89) with "utf-8 codec can't decode byte 0x89". rawinput hands
             # back the bytes untouched, the same path the knowledge upload uses.
-            params = _raw_web_input()
             upload = params.get("avatar")
             if upload is None:
                 return json.dumps({"status": "error", "message": "avatar file required"})
@@ -570,8 +588,9 @@ class AgentAvatarHandler:
                 os.fsync(handle.fileno())
             os.replace(tmp, target)
 
-            service = _agent_admin_service()
-            result = service.update_agent(agent_id, avatar=AVATAR_IMAGE_TOKEN)
+            result = service.update_agent(
+                agent_id, avatar=AVATAR_IMAGE_TOKEN, user_id=upload_user
+            )
             # An avatar is a file plus a metadata flag; it changes nothing about
             # routing, sessions or schedulers. Skipping the full runtime reload
             # keeps the upload instant instead of tearing everything down.

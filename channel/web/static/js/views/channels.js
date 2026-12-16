@@ -73,6 +73,15 @@ function loadChannelsView() {
     });
 }
 
+function refreshChannelsViewForCurrentUser() {
+    if (typeof currentView === 'undefined' || currentView !== 'channels') return;
+    loadChannelsView();
+    const contactsPane = document.getElementById('contacts-pane');
+    if (contactsPane && !contactsPane.classList.contains('hidden') && typeof fetchContacts === 'function') {
+        fetchContacts();
+    }
+}
+
 function setChannelsTab(tab) {
     if (CHANNELS_TABS.indexOf(tab) === -1) tab = 'channels';
     document.querySelectorAll('#channels-tabs .board-seg-btn').forEach(b => b.classList.toggle('is-active', b.dataset.tab === tab));

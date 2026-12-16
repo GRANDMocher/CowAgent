@@ -185,4 +185,6 @@ def test_profile_to_dict_omits_empty_overrides(tmp_path):
         "name": "Default",
         "workspace": str(Path(tmp_path).resolve()),
         "enabled": True,
+        # 模拟用户功能：旧 profile 默认归属 Mocher。
+        "user_id": "HumanUserMocher",
     }

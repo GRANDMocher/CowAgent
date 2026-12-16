@@ -37,6 +37,8 @@ DATA_DIR = "data"
 GUEST_FILE = "GUEST.md"
 CONFIG_FILE = "config.json"
 SKILLS_DIR = "skills"
+# 归属模拟用户（侧车文件，不进 config.json，避免改变访客配置 schema）。
+OWNER_FILE = ".owner"
 
 # Tools a profile may list. Anything else is dropped with a notice.
 # There is deliberately no shell: every tool here is confined in-process by
@@ -117,6 +119,36 @@ def list_slugs() -> List[str]:
         name for name in names
         if is_valid_slug(name) and os.path.isdir(os.path.join(root, name))
     ]
+
+
+def profile_owner(slug: str) -> str:
+    """分享页归属的模拟用户；没有标记的旧数据归默认用户。"""
+    from agent.users import DEFAULT_USER_ID, valid_user_id
+
+    try:
+        path = os.path.join(profile_dir(slug), OWNER_FILE)
+        with open(path, "r", encoding="utf-8") as f:
+            uid = f.read().strip()
+        return uid if valid_user_id(uid) else DEFAULT_USER_ID
+    except (OSError, ValueError):
+        return DEFAULT_USER_ID
+
+
+def set_profile_owner(slug: str, user_id: str) -> None:
+    """记录分享页归属的模拟用户。"""
+    from agent.users import valid_user_id
+
+    uid = str(user_id or "").strip()
+    if not valid_user_id(uid):
+        return
+    write_text_atomic(os.path.join(profile_dir(slug), OWNER_FILE), uid + "\n")
+
+
+def profile_owned_by(slug: str, user_id: str) -> bool:
+    uid = str(user_id or "").strip()
+    if not uid:
+        return True
+    return profile_owner(slug) == uid
 
 
 def defaults(slug: str = "") -> Dict[str, Any]:

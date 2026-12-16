@@ -16,11 +16,14 @@ from typing import Dict, Iterable, List, Mapping, Optional
 from agent import team
 from agent.external.spec import keep_masked_env, masked_engine, normalise_engine
 from agent.registry import AgentProfile, AgentRegistry
+from agent.users import DEFAULT_USER_ID, user_exists
 from common.log import logger
 from common.utils import expand_path
 
 
 CORE_FILES = ("AGENT.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
+# A digital twin's persona lives in AVATAR.md and it never has a USER.md.
+AVATAR_CORE_FILES = ("AVATAR.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
 MAX_CORE_FILE_BYTES = 1024 * 1024
 
 # What a cloned Agent starts from: how it behaves, not what it learned.
@@ -31,6 +34,7 @@ MAX_CORE_FILE_BYTES = 1024 * 1024
 # The skill selection and a private knowledge base are carried over by
 # ``create_agent`` instead.
 CLONED_FILES = ("AGENT.md", "USER.md", "RULE.md", "BOOTSTRAP.md")
+AVATAR_CLONED_FILES = ("AVATAR.md", "RULE.md", "BOOTSTRAP.md")
 
 # The keys this service owns. Anything else in the settings it is handed
 # belongs to another console page and is never written from here.
@@ -242,7 +246,7 @@ class AgentAdminService:
         return str(Path(expand_path(workspace.strip())).resolve(strict=False))
 
     @staticmethod
-    def _bootstrap_workspace(workspace: str) -> None:
+    def _bootstrap_workspace(workspace: str, kind: str = "agent") -> None:
         """Create only what belongs to this Agent alone.
 
         Deliberately does not create ``skills/`` or ``knowledge/``: an Agent opts
@@ -254,22 +258,31 @@ class AgentAdminService:
         from agent.prompt import ensure_workspace
         from common import state_dir
 
-        ensure_workspace(workspace, create_templates=True)
+        ensure_workspace(workspace, create_templates=True, kind=kind)
         state_dir.scheduler_file(base=workspace).parent.mkdir(
             parents=True, exist_ok=True
         )
 
     @staticmethod
-    def _seed_persona(destination: Path) -> None:
-        from agent.prompt.workspace import DEFAULT_AGENT_FILENAME, _get_agent_template
+    def _seed_persona(destination: Path, kind: str = "agent") -> None:
+        from agent.prompt.workspace import (
+            DEFAULT_AGENT_FILENAME,
+            DEFAULT_AVATAR_FILENAME,
+            _get_agent_template,
+            _get_avatar_template,
+        )
 
-        target = destination / DEFAULT_AGENT_FILENAME
+        if kind == "avatar":
+            filename, template = DEFAULT_AVATAR_FILENAME, _get_avatar_template()
+        else:
+            filename, template = DEFAULT_AGENT_FILENAME, _get_agent_template()
+        target = destination / filename
         if not target.exists():
-            target.write_text(_get_agent_template(), encoding="utf-8")
+            target.write_text(template, encoding="utf-8")
 
     @staticmethod
-    def _seed_name(workspace: str, name: str) -> None:
-        """Write the given name into the Agent's own AGENT.md.
+    def _seed_name(workspace: str, name: str, kind: str = "agent") -> None:
+        """Write the given name into the Agent's own AGENT.md (or AVATAR.md).
 
         The template leaves the name as an instruction to fill in later, which
         is right for the first Agent — it is named in conversation. But an Agent
@@ -279,7 +292,8 @@ class AgentAdminService:
         Only the placeholder is replaced, so a cloned or hand-written persona
         that already states a name is left alone.
         """
-        path = Path(workspace) / "AGENT.md"
+        filename = "AVATAR.md" if kind == "avatar" else "AGENT.md"
+        path = Path(workspace) / filename
         try:
             original = path.read_text(encoding="utf-8")
         except OSError:
@@ -293,14 +307,17 @@ class AgentAdminService:
             logger.warning(f"[AgentAdmin] Could not seed name into {path}: {e}")
 
     @staticmethod
-    def _seed_user_profile(registry: AgentRegistry, destination: Path, *, cloned: bool) -> None:
+    def _seed_user_profile(registry: AgentRegistry, destination: Path, *, cloned: bool, kind: str = "agent") -> None:
         """Carry the operator profile (USER.md) into a new Agent.
 
         USER.md is a fact about the person running the instance, not about the
         persona, so a fresh Agent should start knowing it rather than blank. If a
         persona template was cloned it already brought its own USER.md, so this
-        only fills the gap for an Agent created without a template.
+        only fills the gap for an Agent created without a template. A digital
+        twin has no USER.md at all: it represents the user rather than serving them.
         """
+        if kind == "avatar":
+            return
         target = destination / "USER.md"
         if cloned and target.is_file():
             return
@@ -342,7 +359,7 @@ class AgentAdminService:
             logger.warning(f"[AgentAdmin] Could not create own skills for {destination}: {e}")
 
     @staticmethod
-    def _clone_persona(source: Path, destination: Path) -> None:
+    def _clone_persona(source: Path, destination: Path, kind: str = "agent") -> None:
         """Copy how an Agent behaves, and nothing else.
 
         A whole-tree copy is wrong in every direction here: the default Agent's
@@ -350,7 +367,8 @@ class AgentAdminService:
         workspace and the shared asset library, and copying it into a directory
         beneath itself recurses until the filesystem refuses the path length.
         """
-        for filename in CLONED_FILES:
+        filenames = AVATAR_CLONED_FILES if kind == "avatar" else CLONED_FILES
+        for filename in filenames:
             candidate = source / filename
             if candidate.is_file():
                 shutil.copy2(candidate, destination / filename)
@@ -421,8 +439,17 @@ class AgentAdminService:
         knowledge_mode: str = None,
         skill_mode: str = None,
         engine: Optional[Mapping] = None,
+        kind: str = "agent",
         revision: str = None,
+        user_id: str = None,
     ) -> Dict:
+        if kind not in ("agent", "avatar"):
+            raise AgentAdminError("kind must be 'agent' or 'avatar'")
+        owner_id = str(user_id or "").strip() or DEFAULT_USER_ID
+        if not user_exists(self._load(), owner_id):
+            raise AgentAdminError(f"unknown user: {owner_id}")
+        if kind == "avatar" and engine:
+            raise AgentAdminError("a digital twin cannot run on an external engine")
         if knowledge_mode not in (None, "shared", "own"):
             raise AgentAdminError("knowledge mode must be 'shared' or 'own'")
         if skill_mode not in (None, "shared", "own"):
@@ -472,6 +499,10 @@ class AgentAdminService:
             source_mode: Optional[str] = None
             if clone_from:
                 source_profile = registry.get(clone_from, require_enabled=False)
+                if source_profile.kind != kind:
+                    raise AgentAdminError(
+                        f"cannot clone a {kind} from '{clone_from}' ({source_profile.kind})"
+                    )
                 source = source_profile.workspace_path
                 if not source.is_dir():
                     raise AgentAdminError(
@@ -501,15 +532,15 @@ class AgentAdminService:
                     self._seed_user_profile(registry, destination, cloned=False)
                     self._seed_name(workspace, name)
                 else:
-                    self._bootstrap_workspace(workspace)
+                    self._bootstrap_workspace(workspace, kind)
                     if source is not None:
-                        self._clone_persona(source, destination)
+                        self._clone_persona(source, destination, kind)
                     # USER.md describes the operator, not the persona, so it belongs
                     # to whoever runs the instance: seed every new Agent with the
                     # default's copy (unless a chosen template already supplied one),
                     # so the operator profile carries over rather than starting blank.
-                    self._seed_user_profile(registry, destination, cloned=source is not None)
-                    self._seed_name(workspace, name)
+                    self._seed_user_profile(registry, destination, cloned=source is not None, kind=kind)
+                    self._seed_name(workspace, name, kind)
                 if knowledge_mode == "own":
                     if source_mode == "own":
                         self._clone_own_knowledge(source, destination)
@@ -536,6 +567,8 @@ class AgentAdminService:
                         else tuple(self._asset_list(list(knowledge), "knowledge"))
                     ),
                     engine=engine,
+                    kind=kind,
+                    user_id=owner_id,
                 )
                 registry.upsert(profile)
                 profiles = self._explicit_profiles(settings, self._registry(settings))
@@ -571,6 +604,25 @@ class AgentAdminService:
             data["engine"] = masked_engine(profile.engine)
         return data
 
+    @staticmethod
+    def _check_owner(profile: AgentProfile, user_id: Optional[str]) -> None:
+        """模拟用户归属校验；未传 user_id 时保持旧调用兼容。"""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return
+        owner = profile.user_id or DEFAULT_USER_ID
+        if owner != uid:
+            raise AgentAdminError(
+                "you can only modify your own agents and digital twins"
+            )
+
+    def require_owner(self, agent_id: str, user_id: Optional[str]) -> None:
+        """确认当前用户拥有 agent_id；未传 user_id 时不做限制。"""
+        if not str(user_id or "").strip():
+            return
+        profile = self._registry(self._load()).get(agent_id, require_enabled=False)
+        self._check_owner(profile, user_id)
+
     def update_agent(
         self,
         agent_id: str,
@@ -587,11 +639,13 @@ class AgentAdminService:
         knowledge=_UNSET,
         engine=_UNSET,
         revision: str = None,
+        user_id: str = None,
     ) -> Dict:
         with self._lock:
             settings = self._load()
             registry = self._registry(settings)
             current = registry.get(agent_id, require_enabled=False)
+            self._check_owner(current, user_id)
             # An Agent on an external engine can move to another engine or to
             # CowAgent; one on CowAgent stays, as its own memory has no place
             # on an engine that shares the default Agent's.
@@ -629,6 +683,8 @@ class AgentAdminService:
             # The default Agent is the one the console's model setting is for. A
             # second answer here would mean two places to change it and no way
             # to tell which is in force, so promotion drops the Agent's own.
+            if make_default and current.kind != "agent":
+                raise AgentAdminError("a digital twin cannot be the default agent")
             becomes_default = make_default or agent_id == registry.default_agent_id
             if new_model and becomes_default:
                 if make_default:
@@ -685,6 +741,8 @@ class AgentAdminService:
                 knowledge=new_knowledge,
                 engine=new_engine,
                 tools=new_tools,
+                kind=current.kind,
+                user_id=current.user_id,
             )
             if to_builtin:
                 # What CowAgent keeps there and an engine did not: its own
@@ -709,10 +767,16 @@ class AgentAdminService:
             )
             return self._public(updated)
 
-    def archive_agent(self, agent_id: str, revision: str = None) -> Dict:
-        return self.update_agent(agent_id, enabled=False, revision=revision)
+    def archive_agent(
+        self, agent_id: str, revision: str = None, user_id: str = None
+    ) -> Dict:
+        return self.update_agent(
+            agent_id, enabled=False, revision=revision, user_id=user_id
+        )
 
-    def delete_agent(self, agent_id: str, revision: str = None) -> Dict:
+    def delete_agent(
+        self, agent_id: str, revision: str = None, user_id: str = None
+    ) -> Dict:
         """Remove an Agent from the roster for good, files and all.
 
         The default Agent is the instance itself — its workspace is the
@@ -728,6 +792,7 @@ class AgentAdminService:
             settings = self._load()
             registry = self._registry(settings)
             profile = registry.get(agent_id, require_enabled=False)
+            self._check_owner(profile, user_id)
             if agent_id == registry.default_agent_id:
                 raise AgentAdminError("the default agent cannot be deleted")
 
@@ -824,7 +889,9 @@ class AgentAdminService:
             profile = registry.get(agent_id, require_enabled=False)
             return self._knowledge_mode_of(profile, registry.default_agent_id)
 
-    def set_knowledge_mode(self, agent_id: str, mode: str) -> Dict:
+    def set_knowledge_mode(
+        self, agent_id: str, mode: str, user_id: str = None
+    ) -> Dict:
         """Switch an Agent between the shared knowledge base and its own.
 
         ``own``   → give the Agent a real ``knowledge/`` directory so its reads
@@ -847,6 +914,7 @@ class AgentAdminService:
             settings = self._load()
             registry = self._registry(settings)
             profile = registry.get(agent_id, require_enabled=False)
+            self._check_owner(profile, user_id)
             if agent_id == registry.default_agent_id:
                 raise AgentAdminError(
                     "the default Agent owns the shared knowledge base"
@@ -968,12 +1036,14 @@ class AgentAdminService:
     # Core persona files
     # ------------------------------------------------------------------
     def _core_path(self, agent_id: str, filename: str) -> Path:
-        if filename not in CORE_FILES:
-            raise AgentAdminError(f"unsupported core file: {filename}")
         from common import state_dir
 
         registry = self._registry(self._load())
-        workspace = registry.get(agent_id, require_enabled=False).workspace_path.resolve()
+        profile = registry.get(agent_id, require_enabled=False)
+        allowed = AVATAR_CORE_FILES if profile.kind == "avatar" else CORE_FILES
+        if filename not in allowed:
+            raise AgentAdminError(f"unsupported core file: {filename}")
+        workspace = profile.workspace_path.resolve()
         # Resolved through state_dir rather than joined, so the console edits the
         # same MEMORY.md the Agent reads even once that file moves under a
         # per-user root.
@@ -1005,10 +1075,18 @@ class AgentAdminService:
             }
 
     def _core_template(self, agent_id: str, filename: str) -> str:
-        from agent.prompt.workspace import _get_agent_template, _get_user_template
+        from agent.prompt.workspace import (
+            _get_agent_template,
+            _get_avatar_template,
+            _get_user_template,
+        )
 
         registry = self._registry(self._load())
         profile = registry.get(agent_id, require_enabled=False)
+        if profile.kind == "avatar":
+            if filename == "AVATAR.md":
+                return _with_name(_get_avatar_template(), profile.name)
+            return ""
         # A CowAgent workspace is created with its files; only an Agent made
         # for an external engine before it had any can be missing them.
         if not profile.engine:
@@ -1028,7 +1106,12 @@ class AgentAdminService:
         return ""
 
     def write_core_file(
-        self, agent_id: str, filename: str, content: str, revision: str
+        self,
+        agent_id: str,
+        filename: str,
+        content: str,
+        revision: str,
+        user_id: str = None,
     ) -> Dict:
         if not isinstance(content, str):
             raise AgentAdminError("content must be a string")
@@ -1036,6 +1119,7 @@ class AgentAdminService:
         if len(raw) > MAX_CORE_FILE_BYTES:
             raise AgentAdminError("core file exceeds 1 MiB")
         with self._lock:
+            self.require_owner(agent_id, user_id)
             path = self._core_path(agent_id, filename)
             current = path.read_bytes() if path.exists() else b""
             current_revision = _revision(current)
@@ -1074,6 +1158,7 @@ class AgentAdminService:
         avatar: str = "",
         personality: str = "",
         user_name: str = "",
+        user_id: str = None,
     ) -> Dict:
         """Apply the first-run profile form: roster name and avatar, plus the
         matching fields of AGENT.md and USER.md. Blank values are left alone.
@@ -1081,19 +1166,27 @@ class AgentAdminService:
         Filling the Agent's name also ends the conversational onboarding, which
         only runs while that placeholder is still in place.
         """
+        self.require_owner(agent_id, user_id)
         name, avatar = (name or "").strip(), (avatar or "").strip()
         personality, user_name = (personality or "").strip(), (user_name or "").strip()
         if name or avatar:
-            self.update_agent(agent_id, name=name or None, avatar=avatar or None)
+            self.update_agent(
+                agent_id, name=name or None, avatar=avatar or None, user_id=user_id
+            )
         with self._lock:
             profile = self._registry(self._load()).get(agent_id, require_enabled=False)
         # A fresh install writes its files on the first chat; this form comes before it.
         if not profile.is_external:
             self._bootstrap_workspace(str(profile.workspace_path))
-        edits = (
-            ("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),
-            ("USER.md", (("称呼|Preferred name", user_name),)),
-        )
+        if profile.kind == "avatar":
+            edits = (
+                ("AVATAR.md", (("名字|Name", name), ("性格|Personality", personality))),
+            )
+        else:
+            edits = (
+                ("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),
+                ("USER.md", (("称呼|Preferred name", user_name),)),
+            )
         written = []
         for filename, fields in edits:
             if not any(value for _, value in fields):
@@ -1104,7 +1197,13 @@ class AgentAdminService:
                 if value:
                     content = _with_field(content, labels, value)
             if content != current["content"]:
-                self.write_core_file(agent_id, filename, content, current["revision"])
+                self.write_core_file(
+                    agent_id,
+                    filename,
+                    content,
+                    current["revision"],
+                    user_id=user_id,
+                )
                 written.append(filename)
         return {"agent_id": agent_id, "written": written}
 

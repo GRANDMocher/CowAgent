@@ -64,6 +64,7 @@
     <link rel="stylesheet" href="/assets/css/workspace.css">
     <link rel="stylesheet" href="/assets/css/knowledge.css">
     <link rel="stylesheet" href="/assets/css/agents.css">
+    <link rel="stylesheet" href="/assets/css/departments.css">
     <link rel="stylesheet" href="/assets/css/artifacts.css">
     <link rel="stylesheet" href="/assets/css/shares.css">
     <link rel="stylesheet" href="/assets/css/integrations.css">
@@ -161,6 +162,8 @@
 
 <!--#include templates/views/agents.html-->
 
+<!--#include templates/views/departments.html-->
+
 <!--#include templates/views/config.html-->
 
 <!--#include templates/views/skills.html-->
@@ -199,6 +202,7 @@
 <!--#include templates/modals/confirm-dialog.html-->
 
 <!--#include templates/modals/rename-dialog.html-->
+<!--#include templates/modals/user-add.html-->
 
 <!--#include templates/modals/folder-picker.html-->
 
@@ -247,6 +251,8 @@
     <!-- Declarations only; boot.js calls instanceBoot() before the first
          backend request, and auth.js consults instanceActive() on a 401. -->
     <script defer src="/assets/js/core/instances.js"></script>
+    <!-- 模拟用户切换（测试用）：侧边栏用户下拉与添加用户弹窗。 -->
+    <script defer src="/assets/js/core/users.js"></script>
 
     <!-- Ahead of chat/, not with the other views: chat/state.js computes
          sessionId at load time and activeSessionStorageKey() reads
@@ -297,6 +303,7 @@
     <script defer src="/assets/js/views/menu-editor.js"></script>
     <script defer src="/assets/js/views/shares.js"></script>
     <script defer src="/assets/js/views/devices.js"></script>
+    <script defer src="/assets/js/views/departments.js"></script>
     <script defer src="/assets/js/views/assets.js"></script>
 
     <!-- Last of the core layer rather than first, which is where it sat in

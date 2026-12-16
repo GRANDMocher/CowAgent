@@ -303,7 +303,7 @@ def _guard_tools(
 
 # Workspace subtrees worth watching for evolution-induced changes. AGENT.md is
 # watched too: evolution may rarely refine the assistant's persona/style there.
-_WATCH_SUBDIRS = ("MEMORY.md", "AGENT.md", "skills", "knowledge", "output")
+_WATCH_SUBDIRS = ("MEMORY.md", "AGENT.md", "AVATAR.md", "skills", "knowledge", "output")
 # Subpaths under memory/ to ignore: evolution's own bookkeeping + the nightly
 # dream diary, none of which count as a user-facing change signal.
 _MEMORY_IGNORE = (".evolution_backups", "dreams", "evolution")
@@ -481,7 +481,8 @@ def run_evolution_for_session(
         # Persona is workspace-global (not per-user): it always lives at the
         # workspace root, regardless of user_id.
         agent_file = Path(workspace_dir) / "AGENT.md"
-        backup_files = [Path(memory_file), today_daily, agent_file]
+        avatar_file = Path(workspace_dir) / "AVATAR.md"
+        backup_files = [Path(memory_file), today_daily, agent_file, avatar_file]
         if skills_dir.exists():
             for skill_md in skills_dir.rglob("SKILL.md"):
                 # The skill dir is the SKILL.md's parent (or an ancestor for

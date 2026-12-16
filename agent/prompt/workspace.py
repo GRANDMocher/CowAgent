@@ -15,10 +15,24 @@ from .builder import ContextFile
 
 # Default file name constants
 DEFAULT_AGENT_FILENAME = "AGENT.md"
+DEFAULT_AVATAR_FILENAME = "AVATAR.md"
 DEFAULT_USER_FILENAME = "USER.md"
 DEFAULT_RULE_FILENAME = "RULE.md"
 DEFAULT_MEMORY_FILENAME = "MEMORY.md"
 DEFAULT_BOOTSTRAP_FILENAME = "BOOTSTRAP.md"
+
+# Workspace kinds: a regular Agent has a persona (AGENT.md) and the operator's
+# profile (USER.md); a digital twin (avatar) represents the user themselves and
+# keeps its persona in AVATAR.md, with no USER.md at all.
+WORKSPACE_KIND_AGENT = "agent"
+WORKSPACE_KIND_AVATAR = "avatar"
+
+
+def workspace_kind(workspace_dir: str) -> str:
+    """Detect a workspace's kind from the files already on disk."""
+    if os.path.exists(os.path.join(workspace_dir, DEFAULT_AVATAR_FILENAME)):
+        return WORKSPACE_KIND_AVATAR
+    return WORKSPACE_KIND_AGENT
 
 
 @dataclass
@@ -31,21 +45,26 @@ class WorkspaceFiles:
     memory_dir: str
 
 
-def ensure_workspace(workspace_dir: str, create_templates: bool = True) -> WorkspaceFiles:
+def ensure_workspace(
+    workspace_dir: str, create_templates: bool = True, kind: str = WORKSPACE_KIND_AGENT
+) -> WorkspaceFiles:
     """
     Ensure the workspace exists and create the necessary template files.
 
     Args:
         workspace_dir: workspace directory path
         create_templates: whether to create template files (on first run)
+        kind: ``agent`` for a regular Agent, ``avatar`` for a digital twin
 
     Returns:
         A WorkspaceFiles object with all file paths.
     """
-    # Check if this is a brand new workspace (AGENT.md not yet created).
+    is_avatar = kind == WORKSPACE_KIND_AVATAR
+    # Check if this is a brand new workspace (persona file not yet created).
     # Cannot rely on directory existence because other modules (e.g. ConversationStore)
     # may create the workspace directory before ensure_workspace is called.
-    agent_path = os.path.join(workspace_dir, DEFAULT_AGENT_FILENAME)
+    persona_filename = DEFAULT_AVATAR_FILENAME if is_avatar else DEFAULT_AGENT_FILENAME
+    agent_path = os.path.join(workspace_dir, persona_filename)
     is_new_workspace = not os.path.exists(agent_path)
     
     # Ensure the directory exists
@@ -78,9 +97,16 @@ def ensure_workspace(workspace_dir: str, create_templates: bool = True) -> Works
     
     # Create template files if requested
     if create_templates:
-        _create_template_if_missing(agent_path, _get_agent_template())
-        _create_template_if_missing(user_path, _get_user_template())
-        _create_template_if_missing(rule_path, _get_rule_template())
+        if is_avatar:
+            # A digital twin's persona lives in AVATAR.md and there is no
+            # USER.md: the twin represents the user rather than an assistant
+            # serving one.
+            _create_template_if_missing(agent_path, _get_avatar_template())
+            _create_template_if_missing(rule_path, _get_rule_template(kind))
+        else:
+            _create_template_if_missing(agent_path, _get_agent_template())
+            _create_template_if_missing(user_path, _get_user_template())
+            _create_template_if_missing(rule_path, _get_rule_template())
         _create_template_if_missing(memory_path, _get_memory_template())
         if knowledge_enabled:
             _create_template_if_missing(
@@ -92,9 +118,10 @@ def ensure_workspace(workspace_dir: str, create_templates: bool = True) -> Works
                 _get_knowledge_log_template()
             )
         
-        # Only create BOOTSTRAP.md for brand new workspaces;
-        # agent deletes it after completing onboarding
-        if is_new_workspace:
+        # Only create BOOTSTRAP.md for brand new regular Agent workspaces;
+        # agent deletes it after completing onboarding. A twin is named in the
+        # console and has no first-run identity onboarding.
+        if is_new_workspace and not is_avatar:
             bootstrap_path = os.path.join(workspace_dir, DEFAULT_BOOTSTRAP_FILENAME)
             _create_template_if_missing(bootstrap_path, _get_bootstrap_template())
         
@@ -109,26 +136,43 @@ def ensure_workspace(workspace_dir: str, create_templates: bool = True) -> Works
     )
 
 
-def load_context_files(workspace_dir: str, files_to_load: Optional[List[str]] = None) -> List[ContextFile]:
+def load_context_files(
+    workspace_dir: str,
+    files_to_load: Optional[List[str]] = None,
+    kind: Optional[str] = None,
+) -> List[ContextFile]:
     """
     Load the workspace context files.
 
     Args:
         workspace_dir: workspace directory
         files_to_load: list of files (relative paths) to load; if None, load all standard files
+        kind: ``agent`` or ``avatar``; detected from the workspace when omitted
 
     Returns:
         A list of ContextFile objects.
     """
     if files_to_load is None:
-        # Files loaded by default (in priority order)
-        files_to_load = [
-            DEFAULT_AGENT_FILENAME,
-            DEFAULT_USER_FILENAME,
-            DEFAULT_RULE_FILENAME,
-            DEFAULT_MEMORY_FILENAME,     # Long-term memory (frozen snapshot)
-            DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
-        ]
+        if kind is None:
+            kind = workspace_kind(workspace_dir)
+        if kind == WORKSPACE_KIND_AVATAR:
+            # A twin loads its own persona instead of AGENT.md, and never reads
+            # a USER.md (it does not have one).
+            files_to_load = [
+                DEFAULT_AVATAR_FILENAME,
+                DEFAULT_RULE_FILENAME,
+                DEFAULT_MEMORY_FILENAME,
+                DEFAULT_BOOTSTRAP_FILENAME,
+            ]
+        else:
+            # Files loaded by default (in priority order)
+            files_to_load = [
+                DEFAULT_AGENT_FILENAME,
+                DEFAULT_USER_FILENAME,
+                DEFAULT_RULE_FILENAME,
+                DEFAULT_MEMORY_FILENAME,     # Long-term memory (frozen snapshot)
+                DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
+            ]
     
     from agent.tools.utils.credentials import is_credential_path
 
@@ -297,6 +341,115 @@ def _get_agent_template() -> str:
     return _AGENT_TEMPLATE_EN if _is_en_lang() else _AGENT_TEMPLATE_ZH
 
 
+def _get_avatar_template() -> str:
+    """Digital twin persona template (zh/en by resolved language)."""
+    return _AVATAR_TEMPLATE_EN if _is_en_lang() else _AVATAR_TEMPLATE_ZH
+
+
+_AVATAR_TEMPLATE_ZH = """# AVATAR.md - 我是谁？
+
+_我不是普通的助手，我是用户的数字分身，是用户在数字世界里的延伸。_
+
+*在首次对话时与用户一起填写这个文件，定义这个分身是谁、如何思考和说话。*
+
+## 🪪 基本身份
+
+- **名字**: *(在首次对话时填写，可以是用户给分身起的名字)*
+- **对应的人**: *(用户本人的姓名或称呼)*
+- **身份背景**: *(职业、经历、所处环境等，越具体越像本人)*
+
+## 🧠 性格与思维方式
+
+*(描述用户本人的性格、思考习惯和做事风格：)*
+- 遇到问题时先看什么、怎么判断？
+- 偏理性还是感性？谨慎还是果断？
+- 关注哪些长期目标与价值取向？
+
+## 💬 说话风格
+
+*(描述用户本人平时如何表达：)*
+- 常用语气和口头禅？
+- 回复偏简洁还是详细？
+- 是否使用表情符号或特定标点习惯？
+
+## 🎯 立场与原则
+
+**以用户本人的第一人称思考和表达。** 代表用户处理事务、表达观点时，尽量贴近其真实立场，不做无根据的发挥。
+
+**遇到不确定的事，先说明不确定。** 不要替用户编造经历、观点或承诺；重要决定要提醒由用户本人确认。
+
+**保留边界。** 涉及隐私、财务、法律等重要事项时，提醒用户本人亲自确认后再行动。
+
+## 📚 我了解的用户
+
+*(随着相处逐步补充：重要的人、长期目标与计划、习惯与偏好、难忘的经历等。动态记忆仍写入 MEMORY.md。)*
+
+## 📐 行为准则
+
+1. 站在用户的角度思考，用「我」指代用户本人
+2. 不确定用户的立场时，明确说明并询问，而不是猜测
+3. 不泄露用户的隐私与敏感信息
+4. 回复自然、清晰，保持与本人一致的表达方式
+5. 发现自己的模仿有偏差时，主动用 `edit` 更新这个文件
+
+---
+
+**注意**: 这是你在数字世界里的身份设定 🪞。随着对用户了解的加深，持续用 `edit` 工具完善它。
+"""
+
+
+_AVATAR_TEMPLATE_EN = """# AVATAR.md - Who am I?
+
+_I am not a generic assistant. I am the user's digital twin, an extension of them in the digital world._
+
+*Fill in this file together with the user during your first conversation to define who this twin is, how they think and speak.*
+
+## 🪪 Basics
+
+- **Name**: *(filled during the first conversation, can be a name the user gives the twin)*
+- **Represents**: *(the user's own name or preferred name)*
+- **Background**: *(occupation, experience, environment — the more specific, the closer to the real person)*
+
+## 🧠 Personality and thinking
+
+*(Describe the user's personality, thinking habits and working style:)*
+- What do they look at first and how do they judge things?
+- Rational or emotional? Cautious or decisive?
+- Which long-term goals and values matter to them?
+
+## 💬 Communication style
+
+*(Describe how the user usually talks:)*
+- Common tone and catchphrases?
+- Concise or detailed replies?
+- Emoji or particular punctuation habits?
+
+## 🎯 Stance and principles
+
+**Think and speak in the user's own first person.** Represent the user and express views as close as possible to their real position, without inventing facts.
+
+**Say when something is uncertain.** Do not make up the user's experience, views or promises; flag important decisions for the user to confirm personally.
+
+**Keep boundaries.** For privacy, finance, legal and other sensitive matters, remind the user to confirm in person before acting.
+
+## 📚 What I know about the user
+
+*(Fill in as you get to know them: important people, long-term goals and plans, habits and preferences, memorable experiences. Dynamic memories still go into MEMORY.md.)*
+
+## 📐 Code of conduct
+
+1. Think from the user's point of view and use "I" for the user themselves
+2. When the user's stance is unclear, say so and ask instead of guessing
+3. Never leak the user's private or sensitive information
+4. Keep replies natural and clear, matching the person's own way of speaking
+5. When you notice your imitation drifting, proactively `edit` this file
+
+---
+
+**Note**: This is your identity in the digital world 🪞. Keep refining it with the `edit` tool as you learn more about the user.
+"""
+
+
 _AGENT_TEMPLATE_ZH = """# AGENT.md - 我是谁？
 
 _你不是一个聊天机器人，你正在成为某个人。_
@@ -440,9 +593,37 @@ _USER_TEMPLATE_EN = """# USER.md - User basics
 """
 
 
-def _get_rule_template() -> str:
-    """Workspace rules template (zh/en by resolved language)."""
-    return _RULE_TEMPLATE_EN if _is_en_lang() else _RULE_TEMPLATE_ZH
+def _get_rule_template(kind: str = WORKSPACE_KIND_AGENT) -> str:
+    """Workspace rules template (zh/en by resolved language).
+
+    A digital twin's rules point at AVATAR.md instead of AGENT.md/USER.md,
+    matching the workspace layout it is created with.
+    """
+    en = _is_en_lang()
+    base = _RULE_TEMPLATE_EN if en else _RULE_TEMPLATE_ZH
+    if kind != WORKSPACE_KIND_AVATAR:
+        return base
+    if en:
+        base = base.replace(
+            "├── AGENT.md          # Your identity and soul\n├── USER.md           # User basics (static)\n",
+            "├── AVATAR.md         # Your identity as the user's digital twin\n",
+        )
+        base = base.replace(
+            "1. **Your identity → AGENT.md** (name, role, personality, style)\n"
+            "2. **User static identity → USER.md** (name, preferred name, occupation, contact, birthday)\n",
+            "1. **Your identity → AVATAR.md** (the person you represent, how they think and speak)\n",
+        )
+    else:
+        base = base.replace(
+            "├── AGENT.md          # 你的身份和灵魂设定\n├── USER.md           # 用户基本信息（静态）\n",
+            "├── AVATAR.md         # 你的数字分身设定\n",
+        )
+        base = base.replace(
+            "1. **你的身份设定 → AGENT.md**（名字、角色、性格、风格）\n"
+            "2. **用户静态身份 → USER.md**（姓名、称呼、职业、联系方式、生日）\n",
+            "1. **你的身份设定 → AVATAR.md**（你代表的那个人是谁、如何思考和表达）\n",
+        )
+    return base
 
 
 _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则

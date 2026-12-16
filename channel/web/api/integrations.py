@@ -29,6 +29,7 @@ from typing import List
 
 import web
 
+from agent.user_settings import personal_scope
 from common.log import logger
 from channel.web.core._common import (
     _is_password_enabled,
@@ -293,11 +294,13 @@ def _error(message: str, reason: str) -> str:
 
 
 class IntegrationsHandler:
+    @personal_scope
     def GET(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
         return json.dumps(_state())
 
+    @personal_scope
     def PUT(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")

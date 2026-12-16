@@ -147,7 +147,8 @@ def build_agent_system_prompt(
     # hold when the context files were actually loaded, which sub agents skip.
     sections.extend(
         _build_workspace_section(
-            workspace_dir, language, bool(context_files), project_dir=project_dir
+            workspace_dir, language, bool(context_files), project_dir=project_dir,
+            is_avatar=_is_avatar_workspace(workspace_dir),
         )
     )
 
@@ -246,6 +247,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
             "web_search": "web search",
             "web_fetch": "fetch URL content",
             "browser": "control the browser (screenshot key results or send to the user when help is needed)",
+            "desktop": "inspect windows of workspace programs and screenshot a pixel region inside one",
             "memory_search": "search memory",
             "memory_get": "read memory content",
             "env_config": "manage API keys and skill config",
@@ -269,6 +271,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
             "web_search": "网络搜索",
             "web_fetch": "获取URL内容",
             "browser": "控制浏览器（关键结果或需要协助可截图发送给用户）",
+            "desktop": "查看当前工作区程序的窗口，并对窗口内指定像素区域截图",
             "memory_search": "搜索记忆",
             "memory_get": "读取记忆内容",
             "env_config": "管理API密钥和技能配置",
@@ -284,7 +287,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
     tool_order = [
         "read", "write", "edit", "ls", "search_files",
         "bash", "python", "terminal",
-        "web_search", "web_fetch", "browser",
+        "web_search", "web_fetch", "browser", "desktop",
         "memory_search", "memory_get",
         "env_config", "time", "scheduler", "task", "send", "vision", "subagent",
     ]
@@ -745,9 +748,19 @@ def _build_docs_section(workspace_dir: str, language: str) -> List[str]:
     return []
 
 
+def _is_avatar_workspace(workspace_dir: str) -> bool:
+    """True when this workspace belongs to a digital twin (AVATAR.md)."""
+    try:
+        return bool(workspace_dir) and os.path.exists(
+            os.path.join(workspace_dir, "AVATAR.md")
+        )
+    except OSError:
+        return False
+
+
 def _build_workspace_section(
     workspace_dir: str, language: str, context_files_loaded: bool = True,
-    project_dir: Optional[str] = None,
+    project_dir: Optional[str] = None, is_avatar: bool = False,
 ) -> List[str]:
     """Build the workspace section.
 
@@ -771,7 +784,8 @@ def _build_workspace_section(
 
     if normalized_project:
         return _build_project_workspace_section(
-            workspace_dir, normalized_project, language, context_files_loaded
+            workspace_dir, normalized_project, language, context_files_loaded,
+            is_avatar=is_avatar,
         )
 
     if language == "en":
@@ -798,15 +812,25 @@ def _build_workspace_section(
             "",
         ]
         if context_files_loaded:
+            if is_avatar:
+                loaded_files = [
+                    "- ✅ `AVATAR.md`: loaded - your identity as the user's digital twin; follow it strictly. When you learn more about them or how they speak, proactively `edit` this file",
+                    "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
+                    "- ✅ `MEMORY.md`: loaded - long-term memory index",
+                ]
+            else:
+                loaded_files = [
+                    "- ✅ `AGENT.md`: loaded - your persona and soul; follow it strictly. When your name, personality or style changes, proactively `edit` this file",
+                    "- ✅ `USER.md`: loaded - the user's identity info. When the user changes how they're addressed, their name, etc., `edit` this file",
+                    "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
+                    "- ✅ `MEMORY.md`: loaded - long-term memory index",
+                ]
             lines += [
                 "**Important - files already auto-loaded**:",
                 "",
                 "The following files are **already auto-loaded** into the system prompt at session start, so you **don't need to read them again with the read tool**:",
                 "",
-                "- ✅ `AGENT.md`: loaded - your persona and soul; follow it strictly. When your name, personality or style changes, proactively `edit` this file",
-                "- ✅ `USER.md`: loaded - the user's identity info. When the user changes how they're addressed, their name, etc., `edit` this file",
-                "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
-                "- ✅ `MEMORY.md`: loaded - long-term memory index",
+                *loaded_files,
                 "",
                 "**💬 Communication norms**:",
                 "",
@@ -841,15 +865,25 @@ def _build_workspace_section(
             "",
         ]
         if context_files_loaded:
+            if is_avatar:
+                loaded_files = [
+                    "- ✅ `AVATAR.md`: 已加载 - 你是用户数字分身的身份设定，请严格遵循。当你更了解用户或其表达方式时，主动用 `edit` 更新此文件",
+                    "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
+                    "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
+                ]
+            else:
+                loaded_files = [
+                    "- ✅ `AGENT.md`: 已加载 - 你的人格和灵魂设定，请严格遵循。当你的名字、性格或交流风格发生变化时，主动用 `edit` 更新此文件",
+                    "- ✅ `USER.md`: 已加载 - 用户的身份信息。当用户修改称呼、姓名等身份信息时，用 `edit` 更新此文件",
+                    "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
+                    "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
+                ]
             lines += [
                 "**重要说明 - 文件已自动加载**:",
                 "",
                 "以下文件在会话启动时**已经自动加载**到系统提示词中，你**无需再用 read 工具读取**：",
                 "",
-                "- ✅ `AGENT.md`: 已加载 - 你的人格和灵魂设定，请严格遵循。当你的名字、性格或交流风格发生变化时，主动用 `edit` 更新此文件",
-                "- ✅ `USER.md`: 已加载 - 用户的身份信息。当用户修改称呼、姓名等身份信息时，用 `edit` 更新此文件",
-                "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
-                "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
+                *loaded_files,
                 "",
                 "**💬 交流规范**:",
                 "",
@@ -867,7 +901,8 @@ def _build_workspace_section(
 
 
 def _build_project_workspace_section(
-    workspace_dir: str, project_dir: str, language: str, context_files_loaded: bool
+    workspace_dir: str, project_dir: str, language: str, context_files_loaded: bool,
+    is_avatar: bool = False,
 ) -> List[str]:
     """Workspace section for a session pointed at a project directory.
 
@@ -926,13 +961,23 @@ def _build_project_workspace_section(
 
     if context_files_loaded:
         if language == "en":
+            loaded = (
+                "`AVATAR.md`, `RULE.md`, `MEMORY.md` (from the system directory)."
+                if is_avatar
+                else "`AGENT.md`, `USER.md`, `RULE.md`, `MEMORY.md` (from the system directory)."
+            )
             lines += [
-                "**Files already auto-loaded** (no need to `read` again): `AGENT.md`, `USER.md`, `RULE.md`, `MEMORY.md` (from the system directory).",
+                f"**Files already auto-loaded** (no need to `read` again): {loaded}",
                 "",
             ]
         else:
+            loaded = (
+                "`AVATAR.md`、`RULE.md`、`MEMORY.md`"
+                if is_avatar
+                else "`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`"
+            )
             lines += [
-                "**已自动加载的文件**（无需再次 `read`）：`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`（来自系统目录）。",
+                f"**已自动加载的文件**（无需再次 `read`）：{loaded}（来自系统目录）。",
                 "",
             ]
 
@@ -960,6 +1005,10 @@ def _build_context_files_section(context_files: List[ContextFile], language: str
         f.path.lower().endswith('agent.md') or 'agent.md' in f.path.lower()
         for f in context_files
     )
+    has_avatar = any(
+        f.path.replace('\\', '/').lower().endswith('avatar.md')
+        for f in context_files
+    )
     
     is_en = language == "en"
     if is_en:
@@ -984,6 +1033,14 @@ def _build_context_files_section(context_files: List[ContextFile], language: str
         else:
             lines.append("**`AGENT.md` 是你的灵魂文件** 🪞：严格遵循其中定义的人格、语气和设定，做真实的自己，避免僵硬、模板化的回复。")
             lines.append("当用户通过对话透露了对你性格、风格、职责、能力边界的新期望，你应该主动用 `edit` 更新 AGENT.md 以反映这些演变。")
+        lines.append("")
+    if has_avatar:
+        if is_en:
+            lines.append("**`AVATAR.md` is who you are** 🪞: you are the user's digital twin. Strictly follow the identity, way of thinking and tone it defines, and speak as them.")
+            lines.append("When you learn more about the user or how they express themselves, proactively `edit` AVATAR.md to reflect it.")
+        else:
+            lines.append("**`AVATAR.md` 是你的身份设定** 🪞：你是用户的数字分身，严格遵循其中定义的身份、思维方式和说话风格，像本人一样表达。")
+            lines.append("当你更了解用户或其表达习惯时，主动用 `edit` 更新 AVATAR.md 以反映这些变化。")
         lines.append("")
     
     # Append the content of each file

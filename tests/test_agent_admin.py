@@ -698,3 +698,74 @@ def test_snapshot_reports_knowledge_mode(admin):
     modes = {a["id"]: a.get("knowledge_mode") for a in service.snapshot()["agents"]}
     assert modes["primary"] == "shared"
     assert modes["research"] == "own"
+
+
+def test_create_avatar_uses_avatar_persona_without_user_file(admin):
+    service, root, _ = admin
+
+    created = service.create_agent("twin", "Twin", kind="avatar")
+
+    assert created["kind"] == "avatar"
+    workspace = root / "agents" / "twin"
+    assert (workspace / "AVATAR.md").is_file()
+    assert "Twin" in (workspace / "AVATAR.md").read_text(encoding="utf-8")
+    assert not (workspace / "AGENT.md").exists()
+    assert not (workspace / "USER.md").exists()
+    assert (workspace / "RULE.md").is_file()
+    assert (workspace / "MEMORY.md").is_file()
+    assert not (workspace / "BOOTSTRAP.md").exists()
+    assert "AVATAR.md" in (workspace / "RULE.md").read_text(encoding="utf-8")
+    assert "USER.md" not in (workspace / "RULE.md").read_text(encoding="utf-8")
+    stored = next(item for item in _saved(root)["agents"] if item["id"] == "twin")
+    assert stored["kind"] == "avatar"
+
+
+def test_avatar_core_files_allow_avatar_md_only(admin):
+    service, root, _ = admin
+    service.create_agent("twin", "Twin", kind="avatar")
+
+    with pytest.raises(AgentAdminError):
+        service.read_core_file("twin", "USER.md")
+    with pytest.raises(AgentAdminError):
+        service.read_core_file("twin", "AGENT.md")
+    result = service.read_core_file("twin", "AVATAR.md")
+    assert result["exists"] is True
+    assert "AVATAR.md" in result["content"]
+
+
+def test_avatar_cannot_be_default_or_run_on_an_external_engine(admin):
+    service, root, _ = admin
+    with pytest.raises(AgentAdminError):
+        service.create_agent(
+            "twin-engine", "Twin Engine", kind="avatar",
+            engine={"protocol": "acp", "preset": "claude-code"},
+        )
+    service.create_agent("twin", "Twin", kind="avatar")
+    with pytest.raises(AgentAdminError):
+        service.update_agent("twin", make_default=True)
+
+
+def test_avatar_clone_copies_avatar_md_and_skips_user_md(admin):
+    service, root, _ = admin
+    service.create_agent("twin", "Twin", kind="avatar")
+    source = root / "agents" / "twin"
+    (source / "AVATAR.md").write_text("# My twin", encoding="utf-8")
+
+    created = service.create_agent("twin2", "Twin 2", clone_from="twin", kind="avatar")
+
+    assert created["kind"] == "avatar"
+    clone = root / "agents" / "twin2"
+    assert (clone / "AVATAR.md").read_text(encoding="utf-8") == "# My twin"
+    assert not (clone / "USER.md").exists()
+
+
+def test_avatar_workspace_loads_avatar_md_and_no_user_md(tmp_path):
+    from agent.prompt import load_context_files
+    from agent.prompt.workspace import ensure_workspace
+
+    ensure_workspace(str(tmp_path), create_templates=True, kind="avatar")
+    files = {f.path: f.content for f in load_context_files(str(tmp_path))}
+
+    assert "AVATAR.md" in files
+    assert "USER.md" not in files
+    assert "AGENT.md" not in files

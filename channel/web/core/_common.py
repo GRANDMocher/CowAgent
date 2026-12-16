@@ -37,7 +37,13 @@ from common.channel_registry import get_channel_manager
 from common.deployment import is_app_bundled
 from common.log import logger
 from common.utils import constant_time_equals
-from config import conf, get_data_root, get_device_dir, read_config_template
+from config import (
+    active_config_override_path,
+    conf,
+    get_data_root,
+    get_device_dir,
+    read_config_template,
+)
 
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg"}
@@ -122,7 +128,17 @@ def _read_config_file_for_write() -> dict:
     config-template.json — the very config the running process loaded. Starting
     from an empty dict would persist a file missing every template default
     (model, agent limits, ...), silently changing behavior after a restart.
+
+    个人管理请求（非默认模拟用户）重定向到该用户自己的覆盖文件，
+    返回空覆盖层即可，避免把默认值写进用户文件。
     """
+    override = active_config_override_path()
+    if override:
+        if os.path.exists(override):
+            with open(override, "r", encoding="utf-8-sig") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        return {}
     config_path = os.path.join(get_data_root(), "config.json")
     if os.path.exists(config_path):
         with open(config_path, "r", encoding="utf-8-sig") as f:
@@ -168,6 +184,11 @@ def _write_config_file_for_write(config_path: str, data: dict) -> None:
     deployment instead raises and never starts. Building the result beside the
     file and replacing it means a failed save leaves whatever was there before.
     """
+    # 个人管理请求写入该模拟用户自己的配置文件。
+    override = active_config_override_path()
+    if override:
+        config_path = override
+        os.makedirs(os.path.dirname(config_path) or ".", exist_ok=True)
     # Write through a symlinked config.json rather than replacing the link.
     config_path = os.path.realpath(config_path)
     # A unique temp name per save: the console handlers run on a thread pool
@@ -921,6 +942,25 @@ def _request_agent_id(source) -> str:
     if isinstance(value, (list, tuple)):
         value = value[0] if value else None
     return value or None
+
+
+def _request_user_id() -> Optional[str]:
+    """当前请求对应的模拟用户 ID；前端 fetch 包装器通过请求头传入。
+
+    之前的调用方/测试没有携带该头时返回 None，保持原有全局行为。
+    """
+    try:
+        env = getattr(web.ctx, "env", {}) or {}
+        uid = str(env.get("HTTP_X_COW_USER_ID") or "").strip()
+        if uid:
+            return uid
+        from urllib.parse import parse_qs
+
+        values = parse_qs(env.get("QUERY_STRING") or "").get("user_id") or []
+        uid = str(values[-1] if values else "").strip()
+        return uid or None
+    except Exception:
+        return None
 
 
 def _scoped_agent_id(source) -> str:

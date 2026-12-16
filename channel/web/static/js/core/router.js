@@ -23,6 +23,7 @@
 const ROUTE_PATHS = {
     chat:      '',
     artifacts: 'artifacts',
+    departments: 'team',
     agents:    'agents',
     config:    'settings',
     skills:    'skills',

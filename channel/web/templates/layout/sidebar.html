@@ -17,6 +17,22 @@
                 </div>
             </div>
 
+            <!-- 模拟用户切换（测试用）：展示当前用户、打开用户列表与添加用户。 -->
+            <div id="user-switcher-wrap" class="user-switcher-wrap">
+                <button type="button" id="user-switcher" class="user-switcher"
+                        onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-controls="user-menu" aria-expanded="false">
+                    <span class="user-switcher-icon"><i class="fas fa-user"></i></span>
+                    <span class="user-switcher-text">
+                        <span id="user-switcher-label" class="user-switcher-name"></span>
+                        <span id="user-switcher-sub" class="user-switcher-sub"></span>
+                    </span>
+                    <i class="fas fa-up-down user-switcher-chevron" aria-hidden="true"></i>
+                </button>
+                <button type="button" id="user-add-btn" class="user-add-btn" onclick="openUserAdd()">
+                    <i class="fas fa-user-plus"></i><span data-i18n="users_add">添加用户</span>
+                </button>
+            </div>
+
             <!-- Which device the console drives; opens the switcher. -->
             <div id="device-switcher-wrap" class="device-switcher-wrap">
                 <button type="button" id="instance-switcher" class="device-switcher" data-tooltip-pos="right" data-tip-float
@@ -32,6 +48,26 @@
 
             <!-- Navigation -->
             <nav id="sidebar-nav" class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+                <!-- Team Group -->
+                <div class="menu-group open" data-group="team">
+                    <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
+                        <i class="fas fa-chevron-right text-[10px] chevron"></i>
+                        <span data-i18n="nav_team">团队</span>
+                    </button>
+                    <div class="menu-group-items pl-2">
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
+                           data-view="departments">
+                            <i class="fas fa-sitemap item-icon text-xs w-5 text-center"></i>
+                            <span data-i18n="menu_departments">部门人员</span>
+                        </a>
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
+                           data-view="agents">
+                            <i class="fas fa-people-group item-icon text-xs w-5 text-center"></i>
+                            <span data-i18n="menu_agents">智能体</span>
+                        </a>
+                    </div>
+                </div>
+
                 <!-- Chat Group -->
                 <div class="menu-group open" data-group="chat">
                     <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
@@ -52,46 +88,39 @@
                     </div>
                 </div>
 
-                <!-- Management Group -->
-                <div class="menu-group open" data-group="manage">
+                <!-- Personal Management Group -->
+                <div class="menu-group open" data-group="personal_manage">
                     <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
                         <i class="fas fa-chevron-right text-[10px] chevron"></i>
-                        <span data-i18n="nav_manage">管理</span>
+                        <span data-i18n="nav_personal_manage">个人管理</span>
                     </button>
                     <div class="menu-group-items pl-2">
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="agents">
-                            <i class="fas fa-people-group item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_agents">智能体</span>
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]" data-view="config">
+                            <i class="fas fa-sliders item-icon text-xs w-5 text-center"></i><span data-i18n="menu_config">配置</span>
                         </a>
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="config">
-                            <i class="fas fa-sliders item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_config">配置</span>
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]" data-view="memory">
+                            <i class="fas fa-brain item-icon text-xs w-5 text-center"></i><span data-i18n="menu_memory">记忆</span>
                         </a>
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="skills">
-                            <i class="fas fa-bolt item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_skills">能力</span>
-                        </a>
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="memory">
-                            <i class="fas fa-brain item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_memory">记忆</span>
-                        </a>
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="knowledge">
-                            <i class="fas fa-book item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_knowledge">知识</span>
-                        </a>
-                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
-                           data-view="channels">
-                            <i class="fas fa-plug item-icon text-xs w-5 text-center"></i>
-                            <span data-i18n="menu_channels">集成</span>
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]" data-view="channels">
+                            <i class="fas fa-plug item-icon text-xs w-5 text-center"></i><span data-i18n="menu_channels">集成</span>
                         </a>
                     </div>
                 </div>
-
+                <!-- Team Management Group -->
+                <div class="menu-group open" data-group="team_manage">
+                    <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
+                        <i class="fas fa-chevron-right text-[10px] chevron"></i>
+                        <span data-i18n="nav_team_manage">团队管理</span>
+                    </button>
+                    <div class="menu-group-items pl-2">
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]" data-view="skills">
+                            <i class="fas fa-bolt item-icon text-xs w-5 text-center"></i><span data-i18n="menu_skills">能力</span>
+                        </a>
+                        <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]" data-view="knowledge">
+                            <i class="fas fa-book item-icon text-xs w-5 text-center"></i><span data-i18n="menu_knowledge">知识</span>
+                        </a>
+                    </div>
+                </div>
                 <!-- Monitor Group -->
                 <div class="menu-group open" data-group="monitor">
                     <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
@@ -175,6 +204,11 @@
                     <span class="color-theme-name" data-i18n="theme_add">自定义主题…</span>
                 </button>
             </div>
+        </div>
+        <!-- 用户切换菜单：放在侧边栏外，避免被 overflow 裁切；users.js 负责定位。 -->
+        <div id="user-menu" class="instance-menu hidden" role="menu" aria-labelledby="user-switcher">
+            <div class="instance-menu-head" data-i18n="users_switch">切换用户</div>
+            <div id="user-menu-list"></div>
         </div>
         <!-- Device switcher menu. Outside the sidebar so its overflow can't
              clip it; instances.js places it. -->

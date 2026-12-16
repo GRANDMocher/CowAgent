@@ -34,7 +34,7 @@ from agent.tools.utils.url_safety import host_allowed
 # not even when the owner points a reference directory at them.
 _WORKSPACE_PRIVATE = (
     "memory", "guests", "system", "scheduler", "tmp", "runs", "users",
-    "AGENT.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md",
+    "AGENT.md", "AVATAR.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md",
     ".env", "mcp.json",
 )
 # Credential stores under the home directory.

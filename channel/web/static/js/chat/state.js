@@ -57,6 +57,14 @@ const _nativeFetch = window.fetch.bind(window);
 window.fetch = function(input, init) {
     init = init ? { ...init } : {};
     let url = typeof input === 'string' ? input : input.url;
+    // 个人管理设置（配置/记忆/集成）跟随左上角当前模拟用户：给同源请求带上
+    // X-Cow-User-Id，后端据此切换个人配置与数据归属。
+    if (typeof currentUserId === 'function' && typeof url === 'string' && url.startsWith('/')
+            && !url.startsWith('/share/')) {
+        const headers = new Headers(init.headers || (input && input.headers) || {});
+        if (!headers.has('X-Cow-User-Id')) headers.set('X-Cow-User-Id', currentUserId());
+        init.headers = headers;
+    }
     if (activeAgentId && typeof url === 'string' && url.startsWith('/')) {
         if (!/[?&]agent_id=/.test(url)) {
         const joiner = url.includes('?') ? '&' : '?';

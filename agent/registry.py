@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from common.utils import expand_path
 from common.deployment import is_app_bundled
+from agent.users import DEFAULT_USER_ID, valid_user_id
 
 
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -54,6 +55,12 @@ class AgentProfile:
     #: Built-in tools this Agent may call. Same shape as ``skills``: ``None``
     #: means all of them, a tuple is an explicit subset, () means none.
     tools: Optional[Tuple[str, ...]] = None
+    #: ``agent`` for a regular team member, ``avatar`` for the user's own
+    #: digital twin (persona in AVATAR.md, no USER.md).
+    kind: str = "agent"
+    #: 归属的模拟用户 ID（见 ``agent/users.py``）；旧配置没有该字段时
+    #: 默认属于 Mocher。
+    user_id: str = DEFAULT_USER_ID
 
     @property
     def workspace_path(self) -> Path:
@@ -86,6 +93,9 @@ class AgentProfile:
             data["engine"] = dict(self.engine)
         if self.tools is not None:
             data["tools"] = list(self.tools)
+        if self.kind != "agent":
+            data["kind"] = self.kind
+        data["user_id"] = self.user_id
         return data
 
 
@@ -120,6 +130,7 @@ def _asset_selection(
 
 
 ENGINE_PROTOCOLS = ("acp",)
+AGENT_KINDS = ("agent", "avatar")
 
 
 def _engine(raw: Mapping[str, Any], agent_id: str) -> Optional[Dict[str, Any]]:
@@ -184,6 +195,18 @@ def _profile_from_mapping(
     if avatar is not None and not isinstance(avatar, str):
         raise AgentRegistryError(f"agent '{agent_id}' avatar must be a string")
 
+    kind = raw.get("kind") or "agent"
+    if kind not in AGENT_KINDS:
+        raise AgentRegistryError(
+            f"agent '{agent_id}' kind must be one of {', '.join(AGENT_KINDS)}"
+        )
+
+    user_id = raw.get("user_id") if raw.get("user_id") is not None else DEFAULT_USER_ID
+    if not isinstance(user_id, str) or not user_id.strip() or not valid_user_id(user_id.strip()):
+        raise AgentRegistryError(
+            f"agent '{agent_id}' user_id must be a valid user id"
+        )
+
     return AgentProfile(
         id=agent_id,
         name=name.strip(),
@@ -197,6 +220,8 @@ def _profile_from_mapping(
         knowledge=_asset_selection(raw, agent_id, "knowledge"),
         engine=_engine(raw, agent_id),
         tools=_asset_selection(raw, agent_id, "tools"),
+        kind=kind,
+        user_id=user_id.strip(),
     )
 
 
@@ -310,6 +335,8 @@ class AgentRegistry:
             raise AgentRegistryError(f"default agent '{agent_id}' is disabled")
         if profile.is_external:
             raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
+        if profile.kind != "agent":
+            raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
 
     def get(self, agent_id: Optional[str] = None, require_enabled: bool = True) -> AgentProfile:
         with self._lock:
@@ -374,6 +401,8 @@ class AgentRegistry:
             profile = self.get(agent_id, require_enabled=True)
             if profile.is_external:
                 raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
+            if profile.kind != "agent":
+                raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
             self._default_agent_id = profile.id
 
     def remove(self, agent_id: str) -> AgentProfile:

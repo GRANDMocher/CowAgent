@@ -5,7 +5,13 @@
 // Everything below reads protected endpoints, so it waits for the auth gate:
 // fired before login it only collects 401s, and the login path never retries
 // it, which left the chat empty after signing in until the next reload.
-requestAuthGatedStart(loadAgentCatalog);
+requestAuthGatedStart(() => {
+    // 先取模拟用户清单，当前用户决定“智能体与分身”的归属过滤。
+    const usersReady = typeof loadUserCatalog === 'function'
+        ? loadUserCatalog().catch(() => {})
+        : Promise.resolve();
+    usersReady.then(loadAgentCatalog);
+});
 requestAuthGatedStart(() => {
     fetch('/config').then(r => r.json()).then(data => {
         if (data.status === 'success') {

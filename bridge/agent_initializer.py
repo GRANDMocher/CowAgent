@@ -160,7 +160,7 @@ class AgentInitializer:
         
         # Initialize workspace
         from agent.prompt import ensure_workspace, load_context_files, PromptBuilder
-        ensure_workspace(workspace_root, create_templates=True)
+        ensure_workspace(workspace_root, create_templates=True, kind=profile.kind)
         
         if session_id is None:
             logger.info(f"[AgentInitializer] Workspace initialized at: {workspace_root}")
