@@ -538,6 +538,7 @@ function refreshInstanceStatus() {
 function toggleInstanceMenu(e) {
     if (e) e.stopPropagation();
     if (instanceMenuOpen) return closeInstanceMenu();
+    if (typeof closeUserMenu === 'function') closeUserMenu();
     const menu = document.getElementById('instance-menu');
     const anchor = document.getElementById('instance-switcher');
     if (!menu || !anchor) return;

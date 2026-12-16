@@ -16,6 +16,7 @@ from typing import Dict, Iterable, List, Mapping, Optional
 from agent import team
 from agent.external.spec import keep_masked_env, masked_engine, normalise_engine
 from agent.registry import AgentProfile, AgentRegistry
+from agent.users import DEFAULT_USER_ID, user_exists
 from common.log import logger
 from common.utils import expand_path
 
@@ -440,9 +441,13 @@ class AgentAdminService:
         engine: Optional[Mapping] = None,
         kind: str = "agent",
         revision: str = None,
+        user_id: str = None,
     ) -> Dict:
         if kind not in ("agent", "avatar"):
             raise AgentAdminError("kind must be 'agent' or 'avatar'")
+        owner_id = str(user_id or "").strip() or DEFAULT_USER_ID
+        if not user_exists(self._load(), owner_id):
+            raise AgentAdminError(f"unknown user: {owner_id}")
         if kind == "avatar" and engine:
             raise AgentAdminError("a digital twin cannot run on an external engine")
         if knowledge_mode not in (None, "shared", "own"):
@@ -563,6 +568,7 @@ class AgentAdminService:
                     ),
                     engine=engine,
                     kind=kind,
+                    user_id=owner_id,
                 )
                 registry.upsert(profile)
                 profiles = self._explicit_profiles(settings, self._registry(settings))
@@ -715,6 +721,7 @@ class AgentAdminService:
                 engine=new_engine,
                 tools=new_tools,
                 kind=current.kind,
+                user_id=current.user_id,
             )
             if to_builtin:
                 # What CowAgent keeps there and an engine did not: its own
@@ -794,6 +801,15 @@ class AgentAdminService:
             workspace = profile.workspace_path
             if workspace == sanctioned and workspace.is_dir():
                 shutil.rmtree(workspace, ignore_errors=True)
+
+            # 团队-部门人员：把已删除的智能体从所属部门里移除，避免以后复用
+            # 同一个 ID 时继承旧部门归属。同样是尽力而为的清理。
+            try:
+                from agent import departments
+
+                departments.forget_member(settings, agent_id)
+            except Exception as e:
+                logger.warning(f"[AgentAdmin] department cleanup after delete failed: {e}")
 
             # Sweep the session-prefs store of anything still pointing at the
             # gone Agent: its own orphaned session overrides and its id lingering

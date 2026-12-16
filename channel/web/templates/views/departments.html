@@ -1,0 +1,67 @@
+                <!-- ====================================================== -->
+                <!-- VIEW: Team / Departments                                -->
+                <!-- ====================================================== -->
+                <div id="view-departments" class="view departments-view">
+                    <div class="departments-scroll">
+                        <div class="departments-page">
+                            <div class="departments-head">
+                                <div class="min-w-0">
+                                    <h2 class="departments-title" data-i18n="departments_title">部门人员</h2>
+                                    <p class="departments-desc" data-i18n="departments_desc">按部门管理团队中的智能体与分身</p>
+                                </div>
+                                <button type="button" id="department-create-btn" class="departments-primary-btn"
+                                        onclick="openDepartmentCreate()">
+                                    <i class="fas fa-plus text-[10px]"></i>
+                                    <span data-i18n="departments_create">新建部门</span>
+                                </button>
+                            </div>
+                            <div id="departments-list" class="departments-list"></div>
+                        </div>
+                    </div>
+
+                    <!-- 新建部门弹窗 -->
+                    <div id="department-create-overlay" class="agent-modal hidden"
+                         onclick="if(event.target===this) closeDepartmentCreate()">
+                        <div class="agent-modal-card" role="dialog" aria-modal="true" aria-labelledby="department-create-title">
+                            <h3 id="department-create-title" class="agent-modal-title" data-i18n="departments_create">新建部门</h3>
+                            <div class="agent-modal-body">
+                                <div class="agent-field">
+                                    <label class="agent-field-label" for="department-create-name" data-i18n="departments_name">部门名称</label>
+                                    <input id="department-create-name" type="text" maxlength="40"
+                                           class="agent-input"
+                                           data-i18n-placeholder="departments_name_placeholder"
+                                           placeholder="例如：研发部">
+                                </div>
+                                <p id="department-create-status" class="agent-field-hint agent-status-error" style="min-height:16px"></p>
+                            </div>
+                            <div class="agent-modal-foot">
+                                <button type="button" onclick="closeDepartmentCreate()"
+                                        class="agent-btn agent-btn-text" data-i18n="cancel">取消</button>
+                                <button type="button" id="department-create-submit" onclick="submitDepartmentCreate()"
+                                        class="agent-btn agent-btn-primary" data-i18n="departments_create">新建部门</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 添加人员弹窗（从当前用户的智能体与分身中选择） -->
+                    <div id="department-add-members-overlay" class="agent-modal hidden"
+                         onclick="if(event.target===this) closeDepartmentAddMembers()">
+                        <div class="agent-modal-card agent-modal-card-wide" role="dialog" aria-modal="true"
+                             aria-labelledby="department-add-members-title">
+                            <h3 id="department-add-members-title" class="agent-modal-title">添加人员</h3>
+                            <div class="agent-modal-body">
+                                <p class="departments-modal-hint" data-i18n="departments_add_members_hint">
+                                    选择要加入该部门的智能体或分身；已属于其他部门的人员会移入当前部门。
+                                </p>
+                                <div id="department-add-members-list" class="departments-pick-list"></div>
+                                <p id="department-add-members-status" class="agent-field-hint agent-status-error" style="min-height:16px"></p>
+                            </div>
+                            <div class="agent-modal-foot">
+                                <button type="button" onclick="closeDepartmentAddMembers()"
+                                        class="agent-btn agent-btn-text" data-i18n="cancel">取消</button>
+                                <button type="button" id="department-add-members-submit" onclick="submitDepartmentAddMembers()"
+                                        class="agent-btn agent-btn-primary" data-i18n="departments_add_members_confirm">添加</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>

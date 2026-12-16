@@ -12,6 +12,7 @@
 const MENU_BUILTINS = {
     chat:      { icon: 'fa-message',          label: 'menu_chat' },
     artifacts: { icon: 'fa-layer-group',      label: 'menu_artifacts' },
+    departments: { icon: 'fa-sitemap',        label: 'menu_departments' },
     agents:    { icon: 'fa-people-group',     label: 'menu_agents' },
     config:    { icon: 'fa-sliders',          label: 'menu_config' },
     skills:    { icon: 'fa-bolt',             label: 'menu_skills' },
@@ -24,13 +25,14 @@ const MENU_BUILTINS = {
 
 // The built-in menu, as sidebar.html draws it before any script runs.
 const MENU_DEFAULT = [
+    { id: 'team',    views: ['departments', 'agents'] },
     { id: 'chat',    views: ['chat', 'tasks', 'artifacts'] },
-    { id: 'manage',  views: ['agents', 'config', 'skills', 'memory', 'knowledge', 'channels'] },
+    { id: 'manage',  views: ['config', 'skills', 'memory', 'knowledge', 'channels'] },
     { id: 'monitor', views: ['logs'] },
 ];
 // Built-in pages that start hidden, so only the menu editor offers them.
 const MENU_DEFAULT_HIDDEN = new Set(['artifacts']);
-const MENU_GROUP_LABELS = { chat: 'nav_chat', manage: 'nav_manage', monitor: 'nav_monitor' };
+const MENU_GROUP_LABELS = { team: 'nav_team', chat: 'nav_chat', manage: 'nav_manage', monitor: 'nav_monitor' };
 // Pages a menu must always lead to; mirrors REQUIRED_VIEWS in api/menu.py.
 const MENU_REQUIRED = ['chat', 'config'];
 // Artifacts that can be a page of the menu; mirrors MENU_KINDS in api/menu.py.
@@ -67,6 +69,19 @@ function _menuDefaultItem(view) {
     return Object.assign(menuBuiltinItem(view), { hidden: MENU_DEFAULT_HIDDEN.has(view) });
 }
 
+function _menuEnsureGroup(doc, id, index) {
+    let group = doc.groups.find(g => g.id === id);
+    if (!group) {
+        group = { id: id, title: '', items: [] };
+        if (typeof index === 'number' && index >= 0 && index <= doc.groups.length) {
+            doc.groups.splice(index, 0, group);
+        } else {
+            doc.groups.push(group);
+        }
+    }
+    return group;
+}
+
 /** The menu to draw: the saved one, plus any page this version added since. */
 function menuMerge(saved) {
     if (!saved || !Array.isArray(saved.groups) || !saved.groups.length) {
@@ -78,13 +93,35 @@ function menuMerge(saved) {
             items: (g.items || []).map(i => Object.assign({}, i)),
         })),
     };
+    // 团队分组放在最上方；旧菜单里还在“管理”下的智能体统一迁入团队。
+    const team = _menuEnsureGroup(doc, 'team', 0);
+    const teamViews = ['departments', 'agents'];
+    const captured = {};
+    teamViews.forEach(view => {
+        let found = null;
+        doc.groups.forEach(group => {
+            group.items = group.items.filter(item => {
+                if (item.type === 'builtin' && item.view === view) {
+                    if (!found) found = item;
+                    return false;
+                }
+                return true;
+            });
+        });
+        captured[view] = found || _menuDefaultItem(view);
+    });
+    team.items = [captured.departments, captured.agents, ...team.items];
     const present = new Set();
     doc.groups.forEach(g => g.items.forEach(i => { if (i.type === 'builtin') present.add(i.view); }));
-    MENU_DEFAULT.forEach(def => def.views.forEach(view => {
-        if (present.has(view)) return;
-        const home = doc.groups.find(g => g.id === def.id) || doc.groups[doc.groups.length - 1];
-        home.items.push(_menuDefaultItem(view));
-    }));
+    MENU_DEFAULT.forEach(def => {
+        if (def.id === 'team') return;
+        def.views.forEach(view => {
+            if (present.has(view)) return;
+            const home = doc.groups.find(g => g.id === def.id) || doc.groups[doc.groups.length - 1];
+            home.items.push(_menuDefaultItem(view));
+            present.add(view);
+        });
+    });
     return doc;
 }
 

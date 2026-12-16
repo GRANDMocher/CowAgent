@@ -279,6 +279,7 @@ class AgentsHandler:
                     engine=body.get("engine") or None,
                     kind=body.get("kind") or "agent",
                     revision=revision,
+                    user_id=body.get("user_id") or None,
                 )
             elif action == "update":
                 updates = {

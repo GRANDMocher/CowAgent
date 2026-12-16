@@ -25,6 +25,23 @@ function enabledAgents() {
     return agentCatalog.filter(a => a.enabled);
 }
 
+// 每个智能体和分身都归属一个模拟用户（旧数据/未设置时归 Mocher）。
+function agentOwnerId(agent) {
+    return (agent && agent.user_id) || (typeof DEFAULT_USER_ID !== 'undefined' ? DEFAULT_USER_ID : 'HumanUserMocher');
+}
+
+function agentBelongsToCurrentUser(agent) {
+    if (!agent) return false;
+    if (typeof currentUserId !== 'function') return true;
+    return agentOwnerId(agent) === currentUserId();
+}
+
+// 当前模拟用户可见的智能体与分身集合。
+function visibleAgentCatalog() {
+    if (typeof currentUserId !== 'function') return agentCatalog.slice();
+    return agentCatalog.filter(a => agentBelongsToCurrentUser(a));
+}
+
 /* An uploaded avatar reuses the same URL every time, so the browser would keep
    serving the stale bytes. The roster revision only moves when the roster's
    *content* changes, and re-uploading over an existing image leaves the field as
@@ -136,15 +153,17 @@ function loadAgentCatalog() {
                 activeAgentId = defaultAgentId;
                 localStorage.setItem('cow_active_agent', activeAgentId);
             }
-            if (!selectedAdminAgentId || !agentCatalog.some(a => a.id === selectedAdminAgentId)) {
+            const visible = visibleAgentCatalog();
+            if (!selectedAdminAgentId || !visible.some(a => a.id === selectedAdminAgentId)) {
                 selectedAdminAgentId = '';
             }
-            // Two-pane workbench: on a wide screen, land on the first Agent so the
-            // right pane is never a blank placeholder. On a phone the list shows
-            // first (the detail is a sheet), so leave nothing selected there.
+            // Two-pane workbench: on a wide screen, land on the first visible
+            // Agent for the current user so the right pane is never blank. On a
+            // phone the list shows first (the detail is a sheet), so leave
+            // nothing selected there.
             if (!selectedAdminAgentId && currentView === 'agents'
-                    && agentCatalog.length && window.innerWidth > 900) {
-                openAgentDetail((enabledAgents()[0] || agentCatalog[0]).id);
+                    && visible.length && window.innerWidth > 900) {
+                openAgentDetail((visible.filter(a => a.enabled)[0] || visible[0]).id);
                 return data;
             }
             renderAgentsGrid();
@@ -160,6 +179,10 @@ function loadAgentCatalog() {
             // A name or avatar may have changed; keep faces already on screen in
             // sync with the roster instead of only new bubbles.
             refreshBubbleAvatars();
+            // 团队-部门人员页的成员来自这份清单；创建/删除/改名后同步重绘。
+            if (currentView === 'departments' && typeof renderDepartmentsView === 'function') {
+                renderDepartmentsView();
+            }
             return data;
         })
         .catch(err => {
@@ -175,7 +198,7 @@ function agentKind(agent) {
 }
 
 function agentsOfKind(kind) {
-    return agentCatalog.filter(a => agentKind(a) === kind);
+    return visibleAgentCatalog().filter(a => agentKind(a) === kind);
 }
 
 const agentGroupCollapsed = {
@@ -237,6 +260,8 @@ function renderAgentsGrid() {
 }
 
 function openAgentDetail(agentId) {
+    const agent = findAgent(agentId);
+    if (!agent || !agentBelongsToCurrentUser(agent)) return;
     selectedAdminAgentId = agentId;
     document.getElementById('agent-detail')?.classList.remove('hidden');
     renderAgentsGrid();
@@ -245,7 +270,6 @@ function openAgentDetail(agentId) {
     // carrying over whichever file/view mode was left selected for the
     // previous one. A twin opens on AVATAR.md instead of AGENT.md.
     const fileDd = document.getElementById('agent-core-file');
-    const agent = findAgent(agentId);
     if (fileDd) fileDd._ddValue = agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md';
     setAgentCoreViewMode('edit');
     loadAgentCoreFile();
@@ -416,6 +440,7 @@ function renderAgentDetail() {
         </div>`;
     const isDefault = agent.id === defaultAgentId;
     const external = !!agent.engine;
+    const ownerText = typeof userLabel === 'function' ? userLabel(agentOwnerId(agent)) : agentOwnerId(agent);
     const runtimeFields = external ? `
         <div class="agent-field">
             ${fieldLabelWithTip(t('agents_engine'), t('agents_engine_hint'))}
@@ -462,6 +487,10 @@ function renderAgentDetail() {
         <div class="agent-field">
             <label class="agent-field-label">${escapeHtml(t('agents_name'))}</label>
             <input id="agent-edit-name" value="${escapeHtml(agent.name)}" class="agent-input">
+        </div>
+        <div class="agent-field">
+            <label class="agent-field-label">${escapeHtml(t('agents_owner'))}</label>
+            <div class="agent-input-locked">${escapeHtml(ownerText)}</div>
         </div>
         <div class="agent-field">
             ${fieldLabelWithTip(t('agents_description'), t('agents_description_hint'))}
@@ -1357,7 +1386,8 @@ function openAgentCreateForm(kind) {
         // avatar + name; "blank" (no clone) has no face. An Agent on an
         // external engine has no persona or skills here to copy.
         const opts = [{ value: '', label: t('agents_clone_none') }].concat(
-            enabledAgents().filter(a => !a.engine && agentKind(a) === _createKind).map(a => ({
+            enabledAgents().filter(a => !a.engine && agentKind(a) === _createKind
+                && agentBelongsToCurrentUser(a)).map(a => ({
                 value: a.id,
                 label: a.name || a.id,
                 agent: a,
@@ -1425,6 +1455,21 @@ document.addEventListener('click', (e) => {
     }
 });
 
+// 切换模拟用户后刷新管理页：选中项不属于当前用户时关闭详情，必要时自动选中
+// 当前用户自己的第一个智能体。
+function refreshAgentViewForCurrentUser() {
+    const visible = visibleAgentCatalog();
+    if (selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) {
+        closeAgentDetail();
+    } else {
+        renderAgentsGrid();
+        if (selectedAdminAgentId) renderAgentDetail();
+    }
+    if (currentView === 'agents' && !selectedAdminAgentId && visible.length && window.innerWidth > 900) {
+        openAgentDetail((visible.filter(a => a.enabled)[0] || visible[0]).id);
+    }
+}
+
 function createAgentWorkspace() {
     const name = document.getElementById('agent-create-name').value.trim();
     const status = document.getElementById('agent-create-status');
@@ -1450,6 +1495,7 @@ function createAgentWorkspace() {
         description: document.getElementById('agent-create-description')?.value.trim() || '',
         kind: _createKind,
         revision: rosterRevision,
+        user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
     };
     const engineChoice = _createKind === 'avatar' ? ENGINE_BUILTIN : createEngineChoice();
     if (engineChoice !== ENGINE_BUILTIN) {

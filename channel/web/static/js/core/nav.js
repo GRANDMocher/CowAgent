@@ -9,7 +9,8 @@
 const VIEW_META = {
     chat:     { group: 'nav_chat',    page: 'menu_chat' },
     artifacts:{ group: 'nav_chat',    page: 'menu_artifacts', nav: 'chat' },
-    agents:   { group: 'nav_manage',  page: 'menu_agents' },
+    departments:{ group: 'nav_team',  page: 'menu_departments' },
+    agents:   { group: 'nav_team',    page: 'menu_agents' },
     config:   { group: 'nav_manage',  page: 'menu_config' },
     skills:   { group: 'nav_manage',  page: 'menu_skills' },
     memory:   { group: 'nav_manage',  page: 'menu_memory' },
@@ -211,6 +212,7 @@ function navigateTo(viewId, tab) {
 
     // Lazy-load view data
     if (viewId === 'config') { loadConfigView(); switchConfigTab(tab || 'basic'); }
+    else if (viewId === 'departments') { loadDepartments(); }
     else if (viewId === 'skills') { resetSkillViewer(); loadSkillsView(); switchSkillsTab(tab || 'skills'); }
     else if (viewId === 'memory') {
         memoryEditor.forget();

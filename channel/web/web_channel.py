@@ -34,6 +34,7 @@ from channel.web.api.chat import (  # noqa: F401
 from channel.web.api.config import ConfigHandler, ExternalApiHandler  # noqa: F401
 from channel.web.api.bash_settings import BashSettingsHandler  # noqa: F401
 from channel.web.api.browser_settings import BrowserSettingsHandler  # noqa: F401
+from channel.web.api.departments import DepartmentsHandler  # noqa: F401
 from channel.web.api.devices import (  # noqa: F401
     AuthPairHandler, DeviceHandler, DeviceSelfHandler, DevicesHandler, DevicesRevokeOthersHandler,
     PairingHandler, PairingStatusHandler, WellKnownHandler,
@@ -98,6 +99,7 @@ from channel.web.api.themes import (  # noqa: F401
 from channel.web.api.update import (  # noqa: F401
     UpdateCheckHandler, UpdateStartHandler, UpdateStatusHandler, VersionHandler,
 )
+from channel.web.api.users import UsersHandler  # noqa: F401
 from channel.web.api.workspace import (  # noqa: F401
     ProjectBrowseHandler, ProjectCreateHandler, ProjectManageHandler,
     ProjectOrderHandler, ProjectSelectHandler, ProjectsHandler,
@@ -224,6 +226,8 @@ URLS = (
     '/api/approvals', 'ApprovalsHandler',
     '/api/approvals/(\\d+)/decide', 'ApprovalDecideHandler',
     '/api/agents', 'AgentsHandler',
+    '/api/users', 'UsersHandler',
+    '/api/departments', 'DepartmentsHandler',
     '/api/agents/([^/]+)/avatar', 'AgentAvatarHandler',
     '/api/agents/([^/]+)/files/([^/]+)', 'AgentCoreFileHandler',
     '/api/sessions', 'SessionsHandler',
@@ -252,7 +256,7 @@ URLS = (
     # can ever shadow an API route above -- which is also why the
     # settings view is /settings and not /config, a path the config
     # API already owns.
-    '/(?:agents|artifacts|settings|skills|memory|knowledge|integrations|channels|scheduler|logs)'
+    '/(?:agents|team|artifacts|settings|skills|memory|knowledge|integrations|channels|scheduler|logs)'
     '(?:/[a-z]+)?/?', 'ChatHandler',
     # A page the user put in the menu: /m/<item id>.
     '/m/[A-Za-z0-9_-]{1,40}/?', 'ChatHandler',

@@ -10,6 +10,8 @@ chardet>=5.1.0
 Pillow
 python-dotenv>=1.0.0
 PyYAML>=6.0
+# 模拟用户的默认 ID 生成：HumanUser + 用户名拼音（首字母大写）
+pypinyin>=0.50
 croniter>=2.0.0
 # zoneinfo is stdlib from 3.9; Windows has no system tz database
 backports.zoneinfo; python_version < "3.9"
