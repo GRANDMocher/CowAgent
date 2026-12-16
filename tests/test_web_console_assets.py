@@ -133,6 +133,49 @@ def test_the_handler_actually_serves_the_nested_script_paths():
             assert "javascript" in content_type, (script, content_type)
 
 
+def test_the_handler_serves_logos_as_svg_xml():
+    """Windows 的 mimetypes 会把 .svg 猜成 image/svg，浏览器拒绝渲染；
+    引擎下拉里的图标依赖正确的 image/svg+xml。"""
+    import types
+    from unittest.mock import patch
+
+    import channel.web.api.pages as pages_api
+
+    sent = []
+    with patch.object(pages_api.web, "header",
+                      lambda name, value=None: sent.append((name.lower(), value))), \
+            patch.object(pages_api.web, "ctx", types.SimpleNamespace(
+                get=lambda *a, **k: {})):
+        body = pages_api.AssetsHandler().GET("logos/cowagent.svg")
+    assert body
+    headers = dict(sent)
+    assert headers.get("content-type") == "image/svg+xml"
+    # Content-Type 参与 ETag：否则修正响应头后，浏览器仍会收到 304
+    # 并继续使用缓存里的旧 MIME 响应。
+    assert "image-svg-xml" in headers.get("etag", "")
+
+
+def test_the_handler_serves_fonts_with_a_font_content_type():
+    """字体扩展名在 Windows 上 mimetypes 灰不出类型，不能被当成 None 或
+    404，否则 Font Awesome 图标全部变成带叉方框。"""
+    import types
+    from unittest.mock import patch
+
+    import channel.web.api.pages as pages_api
+
+    sent = []
+    with patch.object(pages_api.web, "header",
+                      lambda name, value=None: sent.append((name.lower(), value))), \
+            patch.object(pages_api.web, "ctx", types.SimpleNamespace(
+                get=lambda *a, **k: {})):
+        body = pages_api.AssetsHandler().GET(
+            "vendor/fontawesome/webfonts/fa-solid-900.woff2")
+    assert body
+    headers = dict(sent)
+    assert headers.get("content-type") == "font/woff2"
+    assert "font-woff2" in headers.get("etag", "")
+
+
 def test_the_handler_serves_the_assembled_page():
     """ChatHandler answers with the assembled shell, not the raw file: the raw
     chat.html is include markers, which a browser renders as nothing."""

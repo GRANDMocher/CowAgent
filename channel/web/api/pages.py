@@ -75,6 +75,19 @@ class ChatHandler:
         return html
 
 
+# 明确固定的 Content-Type：Windows 注册表会让 mimetypes 把 .svg 猜成
+# `image/svg`（缺少 `+xml`），而字体扩展名在部分系统上直接猜成 None；
+# 控制台用到的类型不依赖平台猜测。
+_CONTENT_TYPES = {
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf',
+    '.eot': 'application/vnd.ms-fontobject',
+}
+
+
 class AssetsHandler:
     def GET(self, file_path):  # 修改默认参数
         try:
@@ -103,20 +116,22 @@ class AssetsHandler:
                 logger.debug(f"Static file not found: {full_path}")
                 raise web.notfound()
 
-            # 设置正确的Content-Type
-            content_type = mimetypes.guess_type(full_path)[0]
-            if content_type:
-                web.header('Content-Type', content_type)
-            else:
-                # 默认为二进制流
-                web.header('Content-Type', 'application/octet-stream')
+            # 设置正确的Content-Type；未识别的扩展名回退为二进制流。
+            ext = os.path.splitext(full_path)[1].lower()
+            content_type = (_CONTENT_TYPES.get(ext)
+                            or mimetypes.guess_type(full_path)[0]
+                            or 'application/octet-stream')
+            web.header('Content-Type', content_type)
 
             # Without a validator a browser has nothing to cache on, so the
             # console re-downloaded every script, stylesheet, font and logo on
             # every reload. The ETag lets it ask instead, and a hit costs one
             # header rather than the file.
             info = os.stat(full_path)
-            etag = '"%x-%x"' % (info.st_mtime_ns, info.st_size)
+            # ETag 必须跟随Content-Type：同一个文件被修正过响应头后，
+            # 旧 ETag 会让浏览器继续用 304 复用缓存的错误 MIME 响应。
+            type_tag = content_type.replace('/', '-').replace('+', '-')
+            etag = '"%x-%x-%s"' % (info.st_mtime_ns, info.st_size, type_tag)
             web.header('ETag', etag)
             # ctx fields are read defensively: this handler is also driven
             # directly, outside a live request, where ctx is empty.
