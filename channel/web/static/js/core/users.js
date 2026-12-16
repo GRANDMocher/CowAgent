@@ -6,6 +6,7 @@ const DEFAULT_USER_ID = 'HumanUserMocher';
 const DEFAULT_USER_NAME = 'Mocher';
 const CURRENT_USER_KEY = 'cow_current_user_id';
 let userCatalog = [{ id: DEFAULT_USER_ID, name: DEFAULT_USER_NAME }];
+let userCatalogLoaded = false;
 let userMenuOpen = false;
 
 function userById(userId) {
@@ -37,6 +38,7 @@ function loadUserCatalog() {
             if (data.status !== 'success') throw new Error(data.message || 'Failed to load users');
             const list = Array.isArray(data.users) ? data.users.filter(u => u && u.id) : [];
             if (list.length) userCatalog = list;
+            userCatalogLoaded = true;
             if (!userById(currentUserId())) {
                 localStorage.setItem(CURRENT_USER_KEY, DEFAULT_USER_ID);
             }

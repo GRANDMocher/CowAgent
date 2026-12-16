@@ -102,6 +102,43 @@ def test_create_agent_rejects_unknown_user(settings, tmp_path):
         service.create_agent("stranger", "Stranger", user_id="HumanUserNobody")
 
 
+def test_only_owner_can_modify_agent_and_avatar(settings, tmp_path):
+    users.add_user(settings, "张三")
+    service = AgentAdminService(str(tmp_path / "config.json"), settings=settings)
+    service.create_agent("research", "Research", user_id="HumanUserMocher")
+    service.create_agent("twin", "Twin", kind="avatar", user_id="HumanUserZhangSan")
+
+    # 自己可以修改自己的智能体与分身。
+    updated = service.update_agent(
+        "research", description="我的智能体", user_id="HumanUserMocher"
+    )
+    assert updated["description"] == "我的智能体"
+
+    # 其他人的智能体、分身都不能修改或删除。
+    for agent_id, intruder in (
+        ("research", "HumanUserZhangSan"),
+        ("twin", "HumanUserMocher"),
+    ):
+        with pytest.raises(AgentAdminError):
+            service.update_agent(
+                agent_id, description="越权", user_id=intruder
+            )
+        with pytest.raises(AgentAdminError):
+            service.delete_agent(agent_id, user_id=intruder)
+    with pytest.raises(AgentAdminError):
+        service.set_knowledge_mode("research", "own", user_id="HumanUserZhangSan")
+    with pytest.raises(AgentAdminError):
+        service.write_core_file(
+            "research", "AGENT.md", "x", "", user_id="HumanUserZhangSan"
+        )
+
+    # 分身的归属用户本人可以修改。
+    own_twin = service.update_agent(
+        "twin", description="我的分身", user_id="HumanUserZhangSan"
+    )
+    assert own_twin["description"] == "我的分身"
+
+
 def test_users_handler_lists_and_creates(settings):
     import channel.web.api.users as users_api
 

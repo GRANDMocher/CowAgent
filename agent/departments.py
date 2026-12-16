@@ -1,8 +1,9 @@
 """部门与人员归属：团队里的部门清单保存在 ``agents/departments.json``。
 
-每个部门归属于一个模拟用户（``user_id``），成员是当前用户名下的智能体或
-分身 ID。同一个成员只属于一个部门：把已属于其他部门的人员添加到新部门时，
-会从原部门移出，避免一个人同时挂在多个部门下。
+部门清单是全局共享的：所有模拟用户都能看到完整名单并参与维护。成员是
+模拟用户 ID（如 ``HumanUserMocher``），而不是智能体或分身。同一个成员只
+属于一个部门：把已属于其他部门的人添加到新部门时，会从原部门移出，避免
+一个人同时挂在多个部门下。``user_id`` 记录创建者，仅用于追溯。
 """
 
 from __future__ import annotations
@@ -57,9 +58,9 @@ def _clean_department(item: Any) -> Optional[Dict[str, Any]]:
     raw_members = item.get("members")
     if isinstance(raw_members, list):
         for raw in raw_members:
-            agent_id = str(raw or "").strip()
-            if agent_id and agent_id not in members:
-                members.append(agent_id)
+            member_id = str(raw or "").strip()
+            if valid_user_id(member_id) and member_id not in members:
+                members.append(member_id)
     return {"id": dept_id, "name": name, "user_id": user_id, "members": members}
 
 
@@ -113,33 +114,27 @@ def _owned_user_id(user_id: Optional[str]) -> str:
     return uid
 
 
-def _find(departments: List[Dict[str, Any]], dept_id: str, user_id: Optional[str]) -> Dict[str, Any]:
+def _find(departments: List[Dict[str, Any]], dept_id: str) -> Dict[str, Any]:
     target = str(dept_id or "").strip()
     for dept in departments:
-        if dept["id"] != target:
-            continue
-        if user_id is not None and dept["user_id"] != user_id:
-            break
-        return dept
+        if dept["id"] == target:
+            return dept
     raise DepartmentStoreError(f"department not found: {target}")
 
 
 def list_departments(settings: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """所有用户的部门（按创建顺序）。"""
+    """所有部门（按创建顺序，对所有模拟用户共享）。"""
     return [_copy(dept) for dept in _read(settings)]
 
 
-def get_department(
-    settings: Mapping[str, Any], dept_id: str, user_id: Optional[str] = None
-) -> Dict[str, Any]:
-    uid = _owned_user_id(user_id) if user_id is not None else None
-    return _copy(_find(_read(settings), dept_id, uid))
+def get_department(settings: Mapping[str, Any], dept_id: str) -> Dict[str, Any]:
+    return _copy(_find(_read(settings), dept_id))
 
 
 def add_department(
     settings: Mapping[str, Any], name: str, user_id: str = DEFAULT_USER_ID
 ) -> Dict[str, Any]:
-    """新建部门；同一用户下部门名称不能重复。"""
+    """新建部门；部门名称在整个团队内不能重复。"""
     cleaned = _normalise_name(name)
     if not cleaned:
         raise DepartmentStoreError("department name is required")
@@ -148,7 +143,7 @@ def add_department(
     uid = _owned_user_id(user_id)
     with _lock:
         departments = _read(settings)
-        if any(d["user_id"] == uid and d["name"] == cleaned for d in departments):
+        if any(d["name"] == cleaned for d in departments):
             raise DepartmentStoreError(f"department already exists: {cleaned}")
         dept_id = _new_id()
         while any(d["id"] == dept_id for d in departments):
@@ -162,79 +157,51 @@ def add_department(
 def add_members(
     settings: Mapping[str, Any],
     dept_id: str,
-    agent_ids: Iterable[str],
-    user_id: Optional[str] = None,
+    member_ids: Iterable[str],
 ) -> Dict[str, Any]:
-    """把成员加入部门；已在其他部门的人会被移入当前部门。"""
-    uid = _owned_user_id(user_id) if user_id is not None else None
+    """把人员（模拟用户）加入部门；已在其他部门的人会被移入当前部门。"""
     incoming: List[str] = []
-    for raw in agent_ids or []:
-        agent_id = str(raw or "").strip()
-        if agent_id and agent_id not in incoming:
-            incoming.append(agent_id)
+    for raw in member_ids or []:
+        member_id = str(raw or "").strip()
+        if not valid_user_id(member_id):
+            raise DepartmentStoreError(f"invalid member id: {member_id!r}")
+        if member_id not in incoming:
+            incoming.append(member_id)
     if not incoming:
         raise DepartmentStoreError("at least one member is required")
     with _lock:
         departments = _read(settings)
-        target = _find(departments, dept_id, uid)
-        owner_id = target["user_id"]
+        target = _find(departments, dept_id)
         for dept in departments:
-            if dept is target or dept["user_id"] != owner_id:
+            if dept is target:
                 continue
             dept["members"] = [m for m in dept.get("members", []) if m not in incoming]
         members = list(target.get("members") or [])
-        for agent_id in incoming:
-            if agent_id not in members:
-                members.append(agent_id)
+        for member_id in incoming:
+            if member_id not in members:
+                members.append(member_id)
         target["members"] = members
         _write(settings, departments)
         return _copy(target)
 
 
-def remove_member(
-    settings: Mapping[str, Any],
-    dept_id: str,
-    agent_id: str,
-    user_id: Optional[str] = None,
-) -> Dict[str, Any]:
-    """把成员移出部门；成员不在该部门时保持原样。"""
-    uid = _owned_user_id(user_id) if user_id is not None else None
-    target_member = str(agent_id or "").strip()
+def remove_member(settings: Mapping[str, Any], dept_id: str, member_id: str) -> Dict[str, Any]:
+    """把人员移出部门；人员不在该部门时保持原样。"""
+    target_member = str(member_id or "").strip()
     if not target_member:
         raise DepartmentStoreError("member id is required")
     with _lock:
         departments = _read(settings)
-        target = _find(departments, dept_id, uid)
+        target = _find(departments, dept_id)
         target["members"] = [m for m in target.get("members", []) if m != target_member]
         _write(settings, departments)
         return _copy(target)
 
 
-def delete_department(
-    settings: Mapping[str, Any], dept_id: str, user_id: Optional[str] = None
-) -> None:
-    """删除部门；只移除部门本身，不会删除人员（智能体/分身）。"""
-    uid = _owned_user_id(user_id) if user_id is not None else None
+def delete_department(settings: Mapping[str, Any], dept_id: str) -> None:
+    """删除部门；只移除部门本身，不会删除成员。"""
     with _lock:
         departments = _read(settings)
-        target = _find(departments, dept_id, uid)
+        target = _find(departments, dept_id)
         remaining = [d for d in departments if d["id"] != target["id"]]
         _write(settings, remaining)
-
-
-def forget_member(settings: Mapping[str, Any], agent_id: str) -> int:
-    """智能体被删除后，把它从所有部门成员中移除；返回清理的部门数。"""
-    target = str(agent_id or "").strip()
-    if not target:
-        return 0
-    with _lock:
-        departments = _read(settings)
-        changed = 0
-        for dept in departments:
-            members = dept.get("members") or []
-            if target in members:
-                dept["members"] = [m for m in members if m != target]
-                changed += 1
-        if changed:
-            _write(settings, departments)
-        return changed

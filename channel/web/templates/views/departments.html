@@ -7,7 +7,7 @@
                             <div class="departments-head">
                                 <div class="min-w-0">
                                     <h2 class="departments-title" data-i18n="departments_title">部门人员</h2>
-                                    <p class="departments-desc" data-i18n="departments_desc">按部门管理团队中的智能体与分身</p>
+                                    <p class="departments-desc" data-i18n="departments_desc">按部门维护团队成员；所有用户都能看到完整名单，自己所在的部门会置顶</p>
                                 </div>
                                 <button type="button" id="department-create-btn" class="departments-primary-btn"
                                         onclick="openDepartmentCreate()">
@@ -43,7 +43,7 @@
                         </div>
                     </div>
 
-                    <!-- 添加人员弹窗（从当前用户的智能体与分身中选择） -->
+                    <!-- 添加人员弹窗（从模拟用户中选择） -->
                     <div id="department-add-members-overlay" class="agent-modal hidden"
                          onclick="if(event.target===this) closeDepartmentAddMembers()">
                         <div class="agent-modal-card agent-modal-card-wide" role="dialog" aria-modal="true"
@@ -51,7 +51,7 @@
                             <h3 id="department-add-members-title" class="agent-modal-title">添加人员</h3>
                             <div class="agent-modal-body">
                                 <p class="departments-modal-hint" data-i18n="departments_add_members_hint">
-                                    选择要加入该部门的智能体或分身；已属于其他部门的人员会移入当前部门。
+                                    选择要加入该部门的用户；已属于其他部门的人会移入当前部门。
                                 </p>
                                 <div id="department-add-members-list" class="departments-pick-list"></div>
                                 <p id="department-add-members-status" class="agent-field-hint agent-status-error" style="min-height:16px"></p>

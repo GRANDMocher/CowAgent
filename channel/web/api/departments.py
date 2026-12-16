@@ -1,19 +1,17 @@
 """部门人员接口：/api/departments。
 
-部门本身只保存名称、归属用户和成员 ID；成员合法性（只能添加当前用户名下
-的智能体或分身）在这里对照智能体清单校验。
+部门清单全局共享：任何已选定的模拟用户都能看到完整名单并维护部门。
+成员是模拟用户 ID；成员合法性在这里对照用户清单校验。
 """
 
 from __future__ import annotations
 
 import json
-import os
 
 import web
 
 from channel.web.core._common import _require_auth
 from common.log import logger
-from config import get_data_root
 
 
 def _settings():
@@ -26,21 +24,6 @@ def _load_departments():
     from agent import departments
 
     return departments
-
-
-def _agent_owner_map(settings) -> dict:
-    """当前智能体/分身的归属用户：agent_id -> user_id。"""
-    from agent.admin import AgentAdminService
-    from agent.users import DEFAULT_USER_ID
-
-    service = AgentAdminService(
-        os.path.join(get_data_root(), "config.json"), settings=settings
-    )
-    snapshot = service.snapshot()
-    return {
-        agent["id"]: agent.get("user_id") or DEFAULT_USER_ID
-        for agent in snapshot.get("agents", [])
-    }
 
 
 def _require_user(users_module, settings, user_id: str) -> str:
@@ -80,44 +63,33 @@ class DepartmentsHandler:
 
             user_id = body.get("user_id") or users_store.DEFAULT_USER_ID
 
+            # 当前操作者必须是一个存在的模拟用户（仅用于确认操作上下文，
+            # 部门本身对所有用户共享，不再按创建者隔离）。
+            uid = _require_user(users_store, settings, user_id)
+
             if action == "create":
-                uid = _require_user(users_store, settings, user_id)
                 dept = store.add_department(
                     settings, name=body.get("name", ""), user_id=uid
                 )
             elif action == "add_members":
-                uid = _require_user(users_store, settings, user_id)
                 dept_id = str(body.get("id") or "").strip()
-                raw_ids = body.get("agent_ids")
+                raw_ids = body.get("member_ids")
                 if not isinstance(raw_ids, list) or not raw_ids:
                     raise ValueError("at least one member is required")
-                owner_map = _agent_owner_map(settings)
-                agent_ids = []
+                member_ids = []
                 for raw in raw_ids:
-                    agent_id = str(raw or "").strip()
-                    if agent_id and agent_id not in agent_ids:
-                        agent_ids.append(agent_id)
-                for agent_id in agent_ids:
-                    if agent_id not in owner_map:
-                        raise ValueError(f"agent not found: {agent_id}")
-                    if owner_map[agent_id] != uid:
-                        raise ValueError(f"agent does not belong to this user: {agent_id}")
-                dept = store.add_members(
-                    settings, dept_id, agent_ids, user_id=uid
-                )
+                    member_id = _require_user(users_store, settings, str(raw or ""))
+                    if member_id not in member_ids:
+                        member_ids.append(member_id)
+                dept = store.add_members(settings, dept_id, member_ids)
             elif action == "remove_member":
-                uid = _require_user(users_store, settings, user_id)
                 dept = store.remove_member(
                     settings,
                     dept_id=str(body.get("id") or "").strip(),
-                    agent_id=str(body.get("agent_id") or "").strip(),
-                    user_id=uid,
+                    member_id=str(body.get("member_id") or "").strip(),
                 )
             elif action == "delete":
-                uid = _require_user(users_store, settings, user_id)
-                store.delete_department(
-                    settings, str(body.get("id") or "").strip(), user_id=uid
-                )
+                store.delete_department(settings, str(body.get("id") or "").strip())
                 dept = None
             else:
                 raise ValueError(f"unknown action: {action}")

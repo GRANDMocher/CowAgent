@@ -21,10 +21,6 @@ function findAgent(agentId) {
     return agentCatalog.find(a => a.id === agentId) || null;
 }
 
-function enabledAgents() {
-    return agentCatalog.filter(a => a.enabled);
-}
-
 // 每个智能体和分身都归属一个模拟用户（旧数据/未设置时归 Mocher）。
 function agentOwnerId(agent) {
     return (agent && agent.user_id) || (typeof DEFAULT_USER_ID !== 'undefined' ? DEFAULT_USER_ID : 'HumanUserMocher');
@@ -36,10 +32,62 @@ function agentBelongsToCurrentUser(agent) {
     return agentOwnerId(agent) === currentUserId();
 }
 
-// 当前模拟用户可见的智能体与分身集合。
+// 权限：自己的智能体与分身可修改、可使用；他人的智能体可查看、可使用；
+// 他人的分身只能查看，不能修改也不能使用。
+function canModifyAgent(agent) {
+    return agentBelongsToCurrentUser(agent);
+}
+
+function canUseAgent(agent) {
+    if (!agent) return false;
+    if (agentBelongsToCurrentUser(agent)) return true;
+    return agentKind(agent) === 'agent';
+}
+
+// 当前用户可使用的已启用清单：自己的智能体/分身 + 他人的智能体。
+function enabledAgents() {
+    return agentCatalog.filter(a => a.enabled && canUseAgent(a));
+}
+
+// 当前用户所在的部门（通常只有一个；兼容脏数据里的多个）。
+function currentUserDepartments() {
+    if (typeof departmentCatalog === 'undefined') return [];
+    const uid = typeof currentUserId === 'function' ? currentUserId() : '';
+    if (!uid) return [];
+    return departmentCatalog.filter(dept => Array.isArray(dept.members) && dept.members.includes(uid));
+}
+
+// “部门人员和智能体”中的人：当前用户所在部门的人员；不在部门时至少保留自己。
+function departmentPeople() {
+    const uid = typeof currentUserId === 'function' ? currentUserId() : '';
+    const deptByMember = new Map();
+    for (const dept of currentUserDepartments()) {
+        for (const memberId of dept.members || []) {
+            if (!deptByMember.has(memberId)) deptByMember.set(memberId, []);
+            deptByMember.get(memberId).push(dept.name);
+        }
+    }
+    const ids = Array.from(deptByMember.keys());
+    if (uid && !ids.includes(uid)) ids.unshift(uid);
+    return ids.map(id => {
+        const user = (typeof userById === 'function' && userById(id)) || { id, name: id };
+        const owned = agentCatalog.filter(agent => agentOwnerId(agent) === id);
+        return {
+            user,
+            departments: deptByMember.get(id) || [],
+            agents: owned.filter(agent => agentKind(agent) === 'agent'),
+            avatars: owned.filter(agent => agentKind(agent) === 'avatar'),
+        };
+    });
+}
+
+// 当前部门人员名下的全部智能体与分身（即本页可见清单）。
 function visibleAgentCatalog() {
-    if (typeof currentUserId !== 'function') return agentCatalog.slice();
-    return agentCatalog.filter(a => agentBelongsToCurrentUser(a));
+    const result = [];
+    for (const person of departmentPeople()) {
+        result.push(...person.agents, ...person.avatars);
+    }
+    return result;
 }
 
 /* An uploaded avatar reuses the same URL every time, so the browser would keep
@@ -136,7 +184,16 @@ function randomAgentId() {
 }
 
 function loadAgentCatalog() {
-    return fetch('/api/agents')
+    // 部门人员名单依赖用户清单与部门清单；直接打开智能体页时也要先拉取。
+    const usersReady = (typeof userCatalogLoaded !== 'undefined' && !userCatalogLoaded
+            && typeof loadUserCatalog === 'function')
+        ? Promise.resolve(loadUserCatalog()).catch(() => {})
+        : Promise.resolve();
+    const departmentsReady = typeof ensureDepartmentCatalog === 'function'
+        ? Promise.resolve(ensureDepartmentCatalog(true)).catch(() => {})
+        : Promise.resolve();
+    return Promise.all([usersReady, departmentsReady])
+        .then(() => fetch('/api/agents'))
         .then(r => r.json())
         .then(data => {
             if (data.status !== 'success') throw new Error(data.message || 'Failed to load Agents');
@@ -154,17 +211,8 @@ function loadAgentCatalog() {
                 localStorage.setItem('cow_active_agent', activeAgentId);
             }
             const visible = visibleAgentCatalog();
-            if (!selectedAdminAgentId || !visible.some(a => a.id === selectedAdminAgentId)) {
+            if (selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) {
                 selectedAdminAgentId = '';
-            }
-            // Two-pane workbench: on a wide screen, land on the first visible
-            // Agent for the current user so the right pane is never blank. On a
-            // phone the list shows first (the detail is a sheet), so leave
-            // nothing selected there.
-            if (!selectedAdminAgentId && currentView === 'agents'
-                    && visible.length && window.innerWidth > 900) {
-                openAgentDetail((visible.filter(a => a.enabled)[0] || visible[0]).id);
-                return data;
             }
             renderAgentsGrid();
             if (selectedAdminAgentId) renderAgentDetail();
@@ -179,10 +227,6 @@ function loadAgentCatalog() {
             // A name or avatar may have changed; keep faces already on screen in
             // sync with the roster instead of only new bubbles.
             refreshBubbleAvatars();
-            // 团队-部门人员页的成员来自这份清单；创建/删除/改名后同步重绘。
-            if (currentView === 'departments' && typeof renderDepartmentsView === 'function') {
-                renderDepartmentsView();
-            }
             return data;
         })
         .catch(err => {
@@ -197,14 +241,10 @@ function agentKind(agent) {
     return agent && agent.kind === 'avatar' ? 'avatar' : 'agent';
 }
 
-function agentsOfKind(kind) {
-    return visibleAgentCatalog().filter(a => agentKind(a) === kind);
-}
-
 const agentGroupCollapsed = {
-    agent: localStorage.getItem('cow_agents_group_agent_collapsed') === '1',
-    avatar: localStorage.getItem('cow_agents_group_avatar_collapsed') === '1',
+    people: localStorage.getItem('cow_agents_group_people_collapsed') === '1',
 };
+const AGENT_PERSON_EXPANDED_KEY = 'cow_agents_people_expanded';
 
 function applyAgentGroupState(kind) {
     const group = document.getElementById(`agents-group-${kind}`);
@@ -221,47 +261,135 @@ function toggleAgentGroup(kind) {
     applyAgentGroupState(kind);
 }
 
-function renderAgentsGrid() {
-    const renderGroup = (kind, gridId) => {
-        const grid = document.getElementById(gridId);
-        if (!grid) return;
-        const list = agentsOfKind(kind);
-        const count = document.getElementById(`agents-group-${kind}-count`);
-        if (count) count.textContent = String(list.length);
-        applyAgentGroupState(kind);
-        if (!list.length) {
-            grid.innerHTML = `<div class="text-sm text-slate-400 py-8 text-center">${escapeHtml(t(kind === 'avatar' ? 'agents_avatars_empty' : 'agents_empty'))}</div>`;
-            return;
-        }
-        grid.innerHTML = list.map(agent => {
-            const selected = agent.id === selectedAdminAgentId;
-            const desc = (agent.description || '').trim();
-            // Status chips float in the top-right corner so a "default" or
-            // "archived" card is exactly as tall as every other card.
-            const corner = agent.id === defaultAgentId
-                ? `<span class="agent-card-badge agent-chip-on">${escapeHtml(t('agents_default'))}</span>`
-                : (!agent.enabled ? `<span class="agent-card-badge">${escapeHtml(t('agents_archived'))}</span>` : '');
-            return `<div class="agent-card${selected ? ' selected' : ''}${agent.enabled ? '' : ' archived'}" onclick="openAgentDetail('${escapeHtml(agent.id)}')">
-                ${corner}
-                <div class="agent-card-top">
-                    ${agentAvatarHTML(agent, 32)}
-                    <div class="min-w-0 flex-1">
-                        <div class="agent-card-name truncate">${escapeHtml(agent.name)}${agent.engine
-                            ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent.id)}${escapeHtml(engineLabel(agent.engine))}</span>`
-                            : ''}</div>
-                        <div class="agent-card-desc">${desc ? escapeHtml(desc) : `<span class="agent-card-desc-empty">${escapeHtml(t('agents_no_desc'))}</span>`}</div>
-                </div>
-                </div>
-            </div>`;
-        }).join('');
+function _departmentPersonExpandedState() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(AGENT_PERSON_EXPANDED_KEY) || '{}');
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function isDepartmentPersonExpanded(userId) {
+    return !!_departmentPersonExpandedState()[userId];
+}
+
+function setDepartmentPersonExpanded(userId, expanded) {
+    const state = _departmentPersonExpandedState();
+    state[userId] = !!expanded;
+    try { localStorage.setItem(AGENT_PERSON_EXPANDED_KEY, JSON.stringify(state)); } catch (_) { /* 隐私模式 */ }
+}
+
+function toggleDepartmentPerson(userId) {
+    setDepartmentPersonExpanded(userId, !isDepartmentPersonExpanded(userId));
+    renderAgentsGrid();
+}
+
+function agentRosterCardHTML(agent) {
+    const selected = agent.id === selectedAdminAgentId;
+    const desc = (agent.description || '').trim();
+    const own = agentBelongsToCurrentUser(agent);
+    // 状态徽标固定在右上角，和其他卡片保持同样高度。
+    let corner = '';
+    if (agent.id === defaultAgentId) {
+        corner = `<span class="agent-card-badge agent-chip-on">${escapeHtml(t('agents_default'))}</span>`;
+    } else if (!agent.enabled) {
+        corner = `<span class="agent-card-badge">${escapeHtml(t('agents_archived'))}</span>`;
+    } else if (!own && agentKind(agent) === 'avatar') {
+        corner = `<span class="agent-card-badge">${escapeHtml(t('agents_unusable'))}</span>`;
+    }
+    return `<div class="agent-card${selected ? ' selected' : ''}${agent.enabled ? '' : ' archived'}" onclick="openAgentDetail('${escapeHtml(agent.id)}')">
+        ${corner}
+        <div class="agent-card-top">
+            ${agentAvatarHTML(agent, 32)}
+            <div class="min-w-0 flex-1">
+                <div class="agent-card-name truncate">${escapeHtml(agent.name)}${agent.engine
+                    ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent.id)}${escapeHtml(engineLabel(agent.engine))}</span>`
+                    : ''}</div>
+                <div class="agent-card-desc">${desc ? escapeHtml(desc) : `<span class="agent-card-desc-empty">${escapeHtml(t('agents_no_desc'))}</span>`}</div>
+            </div>
+        </div>
+    </div>`;
+}
+
+function renderDepartmentPersonHTML(person, meId) {
+    const { user, departments, agents, avatars } = person;
+    const isMe = user.id === meId;
+    const expanded = isDepartmentPersonExpanded(user.id);
+    const total = agents.length + avatars.length;
+    const initial = typeof avatarInitial === 'function' ? avatarInitial(user.name || user.id) : '';
+    const deptText = departments.length
+        ? departments.join('、')
+        : t('agents_person_department_none');
+    const renderSubGroup = (titleKey, items) => {
+        if (!items.length) return '';
+        return `<div class="agents-person-group">
+            <div class="agents-person-group-title">${escapeHtml(t(titleKey))}<span class="agents-group-count">${items.length}</span></div>
+            <div class="agents-grid">${items.map(agentRosterCardHTML).join('')}</div>
+        </div>`;
     };
-    renderGroup('agent', 'agents-grid');
-    renderGroup('avatar', 'agents-avatar-grid');
+    const body = renderSubGroup('agents_group_agents', agents)
+        + renderSubGroup('agents_group_avatars', avatars);
+    const infoRow = (labelKey, valueHtml) => `<div class="agents-person-info-row">
+            <span class="agents-person-info-label">${escapeHtml(t(labelKey))}</span>
+            <span class="agents-person-info-value">${valueHtml}</span>
+        </div>`;
+    return `<section class="agents-person${isMe ? ' is-me' : ''}${expanded ? ' expanded' : ''}" data-person-id="${escapeHtml(user.id)}">
+        <button type="button" class="agents-person-head" onclick="toggleDepartmentPerson('${escapeHtml(user.id)}')"
+                aria-expanded="${expanded ? 'true' : 'false'}">
+            <i class="fas fa-chevron-down agents-person-caret"></i>
+            <span class="agents-person-avatar">${initial ? escapeHtml(initial) : '<i class="fas fa-user"></i>'}</span>
+            <span class="agents-person-main">
+                <span class="agents-person-name">${escapeHtml(user.name || user.id)}${isMe ? `<span class="agents-me-badge">${escapeHtml(t('departments_me'))}</span>` : ''}</span>
+                <span class="agents-person-sub">${escapeHtml(deptText)}</span>
+            </span>
+            <span class="agents-person-count">${total}</span>
+        </button>
+        <div class="agents-person-body">
+            <div class="agents-person-info">
+                ${infoRow('agents_person_name', escapeHtml(user.name || user.id))}
+                ${infoRow('agents_person_id', `<span class="font-mono">${escapeHtml(user.id)}</span>`)}
+                ${infoRow('agents_person_department', escapeHtml(deptText))}
+                ${infoRow('agents_person_assets', escapeHtml(t('agents_person_assets_count').replace('{agents}', String(agents.length)).replace('{avatars}', String(avatars.length))))}
+            </div>
+            ${body || `<div class="agents-person-empty">${escapeHtml(t('agents_person_empty'))}</div>`}
+        </div>
+    </section>`;
+}
+
+function renderAgentsGrid() {
+    const list = document.getElementById('agents-grid');
+    if (!list) return;
+    const people = departmentPeople();
+    const count = document.getElementById('agents-group-people-count');
+    if (count) count.textContent = String(people.length);
+    const subtitle = document.getElementById('agents-dept-subtitle');
+    if (subtitle) {
+        const names = currentUserDepartments().map(dept => dept.name);
+        subtitle.textContent = names.length ? names.join('、') : t('agents_no_department');
+        subtitle.title = names.length ? '' : t('agents_no_department_hint');
+    }
+    applyAgentGroupState('people');
+    if (!people.length) {
+        list.innerHTML = `<div class="agents-people-empty">
+            <div class="agents-people-empty-title">${escapeHtml(t('agents_no_department'))}</div>
+            <div class="agents-people-empty-hint">${escapeHtml(t('agents_no_department_hint'))}</div>
+        </div>`;
+        return;
+    }
+    const meId = typeof currentUserId === 'function' ? currentUserId() : '';
+    list.innerHTML = people.map(person => renderDepartmentPersonHTML(person, meId)).join('');
 }
 
 function openAgentDetail(agentId) {
     const agent = findAgent(agentId);
-    if (!agent || !agentBelongsToCurrentUser(agent)) return;
+    if (!agent) return;
+    // 自动展开所属人员，方便在左侧列表里看到当前选中的智能体或分身。
+    const ownerId = agentOwnerId(agent);
+    if (!isDepartmentPersonExpanded(ownerId)
+            && departmentPeople().some(person => person.user.id === ownerId)) {
+        setDepartmentPersonExpanded(ownerId, true);
+    }
     selectedAdminAgentId = agentId;
     document.getElementById('agent-detail')?.classList.remove('hidden');
     renderAgentsGrid();
@@ -426,10 +554,23 @@ function renderAgentDetail() {
     const identity = document.getElementById('agent-detail-identity');
     const profile = document.getElementById('agent-detail-profile');
     if (!agent || !identity || !profile) return;
+    const canModify = canModifyAgent(agent);
+    const canUse = canUseAgent(agent);
+    const isAvatar = agentKind(agent) === 'avatar';
+    const isDefault = agent.id === defaultAgentId;
+    const external = !!agent.engine;
+    const ownerText = typeof userLabel === 'function' ? userLabel(agentOwnerId(agent)) : agentOwnerId(agent);
+    // 核心文件读写控件随归属切换：只读时隐藏保存按钮并锁定编辑器。
+    const coreEditor = document.getElementById('agent-core-editor');
+    if (coreEditor) coreEditor.readOnly = !canModify;
+    document.getElementById('agent-save-core-btn')?.classList.toggle('hidden', !canModify);
     identity.innerHTML = `
         ${agentAvatarHTML(agent, 56)}
         <div class="min-w-0">
-            <div class="text-lg font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(agent.name)}</div>
+            <div class="flex items-center gap-2 min-w-0">
+                <div class="text-lg font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(agent.name)}</div>
+                ${!canModify ? `<span class="agent-chip flex-shrink-0">${escapeHtml(t('agents_readonly_badge'))}</span>` : ''}
+            </div>
             <div class="flex items-center gap-1 text-xs text-slate-400 min-w-0">
                 <span class="font-mono truncate">ID: ${escapeHtml(agent.id)}</span>
                 <button type="button" class="flex-shrink-0 p-0.5 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
@@ -438,9 +579,48 @@ function renderAgentDetail() {
                 </button>
             </div>
         </div>`;
-    const isDefault = agent.id === defaultAgentId;
-    const external = !!agent.engine;
-    const ownerText = typeof userLabel === 'function' ? userLabel(agentOwnerId(agent)) : agentOwnerId(agent);
+    if (!canModify) {
+        const modelText = external
+            ? engineLabel(agent.engine)
+            : (agent.model || t('agents_model_follows_global'));
+        const notice = t(isAvatar ? 'agents_readonly_hint_avatar' : 'agents_readonly_hint_agent');
+        profile.innerHTML = `
+            <div class="agent-readonly-note">
+                <i class="fas fa-lock"></i>
+                <span>${escapeHtml(notice)}</span>
+            </div>
+            <div class="agent-field">
+                <label class="agent-field-label">${escapeHtml(t('agents_avatar'))}</label>
+                <div class="agent-avatar-picker">
+                    <div class="agent-avatar-picker-preview">${agentAvatarHTML(agent, 56)}</div>
+                </div>
+            </div>
+            <div class="agent-field">
+                <label class="agent-field-label">${escapeHtml(t('agents_name'))}</label>
+                <div class="agent-input-locked">${escapeHtml(agent.name)}</div>
+            </div>
+            <div class="agent-field">
+                <label class="agent-field-label">${escapeHtml(t('agents_owner'))}</label>
+                <div class="agent-input-locked">${escapeHtml(ownerText)}</div>
+            </div>
+            <div class="agent-field">
+                <label class="agent-field-label">${escapeHtml(t('agents_description'))}</label>
+                <div class="agent-input-locked agent-readonly-text">${escapeHtml((agent.description || '').trim() || t('agents_no_desc'))}</div>
+            </div>
+            <div class="agent-field">
+                <label class="agent-field-label">${escapeHtml(t(external ? 'agents_engine' : 'agents_model'))}</label>
+                <div class="agent-input-locked">${escapeHtml(modelText)}</div>
+            </div>
+            <div class="agent-detail-actions">
+                ${canUse
+                    ? `<button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-primary">${escapeHtml(t('agents_chat'))}</button>`
+                    : `<button type="button" class="agent-btn agent-btn-ghost" disabled title="${escapeHtml(t('agents_owner_blocked_tip'))}">${escapeHtml(t('agents_chat'))}</button>
+                       <span class="agent-field-hint" style="align-self:center;margin-top:0">${escapeHtml(t('agents_owner_blocked_tip'))}</span>`}
+            </div>
+            <div id="agent-profile-status" class="agent-field-hint mt-3"></div>`;
+        paintAgentSavedFlash();
+        return;
+    }
     const runtimeFields = external ? `
         <div class="agent-field">
             ${fieldLabelWithTip(t('agents_engine'), t('agents_engine_hint'))}
@@ -569,6 +749,7 @@ function agentModelDropdownOptions() {
 const _capabilitySaveState = {};  // "agentId:field" -> { inflight, pending }
 
 function saveAgentCapability(agent, field, value) {
+    if (!agent || !canModifyAgent(agent)) return;
     agent[field] = value;  // optimistic; the pane already reflects it
     const key = `${agent.id}:${field}`;
     const st = _capabilitySaveState[key] || (_capabilitySaveState[key] = { inflight: false, pending: undefined });
@@ -577,7 +758,13 @@ function saveAgentCapability(agent, field, value) {
     fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update', id: agent.id, revision: rosterRevision, [field]: value }),
+        body: JSON.stringify({
+            action: 'update',
+            id: agent.id,
+            revision: rosterRevision,
+            user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+            [field]: value,
+        }),
     }).then(r => r.json()).then(data => {
         if (data.status === 'success') {
             if (data.revision) rosterRevision = data.revision;
@@ -600,7 +787,7 @@ function saveAgentCapability(agent, field, value) {
 // rather than waiting for the profile "save".
 async function setAgentKnowledgeMode(agentId, mode) {
     const agent = findAgent(agentId);
-    if (!agent || agent.knowledge_mode === mode) return;
+    if (!agent || !canModifyAgent(agent) || agent.knowledge_mode === mode) return;
     const status = document.getElementById('agent-knowledge-status');
     const paintActive = (m) => document.querySelectorAll('#agent-knowledge-toggle .agent-seg-btn')
         .forEach(b => b.classList.toggle('active', b.dataset.mode === m));
@@ -612,7 +799,12 @@ async function setAgentKnowledgeMode(agentId, mode) {
         const res = await fetch('/api/agents', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'set_knowledge_mode', id: agentId, mode }),
+            body: JSON.stringify({
+                action: 'set_knowledge_mode',
+                id: agentId,
+                mode,
+                user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+            }),
         });
         const data = await res.json();
         if (data.status === 'success') {
@@ -651,6 +843,7 @@ function renderAgentSkillsPane() {
     const pane = document.getElementById('agent-detail-cap-skills');
     const agent = findAgent(selectedAdminAgentId);
     if (!pane || !agent) return;
+    const readonly = !canModifyAgent(agent);
     const render = () => {
         const all = agent.skills == null;
         const picked = new Set(all ? [] : agent.skills);
@@ -658,33 +851,35 @@ function renderAgentSkillsPane() {
         const everyChecked = list.length > 0 && list.every(s => all || picked.has(s.name || s.id));
         pane.innerHTML = `
             <div class="flex items-center justify-between gap-3 mb-3">
-                <p class="text-xs text-slate-400">${escapeHtml(t('agents_skills_pick'))}</p>
-                ${capabilityActionHtml(everyChecked)}
+                <p class="text-xs text-slate-400">${escapeHtml(t(readonly ? 'agents_readonly_cap' : 'agents_skills_pick'))}</p>
+                ${readonly ? '' : capabilityActionHtml(everyChecked)}
             </div>
             ${list.length ? list.map(skill => {
                 const name = skill.name || skill.id;
                 const checked = all || picked.has(name);
                 return `<label class="agent-skill-row">
-                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}>
+                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${readonly ? ' disabled' : ''}>
                     <div>
                         <div class="text-sm text-slate-700 dark:text-slate-200">${escapeHtml(skill.display_name || name)}</div>
                         <div class="text-xs text-slate-400">${escapeHtml(skill.display_description || skill.description || '')}</div>
                     </div>
                 </label>`;
             }).join('') : `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_empty'))}</p>`}`;
-        pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
-            // One click flips between all (null) and none ([]). Individual rows
-            // stay editable afterwards, so a mostly-off pick starts from [] and
-            // a mostly-on pick starts from null with a single untick.
-            saveAgentCapability(agent, 'skills', everyChecked ? [] : null);
-            render();  // repaint in place — no page-wide reload, no flicker
-        });
-        pane.querySelectorAll('.agent-skill-item').forEach(box => {
-            box.addEventListener('change', () => {
-                saveAgentCapability(agent, 'skills', capabilitySelectionValue(pane, '.agent-skill-item'));
-                render();
+        if (!readonly) {
+            pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
+                // One click flips between all (null) and none ([]). Individual rows
+                // stay editable afterwards, so a mostly-off pick starts from [] and
+                // a mostly-on pick starts from null with a single untick.
+                saveAgentCapability(agent, 'skills', everyChecked ? [] : null);
+                render();  // repaint in place — no page-wide reload, no flicker
             });
-        });
+            pane.querySelectorAll('.agent-skill-item').forEach(box => {
+                box.addEventListener('change', () => {
+                    saveAgentCapability(agent, 'skills', capabilitySelectionValue(pane, '.agent-skill-item'));
+                    render();
+                });
+            });
+        }
     };
     // Paint at once from what we already have, then always re-read the library:
     // a skill added on the Capabilities page must show here without a full page
@@ -710,6 +905,7 @@ function renderAgentToolsPane() {
     const pane = document.getElementById('agent-detail-cap-tools');
     const agent = findAgent(selectedAdminAgentId);
     if (!pane || !agent) return;
+    const readonly = !canModifyAgent(agent);
     const render = () => {
         const all = agent.tools == null;
         const picked = new Set(all ? [] : agent.tools);
@@ -717,15 +913,15 @@ function renderAgentToolsPane() {
         const everyChecked = list.length > 0 && list.every(tool => all || picked.has(tool.name));
         pane.innerHTML = `
             <div class="flex items-center justify-between gap-3 mb-3">
-                <p class="text-xs text-slate-400">${escapeHtml(t('agents_tools_pick'))}</p>
-                ${capabilityActionHtml(everyChecked)}
+                <p class="text-xs text-slate-400">${escapeHtml(t(readonly ? 'agents_readonly_cap' : 'agents_tools_pick'))}</p>
+                ${readonly ? '' : capabilityActionHtml(everyChecked)}
             </div>
             ${list.length
                 ? list.map(tool => {
                     const name = tool.name;
                     const checked = all || picked.has(name);
                     return `<label class="agent-skill-row">
-                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}>
+                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${readonly ? ' disabled' : ''}>
                         <div>
                             <div class="text-sm text-slate-700 dark:text-slate-200 font-mono">${escapeHtml(name)}</div>
                             <div class="text-xs text-slate-400">${escapeHtml(tool.description || '')}</div>
@@ -733,16 +929,18 @@ function renderAgentToolsPane() {
                     </label>`;
                 }).join('')
                 : `<p class="text-sm text-slate-400">${escapeHtml(t('agents_tools_empty'))}</p>`}`;
-        pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
-            saveAgentCapability(agent, 'tools', everyChecked ? [] : null);
-            render();
-        });
-        pane.querySelectorAll('.agent-tool-item').forEach(box => {
-            box.addEventListener('change', () => {
-                saveAgentCapability(agent, 'tools', capabilitySelectionValue(pane, '.agent-tool-item'));
+        if (!readonly) {
+            pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
+                saveAgentCapability(agent, 'tools', everyChecked ? [] : null);
                 render();
             });
-        });
+            pane.querySelectorAll('.agent-tool-item').forEach(box => {
+                box.addEventListener('change', () => {
+                    saveAgentCapability(agent, 'tools', capabilitySelectionValue(pane, '.agent-tool-item'));
+                    render();
+                });
+            });
+        }
     };
     // Paint from cache first, then refresh: the tool list is cheap to re-read
     // and must not go stale if availability changed.
@@ -1455,19 +1653,30 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// 切换模拟用户后刷新管理页：选中项不属于当前用户时关闭详情，必要时自动选中
-// 当前用户自己的第一个智能体。
+// 切换模拟用户后刷新管理页：重新拉取部门清单，重建“我的部门”人员列表，
+// 关闭已不在清单里的详情，并把不可用的对话智能体（如他人的分身）回退到默认。
 function refreshAgentViewForCurrentUser() {
-    const visible = visibleAgentCatalog();
-    if (selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) {
-        closeAgentDetail();
-    } else {
-        renderAgentsGrid();
-        if (selectedAdminAgentId) renderAgentDetail();
-    }
-    if (currentView === 'agents' && !selectedAdminAgentId && visible.length && window.innerWidth > 900) {
-        openAgentDetail((visible.filter(a => a.enabled)[0] || visible[0]).id);
-    }
+    const apply = () => {
+        const visible = visibleAgentCatalog();
+        if (selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) {
+            closeAgentDetail();
+        } else {
+            renderAgentsGrid();
+            if (selectedAdminAgentId) renderAgentDetail();
+        }
+        const active = findAgent(activeAgentId);
+        if (!active || !canUseAgent(active)) {
+            activeAgentId = defaultAgentId;
+            localStorage.setItem('cow_active_agent', activeAgentId);
+        }
+        renderComposerIdentity();
+        if (typeof refreshComposerAgentMenuIfOpen === 'function') refreshComposerAgentMenuIfOpen();
+        document.getElementById('new-chat-caret')?.classList.toggle('hidden', !multiAgentMode());
+    };
+    const ready = typeof ensureDepartmentCatalog === 'function'
+        ? Promise.resolve(ensureDepartmentCatalog(true)).catch(() => {})
+        : Promise.resolve();
+    return ready.then(apply);
 }
 
 function createAgentWorkspace() {
@@ -1539,7 +1748,7 @@ function onEditEngineChange(value) {
 
 function saveAgentProfile(confirmed) {
     const agent = findAgent(selectedAdminAgentId);
-    if (!agent) return;
+    if (!agent || !canModifyAgent(agent)) return;
     const payload = {
         name: document.getElementById('agent-edit-name')?.value.trim(),
         description: document.getElementById('agent-edit-description')?.value.trim() || '',
@@ -1619,12 +1828,15 @@ function flashAgentProfileStatus() {
 
 function uploadAgentAvatar(agentId, file) {
     if (!file) return;
+    const target = findAgent(agentId);
+    if (target && !canModifyAgent(target)) return;
     const picker = document.getElementById('agent-edit-avatar');
     if (picker) picker.classList.add('is-uploading');
     const status = document.getElementById('agent-profile-status');
     if (status) { status.classList.remove('agent-status-ok'); status.textContent = ''; }
     const form = new FormData();
     form.append('avatar', file);
+    if (typeof currentUserId === 'function') form.append('user_id', currentUserId());
     return fetch(`/api/agents/${encodeURIComponent(agentId)}/avatar`, { method: 'POST', body: form })
         .then(r => r.json())
         .then(data => {
@@ -1656,7 +1868,13 @@ function updateAgentWorkspace(agentId, updates, _retried) {
     return fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update', id: agentId, revision: rosterRevision, ...updates }),
+        body: JSON.stringify({
+            action: 'update',
+            id: agentId,
+            revision: rosterRevision,
+            user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+            ...updates,
+        }),
     }).then(r => r.json()).then(data => {
         if (data.status !== 'success') {
             // Two quick edits race: the second still carried the revision from
@@ -1677,7 +1895,7 @@ function updateAgentWorkspace(agentId, updates, _retried) {
 
 function deleteAgent(agentId) {
     const agent = findAgent(agentId);
-    if (!agent) return;
+    if (!agent || !canModifyAgent(agent)) return;
     if (agentId === defaultAgentId) return; // the default Agent is the instance
     const isAvatar = agentKind(agent) === 'avatar';
     showConfirmDialog({
@@ -1693,7 +1911,12 @@ function _performAgentDelete(agentId, _retried) {
     return fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', id: agentId, revision: rosterRevision }),
+        body: JSON.stringify({
+            action: 'delete',
+            id: agentId,
+            revision: rosterRevision,
+            user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+        }),
     }).then(r => r.json()).then(data => {
         if (data.status !== 'success') {
             if (data.code === 'stale_roster' && !_retried) {
@@ -1849,6 +2072,8 @@ function _paintCoreFileStatus(kind, text) {
 
 function saveAgentCoreFile() {
     if (!selectedAdminAgentId) return;
+    const agent = findAgent(selectedAdminAgentId);
+    if (!agent || !canModifyAgent(agent)) return;
     const filename = currentAgentCoreFile();
     const btn = document.querySelector('#agent-detail-files button[onclick="saveAgentCoreFile()"]');
     _paintCoreFileStatus('pending', '…');
@@ -1856,7 +2081,11 @@ function saveAgentCoreFile() {
     fetch(`/api/agents/${encodeURIComponent(selectedAdminAgentId)}/files/${encodeURIComponent(filename)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: document.getElementById('agent-core-editor').value, revision: selectedCoreRevision }),
+        body: JSON.stringify({
+            content: document.getElementById('agent-core-editor').value,
+            revision: selectedCoreRevision,
+            user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+        }),
     }).then(async r => ({ ok: r.ok, data: await r.json() })).then(({ ok, data }) => {
         if (!ok || data.status !== 'success') throw new Error(data.message || t('agents_save_failed'));
         selectedCoreRevision = data.revision;
@@ -1870,6 +2099,8 @@ function saveAgentCoreFile() {
 
 function startChatWithAgent(agentId) {
     if (!agentId) return;
+    const target = findAgent(agentId);
+    if (target && !canUseAgent(target)) return;
     activeAgentId = agentId;
     localStorage.setItem('cow_active_agent', activeAgentId);
     newChat(true);
@@ -2002,7 +2233,12 @@ function renderComposerIdentity() {
         return;
     }
     wrap.classList.remove('hidden');
-    const agent = findAgent(activeAgentId) || { id: activeAgentId || defaultAgentId, name: activeAgentId || 'Agent' };
+    let agent = findAgent(activeAgentId);
+    if (!agent || !canUseAgent(agent)) {
+        activeAgentId = defaultAgentId;
+        localStorage.setItem('cow_active_agent', activeAgentId);
+        agent = findAgent(activeAgentId) || { id: activeAgentId || 'Agent', name: activeAgentId || 'Agent' };
+    }
     const others = currentTeamIds().length;
     btn.innerHTML = agentAvatarHTML(agent, 22)
         + (others ? `<span class="composer-agent-count">${others + 1}</span>` : '');

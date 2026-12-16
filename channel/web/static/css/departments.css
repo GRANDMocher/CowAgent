@@ -28,6 +28,13 @@
     background: rgb(var(--cw-panel)); overflow: hidden;
 }
 .dark .departments-group { border-color: rgba(255, 255, 255, .08); }
+.departments-group.is-mine { border-color: rgb(var(--cw-primary-400) / .35); }
+.dark .departments-group.is-mine { border-color: rgb(var(--cw-primary-400) / .32); }
+.departments-mine-badge {
+    flex-shrink: 0; padding: 1px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 500;
+    color: rgb(var(--cw-accent-ink)); background: rgb(var(--cw-primary-400) / .12);
+}
 .departments-group-head {
     display: flex; align-items: center; gap: 6px;
     padding: 8px 10px 8px 8px;
@@ -93,12 +100,25 @@
 }
 .departments-member:hover { background: rgb(var(--cw-slate-50)); }
 .dark .departments-member:hover { background: rgba(255, 255, 255, .04); }
+.departments-user-avatar {
+    flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; color: rgb(var(--cw-primary-500));
+    background: rgb(var(--cw-primary-400) / .12);
+}
+.departments-user-avatar-sm { width: 26px; height: 26px; font-size: 11px; }
 .departments-member-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3;
 }
 .departments-member-name {
+    display: flex; align-items: center; gap: 6px;
     font-size: 13.5px; font-weight: 500; color: rgb(var(--cw-slate-800));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.departments-me-tag {
+    flex-shrink: 0; padding: 0 5px; border-radius: 4px;
+    font-size: 10px; font-weight: 500; line-height: 16px;
+    color: rgb(var(--cw-accent-ink)); background: rgb(var(--cw-primary-400) / .12);
 }
 .dark .departments-member-name { color: rgb(var(--cw-slate-100)); }
 .departments-member-sub { font-size: 11px; color: rgb(var(--cw-slate-400)); }

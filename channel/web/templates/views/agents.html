@@ -5,32 +5,30 @@
                     <div class="agents-list-pane">
                         <div class="agents-list-head">
                             <div class="min-w-0">
-                                <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="agents_page_title">智能体与分身</h2>
-                                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" data-i18n="agents_page_desc">管理团队中的智能体成员</p>
+                                <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="agents_page_title">我的部门</h2>
+                                <p id="agents-dept-subtitle" class="agents-dept-subtitle"></p>
+                            </div>
+                            <div class="agents-head-actions">
+                                <button type="button" class="agents-create-btn"
+                                        onclick="openAgentCreateForm('agent')">
+                                    <i class="fas fa-user-plus"></i>
+                                    <span data-i18n="agents_create">创建智能体</span>
+                                </button>
+                                <button type="button" class="agents-create-btn"
+                                        onclick="openAgentCreateForm('avatar')">
+                                    <i class="fas fa-user"></i>
+                                    <span data-i18n="agents_create_avatar">创建分身</span>
+                                </button>
                             </div>
                         </div>
                         <div class="agents-groups">
-                            <section class="agents-group" id="agents-group-agent">
-                                <button type="button" class="agents-group-head" onclick="toggleAgentGroup('agent')">
+                            <section class="agents-group" id="agents-group-people">
+                                <button type="button" class="agents-group-head" onclick="toggleAgentGroup('people')">
                                     <i class="fas fa-chevron-down agents-group-caret"></i>
-                                    <span class="agents-group-title" data-i18n="agents_group_agents">智能体</span>
-                                    <span class="agents-group-count" id="agents-group-agent-count"></span>
-                                    <span class="agents-group-add" role="button" tabindex="0"
-                                          onclick="event.stopPropagation(); openAgentCreateForm('agent')"
-                                          data-i18n="agents_create">创建智能体</span>
+                                    <span class="agents-group-title" data-i18n="agents_group_people">部门人员和智能体</span>
+                                    <span class="agents-group-count" id="agents-group-people-count"></span>
                                 </button>
-                                <div id="agents-grid" class="agents-grid"></div>
-                            </section>
-                            <section class="agents-group" id="agents-group-avatar">
-                                <button type="button" class="agents-group-head" onclick="toggleAgentGroup('avatar')">
-                                    <i class="fas fa-chevron-down agents-group-caret"></i>
-                                    <span class="agents-group-title" data-i18n="agents_group_avatars">分身</span>
-                                    <span class="agents-group-count" id="agents-group-avatar-count"></span>
-                                    <span class="agents-group-add" role="button" tabindex="0"
-                                          onclick="event.stopPropagation(); openAgentCreateForm('avatar')"
-                                          data-i18n="agents_create_avatar">创建分身</span>
-                                </button>
-                                <div id="agents-avatar-grid" class="agents-grid"></div>
+                                <div id="agents-grid" class="agents-people"></div>
                             </section>
                         </div>
                     </div>
@@ -74,7 +72,7 @@
                                     </button>
                                 </div>
                                 <div id="agent-editor-status" class="ml-auto text-xs whitespace-nowrap opacity-0 transition-opacity duration-300"></div>
-                                <button onclick="saveAgentCoreFile()" class="px-3 h-7 rounded-lg bg-primary-500 text-white text-xs font-medium" data-i18n="save">保存</button>
+                                <button id="agent-save-core-btn" onclick="saveAgentCoreFile()" class="px-3 h-7 rounded-lg bg-primary-500 text-white text-xs font-medium" data-i18n="save">保存</button>
                             </div>
                             <div id="agent-editor-label" class="text-xs text-slate-400 dark:text-slate-500 font-mono mb-2.5 truncate"></div>
                             <textarea id="agent-core-editor" spellcheck="false" class="agent-core-editor" placeholder=""></textarea>

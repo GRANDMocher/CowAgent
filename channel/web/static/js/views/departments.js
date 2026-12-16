@@ -1,23 +1,51 @@
-/* 团队 - 部门人员：部门列表、成员归属、新建部门与添加人员弹窗。
-   部门归属于模拟用户，成员是当前用户名下的智能体/分身；当前用户切换或
-   智能体清单变化后由外部调用 renderDepartmentsView / loadDepartments 刷新。 */
+/* 团队 - 部门人员：部门列表、成员（模拟用户）归属、新建部门与添加人员弹窗。
+   部门名单对所有模拟用户共享；当前用户所属的部门置顶，切换用户或新增
+   用户后由外部调用 refreshDepartmentsForCurrentUser 刷新。 */
 
 let departmentCatalog = [];
+let departmentCatalogLoaded = false;
 let departmentAddTargetId = '';
 const DEPARTMENT_COLLAPSED_KEY = 'cow_departments_collapsed';
 
-function departmentOwnerId(dept) {
-    return (dept && dept.user_id)
-        || (typeof DEFAULT_USER_ID !== 'undefined' ? DEFAULT_USER_ID : 'HumanUserMocher');
-}
-
-function currentUserDepartments() {
-    const uid = typeof currentUserId === 'function' ? currentUserId() : departmentOwnerId(null);
-    return departmentCatalog.filter(dept => departmentOwnerId(dept) === uid);
+/** 拉取全部部门（所有用户共享）；force 为 true 时忽略缓存重新请求。 */
+function ensureDepartmentCatalog(force) {
+    if (departmentCatalogLoaded && !force) return Promise.resolve(departmentCatalog);
+    return fetch('/api/departments')
+        .then(r => r.json())
+        .then(data => {
+            if (data.status !== 'success') throw new Error(data.message || t('departments_action_failed'));
+            departmentCatalog = Array.isArray(data.departments) ? data.departments : [];
+            departmentCatalogLoaded = true;
+            return departmentCatalog;
+        });
 }
 
 function findDepartment(deptId) {
     return departmentCatalog.find(dept => dept.id === deptId) || null;
+}
+
+function departmentContainsCurrentUser(dept) {
+    const uid = typeof currentUserId === 'function' ? currentUserId() : '';
+    return !!uid && Array.isArray(dept && dept.members) && dept.members.includes(uid);
+}
+
+/** 全部部门：当前用户所属的排在最前，其余保持创建顺序。 */
+function sortedDepartments() {
+    const mine = [];
+    const others = [];
+    for (const dept of departmentCatalog) {
+        (departmentContainsCurrentUser(dept) ? mine : others).push(dept);
+    }
+    return mine.concat(others);
+}
+
+function departmentMemberUsers(dept) {
+    const result = [];
+    for (const id of (dept && dept.members) || []) {
+        const user = typeof userById === 'function' ? userById(id) : null;
+        result.push(user || { id, name: id });
+    }
+    return result;
 }
 
 function _departmentCollapsedState() {
@@ -41,21 +69,10 @@ function toggleDepartment(deptId) {
     renderDepartmentsView();
 }
 
-function departmentMemberAgents(dept) {
-    const result = [];
-    for (const id of (dept && dept.members) || []) {
-        const agent = typeof findAgent === 'function' ? findAgent(id) : null;
-        if (!agent) continue;
-        if (typeof agentBelongsToCurrentUser === 'function' && !agentBelongsToCurrentUser(agent)) continue;
-        result.push(agent);
-    }
-    return result;
-}
-
 function renderDepartmentsView() {
     const list = document.getElementById('departments-list');
     if (!list) return;
-    const departments = currentUserDepartments();
+    const departments = sortedDepartments();
     if (!departments.length) {
         list.innerHTML = `<div class="departments-empty">
             <div class="departments-empty-icon"><i class="fas fa-sitemap"></i></div>
@@ -65,21 +82,24 @@ function renderDepartmentsView() {
         return;
     }
     const collapsedState = _departmentCollapsedState();
+    const meId = typeof currentUserId === 'function' ? currentUserId() : '';
     list.innerHTML = departments.map(dept => {
         const collapsed = !!collapsedState[dept.id];
-        const members = departmentMemberAgents(dept);
+        const isMine = departmentContainsCurrentUser(dept);
+        const members = departmentMemberUsers(dept);
         const memberRows = members.length
-            ? members.map(agent => {
-                const isAvatar = typeof agentKind === 'function' && agentKind(agent) === 'avatar';
-                const kindLabel = t(isAvatar ? 'agents_group_avatars' : 'agents_group_agents');
-                return `<div class="departments-member">
-                    ${agentAvatarHTML(agent, 28)}
+            ? members.map(user => {
+                const isMe = user.id === meId;
+                return `<div class="departments-member${isMe ? ' is-me' : ''}">
+                    <span class="departments-user-avatar"><i class="fas fa-user"></i></span>
                     <div class="departments-member-main">
-                        <span class="departments-member-name">${escapeHtml(agent.name || agent.id)}</span>
-                        <span class="departments-member-sub">${escapeHtml(kindLabel)}</span>
+                        <span class="departments-member-name">${escapeHtml(user.name || user.id)}
+                            ${isMe ? `<span class="departments-me-tag">${escapeHtml(t('departments_me'))}</span>` : ''}
+                        </span>
+                        <span class="departments-member-sub">${escapeHtml(user.id)}</span>
                     </div>
                     <button type="button" class="departments-icon-btn departments-member-remove"
-                            onclick="removeDepartmentMember('${escapeHtml(dept.id)}','${escapeHtml(agent.id)}')"
+                            onclick="removeDepartmentMember('${escapeHtml(dept.id)}','${escapeHtml(user.id)}')"
                             data-tooltip="${escapeHtml(t('departments_remove_member'))}" data-tip-float
                             aria-label="${escapeHtml(t('departments_remove_member'))}">
                         <i class="fas fa-xmark"></i>
@@ -87,7 +107,7 @@ function renderDepartmentsView() {
                 </div>`;
             }).join('')
             : `<div class="departments-member-empty">${escapeHtml(t('departments_members_empty'))}</div>`;
-        return `<section class="departments-group${collapsed ? ' collapsed' : ''}" data-dept-id="${escapeHtml(dept.id)}">
+        return `<section class="departments-group${collapsed ? ' collapsed' : ''}${isMine ? ' is-mine' : ''}" data-dept-id="${escapeHtml(dept.id)}">
             <div class="departments-group-head">
                 <button type="button" class="departments-group-toggle" onclick="toggleDepartment('${escapeHtml(dept.id)}')"
                         aria-expanded="${collapsed ? 'false' : 'true'}">
@@ -95,6 +115,7 @@ function renderDepartmentsView() {
                     <i class="fas fa-building departments-group-icon"></i>
                     <span class="departments-group-name">${escapeHtml(dept.name)}</span>
                     <span class="departments-group-count">${members.length}</span>
+                    ${isMine ? `<span class="departments-mine-badge">${escapeHtml(t('departments_mine'))}</span>` : ''}
                 </button>
                 <button type="button" class="departments-add-members-btn"
                         onclick="openDepartmentAddMembers('${escapeHtml(dept.id)}')">
@@ -114,18 +135,15 @@ function renderDepartmentsView() {
 }
 
 function loadDepartments() {
-    const rosterReady = (typeof agentCatalog !== 'undefined' && agentCatalog.length)
-        ? Promise.resolve()
-        : (typeof loadAgentCatalog === 'function'
-            ? Promise.resolve(loadAgentCatalog()).catch(() => {})
-            : Promise.resolve());
-    return rosterReady.then(() => fetch('/api/departments'))
-        .then(r => r.json())
-        .then(data => {
-            if (data.status !== 'success') throw new Error(data.message || t('departments_action_failed'));
-            departmentCatalog = Array.isArray(data.departments) ? data.departments : [];
+    // 成员名称来自用户清单；页面刷新后可能还没拉过就用到了。
+    const usersReady = (typeof userCatalogLoaded !== 'undefined' && !userCatalogLoaded
+            && typeof loadUserCatalog === 'function')
+        ? Promise.resolve(loadUserCatalog()).catch(() => {})
+        : Promise.resolve();
+    return usersReady.then(() => ensureDepartmentCatalog(true))
+        .then(() => {
             renderDepartmentsView();
-            return data;
+            return { status: 'success', departments: departmentCatalog };
         })
         .catch(err => {
             const list = document.getElementById('departments-list');
@@ -140,7 +158,7 @@ function loadDepartments() {
 
 function postDepartmentAction(payload) {
     const body = Object.assign({
-        user_id: typeof currentUserId === 'function' ? currentUserId() : departmentOwnerId(null),
+        user_id: typeof currentUserId === 'function' ? currentUserId() : 'HumanUserMocher',
     }, payload || {});
     return fetch('/api/departments', {
         method: 'POST',
@@ -148,7 +166,10 @@ function postDepartmentAction(payload) {
         body: JSON.stringify(body),
     }).then(r => r.json()).then(data => {
         if (data.status !== 'success') throw new Error(data.message || t('departments_action_failed'));
-        if (Array.isArray(data.departments)) departmentCatalog = data.departments;
+        if (Array.isArray(data.departments)) {
+            departmentCatalog = data.departments;
+            departmentCatalogLoaded = true;
+        }
         return data;
     });
 }
@@ -189,7 +210,7 @@ function submitDepartmentCreate() {
         if (status) status.textContent = t('departments_name_required');
         return;
     }
-    if (currentUserDepartments().some(dept => dept.name === name)) {
+    if (departmentCatalog.some(dept => dept.name === name)) {
         if (status) status.textContent = t('departments_name_exists');
         return;
     }
@@ -212,7 +233,7 @@ function submitDepartmentCreate() {
 // ---------------------------------------------------------------------
 function openDepartmentAddMembers(deptId) {
     const dept = findDepartment(deptId);
-    if (!dept || departmentOwnerId(dept) !== (typeof currentUserId === 'function' ? currentUserId() : departmentOwnerId(null))) return;
+    if (!dept) return;
     const overlay = document.getElementById('department-add-members-overlay');
     if (!overlay) return;
     closeDepartmentCreate();
@@ -225,31 +246,29 @@ function openDepartmentAddMembers(deptId) {
     const status = document.getElementById('department-add-members-status');
     if (status) status.textContent = '';
     const box = document.getElementById('department-add-members-list');
-    const agents = typeof visibleAgentCatalog === 'function' ? visibleAgentCatalog() : [];
+    const users = typeof userCatalog !== 'undefined' ? userCatalog : [];
     const membership = new Map();
-    currentUserDepartments().forEach(item => {
-        (item.members || []).forEach(agentId => membership.set(agentId, item));
+    departmentCatalog.forEach(item => {
+        (item.members || []).forEach(memberId => membership.set(memberId, item));
     });
     const inTarget = new Set(dept.members || []);
     if (box) {
-        if (!agents.length) {
+        if (!users.length) {
             box.innerHTML = `<p class="departments-pick-empty">${escapeHtml(t('departments_no_candidates'))}</p>`;
         } else {
-            box.innerHTML = agents.map(agent => {
-                const isMember = inTarget.has(agent.id);
-                const otherDept = membership.get(agent.id);
-                const isAvatar = typeof agentKind === 'function' && agentKind(agent) === 'avatar';
-                const kindLabel = t(isAvatar ? 'agents_group_avatars' : 'agents_group_agents');
+            box.innerHTML = users.map(user => {
+                const isMember = inTarget.has(user.id);
+                const otherDept = membership.get(user.id);
                 const note = isMember
                     ? t('departments_in_dept')
                     : (otherDept ? t('departments_in_other').replace('{name}', otherDept.name) : '');
                 return `<label class="departments-pick-row${isMember ? ' is-member' : ''}">
-                    <input type="checkbox" class="departments-pick-check" value="${escapeHtml(agent.id)}"
+                    <input type="checkbox" class="departments-pick-check" value="${escapeHtml(user.id)}"
                            ${isMember ? 'checked disabled' : ''}>
-                    ${agentAvatarHTML(agent, 28)}
+                    <span class="departments-user-avatar departments-user-avatar-sm"><i class="fas fa-user"></i></span>
                     <span class="departments-pick-main">
-                        <span class="departments-pick-name">${escapeHtml(agent.name || agent.id)}</span>
-                        <span class="departments-pick-sub">${escapeHtml(kindLabel)}${note ? ` · ${escapeHtml(note)}` : ''}</span>
+                        <span class="departments-pick-name">${escapeHtml(user.name || user.id)}</span>
+                        <span class="departments-pick-sub">${escapeHtml(user.id)}${note ? ` · ${escapeHtml(note)}` : ''}</span>
                     </span>
                 </label>`;
             }).join('');
@@ -277,7 +296,7 @@ function submitDepartmentAddMembers() {
         return;
     }
     if (submit) submit.disabled = true;
-    postDepartmentAction({ action: 'add_members', id: deptId, agent_ids: ids })
+    postDepartmentAction({ action: 'add_members', id: deptId, member_ids: ids })
         .then(() => {
             _setDepartmentCollapsed(deptId, false);
             closeDepartmentAddMembers();
@@ -292,8 +311,8 @@ function submitDepartmentAddMembers() {
 // ---------------------------------------------------------------------
 // 移除成员 / 删除部门
 // ---------------------------------------------------------------------
-function removeDepartmentMember(deptId, agentId) {
-    postDepartmentAction({ action: 'remove_member', id: deptId, agent_id: agentId })
+function removeDepartmentMember(deptId, memberId) {
+    postDepartmentAction({ action: 'remove_member', id: deptId, member_id: memberId })
         .then(() => renderDepartmentsView())
         .catch(err => alert(departmentErrorMessage(err.message)));
 }
@@ -314,7 +333,7 @@ function deleteDepartment(deptId) {
     });
 }
 
-// 切换模拟用户时刷新本页：关闭弹窗并按新用户重新过滤部门。
+// 切换/新增模拟用户时刷新本页：关闭弹窗，按新用户重排置顶部门。
 function refreshDepartmentsForCurrentUser() {
     closeDepartmentCreate();
     closeDepartmentAddMembers();

@@ -604,6 +604,25 @@ class AgentAdminService:
             data["engine"] = masked_engine(profile.engine)
         return data
 
+    @staticmethod
+    def _check_owner(profile: AgentProfile, user_id: Optional[str]) -> None:
+        """模拟用户归属校验；未传 user_id 时保持旧调用兼容。"""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return
+        owner = profile.user_id or DEFAULT_USER_ID
+        if owner != uid:
+            raise AgentAdminError(
+                "you can only modify your own agents and digital twins"
+            )
+
+    def require_owner(self, agent_id: str, user_id: Optional[str]) -> None:
+        """确认当前用户拥有 agent_id；未传 user_id 时不做限制。"""
+        if not str(user_id or "").strip():
+            return
+        profile = self._registry(self._load()).get(agent_id, require_enabled=False)
+        self._check_owner(profile, user_id)
+
     def update_agent(
         self,
         agent_id: str,
@@ -620,11 +639,13 @@ class AgentAdminService:
         knowledge=_UNSET,
         engine=_UNSET,
         revision: str = None,
+        user_id: str = None,
     ) -> Dict:
         with self._lock:
             settings = self._load()
             registry = self._registry(settings)
             current = registry.get(agent_id, require_enabled=False)
+            self._check_owner(current, user_id)
             # An Agent on an external engine can move to another engine or to
             # CowAgent; one on CowAgent stays, as its own memory has no place
             # on an engine that shares the default Agent's.
@@ -746,10 +767,16 @@ class AgentAdminService:
             )
             return self._public(updated)
 
-    def archive_agent(self, agent_id: str, revision: str = None) -> Dict:
-        return self.update_agent(agent_id, enabled=False, revision=revision)
+    def archive_agent(
+        self, agent_id: str, revision: str = None, user_id: str = None
+    ) -> Dict:
+        return self.update_agent(
+            agent_id, enabled=False, revision=revision, user_id=user_id
+        )
 
-    def delete_agent(self, agent_id: str, revision: str = None) -> Dict:
+    def delete_agent(
+        self, agent_id: str, revision: str = None, user_id: str = None
+    ) -> Dict:
         """Remove an Agent from the roster for good, files and all.
 
         The default Agent is the instance itself — its workspace is the
@@ -765,6 +792,7 @@ class AgentAdminService:
             settings = self._load()
             registry = self._registry(settings)
             profile = registry.get(agent_id, require_enabled=False)
+            self._check_owner(profile, user_id)
             if agent_id == registry.default_agent_id:
                 raise AgentAdminError("the default agent cannot be deleted")
 
@@ -801,15 +829,6 @@ class AgentAdminService:
             workspace = profile.workspace_path
             if workspace == sanctioned and workspace.is_dir():
                 shutil.rmtree(workspace, ignore_errors=True)
-
-            # 团队-部门人员：把已删除的智能体从所属部门里移除，避免以后复用
-            # 同一个 ID 时继承旧部门归属。同样是尽力而为的清理。
-            try:
-                from agent import departments
-
-                departments.forget_member(settings, agent_id)
-            except Exception as e:
-                logger.warning(f"[AgentAdmin] department cleanup after delete failed: {e}")
 
             # Sweep the session-prefs store of anything still pointing at the
             # gone Agent: its own orphaned session overrides and its id lingering
@@ -870,7 +889,9 @@ class AgentAdminService:
             profile = registry.get(agent_id, require_enabled=False)
             return self._knowledge_mode_of(profile, registry.default_agent_id)
 
-    def set_knowledge_mode(self, agent_id: str, mode: str) -> Dict:
+    def set_knowledge_mode(
+        self, agent_id: str, mode: str, user_id: str = None
+    ) -> Dict:
         """Switch an Agent between the shared knowledge base and its own.
 
         ``own``   → give the Agent a real ``knowledge/`` directory so its reads
@@ -893,6 +914,7 @@ class AgentAdminService:
             settings = self._load()
             registry = self._registry(settings)
             profile = registry.get(agent_id, require_enabled=False)
+            self._check_owner(profile, user_id)
             if agent_id == registry.default_agent_id:
                 raise AgentAdminError(
                     "the default Agent owns the shared knowledge base"
@@ -1084,7 +1106,12 @@ class AgentAdminService:
         return ""
 
     def write_core_file(
-        self, agent_id: str, filename: str, content: str, revision: str
+        self,
+        agent_id: str,
+        filename: str,
+        content: str,
+        revision: str,
+        user_id: str = None,
     ) -> Dict:
         if not isinstance(content, str):
             raise AgentAdminError("content must be a string")
@@ -1092,6 +1119,7 @@ class AgentAdminService:
         if len(raw) > MAX_CORE_FILE_BYTES:
             raise AgentAdminError("core file exceeds 1 MiB")
         with self._lock:
+            self.require_owner(agent_id, user_id)
             path = self._core_path(agent_id, filename)
             current = path.read_bytes() if path.exists() else b""
             current_revision = _revision(current)
@@ -1130,6 +1158,7 @@ class AgentAdminService:
         avatar: str = "",
         personality: str = "",
         user_name: str = "",
+        user_id: str = None,
     ) -> Dict:
         """Apply the first-run profile form: roster name and avatar, plus the
         matching fields of AGENT.md and USER.md. Blank values are left alone.
@@ -1137,10 +1166,13 @@ class AgentAdminService:
         Filling the Agent's name also ends the conversational onboarding, which
         only runs while that placeholder is still in place.
         """
+        self.require_owner(agent_id, user_id)
         name, avatar = (name or "").strip(), (avatar or "").strip()
         personality, user_name = (personality or "").strip(), (user_name or "").strip()
         if name or avatar:
-            self.update_agent(agent_id, name=name or None, avatar=avatar or None)
+            self.update_agent(
+                agent_id, name=name or None, avatar=avatar or None, user_id=user_id
+            )
         with self._lock:
             profile = self._registry(self._load()).get(agent_id, require_enabled=False)
         # A fresh install writes its files on the first chat; this form comes before it.
@@ -1165,7 +1197,13 @@ class AgentAdminService:
                 if value:
                     content = _with_field(content, labels, value)
             if content != current["content"]:
-                self.write_core_file(agent_id, filename, content, current["revision"])
+                self.write_core_file(
+                    agent_id,
+                    filename,
+                    content,
+                    current["revision"],
+                    user_id=user_id,
+                )
                 written.append(filename)
         return {"agent_id": agent_id, "written": written}
 
