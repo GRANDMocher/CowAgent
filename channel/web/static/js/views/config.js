@@ -703,6 +703,16 @@ function loadConfigView() {
     }).catch(() => {});
 }
 
+/** 切换模拟用户后刷新配置页（基础配置 + 当前打开的模型配置）。 */
+function refreshConfigViewForCurrentUser() {
+    if (typeof currentView === 'undefined' || currentView !== 'config') return;
+    loadConfigView();
+    const modelsPanel = document.getElementById('config-panel-models');
+    if (modelsPanel && !modelsPanel.classList.contains('hidden') && typeof loadModelsView === 'function') {
+        loadModelsView({ preserveScroll: true });
+    }
+}
+
 // ---- Chat API: the OpenAI-compatible /v1 endpoint, an entry in Integrations --
 
 let externalApiState = { enabled: false, api_key: '' };

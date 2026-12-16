@@ -36,6 +36,8 @@ from agent.guest.profile import (
     list_slugs,
     load_profile,
     new_slug,
+    profile_owned_by,
+    set_profile_owner,
 )
 from agent.guest.runtime import GuestError, available_skills, get_service, reference_suggestions
 from channel.web.core import template
@@ -45,6 +47,7 @@ from channel.web.core._common import (
     _first_value,
     _multipart_lists,
     _read_uploaded_file_bytes_limited,
+    _request_user_id,
     _require_auth,
 )
 from common import i18n
@@ -533,8 +536,16 @@ class GuestFileHandler:
 # --- owner side --------------------------------------------------------------
 
 
-def _owner_state(slug: str):
+def _owner_user_id() -> str:
+    from agent.users import DEFAULT_USER_ID
+
+    return _request_user_id() or DEFAULT_USER_ID
+
+
+def _owner_state(slug: str, enforce_owner: bool = True):
     if not is_valid_slug(slug):
+        _fail(404, "Not found")
+    if enforce_owner and not profile_owned_by(slug, _owner_user_id()):
         _fail(404, "Not found")
     state = share_mod.resolve(slug)
     if state is None:
@@ -555,8 +566,11 @@ class GuestSharesHandler:
         _require_auth()
         _retire_feature_switch()
         feature = share_mod.feature_status()
+        uid = _owner_user_id()
         shares = []
         for slug in list_slugs():
+            if not profile_owned_by(slug, uid):
+                continue
             state = share_mod.resolve(slug)
             if state is not None:
                 shares.append(_owner_view(state))
@@ -590,6 +604,7 @@ class GuestSharesHandler:
         guest_md = data.get("guest_md") if isinstance(data.get("guest_md"), str) else None
         ensure_guests_readme()
         state = share_mod.save_and_confirm(slug, config, guest_md)
+        set_profile_owner(slug, _owner_user_id())
         return _json({"status": "success", "share": _owner_view(state, detail=True)})
 
     def PUT(self):
@@ -662,7 +677,7 @@ class GuestShareLogoHandler:
 
     def GET(self, slug):
         _require_auth()
-        logo = branding.read_logo(_owner_state(slug).profile.path)
+        logo = branding.read_logo(_owner_state(slug, enforce_owner=False).profile.path)
         if logo is None:
             _fail(404, "Not found")
         return _send_image(*logo)

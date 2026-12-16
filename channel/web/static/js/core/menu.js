@@ -27,12 +27,16 @@ const MENU_BUILTINS = {
 const MENU_DEFAULT = [
     { id: 'team',    views: ['departments', 'agents'] },
     { id: 'chat',    views: ['chat', 'tasks', 'artifacts'] },
-    { id: 'manage',  views: ['config', 'skills', 'memory', 'knowledge', 'channels'] },
+    { id: 'personal_manage', views: ['config', 'memory', 'channels'] },
+    { id: 'team_manage', views: ['skills', 'knowledge'] },
     { id: 'monitor', views: ['logs'] },
 ];
 // Built-in pages that start hidden, so only the menu editor offers them.
 const MENU_DEFAULT_HIDDEN = new Set(['artifacts']);
-const MENU_GROUP_LABELS = { team: 'nav_team', chat: 'nav_chat', manage: 'nav_manage', monitor: 'nav_monitor' };
+const MENU_GROUP_LABELS = {
+    team: 'nav_team', chat: 'nav_chat', personal_manage: 'nav_personal_manage',
+    team_manage: 'nav_team_manage', monitor: 'nav_monitor',
+};
 // Pages a menu must always lead to; mirrors REQUIRED_VIEWS in api/menu.py.
 const MENU_REQUIRED = ['chat', 'config'];
 // Artifacts that can be a page of the menu; mirrors MENU_KINDS in api/menu.py.
@@ -111,10 +115,44 @@ function menuMerge(saved) {
         captured[view] = found || _menuDefaultItem(view);
     });
     team.items = [captured.departments, captured.agents, ...team.items];
+
+    // Replace the former Management group while preserving its order and any
+    // custom entries. Pull built-in pages into their new groups even if users
+    // had rearranged a saved menu.
+    const oldGroupIds = new Set(['manage', 'personal_manage', 'team_manage']);
+    const managementGroups = doc.groups.filter(group => oldGroupIds.has(group.id));
+    const oldManageIndex = doc.groups.findIndex(group => oldGroupIds.has(group.id));
+    const insertAt = oldManageIndex >= 0 ? oldManageIndex : doc.groups.length;
+    doc.groups = doc.groups.filter(group => !oldGroupIds.has(group.id));
+    const personalManage = { id: 'personal_manage', title: '', items: [] };
+    const teamManage = { id: 'team_manage', title: '', items: [] };
+    const personalViews = ['config', 'memory', 'channels'];
+    const teamManagementViews = ['skills', 'knowledge'];
+    const managementViews = [...personalViews, ...teamManagementViews];
+    const priorManagementItems = managementGroups.flatMap(group => group.items);
+    const customManageItems = priorManagementItems.filter(item =>
+        !(item.type === 'builtin' && managementViews.includes(item.view)));
+    for (const view of managementViews) {
+        let found = priorManagementItems.find(item => item.type === 'builtin' && item.view === view);
+        doc.groups.forEach(group => {
+            group.items = group.items.filter(item => {
+                if (item.type === 'builtin' && item.view === view) {
+                    if (!found) found = item;
+                    return false;
+                }
+                return true;
+            });
+        });
+        const target = personalViews.includes(view) ? personalManage : teamManage;
+        target.items.push(found || _menuDefaultItem(view));
+    }
+    personalManage.items.push(...customManageItems);
+    doc.groups.splice(insertAt, 0, personalManage, teamManage);
+
     const present = new Set();
     doc.groups.forEach(g => g.items.forEach(i => { if (i.type === 'builtin') present.add(i.view); }));
     MENU_DEFAULT.forEach(def => {
-        if (def.id === 'team') return;
+        if (def.id === 'team' || def.id === 'personal_manage' || def.id === 'team_manage') return;
         def.views.forEach(view => {
             if (present.has(view)) return;
             const home = doc.groups.find(g => g.id === def.id) || doc.groups[doc.groups.length - 1];
@@ -178,10 +216,14 @@ function menuRenderSidebar() {
     nav.innerHTML = menuDoc.groups.map(group => {
         const items = group.items.filter(menuShows);
         if (!items.length) return '';
+        const ownerId = group.id === 'personal_manage' && typeof currentUserId === 'function'
+            ? currentUserId() : '';
+        const stateKey = ownerId ? `personal_manage:${ownerId}` : group.id;
+        const isOpen = folded[stateKey] ?? folded[group.id] ?? (group.id === 'personal_manage' ? folded.manage : undefined);
         const title = !group.title && MENU_GROUP_LABELS[group.id]
             ? `<span data-i18n="${MENU_GROUP_LABELS[group.id]}">${escapeHtml(menuGroupLabel(group))}</span>`
             : `<span>${escapeHtml(menuGroupLabel(group))}</span>`;
-        return `<div class="menu-group${folded[group.id] === false ? '' : ' open'}" data-group="${escapeHtml(group.id)}">
+        return `<div class="menu-group${isOpen === false ? '' : ' open'}" data-group="${escapeHtml(stateKey)}" data-menu-group="${escapeHtml(group.id)}"${ownerId ? ` data-owner-user-id="${escapeHtml(ownerId)}"` : ''}>
             <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
                 <i class="fas fa-chevron-right text-[10px] chevron"></i>${title}
             </button>

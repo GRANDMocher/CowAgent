@@ -14,6 +14,12 @@ import time
 
 import web
 
+from agent.user_settings import (
+    active_user_id,
+    active_user_is_explicit,
+    owner_of_agent,
+    personal_scope,
+)
 from channel.web.core._common import (
     _config_write_guard,
     _live_channel_manager,
@@ -234,8 +240,11 @@ class ChannelsHandler:
         local_config = conf()
         is_hant = i18n.get_language() == i18n.ZH_HANT
         out = []
+        uid = active_user_id() if active_user_is_explicit() else ""
         for inst in resolve_channel_instances(settings):
             if inst.channel_type not in MULTI_INSTANCE_READY:
+                continue
+            if uid and cls._instance_owner(inst) != uid:
                 continue
             ch_def = cls.CHANNEL_DEFS.get(inst.channel_type)
             if not ch_def:
@@ -299,6 +308,26 @@ class ChannelsHandler:
             out.append(card)
         return out
 
+    @staticmethod
+    def _instance_owner(inst) -> str:
+        """渠道实例归属的模拟用户；旧记录按绑定的 Agent 推断。"""
+        owner = str(getattr(inst, "user_id", "") or "").strip()
+        if owner:
+            return owner
+        return owner_of_agent(str(getattr(inst, "agent_id", "") or ""))
+
+    @classmethod
+    def _check_instance_access(cls, instance_id: str) -> None:
+        """个人管理请求只能操作自己名下的渠道实例。"""
+        if not active_user_is_explicit() or not instance_id:
+            return
+        from channel.channel_instances import get_instance
+
+        inst = get_instance(conf(), instance_id)
+        if inst is not None and cls._instance_owner(inst) != active_user_id():
+            raise PermissionError("you can only manage your own integrations")
+
+    @personal_scope
     def GET(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
@@ -383,6 +412,7 @@ class ChannelsHandler:
             logger.error(f"[WebChannel] Channels API error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
+    @personal_scope
     def POST(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
@@ -683,6 +713,8 @@ class ChannelsHandler:
         """Create (empty id) or reconnect a channel instance, stored in team.json."""
         from channel.channel_instances import upsert_instance
 
+        if instance_id:
+            self._check_instance_access(instance_id)
         creds = self._clean_credentials(channel_name, updates)
         if not instance_id and self._bot_already_connected(channel_name, creds):
             from common import i18n
@@ -704,12 +736,14 @@ class ChannelsHandler:
                 # created (a different account) does not inherit this one's
                 # token from the global config.
                 conf()["weixin_token"] = ""
-        inst = upsert_instance(
-            conf(),
-            channel_type=channel_name,
-            instance_id=instance_id,
-            credentials=creds,
-        )
+        upsert_kwargs = {
+            "channel_type": channel_name,
+            "instance_id": instance_id,
+            "credentials": creds,
+        }
+        if active_user_is_explicit():
+            upsert_kwargs["user_id"] = active_user_id()
+        inst = upsert_instance(conf(), **upsert_kwargs)
 
         downloading = False
         if channel_name == "feishu":
@@ -751,14 +785,17 @@ class ChannelsHandler:
 
         if not instance_id:
             return json.dumps({"status": "error", "message": "instance_id is required"})
+        self._check_instance_access(instance_id)
         before = get_instance(conf(), instance_id)
         creds = self._clean_credentials(channel_name, updates)
-        inst = upsert_instance(
-            conf(),
-            channel_type=channel_name,
-            instance_id=instance_id,
-            credentials=creds,
-        )
+        upsert_kwargs = {
+            "channel_type": channel_name,
+            "instance_id": instance_id,
+            "credentials": creds,
+        }
+        if active_user_is_explicit():
+            upsert_kwargs["user_id"] = active_user_id()
+        inst = upsert_instance(conf(), **upsert_kwargs)
         # Only restart when a credential actually changed, so re-saving an
         # unchanged form does not tear down a live connection.
         changed = not before or (dict(before.credentials or {}) != dict(inst.credentials or {}))
@@ -788,6 +825,7 @@ class ChannelsHandler:
 
         if not instance_id:
             return json.dumps({"status": "error", "message": "instance_id is required"})
+        self._check_instance_access(instance_id)
         inst = upsert_instance(
             conf(),
             channel_type=channel_name,
@@ -815,6 +853,7 @@ class ChannelsHandler:
                 "message": f"Default project directory is not supported for the {channel_name} channel",
             })
         iid = instance_id or channel_name
+        self._check_instance_access(iid)
         before = get_instance(conf(), iid)
         if not before or before.channel_type != channel_name:
             return json.dumps({"status": "error", "message": "Channel instance not found"})
@@ -840,6 +879,7 @@ class ChannelsHandler:
         """Who may talk to one channel's bot: its admins, and everyone else."""
         from agent.guest import contacts
 
+        self._check_instance_access(instance_id)
         if contacts.is_personal(channel_name):
             from common import i18n
             return json.dumps({"status": "error", "message": i18n.t("这个通道只有账号本人能发消息",
@@ -866,13 +906,37 @@ class ChannelsHandler:
         return json.dumps({"status": "success", **contacts.channel_view(instance_id, live, channel_name)},
                           ensure_ascii=False)
 
-    @staticmethod
-    def _handle_contacts_list(body: dict):
+    @classmethod
+    def _handle_contacts_list(cls, body: dict):
         from agent.guest import contacts, store
 
-        people = contacts.directory(str(body.get("source") or ""), str(body.get("query") or ""))
-        return json.dumps({"status": "success", "contacts": people, "sources": store.contact_sources(),
-                           "profiles": contacts.guest_pages()}, ensure_ascii=False)
+        source = str(body.get("source") or "")
+        query = str(body.get("query") or "")
+        people = contacts.directory(source, query)
+        sources = store.contact_sources()
+        profiles = contacts.guest_pages()
+        if active_user_is_explicit():
+            uid = active_user_id()
+            from channel.channel_instances import resolve_channel_instances
+            from agent import team
+            from agent.guest.profile import profile_owned_by
+
+            owned = [inst for inst in resolve_channel_instances(team.resolve(conf()))
+                     if not inst.legacy and cls._instance_owner(inst) == uid]
+            active_legacy = set(cls._parse_channel_list(conf().get("channel_type", ""))) - {"web"}
+            allowed_instances = {inst.instance_id for inst in owned} | active_legacy
+            allowed_sources = {inst.channel_type for inst in owned} | active_legacy
+            owned_pages = {p.get("slug") for p in profiles
+                           if p.get("slug") and profile_owned_by(p.get("slug"), uid)}
+            people = [p for p in people
+                      if (p.get("channel_type") == "web" and p.get("instance_id") in owned_pages)
+                      or (p.get("channel_type") != "web"
+                          and (p.get("channel_type") in allowed_sources
+                               or p.get("instance_id") in allowed_instances))]
+            sources = [s for s in sources if s == "web" or s in allowed_sources]
+            profiles = [p for p in profiles if p.get("slug") in owned_pages]
+        return json.dumps({"status": "success", "contacts": people, "sources": sources,
+                           "profiles": profiles}, ensure_ascii=False)
 
     @staticmethod
     def _handle_contacts_set_alias(body: dict):
@@ -911,6 +975,7 @@ class ChannelsHandler:
 
         if not instance_id:
             return json.dumps({"status": "error", "message": "instance_id is required"})
+        self._check_instance_access(instance_id)
 
         # A legacy channel (enabled the old way via config.json's channel_type)
         # is folded into channel_instances on every team.json write by

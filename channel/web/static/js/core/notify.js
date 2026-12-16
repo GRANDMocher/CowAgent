@@ -7,8 +7,15 @@
 // =====================================================================
 const TASK_NOTIFY_KEY = 'cow_task_notify';
 const TASK_NOTIFY_SOUND_KEY = 'cow_task_notify_sound';
-let taskNotifyEnabled = localStorage.getItem(TASK_NOTIFY_KEY) !== '0';
-let taskNotifySound = localStorage.getItem(TASK_NOTIFY_SOUND_KEY) !== '0';
+
+// 任务通知开关也跟随左上角模拟用户：默认用户沿用旧 key，避免丢失原有偏好。
+function taskNotifyStorageKey(baseKey) {
+    const uid = localStorage.getItem('cow_current_user_id') || 'HumanUserMocher';
+    return uid === 'HumanUserMocher' ? baseKey : `${baseKey}:${uid}`;
+}
+
+let taskNotifyEnabled = localStorage.getItem(taskNotifyStorageKey(TASK_NOTIFY_KEY)) !== '0';
+let taskNotifySound = localStorage.getItem(taskNotifyStorageKey(TASK_NOTIFY_SOUND_KEY)) !== '0';
 let notifyAudioCtx = null;
 let unreadCount = 0;
 const baseDocTitle = document.title;
@@ -308,7 +315,7 @@ function initTaskNotifyToggles() {
         notifyEl.checked = taskNotifyEnabled;
         notifyEl.addEventListener('change', function() {
             taskNotifyEnabled = notifyEl.checked;
-            localStorage.setItem(TASK_NOTIFY_KEY, taskNotifyEnabled ? '1' : '0');
+            localStorage.setItem(taskNotifyStorageKey(TASK_NOTIFY_KEY), taskNotifyEnabled ? '1' : '0');
             ensureNotifyPermission();
             refreshNotifyBlockedHint();
         });
@@ -318,9 +325,20 @@ function initTaskNotifyToggles() {
         soundEl.checked = taskNotifySound;
         soundEl.addEventListener('change', function() {
             taskNotifySound = soundEl.checked;
-            localStorage.setItem(TASK_NOTIFY_SOUND_KEY, taskNotifySound ? '1' : '0');
+            localStorage.setItem(taskNotifyStorageKey(TASK_NOTIFY_SOUND_KEY), taskNotifySound ? '1' : '0');
         });
     }
+    refreshNotifyBlockedHint();
+}
+
+/** 切换模拟用户后重新载入该用户的通知偏好。 */
+function refreshTaskNotifyPrefsForCurrentUser() {
+    taskNotifyEnabled = localStorage.getItem(taskNotifyStorageKey(TASK_NOTIFY_KEY)) !== '0';
+    taskNotifySound = localStorage.getItem(taskNotifyStorageKey(TASK_NOTIFY_SOUND_KEY)) !== '0';
+    const notifyEl = document.getElementById('cfg-task-notify');
+    if (notifyEl) notifyEl.checked = taskNotifyEnabled;
+    const soundEl = document.getElementById('cfg-task-notify-sound');
+    if (soundEl) soundEl.checked = taskNotifySound;
     refreshNotifyBlockedHint();
 }
 

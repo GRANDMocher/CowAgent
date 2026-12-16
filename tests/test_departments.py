@@ -153,7 +153,7 @@ def test_departments_handler_rejects_unknown_user_and_action(settings):
     assert bad_action["status"] == "error"
 
 
-def test_sidebar_has_team_group_and_agents_moved_out_of_manage():
+def test_sidebar_splits_personal_and_team_management_groups():
     from channel.web.core import template
 
     html = template.render("chat.html")
@@ -164,10 +164,18 @@ def test_sidebar_has_team_group_and_agents_moved_out_of_manage():
     assert 'data-view="departments"' in team_html
     assert 'data-view="agents"' in team_html
 
-    manage_start = html.index('data-group="manage"')
-    manage_end = html.index('data-group="monitor"')
-    assert 'data-view="agents"' not in html[manage_start:manage_end]
-    assert 'data-view="config"' in html[manage_start:manage_end]
+    personal_start = html.index('data-group="personal_manage"')
+    team_manage_start = html.index('data-group="team_manage"')
+    monitor_start = html.index('data-group="monitor"')
+    personal_html = html[personal_start:team_manage_start]
+    team_manage_html = html[team_manage_start:monitor_start]
+    assert 'data-view="config"' in personal_html
+    assert 'data-view="memory"' in personal_html
+    assert 'data-view="channels"' in personal_html
+    assert 'data-view="skills"' not in personal_html
+    assert 'data-view="knowledge"' not in personal_html
+    assert 'data-view="skills"' in team_manage_html
+    assert 'data-view="knowledge"' in team_manage_html
 
     assert 'id="view-departments"' in html
     assert 'id="department-create-btn"' in html

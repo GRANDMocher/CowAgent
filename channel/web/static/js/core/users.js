@@ -128,8 +128,13 @@ function switchUser(userId) {
     localStorage.setItem(CURRENT_USER_KEY, userId);
     closeUserMenu();
     renderUserSwitcher();
+    if (typeof menuRenderSidebar === 'function') menuRenderSidebar();
     if (typeof refreshAgentViewForCurrentUser === 'function') refreshAgentViewForCurrentUser();
     if (typeof refreshDepartmentsForCurrentUser === 'function') refreshDepartmentsForCurrentUser();
+    if (typeof refreshConfigViewForCurrentUser === 'function') refreshConfigViewForCurrentUser();
+    if (typeof refreshChannelsViewForCurrentUser === 'function') refreshChannelsViewForCurrentUser();
+    if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
+    if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
 }
 
 function openUserAdd() {
@@ -187,8 +192,13 @@ async function submitUserAdd() {
         if (data.user && data.user.id) localStorage.setItem(CURRENT_USER_KEY, data.user.id);
         closeUserAdd();
         renderUserSwitcher();
+        if (typeof menuRenderSidebar === 'function') menuRenderSidebar();
         if (typeof refreshAgentViewForCurrentUser === 'function') refreshAgentViewForCurrentUser();
         if (typeof refreshDepartmentsForCurrentUser === 'function') refreshDepartmentsForCurrentUser();
+        if (typeof refreshConfigViewForCurrentUser === 'function') refreshConfigViewForCurrentUser();
+        if (typeof refreshChannelsViewForCurrentUser === 'function') refreshChannelsViewForCurrentUser();
+        if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
+        if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
     } catch (err) {
         if (status) status.textContent = err.message || t('users_add_failed');
     }

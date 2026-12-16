@@ -18,10 +18,40 @@ function switchMemoryTab(tab) {
     routeNoteTab('memory', tab);
 }
 
+function _memoryEmptyState(title, useBrainIcon) {
+    const emptyEl = document.getElementById('memory-empty');
+    const listEl = document.getElementById('memory-list');
+    if (!emptyEl || !listEl) return;
+    const emptyIcon = emptyEl.querySelector('i');
+    const emptyTitle = emptyEl.querySelector('p');
+    emptyIcon.className = useBrainIcon
+        ? 'fas fa-brain text-purple-400 text-xl'
+        : 'fas fa-seedling text-emerald-400 text-xl';
+    emptyTitle.textContent = title;
+    emptyEl.classList.remove('hidden');
+    listEl.classList.add('hidden');
+}
+
+/** 切换模拟用户后刷新记忆页：只保留该用户自己的智能体。 */
+function refreshMemoryViewForCurrentUser() {
+    if (typeof syncMemoryAgentSelection === 'function') syncMemoryAgentSelection();
+    if (typeof renderMemoryAgentSelect === 'function') renderMemoryAgentSelect();
+    if (typeof currentView === 'undefined' || currentView !== 'memory') return;
+    if (typeof memoryEditor !== 'undefined') memoryEditor.forget();
+    document.getElementById('memory-panel-viewer')?.classList.add('hidden');
+    document.getElementById('memory-panel-list')?.classList.remove('hidden');
+    loadMemoryView(1);
+}
+
 function loadMemoryView(page) {
     page = page || 1;
     memoryPage = page;
     const agent = viewingMemoryAgentId();
+    if (!agent) {
+        _memoryEmptyState(t('memory_no_own_agent'), true);
+        document.getElementById('memory-pagination').innerHTML = '';
+        return;
+    }
     fetch(`/api/memory?page=${page}&page_size=${memoryPageSize}&category=${memoryCategory}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
         if (data.status !== 'success') return;
         const emptyEl = document.getElementById('memory-empty');
@@ -30,17 +60,11 @@ function loadMemoryView(page) {
         const total = data.total || 0;
 
         if (total === 0) {
-            const emptyIcon = emptyEl.querySelector('i');
-            const emptyTitle = emptyEl.querySelector('p');
             if (memoryCategory === 'evolution') {
-                emptyIcon.className = 'fas fa-seedling text-emerald-400 text-xl';
-                emptyTitle.textContent = currentLang === 'zh' ? '暂无进化记录' : 'No evolution records yet';
+                _memoryEmptyState(currentLang === 'zh' ? '暂无进化记录' : 'No evolution records yet', false);
             } else {
-                emptyIcon.className = 'fas fa-brain text-purple-400 text-xl';
-                emptyTitle.textContent = currentLang === 'zh' ? '暂无记忆文件' : 'No memory files';
+                _memoryEmptyState(currentLang === 'zh' ? '暂无记忆文件' : 'No memory files', true);
             }
-            emptyEl.classList.remove('hidden');
-            listEl.classList.add('hidden');
             return;
         }
         emptyEl.classList.add('hidden');

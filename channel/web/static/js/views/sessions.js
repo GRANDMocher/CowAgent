@@ -8,10 +8,6 @@
 
 const SESSION_PANEL_KEY = 'cow_session_panel_open';
 let sessionPanelOpen = localStorage.getItem(SESSION_PANEL_KEY) === '1';
-// Whether the history panel was open before entering the team page, so it can
-// be restored on the way out (the team page force-closes it for room).
-let _sessionPanelWasOpen = false;
-
 function _persistPanelState() {
     localStorage.setItem(SESSION_PANEL_KEY, sessionPanelOpen ? '1' : '0');
 }

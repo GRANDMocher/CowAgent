@@ -174,6 +174,8 @@ class ChannelInstance:
     # Opt-in namespace stays enabled after clearing the directory. Existing
     # conversations keep their old ids until an administrator opts in.
     session_namespace: bool = False
+    # 模拟用户归属（仅控制台个人管理使用）；旧记录为空时按绑定 Agent 的归属推断。
+    user_id: str = ""
 
 
 def _normalize_type(channel_type: str) -> str:
@@ -270,6 +272,7 @@ def _explicit_instances(raw_list: list) -> List[ChannelInstance]:
                 legacy=False,
                 project_dir=str(raw.get("project_dir") or ""),
                 session_namespace=bool(raw.get("session_namespace", False)),
+                user_id=str(raw.get("user_id") or "").strip(),
             )
         )
     return out
@@ -574,6 +577,7 @@ def upsert_instance(
     peers: Optional[list] = None,
     name: Optional[str] = None,
     project_dir: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> ChannelInstance:
     """Create or update one channel instance record and persist it.
 
@@ -637,6 +641,8 @@ def upsert_instance(
                 record["peers"] = cleaned_peers
             else:
                 record.pop("peers", None)
+        if user_id is not None and str(user_id).strip():
+            record["user_id"] = str(user_id).strip()
         updated = True
         result_record = record
         break
@@ -655,6 +661,8 @@ def upsert_instance(
             "name": seeded_name,
             "credentials": incoming_creds,
         }
+        if user_id is not None and str(user_id).strip():
+            result_record["user_id"] = str(user_id).strip()
         cleaned = _clean_members(members, result_record["agent_id"])
         if cleaned:
             result_record["members"] = cleaned
@@ -683,6 +691,7 @@ def upsert_instance(
         legacy=False,
         project_dir=str(result_record.get("project_dir") or ""),
         session_namespace=bool(result_record.get("session_namespace", False)),
+        user_id=str(result_record.get("user_id") or "").strip(),
     )
 
 

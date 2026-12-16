@@ -218,6 +218,7 @@ function loadAgentCatalog() {
             if (selectedAdminAgentId) renderAgentDetail();
             else closeAgentDetail();
             renderComposerIdentity();
+            syncMemoryAgentSelection();
             renderMemoryAgentSelect();
             // The knowledge page may have drawn its picker before the roster arrived.
             if (typeof renderKnowledgeAgentSelect === 'function') renderKnowledgeAgentSelect();
@@ -1672,6 +1673,8 @@ function refreshAgentViewForCurrentUser() {
         renderComposerIdentity();
         if (typeof refreshComposerAgentMenuIfOpen === 'function') refreshComposerAgentMenuIfOpen();
         document.getElementById('new-chat-caret')?.classList.toggle('hidden', !multiAgentMode());
+        syncMemoryAgentSelection();
+        renderMemoryAgentSelect();
     };
     const ready = typeof ensureDepartmentCatalog === 'function'
         ? Promise.resolve(ensureDepartmentCatalog(true)).catch(() => {})
@@ -2494,24 +2497,58 @@ function channelBoundAgentId(channelType) {
     return inst ? (inst.agent_id || '') : '';
 }
 
-let memoryAgentId = localStorage.getItem('cow_memory_agent') || '';
+// 记忆页只能查看当前模拟用户自己的智能体；上次选择按用户分别记忆。
+function memorySelectableAgents() {
+    if (typeof agentBelongsToCurrentUser !== 'function') return agentCatalog.slice();
+    return agentCatalog.filter(agentBelongsToCurrentUser);
+}
+
+function memoryAgentStorageKey() {
+    const uid = typeof currentUserId === 'function' ? currentUserId() : '';
+    // 默认用户沿用旧 key，升级后不丢之前记住的智能体。
+    if (!uid || (typeof DEFAULT_USER_ID !== 'undefined' && uid === DEFAULT_USER_ID)) {
+        return 'cow_memory_agent';
+    }
+    return `cow_memory_agent:${uid}`;
+}
+
+let memoryAgentId = '';
+
+function syncMemoryAgentSelection() {
+    const key = memoryAgentStorageKey();
+    const own = memorySelectableAgents();
+    let stored = '';
+    try { stored = localStorage.getItem(key) || ''; } catch (_) { /* 隐私模式 */ }
+    memoryAgentId = stored && own.some(a => a.id === stored) ? stored : '';
+    if (!memoryAgentId && stored) {
+        try { localStorage.removeItem(key); } catch (_) { /* 隐私模式 */ }
+    }
+}
 
 function viewingMemoryAgentId() {
-    return memoryAgentId || activeAgentId || defaultAgentId;
+    const own = memorySelectableAgents();
+    if (memoryAgentId && own.some(a => a.id === memoryAgentId)) return memoryAgentId;
+    const activeOwn = own.find(a => a.id === activeAgentId);
+    if (activeOwn) return activeOwn.id;
+    return own.length ? own[0].id : '';
 }
 
 function renderMemoryAgentSelect() {
     const el = document.getElementById('memory-agent-select');
     if (!el) return;
+    const own = memorySelectableAgents();
+    if (!own.length) {
+        initDropdown(el, [], '', null, { withAvatar: true, placeholder: t('memory_no_own_agent') });
+        return;
+    }
     const current = viewingMemoryAgentId();
-    const list = agentCatalog.length ? agentCatalog : enabledAgents();
-    const options = list.map(a => ({ value: a.id, label: a.name || a.id, agent: a }));
+    const options = own.map(a => ({ value: a.id, label: a.name || a.id, agent: a }));
     initDropdown(el, options, current, (value) => selectMemoryAgent(value), { withAvatar: true });
 }
 
 function selectMemoryAgent(agentId) {
     memoryAgentId = agentId;
-    localStorage.setItem('cow_memory_agent', agentId);
+    try { localStorage.setItem(memoryAgentStorageKey(), agentId); } catch (_) { /* 隐私模式 */ }
     closeMemoryViewer();
     loadMemoryView(1);
 }

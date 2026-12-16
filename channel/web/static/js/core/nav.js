@@ -11,11 +11,11 @@ const VIEW_META = {
     artifacts:{ group: 'nav_chat',    page: 'menu_artifacts', nav: 'chat' },
     departments:{ group: 'nav_team',  page: 'menu_departments' },
     agents:   { group: 'nav_team',    page: 'menu_agents' },
-    config:   { group: 'nav_manage',  page: 'menu_config' },
-    skills:   { group: 'nav_manage',  page: 'menu_skills' },
-    memory:   { group: 'nav_manage',  page: 'menu_memory' },
-    knowledge:{ group: 'nav_manage',  page: 'menu_knowledge' },
-    channels: { group: 'nav_manage',  page: 'menu_channels' },
+    config:   { group: 'nav_personal_manage', page: 'menu_config' },
+    skills:   { group: 'nav_team_manage',     page: 'menu_skills' },
+    memory:   { group: 'nav_personal_manage', page: 'menu_memory' },
+    knowledge:{ group: 'nav_team_manage',     page: 'menu_knowledge' },
+    channels: { group: 'nav_personal_manage', page: 'menu_channels' },
     tasks:    { group: 'nav_chat',    page: 'menu_tasks_all' },
     // One background task, opened from the board.
     task:     { group: 'nav_chat',    page: 'task_page_crumb', nav: 'tasks' },
@@ -25,6 +25,18 @@ const VIEW_META = {
 };
 
 let currentView = 'chat';
+
+// Session history belongs to the conversation and task workspaces only.
+// Keep the user's saved preference while tucking the panel away elsewhere.
+function _syncSessionPanelView(viewId) {
+    const allowed = viewId === 'chat' || viewId === 'tasks' || viewId === 'task';
+    if (!allowed) {
+        if (sessionPanelOpen) closeSessionPanel(true);
+        return;
+    }
+    sessionPanelOpen = localStorage.getItem(SESSION_PANEL_KEY) === '1';
+    _restoreSessionPanel();
+}
 
 // The view switch itself. Callers want navigateTo() below, which wraps this
 // with the unsaved-edit guard and the per-view lazy loading.
@@ -45,24 +57,15 @@ function _switchToView(viewId) {
     document.getElementById('breadcrumb-page').dataset.i18n = meta.page;
     const breadcrumb = document.getElementById('header-breadcrumb');
     if (breadcrumb) breadcrumb.style.display = viewId === 'chat' ? 'none' : '';
-    const leavingAgents = currentView === 'agents' && viewId !== 'agents';
     currentView = viewId;
+    _syncSessionPanelView(viewId);
     menuSyncActive();
     if (viewId === 'chat' && typeof clearViewingUnread === 'function') clearViewingUnread();
     // The Agent detail is a fixed drawer, so it would otherwise hang over
     // whatever view you navigate to. It only belongs to the Agent Team page.
     if (viewId !== 'agents') closeAgentDetail();
     if (viewId === 'agents') {
-        // The team page is a wide two-pane workbench; the history panel on top
-        // of it would leave the detail cramped. Tuck it away on entry and put it
-        // back the way it was when the user leaves (only if they hadn't already
-        // toggled it themselves in the meantime).
-        _sessionPanelWasOpen = sessionPanelOpen;
-        if (sessionPanelOpen) closeSessionPanel(true);
         loadAgentCatalog();
-    } else if (leavingAgents && _sessionPanelWasOpen) {
-        _sessionPanelWasOpen = false;
-        openSessionPanel();
     }
     
     // Clear status messages when navigating away
@@ -218,13 +221,9 @@ function navigateTo(viewId, tab) {
         memoryEditor.forget();
         document.getElementById('memory-panel-viewer').classList.add('hidden');
         document.getElementById('memory-panel-list').classList.remove('hidden');
-        // Keep the last viewed Agent across refreshes, but drop it if that
-        // Agent has since been deleted so we don't point at a ghost.
-        if (memoryAgentId && agentCatalog.length && !agentCatalog.some(a => a.id === memoryAgentId)) {
-            memoryAgentId = '';
-            localStorage.removeItem('cow_memory_agent');
-        }
-        if (!memoryAgentId) memoryAgentId = activeAgentId || defaultAgentId;
+        // 记忆页只允许选择当前模拟用户自己的智能体；切换用户后按该用户
+        // 的记忆恢复选择，旧选择失效时交由 viewingMemoryAgentId 回退。
+        if (typeof syncMemoryAgentSelection === 'function') syncMemoryAgentSelection();
         renderMemoryAgentSelect();
         switchMemoryTab(tab || 'files');
     }

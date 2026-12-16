@@ -30,9 +30,15 @@ from channel.web.core.providers import (
     mask_key,
     provider_model_names,
 )
+from agent.users import DEFAULT_USER_ID
+from agent.user_settings import (
+    active_user_id,
+    active_user_is_explicit,
+    personal_scope,
+)
 from common import i18n
 from common.log import logger
-from config import conf, get_data_root
+from config import base_conf, conf, get_data_root, scoped_conf
 from models.reasoning_capabilities import provider_reasoning_metadata
 from common.deployment import is_desktop, is_managed
 
@@ -65,6 +71,7 @@ class ConfigHandler:
         "subagent_enabled": ("subagent", "enabled"),
     }
 
+    @personal_scope
     def GET(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
@@ -190,6 +197,7 @@ class ConfigHandler:
             logger.error(f"Error getting config: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
+    @personal_scope
     def POST(self):
         # Serialized so the file and the live config are updated in the same order.
         with _settings_save_lock:
@@ -240,23 +248,41 @@ class ConfigHandler:
                     value = merged
                 applied[key] = value
 
-            if not applied and not nested:
+            personal = active_user_is_explicit() and active_user_id() != DEFAULT_USER_ID
+            global_updates = {}
+            if personal and "web_password" in applied:
+                # 访问密码是实例级鉴权，不能只写进个人覆盖层，否则真正的登录密码不会变。
+                global_updates["web_password"] = applied.pop("web_password")
+
+            if not applied and not nested and not global_updates:
                 return json.dumps({"status": "error", "message": "no valid keys to update"})
 
             config_path = os.path.join(get_data_root(), "config.json")
-            file_cfg = _read_config_file_for_write()
-            # Capture old password before updating
-            old_password = file_cfg.get("web_password", "") if "web_password" in applied else ""
+            old_password = ""
             was_open = not _is_password_enabled()
-            file_cfg.update(applied)
-            # Merged rather than assigned: the UI sends the one switch it owns,
-            # and the rest of the section is the user's to keep.
-            for section, values in nested.items():
-                merged = dict(file_cfg.get(section) or {})
-                merged.update(values)
-                file_cfg[section] = merged
-                applied[section] = merged
-            _write_config_file_for_write(config_path, file_cfg)
+            if global_updates:
+                with scoped_conf(None, None):
+                    base_file = _read_config_file_for_write()
+                    old_password = base_file.get("web_password", "") if "web_password" in global_updates else ""
+                    base_file.update(global_updates)
+                    _write_config_file_for_write(config_path, base_file)
+                base_conf().update(global_updates)
+                local_config.update(global_updates)
+            if applied or nested:
+                file_cfg = _read_config_file_for_write()
+                if not personal and "web_password" in applied:
+                    # Capture old password before updating
+                    old_password = file_cfg.get("web_password", "")
+                file_cfg.update(applied)
+                # Merged rather than assigned: the UI sends the one switch it owns,
+                # and the rest of the section is the user's to keep.
+                for section, values in nested.items():
+                    merged = dict(file_cfg.get(section) or {})
+                    merged.update(values)
+                    file_cfg[section] = merged
+                    applied[section] = merged
+                _write_config_file_for_write(config_path, file_cfg)
+            applied.update(global_updates)
 
             # Looked up under the old password: under the new one the caller's
             # device no longer verifies.
@@ -360,11 +386,13 @@ class ExternalApiHandler:
         enabled = bool(local_config.get("external_api_enabled")) and bool(token)
         return {"status": "success", "enabled": enabled, "api_key": token}
 
+    @personal_scope
     def GET(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         return json.dumps(self._state(), ensure_ascii=False)
 
+    @personal_scope
     def POST(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')

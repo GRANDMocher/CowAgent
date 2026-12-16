@@ -16,6 +16,7 @@ import os
 import requests
 import web
 
+from agent.user_settings import personal_scope
 from channel.web.core._common import (
     _config_write_guard,
     _is_loopback_request,
@@ -1842,6 +1843,7 @@ class ModelsHandler:
                 merged[name] = entry
         return list(merged.values())
 
+    @personal_scope
     def GET(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
@@ -1856,6 +1858,7 @@ class ModelsHandler:
             logger.error(f"[ModelsHandler] GET failed: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
+    @personal_scope
     def POST(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
