@@ -168,34 +168,72 @@ function loadAgentCatalog() {
         });
 }
 
+// A roster entry is either a regular Agent or the user's own digital twin.
+// Older configs have no kind field and are all regular Agents.
+function agentKind(agent) {
+    return agent && agent.kind === 'avatar' ? 'avatar' : 'agent';
+}
+
+function agentsOfKind(kind) {
+    return agentCatalog.filter(a => agentKind(a) === kind);
+}
+
+const agentGroupCollapsed = {
+    agent: localStorage.getItem('cow_agents_group_agent_collapsed') === '1',
+    avatar: localStorage.getItem('cow_agents_group_avatar_collapsed') === '1',
+};
+
+function applyAgentGroupState(kind) {
+    const group = document.getElementById(`agents-group-${kind}`);
+    if (!group) return;
+    const collapsed = !!agentGroupCollapsed[kind];
+    group.classList.toggle('collapsed', collapsed);
+    group.querySelector('.agents-group-caret')?.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+}
+
+function toggleAgentGroup(kind) {
+    if (!(kind in agentGroupCollapsed)) return;
+    agentGroupCollapsed[kind] = !agentGroupCollapsed[kind];
+    localStorage.setItem(`cow_agents_group_${kind}_collapsed`, agentGroupCollapsed[kind] ? '1' : '0');
+    applyAgentGroupState(kind);
+}
+
 function renderAgentsGrid() {
-    const grid = document.getElementById('agents-grid');
-    if (!grid) return;
-    if (!agentCatalog.length) {
-        grid.innerHTML = `<div class="col-span-full text-sm text-slate-400 py-16 text-center">${escapeHtml(t('agents_empty'))}</div>`;
-        return;
-    }
-    grid.innerHTML = agentCatalog.map(agent => {
-        const selected = agent.id === selectedAdminAgentId;
-        const desc = (agent.description || '').trim();
-        // Status chips float in the top-right corner so a "default" or
-        // "archived" card is exactly as tall as every other card.
-        const corner = agent.id === defaultAgentId
-            ? `<span class="agent-card-badge agent-chip-on">${escapeHtml(t('agents_default'))}</span>`
-            : (!agent.enabled ? `<span class="agent-card-badge">${escapeHtml(t('agents_archived'))}</span>` : '');
-        return `<div class="agent-card${selected ? ' selected' : ''}${agent.enabled ? '' : ' archived'}" onclick="openAgentDetail('${escapeHtml(agent.id)}')">
-            ${corner}
-            <div class="agent-card-top">
-                ${agentAvatarHTML(agent, 32)}
-                <div class="min-w-0 flex-1">
-                    <div class="agent-card-name truncate">${escapeHtml(agent.name)}${agent.engine
-                        ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent.id)}${escapeHtml(engineLabel(agent.engine))}</span>`
-                        : ''}</div>
-                    <div class="agent-card-desc">${desc ? escapeHtml(desc) : `<span class="agent-card-desc-empty">${escapeHtml(t('agents_no_desc'))}</span>`}</div>
-            </div>
-            </div>
-        </div>`;
-    }).join('');
+    const renderGroup = (kind, gridId) => {
+        const grid = document.getElementById(gridId);
+        if (!grid) return;
+        const list = agentsOfKind(kind);
+        const count = document.getElementById(`agents-group-${kind}-count`);
+        if (count) count.textContent = String(list.length);
+        applyAgentGroupState(kind);
+        if (!list.length) {
+            grid.innerHTML = `<div class="text-sm text-slate-400 py-8 text-center">${escapeHtml(t(kind === 'avatar' ? 'agents_avatars_empty' : 'agents_empty'))}</div>`;
+            return;
+        }
+        grid.innerHTML = list.map(agent => {
+            const selected = agent.id === selectedAdminAgentId;
+            const desc = (agent.description || '').trim();
+            // Status chips float in the top-right corner so a "default" or
+            // "archived" card is exactly as tall as every other card.
+            const corner = agent.id === defaultAgentId
+                ? `<span class="agent-card-badge agent-chip-on">${escapeHtml(t('agents_default'))}</span>`
+                : (!agent.enabled ? `<span class="agent-card-badge">${escapeHtml(t('agents_archived'))}</span>` : '');
+            return `<div class="agent-card${selected ? ' selected' : ''}${agent.enabled ? '' : ' archived'}" onclick="openAgentDetail('${escapeHtml(agent.id)}')">
+                ${corner}
+                <div class="agent-card-top">
+                    ${agentAvatarHTML(agent, 32)}
+                    <div class="min-w-0 flex-1">
+                        <div class="agent-card-name truncate">${escapeHtml(agent.name)}${agent.engine
+                            ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent.id)}${escapeHtml(engineLabel(agent.engine))}</span>`
+                            : ''}</div>
+                        <div class="agent-card-desc">${desc ? escapeHtml(desc) : `<span class="agent-card-desc-empty">${escapeHtml(t('agents_no_desc'))}</span>`}</div>
+                </div>
+                </div>
+            </div>`;
+        }).join('');
+    };
+    renderGroup('agent', 'agents-grid');
+    renderGroup('avatar', 'agents-avatar-grid');
 }
 
 function openAgentDetail(agentId) {
@@ -205,9 +243,10 @@ function openAgentDetail(agentId) {
     renderAgentDetail();
     // Reset the core-file picker to a clean state per Agent, rather than
     // carrying over whichever file/view mode was left selected for the
-    // previous one.
+    // previous one. A twin opens on AVATAR.md instead of AGENT.md.
     const fileDd = document.getElementById('agent-core-file');
-    if (fileDd) fileDd._ddValue = 'AGENT.md';
+    const agent = findAgent(agentId);
+    if (fileDd) fileDd._ddValue = agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md';
     setAgentCoreViewMode('edit');
     loadAgentCoreFile();
     // The capability pane is drawn lazily by its tab, so switching Agent while
@@ -412,6 +451,9 @@ function renderAgentDetail() {
                 <span id="agent-knowledge-status" class="agent-field-hint" style="margin-top:0"></span>
             </div>
         </div>`}`;
+    const descPlaceholderKey = agentKind(agent) === 'avatar'
+        ? 'agents_avatar_description_placeholder'
+        : 'agents_description_placeholder';
     profile.innerHTML = `
         <div class="agent-field">
             <label class="agent-field-label">${escapeHtml(t('agents_avatar'))}</label>
@@ -424,7 +466,7 @@ function renderAgentDetail() {
         <div class="agent-field">
             ${fieldLabelWithTip(t('agents_description'), t('agents_description_hint'))}
             <textarea id="agent-edit-description" rows="4"
-                   placeholder="${escapeHtml(t('agents_description_placeholder'))}"
+                   placeholder="${escapeHtml(t(descPlaceholderKey))}"
                    class="agent-input agent-textarea">${escapeHtml(agent.description || '')}</textarea>
         </div>
         ${runtimeFields}
@@ -1198,6 +1240,8 @@ function engineCardDot(agentId) {
 
 let _pendingCreateAvatar = null;
 let _createKnowledgeMode = 'shared';
+// Which roster group the create form was opened from: 'agent' or 'avatar'.
+let _createKind = 'agent';
 // The name the form filled in from the chosen preset, replaced again on the
 // next pick as long as the user has not typed over it.
 let _createAutoName = '';
@@ -1245,9 +1289,11 @@ function renderCreateAvatarPicker() {
     });
 }
 
-function openAgentCreateForm() {
+function openAgentCreateForm(kind) {
     const form = document.getElementById('agent-create-form');
     if (!form) return;
+    _createKind = kind === 'avatar' ? 'avatar' : 'agent';
+    const isAvatar = _createKind === 'avatar';
     form.classList.remove('hidden');
     const name = document.getElementById('agent-create-name');
     // The id is typed by hand or left blank on purpose; nothing writes to it
@@ -1255,6 +1301,29 @@ function openAgentCreateForm() {
     const id = document.getElementById('agent-create-id');
     const description = document.getElementById('agent-create-description');
     [name, id, description].forEach(el => { if (el) el.value = ''; });
+    const titleKey = isAvatar ? 'agents_create_avatar' : 'agents_create';
+    const title = document.getElementById('agent-create-title');
+    if (title) { title.dataset.i18n = titleKey; title.textContent = t(titleKey); }
+    const submit = document.getElementById('agent-create-submit');
+    if (submit) { submit.dataset.i18n = titleKey; submit.textContent = t(titleKey); }
+    if (name) {
+        const key = isAvatar ? 'agents_avatar_name_placeholder' : 'agents_name_placeholder';
+        name.dataset.i18nPlaceholder = key;
+        name.placeholder = t(key);
+    }
+    if (description) {
+        const key = isAvatar ? 'agents_avatar_description_placeholder' : 'agents_description_placeholder';
+        description.dataset.i18nPlaceholder = key;
+        description.placeholder = t(key);
+    }
+    const cloneLabel = document.getElementById('agent-create-clone-label');
+    if (cloneLabel) {
+        const key = isAvatar ? 'agents_clone_label_avatar' : 'agents_clone_label';
+        cloneLabel.dataset.i18n = key;
+        cloneLabel.textContent = t(key);
+    }
+    // A twin always runs on CowAgent itself, so the engine picker is not offered.
+    document.getElementById('agent-create-engine-field')?.classList.toggle('hidden', isAvatar);
     document.getElementById('agent-create-status').textContent = '';
 
     // The Agent has no home to store an avatar in yet, so the upload is held in
@@ -1288,7 +1357,7 @@ function openAgentCreateForm() {
         // avatar + name; "blank" (no clone) has no face. An Agent on an
         // external engine has no persona or skills here to copy.
         const opts = [{ value: '', label: t('agents_clone_none') }].concat(
-            enabledAgents().filter(a => !a.engine).map(a => ({
+            enabledAgents().filter(a => !a.engine && agentKind(a) === _createKind).map(a => ({
                 value: a.id,
                 label: a.name || a.id,
                 agent: a,
@@ -1312,11 +1381,11 @@ function createEngineChoice() {
 // CowAgent keeps its clone and knowledge options; an external engine swaps
 // them for its own settings.
 function onCreateEngineChange(value) {
-    const builtin = value === ENGINE_BUILTIN;
+    const builtin = value === ENGINE_BUILTIN || _createKind === 'avatar';
     document.querySelectorAll('#agent-create-form [data-builtin-only]')
         .forEach(el => el.classList.toggle('hidden', !builtin));
     document.getElementById('agent-create-engine')?.classList.toggle('hidden', builtin);
-    fillCreateNameFromPreset(value);
+    if (_createKind !== 'avatar') fillCreateNameFromPreset(value);
 }
 
 function fillCreateNameFromPreset(preset) {
@@ -1379,9 +1448,11 @@ function createAgentWorkspace() {
         id,
         name,
         description: document.getElementById('agent-create-description')?.value.trim() || '',
+        kind: _createKind,
         revision: rosterRevision,
     };
-    if (createEngineChoice() !== ENGINE_BUILTIN) {
+    const engineChoice = _createKind === 'avatar' ? ENGINE_BUILTIN : createEngineChoice();
+    if (engineChoice !== ENGINE_BUILTIN) {
         body.engine = readEngineForm('agent-create');
         if (body.engine.command === '') {
             status.textContent = t('agents_engine_command_required');
@@ -1562,9 +1633,10 @@ function deleteAgent(agentId) {
     const agent = findAgent(agentId);
     if (!agent) return;
     if (agentId === defaultAgentId) return; // the default Agent is the instance
+    const isAvatar = agentKind(agent) === 'avatar';
     showConfirmDialog({
-        title: t('agents_delete_title'),
-        message: t('agents_delete_confirm').replace('{name}', agent.name || agentId),
+        title: t(isAvatar ? 'agents_avatar_delete_title' : 'agents_delete_title'),
+        message: t(isAvatar ? 'agents_avatar_delete_confirm' : 'agents_delete_confirm').replace('{name}', agent.name || agentId),
         okText: t('agents_delete'),
         cancelText: t('cancel'),
         onConfirm: () => _performAgentDelete(agentId),
@@ -1613,15 +1685,26 @@ function _performAgentDelete(agentId, _retried) {
 // the picker entirely. Each option carries a short hint (rendered on the
 // right of the dropdown row) so the raw filename isn't the only clue to what
 // it holds.
+function defaultAgentCoreFile() {
+    const agent = findAgent(selectedAdminAgentId);
+    return agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md';
+}
+
 function _agentCoreFileOptions() {
-    const options = [
+    const agent = findAgent(selectedAdminAgentId);
+    const isAvatar = agentKind(agent) === 'avatar';
+    // A twin's persona is AVATAR.md and it has no USER.md file at all.
+    const options = isAvatar ? [
+        { value: 'AVATAR.md', label: 'AVATAR.md', hint: t('agents_core_file_avatar') },
+        { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
+        { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
+    ] : [
         { value: 'AGENT.md', label: 'AGENT.md', hint: t('agents_core_file_agent') },
         { value: 'USER.md', label: 'USER.md', hint: t('agents_core_file_user') },
         { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
         { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
     ];
     // An external engine works from the shared memory, not a MEMORY.md of its own.
-    const agent = findAgent(selectedAdminAgentId);
     return agent && agent.engine ? options.filter(o => o.value !== 'MEMORY.md') : options;
 }
 
@@ -1631,13 +1714,14 @@ function initAgentCoreFileDropdown() {
     const el = document.getElementById('agent-core-file');
     if (!el) return;
     const options = _agentCoreFileOptions();
-    const current = options.some(o => o.value === el._ddValue) ? el._ddValue : 'AGENT.md';
+    const fallback = defaultAgentCoreFile();
+    const current = options.some(o => o.value === el._ddValue) ? el._ddValue : fallback;
     initDropdown(el, options, current, () => loadAgentCoreFile());
 }
 
 function currentAgentCoreFile() {
     const el = document.getElementById('agent-core-file');
-    return (el && el._ddValue) || 'AGENT.md';
+    return (el && el._ddValue) || defaultAgentCoreFile();
 }
 
 function setAgentCoreViewMode(mode) {

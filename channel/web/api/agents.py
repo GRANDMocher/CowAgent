@@ -277,6 +277,7 @@ class AgentsHandler:
                     knowledge=body.get("knowledge"),
                     knowledge_mode=body.get("knowledge_mode") or None,
                     engine=body.get("engine") or None,
+                    kind=body.get("kind") or "agent",
                     revision=revision,
                 )
             elif action == "update":

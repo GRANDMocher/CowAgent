@@ -17,7 +17,7 @@ import stat
 from pathlib import Path
 from typing import Iterator, List, Optional, Set, Tuple
 
-PERSONA_FILES = ("AGENT.md", "USER.md", "RULE.md", "MEMORY.md")
+PERSONA_FILES = ("AGENT.md", "AVATAR.md", "USER.md", "RULE.md", "MEMORY.md")
 TREE_DIRS = ("memory", "knowledge", "skills")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 
@@ -33,7 +33,7 @@ _GROWING = re.compile(r"^(agents/[^/]+/)?(MEMORY\.md|memory/.+\.md|knowledge/log
 _REGENERATED = re.compile(r"^(?P<workspace>agents/[^/]+/)?knowledge/index\.md$")
 _DAILY = re.compile(r"^(agents/[^/]+/)?memory/(users/[^/]+/)?\d{4}-\d{2}-\d{2}\.md$")
 # Who the agent is: two of them written apart are two characters, not one to put together.
-_IDENTITY = re.compile(r"^(agents/[^/]+/)?AGENT\.md$")
+_IDENTITY = re.compile(r"^(agents/[^/]+/)?(?:AGENT|AVATAR)\.md$")
 
 
 @functools.lru_cache(maxsize=1)

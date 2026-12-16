@@ -26,6 +26,7 @@ INTERNAL_DIRS = {
 # Workspace-root files that are part of the agent's own configuration.
 INTERNAL_FILES = {
     "AGENT.md",
+    "AVATAR.md",
     "RULE.md",
     "MEMORY.md",
     "USER.md",

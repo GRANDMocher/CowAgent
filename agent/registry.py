@@ -54,6 +54,9 @@ class AgentProfile:
     #: Built-in tools this Agent may call. Same shape as ``skills``: ``None``
     #: means all of them, a tuple is an explicit subset, () means none.
     tools: Optional[Tuple[str, ...]] = None
+    #: ``agent`` for a regular team member, ``avatar`` for the user's own
+    #: digital twin (persona in AVATAR.md, no USER.md).
+    kind: str = "agent"
 
     @property
     def workspace_path(self) -> Path:
@@ -86,6 +89,8 @@ class AgentProfile:
             data["engine"] = dict(self.engine)
         if self.tools is not None:
             data["tools"] = list(self.tools)
+        if self.kind != "agent":
+            data["kind"] = self.kind
         return data
 
 
@@ -120,6 +125,7 @@ def _asset_selection(
 
 
 ENGINE_PROTOCOLS = ("acp",)
+AGENT_KINDS = ("agent", "avatar")
 
 
 def _engine(raw: Mapping[str, Any], agent_id: str) -> Optional[Dict[str, Any]]:
@@ -184,6 +190,12 @@ def _profile_from_mapping(
     if avatar is not None and not isinstance(avatar, str):
         raise AgentRegistryError(f"agent '{agent_id}' avatar must be a string")
 
+    kind = raw.get("kind") or "agent"
+    if kind not in AGENT_KINDS:
+        raise AgentRegistryError(
+            f"agent '{agent_id}' kind must be one of {', '.join(AGENT_KINDS)}"
+        )
+
     return AgentProfile(
         id=agent_id,
         name=name.strip(),
@@ -197,6 +209,7 @@ def _profile_from_mapping(
         knowledge=_asset_selection(raw, agent_id, "knowledge"),
         engine=_engine(raw, agent_id),
         tools=_asset_selection(raw, agent_id, "tools"),
+        kind=kind,
     )
 
 
@@ -310,6 +323,8 @@ class AgentRegistry:
             raise AgentRegistryError(f"default agent '{agent_id}' is disabled")
         if profile.is_external:
             raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
+        if profile.kind != "agent":
+            raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
 
     def get(self, agent_id: Optional[str] = None, require_enabled: bool = True) -> AgentProfile:
         with self._lock:
@@ -374,6 +389,8 @@ class AgentRegistry:
             profile = self.get(agent_id, require_enabled=True)
             if profile.is_external:
                 raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
+            if profile.kind != "agent":
+                raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
             self._default_agent_id = profile.id
 
     def remove(self, agent_id: str) -> AgentProfile:

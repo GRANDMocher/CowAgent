@@ -5,15 +5,34 @@
                     <div class="agents-list-pane">
                         <div class="agents-list-head">
                             <div class="min-w-0">
-                                <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="agents_page_title">智能体团队</h2>
+                                <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="agents_page_title">智能体与分身</h2>
                                 <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" data-i18n="agents_page_desc">管理团队中的智能体成员</p>
                             </div>
-                            <button onclick="openAgentCreateForm()"
-                                    class="px-4 py-2 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-sm font-medium whitespace-nowrap shrink-0">
-                                <i class="fas fa-plus mr-1.5"></i><span data-i18n="agents_create">创建智能体</span>
-                            </button>
                         </div>
-                        <div id="agents-grid" class="agents-grid"></div>
+                        <div class="agents-groups">
+                            <section class="agents-group" id="agents-group-agent">
+                                <button type="button" class="agents-group-head" onclick="toggleAgentGroup('agent')">
+                                    <i class="fas fa-chevron-down agents-group-caret"></i>
+                                    <span class="agents-group-title" data-i18n="agents_group_agents">智能体</span>
+                                    <span class="agents-group-count" id="agents-group-agent-count"></span>
+                                    <span class="agents-group-add" role="button" tabindex="0"
+                                          onclick="event.stopPropagation(); openAgentCreateForm('agent')"
+                                          data-i18n="agents_create">创建智能体</span>
+                                </button>
+                                <div id="agents-grid" class="agents-grid"></div>
+                            </section>
+                            <section class="agents-group" id="agents-group-avatar">
+                                <button type="button" class="agents-group-head" onclick="toggleAgentGroup('avatar')">
+                                    <i class="fas fa-chevron-down agents-group-caret"></i>
+                                    <span class="agents-group-title" data-i18n="agents_group_avatars">分身</span>
+                                    <span class="agents-group-count" id="agents-group-avatar-count"></span>
+                                    <span class="agents-group-add" role="button" tabindex="0"
+                                          onclick="event.stopPropagation(); openAgentCreateForm('avatar')"
+                                          data-i18n="agents_create_avatar">创建分身</span>
+                                </button>
+                                <div id="agents-avatar-grid" class="agents-grid"></div>
+                            </section>
+                        </div>
                     </div>
 
                     <aside id="agent-detail" class="agent-detail hidden">
@@ -65,7 +84,7 @@
 
                     <div id="agent-create-form" class="agent-modal hidden">
                         <div class="agent-modal-card agent-modal-card-wide">
-                            <h3 class="agent-modal-title" data-i18n="agents_create">创建智能体</h3>
+                            <h3 id="agent-create-title" class="agent-modal-title" data-i18n="agents_create">创建智能体</h3>
                             <div class="agent-modal-body">
                                 <div class="agent-field">
                                     <label class="agent-field-label" data-i18n="agents_name">名称</label>
@@ -89,7 +108,7 @@
                                     </div>
                                     <textarea id="agent-create-description" rows="3" data-i18n-placeholder="agents_description_placeholder" placeholder="该智能体负责哪些工作、在什么场景被使用" class="agent-input agent-textarea"></textarea>
                                 </div>
-                                <div class="agent-field">
+                                <div class="agent-field" id="agent-create-engine-field">
                                     <div class="agent-field-label-row">
                                         <label class="agent-field-label" data-i18n="agents_engine">引擎</label>
                                         <span class="agent-field-tip" data-i18n-tip="agents_engine_hint"><i class="fas fa-circle-info"></i></span>
@@ -105,7 +124,7 @@
                                 <div id="agent-create-engine" class="hidden"></div>
                                 <div class="agent-field" data-builtin-only>
                                     <div class="agent-field-label-row">
-                                        <label class="agent-field-label" data-i18n="agents_clone_label">从已有智能体复制</label>
+                                        <label id="agent-create-clone-label" class="agent-field-label" data-i18n="agents_clone_label">从已有智能体复制</label>
                                         <span class="agent-field-tip" data-i18n-tip="agents_clone_hint"><i class="fas fa-circle-info"></i></span>
                                     </div>
                                     <div id="agent-create-clone" class="cfg-dropdown" tabindex="0">
@@ -134,7 +153,7 @@
                             <div class="agent-modal-foot">
                                 <span id="agent-create-status" class="agent-field-hint text-red-500 mr-auto"></span>
                                 <button onclick="closeAgentCreateForm()" class="agent-btn agent-btn-text" data-i18n="cancel">取消</button>
-                                <button onclick="createAgentWorkspace()" class="agent-btn agent-btn-primary" data-i18n="agents_create">创建智能体</button>
+                                <button id="agent-create-submit" onclick="createAgentWorkspace()" class="agent-btn agent-btn-primary" data-i18n="agents_create">创建智能体</button>
                             </div>
                         </div>
                     </div>
