@@ -40,8 +40,8 @@ The code sits in two packages, mirroring the frontend's `core/` and `views/`:
 | `files.py` | Uploads, `/api/file`, `/api/file/reveal` (local-only show in folder), `/uploads/*`, `/preview/*`, ASR and TTS |
 | `sessions.py` | `/api/sessions/*`, `/api/history`, per-session settings and context |
 | `artifacts.py` | `/api/artifacts`, `/api/artifacts/add`, `/api/artifacts/pin`, `/api/artifacts/rename`, `/api/artifacts/delete`: the cross-Agent index of files the conversations produced |
-| `menu.py` | `/api/menu`: the menu the user arranged, shared with the desktop client; its custom pages open at `/m/<id>` |
-| `themes.py` | `/api/themes`, `/api/themes/asset`, `/api/themes/import`: color themes in `<workspace>/system/themes` (`~/cow/system/themes` by default), the folder the desktop client reads too |
+| `menu.py` | `/api/menu`: the menu the user arranged, shared with other clients; its custom pages open at `/m/<id>` |
+| `themes.py` | `/api/themes`, `/api/themes/asset`, `/api/themes/import`: color themes in `<workspace>/system/themes` (`~/cow/system/themes` by default) |
 | `agents.py` | `/api/agents/*`, core files, avatars |
 | `config.py` | `/api/config`, `/api/external_api` (turn the chat API on or off, issue its key) |
 | `models.py` | `/api/models` |
@@ -203,9 +203,9 @@ after reordering scripts or adding top-level code:
 node --stack-size=40000 channel/web/tools/check-load-order.mjs
 ```
 
-It needs the TypeScript parser in `desktop/node_modules` (present after
-`npm install` under `desktop/`), which is why it is not part of the Python
-suite. `--stack-size` is required: the default stack cannot walk an AST of this
+It needs the TypeScript parser; install it once with
+`npm install --no-save typescript` in the repo root (not part of the Python
+suite). `--stack-size` is required: the default stack cannot walk an AST of this
 size.
 
 ## Address-bar routing
@@ -218,7 +218,7 @@ old address and stays as a redirect to `/` (the URL table must hold exactly one
 
 **A route name is not always the view's internal id.** The settings view's id
 is `config`, but its URL is `/settings`, because `/config` is already the
-backend's config API, which both this console and the desktop client call. The
+backend's config API, which other clients call too. The
 URL table in `web_channel.py` points these paths at the same shell and the
 frontend router opens the view; the two tables have to agree, and
 `tests/test_web_console_routing.py` compares them.

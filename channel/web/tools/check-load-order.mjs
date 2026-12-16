@@ -31,14 +31,20 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../../..')
 
 let ts
-try {
-  // Borrowed from the desktop app's toolchain: this check is a development
-  // aid, not part of running the console, so it is not worth a dependency of
-  // its own.
-  ts = createRequire(import.meta.url)(
-    resolve(ROOT, 'desktop/node_modules/typescript/lib/typescript.js'))
-} catch {
-  console.error('needs the TypeScript parser: run `npm install` in desktop/ first')
+const require = createRequire(import.meta.url)
+for (const candidate of [
+  resolve(ROOT, 'node_modules/typescript/lib/typescript.js'),
+  resolve(ROOT, 'channel/web/node_modules/typescript/lib/typescript.js'),
+]) {
+  try {
+    ts = require(candidate)
+    break
+  } catch {
+    // try the next location
+  }
+}
+if (!ts) {
+  console.error('needs the TypeScript parser: run `npm install --no-save typescript` in the repo root first')
   process.exit(2)
 }
 

@@ -1,4 +1,4 @@
-"""Web/desktop MCP + skill install console APIs."""
+"""Web console MCP + skill install APIs."""
 
 import json
 import threading
@@ -418,11 +418,6 @@ def test_frontend_contract_exposes_mcp_and_skill_install_surfaces():
     )
     js = _read("channel/web/static/js/views/skills.js") + _read("channel/web/static/js/core/i18n.js")
     py = _read("channel/web/web_channel.py") + _read("channel/web/api/skills.py")
-    desktop_page = "".join(
-        _read(f"desktop/src/renderer/src/pages/{name}")
-        for name in ("SkillsPage.tsx", "skills/McpEditorModal.tsx", "skills/SkillAddModal.tsx", "skills/SkillHubBrowser.tsx")
-    )
-    desktop_api = _read("desktop/src/renderer/src/api/client.ts")
 
     assert "'/api/mcp/servers', 'McpServersHandler'" in py
     assert "'/api/mcp/servers/test', 'McpServerTestHandler'" in py
@@ -455,24 +450,3 @@ def test_frontend_contract_exposes_mcp_and_skill_install_surfaces():
         "skill_add:",
     ):
         assert token in js
-
-    for token in (
-        "getMcpServers",
-        "saveMcpServers",
-        "testMcpServer",
-        "previewSkill",
-        "uploadSkill",
-        "confirmSkill",
-        "deleteSkill",
-        "listSkillHub",
-    ):
-        assert token in desktop_api
-
-    for token in (
-        "skills_tab_mcp",
-        "getMcpServers",
-        "testMcpServer",
-        "previewSkill",
-        "confirmSkill",
-    ):
-        assert token in desktop_page

@@ -1,15 +1,13 @@
-"""Editing workspace files from the preview panel (web console and desktop)."""
+"""Editing workspace files from the preview panel in the web console."""
 
 import json
 import os
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agent.protocol.artifact import EDITABLE_KINDS
 from agent.workspace.service import (
     MAX_TEXT_BYTES,
     WorkspaceConflictError,
@@ -479,104 +477,3 @@ def test_web_console_editor_contract():
     # settle an open editor before they commit rather than dropping it silently.
     assert "!wsGuardUnsaved(() => switchSession(newSessionId))" in console
     assert "!wsGuardUnsaved(() => newChat(optimistic, inherit))" in console
-
-
-def _desktop(rel):
-    return (Path(__file__).parents[1] / "desktop/src/renderer/src" / rel).read_text(encoding="utf-8")
-
-
-def test_desktop_editable_kinds_match_backend():
-    """The Edit button is offered client-side; a drifted list would offer it for
-    files the backend then refuses to save."""
-    src = _desktop("lib/fileKind.ts")
-    body = re.search(r"EDITABLE_KINDS[^[]*\[(.*?)\]", src, re.S).group(1)
-    assert set(re.findall(r"'([^']+)'", body)) == EDITABLE_KINDS
-
-
-def test_desktop_editor_contract():
-    client = _desktop("api/client.ts")
-    store = _desktop("store/workspaceStore.ts")
-    editor = _desktop("components/FileEditor.tsx")
-    panel = _desktop("components/WorkspacePanel.tsx")
-    sessions = _desktop("store/sessionStore.ts")
-    i18n = _desktop("i18n.ts")
-
-    # Reuses the same endpoints as the web console, including the mtime that
-    # makes a mid-edit rewrite by the agent detectable.
-    assert "async workspaceRead(" in client
-    assert "/api/workspace/read?path=" in client
-    assert "async workspaceWrite(" in client
-    assert "this.request('/api/workspace/write'" in client
-    assert "expected_mtime: args.expectedMtime ?? null," in client
-
-    assert "startEdit: async () =>" in store
-    assert "saveEdit: async (content, opts) =>" in store
-    assert "guardUnsavedEdit: async () => {" in store
-    assert "if (res.code === 'conflict') {" in store
-    # An unchanged file must not be rewritten, and a second Ctrl+S must not race
-    # a write against the first one's mtime.
-    assert "if (!force && !edit.dirty) {" in store
-    assert "if (!edit || edit.saving) return" in store
-    # A text area reports CRLF as LF, so the baseline has to be normalized or
-    # every CRLF file looks edited the moment it opens.
-    assert r"res.content.replace(/\r\n/g, '\n')" in store
-    # Neither `current` nor `edit.file` may be compared by object identity: a
-    # save replaces the entry with an equal-but-new object, and an identity
-    # check then aborts the next edit and makes the button look dead.
-    assert "if (get().current?.path !== current.path) return" in store
-    assert "if (get().edit?.file.path !== edit.file.path) return" in store
-
-    # Closing the panel unmounts the text area, so it has to ask first; leaving
-    # the chat route also unmounts it, which is why the text is parked instead.
-    assert store.count("if (!(await get().guardUnsavedEdit())) return") >= 3
-    assert "stashEditText(el.value)" in editor
-    assert "!== edit.baseline" in editor
-    assert "e.key === 'Escape'" in editor
-    assert "e.key === 'Tab'" in editor
-    assert "<FileEditor key={edit.file.path}" in panel
-    # Seeding and focusing declaratively: an imperative `el.value =` in a
-    # mount-only effect is not reliable under StrictMode's double invoke.
-    assert "defaultValue={edit.loaded}" in editor
-    assert "autoFocus" in editor
-
-    # Switching session, starting a new chat or re-binding the project all
-    # re-scope the panel, so each has to settle an open editor *before* it
-    # commits - asking afterwards leaves declining unable to call it off.
-    assert "if (id !== get().activeId && !(await useWorkspaceStore.getState().guardUnsavedEdit())) return" in sessions
-    for rel in ("pages/ChatPage.tsx", "layout/SessionList.tsx", "App.tsx",
-                "components/WorkspaceSelector.tsx"):
-        assert "if (!(await useWorkspaceStore.getState().guardUnsavedEdit())) return" in _desktop(rel), rel
-
-    # Writing '' when the text area is missing would empty the file.
-    assert "?.value ?? ''" not in panel
-    assert "saveEdit(ref.current?.value ?? '')" not in editor
-
-    # Every string the editor shows must exist in both locales.
-    for key in ("ws_edit", "ws_edit_save", "ws_edit_cancel", "ws_edit_unsaved",
-                "ws_edit_load_failed", "ws_edit_unsupported", "ws_edit_too_large",
-                "ws_edit_encoding", "ws_edit_discard_title", "ws_edit_discard_msg",
-                "ws_edit_discard_ok", "ws_edit_overwrite",
-                "ws_edit_conflict_title", "ws_edit_conflict_msg"):
-        assert i18n.count(f"{key}:") == 2, key
-
-
-def test_desktop_editor_avoids_native_confirm():
-    """Electron runs window.confirm synchronously on the renderer's own thread,
-    where it swallows the answer and leaves the window without keyboard focus -
-    the editor became unusable after the first discard prompt. Ask through the
-    in-app dialog instead."""
-    for rel in ("store/workspaceStore.ts", "store/confirmStore.ts",
-                "store/docEditorStore.ts", "components/FileEditor.tsx",
-                "components/DocEditor.tsx", "components/WorkspacePanel.tsx"):
-        src = _desktop(rel)
-        # The call, not the word: the comments explain why it is avoided.
-        assert "window.confirm(" not in src, rel
-        assert "window.alert(" not in src, rel
-
-    # Mounted at the app level, not inside any one page: an unsaved editor
-    # outlives its page while the user is on another route, and a question asked
-    # then would have nothing to render it and would hang its caller.
-    assert "<ConfirmDialog />" in _desktop("App.tsx")
-    assert "useConfirmStore" in _desktop("components/ConfirmDialog.tsx")
-    # A second question must retract the first, or whoever awaits it hangs.
-    assert "get().pending?.resolve(false)" in _desktop("store/confirmStore.ts")

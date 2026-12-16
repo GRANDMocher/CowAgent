@@ -3,8 +3,8 @@
  * `/stream` (see channel/web/core/channel.py). Over WebSocket they arrive
  * unchanged as the payload of a `chat.event` envelope.
  *
- * Mirrors the subset of desktop/src/renderer/src/types.ts the mobile client
- * consumes; unknown event types must be ignored, not treated as errors.
+ * Mirrors the subset of stream event types the mobile client consumes;
+ * unknown event types must be ignored, not treated as errors.
  */
 export type StreamEventType =
   | 'delta'

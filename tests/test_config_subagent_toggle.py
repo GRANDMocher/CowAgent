@@ -9,7 +9,6 @@ nothing until a restart.
 import json
 import sys
 import types
-from pathlib import Path
 from unittest.mock import patch
 
 # Keep this unit test independent from the optional web.py dependency. The
@@ -41,8 +40,6 @@ except ImportError:
 from agent.subagent import SubagentSettings
 from agent.tools.subagent import SubagentTool
 from channel.web.api import config as config_api
-
-ROOT = Path(__file__).parents[1]
 
 
 def _post(tmp_path, updates, stored=None, runtime=None):
@@ -140,19 +137,16 @@ def test_a_broken_availability_check_does_not_cost_the_agent_the_tool():
     assert is_tool_available(_Broken()) is True
 
 
-def test_the_switch_is_exposed_by_both_consoles():
+def test_the_switch_is_exposed_by_the_web_console():
     from conftest import console_js, web_backend_py
     web_source = web_backend_py()
     # The page is assembled from templates/, so assert against what is served.
     from channel.web.core import template
     web_markup = template.render("chat.html")
     web_console = console_js()
-    desktop_page = (ROOT / "desktop/src/renderer/src/pages/settings/BasicSettings.tsx").read_text(encoding="utf-8")
 
     assert '"subagent_enabled": ("subagent", "enabled")' in web_source
     assert 'id="cfg-subagent"' in web_markup
     assert "subagent_enabled: document.getElementById('cfg-subagent').checked" in web_console
-    assert "subagent_enabled: subagent" in desktop_page
-    # Absent means on, so neither console may read it as a bare truthy check.
+    # Absent means on, so the console may not read it as a bare truthy check.
     assert "data.subagent_enabled !== false" in web_console
-    assert "data.subagent_enabled !== false" in desktop_page

@@ -22,7 +22,6 @@ include = ["cli*"]
 target-version = "py39"
 line-length = 120
 extend-exclude = [
-    "desktop",
     "docs",
     ".venv",
     ".fuxi",

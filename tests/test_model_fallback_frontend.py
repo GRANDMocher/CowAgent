@@ -37,13 +37,7 @@ def test_a_long_reason_is_truncated():
     assert len(published[0]["reason"]) == 1000
 
 
-def test_web_and_desktop_render_the_fallback_event():
+def test_web_renders_the_fallback_event():
     web = (ROOT / "channel/web/static/js/chat/send.js").read_text(encoding="utf-8")
-    desktop_store = (ROOT / "desktop/src/renderer/src/store/chatStore.ts").read_text(encoding="utf-8")
-    desktop_steps = (
-        ROOT / "desktop/src/renderer/src/components/MessageSteps.tsx"
-    ).read_text(encoding="utf-8")
 
     assert "item.type === 'model_fallback'" in web
-    assert "case 'model_fallback':" in desktop_store
-    assert "step.type === 'fallback'" in desktop_steps

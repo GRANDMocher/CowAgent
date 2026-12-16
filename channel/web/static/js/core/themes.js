@@ -27,7 +27,6 @@ const _CT_DARK_BORDERS = {
     borderSubtle: 'rgba(255, 255, 255, 0.04)',
 };
 
-// Same palettes as the desktop client (desktop/src/renderer/src/theme/themes.ts).
 const BUILTIN_COLOR_THEMES = [
     { id: 'default', name: 'Meadow', preview: { accent: '#4abe6e', bg: '#f9fafb', surface: '#ffffff' } },
     {

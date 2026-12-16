@@ -190,36 +190,6 @@ def test_the_handler_serves_the_assembled_page():
     assert "<!--#include" not in html
 
 
-def test_the_desktop_bundle_ships_everything_the_page_is_assembled_from():
-    """The desktop client freezes the backend with PyInstaller, which ships
-    only what the spec lists. chat.html is now a shell that template.py
-    assembles from templates/ on every request, so a directory missing from
-    the spec is not a missing file at build time -- it is a 500 from the
-    console inside the shipped app, where nobody runs the test suite."""
-    spec_path = os.path.join(WEB, "..", "..", "desktop", "build",
-                             "cowagent-backend.spec")
-    with open(spec_path, encoding="utf-8") as f:
-        spec = f.read()
-
-    # datas entries are written as rp('channel', 'web', <name>); whole
-    # directories travel with everything under them.
-    bundled = set(re.findall(r"rp\('channel', 'web', '([^']+)'\)", spec))
-
-    page_source = os.path.join(WEB, "chat.html")
-    with open(page_source, encoding="utf-8") as f:
-        shell = f.read()
-
-    needed = {ref.split("/")[0]
-              for ref in re.findall(r"<!--#include\s+([^\s>]+?)\s*-->", shell)}
-    needed.update(ref.split("/")[0]
-                  for ref in re.findall(r'assets/((?:js|css)/[^"?]+)', shell))
-    needed.add("chat.html")
-    # assets/ is served out of static/, which is where the files actually live.
-    needed = {"static" if n in ("js", "css") else n for n in needed}
-
-    assert not needed - bundled, sorted(needed - bundled)
-
-
 def test_an_assets_version_moves_with_the_file_and_not_with_the_clock():
     """The stamp used to be the wall clock, so every asset URL changed on every
     request and the browser re-fetched the whole console on every reload. The

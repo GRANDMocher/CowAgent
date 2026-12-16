@@ -4,7 +4,6 @@ import json
 import sys
 import types
 from datetime import datetime, timedelta
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 from agent.tools.scheduler.task_store import TaskStore
@@ -90,27 +89,16 @@ def test_web_manual_run_rejects_unavailable_scheduler():
     }
 
 
-def test_manual_run_is_exposed_by_explicit_web_and_desktop_controls():
-    root = Path(__file__).parents[1]
+def test_manual_run_is_exposed_by_an_explicit_web_control():
     from conftest import console_js, web_backend_py
     web_source = web_backend_py()
     web_console = console_js()
-    desktop_client = (root / "desktop/src/renderer/src/api/client.ts").read_text(encoding="utf-8")
-    desktop_page = (root / "desktop/src/renderer/src/pages/tasks/schedule/TaskFormModal.tsx").read_text(encoding="utf-8")
 
     assert "'/api/scheduler/run', 'SchedulerRunHandler'" in web_source
     assert "function runTaskNow(task, button" in web_console
     assert "fetch('/api/scheduler/run'" in web_console
     web_run = web_console[web_console.index("function runTaskNow(task, button"):]
     assert "showConfirmDialog({" in web_run[:2500]
-    assert "async runTask(taskId: string" in desktop_client
-    assert "'/api/scheduler/run'" in desktop_client
-    assert "const runNow = async ()" in desktop_page
-    # Desktop confirms via the app's custom dialog (askConfirm), matching the web
-    # console's showConfirmDialog rather than a native window.confirm.
-    assert "const confirmRunNow = (task: SchedulerTask): Promise<boolean> =>\n  askConfirm({" in desktop_page
-    assert "if (!(await confirmRunNow(task))) return" in desktop_page
-    assert "window.confirm" not in desktop_page
 
 
 def test_web_edit_preserves_hidden_agent_action_fields(tmp_path):

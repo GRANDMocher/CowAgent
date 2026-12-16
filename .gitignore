@@ -49,27 +49,6 @@ build/
 *.egg-info/
 .cow.pid
 
-# Desktop backend packaging: keep the source files (spec/requirements/script)
-# tracked even though the generic build/ rule above ignores them, but never
-# track the build outputs or local venv.
-!desktop/build/
-desktop/build/*
-!desktop/build/cowagent-backend.spec
-!desktop/build/requirements-desktop.txt
-!desktop/build/build-backend.sh
-!desktop/build/stamp-backend-version.sh
-!desktop/build/build-feishu-vendor.py
-!desktop/build/entitlements.mac.plist
-!desktop/build/installer.nsh
-
-# Icon authoring scratch dir: intermediate assets used to produce the final
-# icons. Only the finished icons under desktop/resources/ should be committed.
-desktop/resources/.icon-work/
-
-# Bundled ripgrep binary: downloaded by CI (release workflow) at build time,
-# never committed — it's a multi-MB platform-specific executable.
-desktop/resources/bin/
-
 .wrangler/
 
 # Obsidian editor workspace (accidental commit vector; never part of the app)

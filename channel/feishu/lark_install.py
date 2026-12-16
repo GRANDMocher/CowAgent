@@ -9,9 +9,9 @@ all 59 Feishu open-platform domains, which is why the channel was dropped from
 the desktop build (see zhayujie/CowAgent#2987 — "客户端没有飞书通道").
 
 Instead the first time a user enables Feishu in desktop mode we fetch a trimmed,
-pure-Python bundle (~1MB) built by ``desktop/build/build-feishu-vendor.py``,
-unpack it into a writable per-user directory and put that on ``sys.path``. The
-bundle is published once per SDK version and mirrored (see ``VENDOR_URLS``).
+pure-Python bundle (~1MB) that is built and published separately, unpack it
+into a writable per-user directory and put that on ``sys.path``. The bundle is
+published once per SDK version and mirrored (see ``VENDOR_URLS``).
 
 Running ``pip`` at this point is not an option: the frozen app has no real
 Python interpreter — ``sys.executable`` is the bundled backend itself — so

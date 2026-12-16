@@ -1,10 +1,10 @@
-"""The web console and the desktop app show Markdown text as it was written.
+"""The web console shows Markdown text as it was written.
 
-Both render Markdown with markdown-it, and both had its ``typographer``
-option on, which rewrites text outside code: ``(c)`` became a copyright sign,
-two or more dots an ellipsis, ``+-`` a plus-minus sign, ``--`` a dash and
-straight quotes curly ones. So ``cd ..`` read ``cd …``, ``Article 6(1)(c)``
-read ``Article 6(1)©``, and ``git commit -m "fix typo"`` was shown with curly
+It renders Markdown with markdown-it, which had its ``typographer`` option
+on; that rewrites text outside code: ``(c)`` became a copyright sign, two or
+more dots an ellipsis, ``+-`` a plus-minus sign, ``--`` a dash and straight
+quotes curly ones. So ``cd ..`` read ``cd …``, ``Article 6(1)(c)`` read
+``Article 6(1)©``, and ``git commit -m "fix typo"`` was shown with curly
 quotes, which bash does not take as quotes.
 
 The console's renderer is browser JS, so these tests run it in Node: the
@@ -99,13 +99,3 @@ def test_cjk_emphasis_and_link_cut_still_apply():
     assert "<strong>&quot;引号&quot;</strong>" in emphasis
     assert '<a href="https://example.com"' in link
     assert "</a>，然后继续" in link
-
-
-def test_desktop_renderer_leaves_the_typographer_off():
-    # The desktop app renders Markdown like the console, with markdown-it 14
-    # and the same options; its dependencies aren't installed in CI.
-    source = (ROOT / "desktop/src/renderer/src/components/Markdown.tsx").read_text(encoding="utf-8")
-    start = source.index("new MarkdownIt({")
-    options = source[start:source.index("highlight(", start)]
-    assert "linkify: true" in options  # the slice holds the options
-    assert not re.search(r"typographer:\s*true", options)
