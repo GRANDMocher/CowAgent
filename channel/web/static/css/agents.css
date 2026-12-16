@@ -202,9 +202,18 @@
 }
 .dark .agent-skill-row { border-color: rgba(255,255,255,.05); }
 
+/* "Select all / clear all" button at the top of the Skills and Tools panes. */
+.agent-cap-action {
+    flex-shrink: 0; padding: 4px 10px; border-radius: 8px; font-size: 12px;
+    color: rgb(var(--cw-accent-ink)); border: 1px solid rgb(var(--cw-primary-400));
+    background: transparent; cursor: pointer; white-space: nowrap;
+    transition: background .12s;
+}
+.agent-cap-action:hover { background: rgb(var(--cw-primary-400) / .1); }
+
 /* Custom checkbox: green fill with a white tick when checked, instead of the
    browser default (accent-color renders a black tick that clashes with green).
-   Applies to the skills pane's "use all" toggle and each skill row. */
+   Applies to each skill/tool row. */
 #agent-detail-skills input[type="checkbox"] {
     appearance: none; -webkit-appearance: none;
     flex-shrink: 0; margin: 0; cursor: pointer;
@@ -222,9 +231,6 @@
     left: 5px; top: 2px; width: 4px; height: 8px;
     border: solid #fff; border-width: 0 2px 2px 0;
     transform: rotate(45deg);
-}
-#agent-detail-skills input[type="checkbox"]:disabled {
-    opacity: .5; cursor: not-allowed;
 }
 .agent-modal {
     position: fixed; inset: 0; background: rgb(var(--cw-slate-900) / .45);

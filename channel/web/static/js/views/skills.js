@@ -17,6 +17,7 @@ const TOOL_ICONS = {
     send: 'fa-paper-plane',
     web_search: 'fa-magnifying-glass',
     browser: 'fa-globe',
+    desktop: 'fa-desktop',
     env_config: 'fa-key',
     scheduler: 'fa-clock',
     time: 'fa-calendar-day',

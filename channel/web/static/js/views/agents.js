@@ -493,7 +493,7 @@ function agentModelDropdownOptions() {
 // the previous one returned) instead of racing and tripping the stale-roster
 // guard. No catalog reload happens, so the grid, composer and avatars never
 // flicker and the checkboxes never jump.
-//   null  -> use every item (the "use all" master toggle)
+//   null  -> use every item (the "select all" state, future additions included)
 //   [...] -> exactly this subset ([] means none)
 const _capabilitySaveState = {};  // "agentId:field" -> { inflight, pending }
 
@@ -560,6 +560,22 @@ async function setAgentKnowledgeMode(agentId, mode) {
     }
 }
 
+// One-click "select all / clear all" for a capability pane. `allChecked` is the
+// live state of the row checkboxes; the label names the action a click takes.
+function capabilityActionHtml(allChecked) {
+    const labelKey = allChecked ? 'agents_cap_clear_all' : 'agents_cap_select_all';
+    return `<button type="button" class="agent-cap-action">${escapeHtml(t(labelKey))}</button>`;
+}
+
+// Resolve the checkbox list of a capability pane into the stored value:
+// every row ticked collapses back to null ("all", so later additions count), an
+// empty or partial pick is the explicit list of ticked names.
+function capabilitySelectionValue(pane, itemSelector) {
+    const total = pane.querySelectorAll(itemSelector).length;
+    const names = Array.from(pane.querySelectorAll(`${itemSelector}:checked`)).map(el => el.value);
+    return total > 0 && names.length === total ? null : names;
+}
+
 function renderAgentSkillsPane() {
     const pane = document.getElementById('agent-detail-cap-skills');
     const agent = findAgent(selectedAdminAgentId);
@@ -567,35 +583,35 @@ function renderAgentSkillsPane() {
     const render = () => {
         const all = agent.skills == null;
         const picked = new Set(all ? [] : agent.skills);
+        const list = installedSkills || [];
+        const everyChecked = list.length > 0 && list.every(s => all || picked.has(s.name || s.id));
         pane.innerHTML = `
-            <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-3">
-                <input type="checkbox" id="agent-skills-all" ${all ? 'checked' : ''}>
-                <span>${escapeHtml(t('agents_skills_all'))}</span>
-            </label>
-            <p class="text-xs text-slate-400 mb-3">${escapeHtml(t('agents_skills_pick'))}</p>
-            ${(installedSkills || []).map(skill => {
+            <div class="flex items-center justify-between gap-3 mb-3">
+                <p class="text-xs text-slate-400">${escapeHtml(t('agents_skills_pick'))}</p>
+                ${capabilityActionHtml(everyChecked)}
+            </div>
+            ${list.length ? list.map(skill => {
                 const name = skill.name || skill.id;
                 const checked = all || picked.has(name);
                 return `<label class="agent-skill-row">
-                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''} ${all ? 'disabled' : ''}>
+                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}>
                     <div>
                         <div class="text-sm text-slate-700 dark:text-slate-200">${escapeHtml(skill.display_name || name)}</div>
                         <div class="text-xs text-slate-400">${escapeHtml(skill.display_description || skill.description || '')}</div>
                     </div>
                 </label>`;
-            }).join('')}`;
-        document.getElementById('agent-skills-all')?.addEventListener('change', (e) => {
-            // Toggle only flips ALL <-> empty subset. Turning it off starts from
-            // an empty list so the user picks up exactly what they want, and the
-            // stored value is [] rather than a full enumeration.
-            const next = e.target.checked ? null : [];
-            saveAgentCapability(agent, 'skills', next);
+            }).join('') : `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_empty'))}</p>`}`;
+        pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
+            // One click flips between all (null) and none ([]). Individual rows
+            // stay editable afterwards, so a mostly-off pick starts from [] and
+            // a mostly-on pick starts from null with a single untick.
+            saveAgentCapability(agent, 'skills', everyChecked ? [] : null);
             render();  // repaint in place — no page-wide reload, no flicker
         });
         pane.querySelectorAll('.agent-skill-item').forEach(box => {
             box.addEventListener('change', () => {
-                const names = Array.from(pane.querySelectorAll('.agent-skill-item:checked')).map(el => el.value);
-                saveAgentCapability(agent, 'skills', names);
+                saveAgentCapability(agent, 'skills', capabilitySelectionValue(pane, '.agent-skill-item'));
+                render();
             });
         });
     };
@@ -612,7 +628,7 @@ function renderAgentSkillsPane() {
         render();
     }).catch(() => {
         if (!installedSkills.length) {
-            pane.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_all'))}</p>`;
+            pane.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t('agents_skills_empty'))}</p>`;
         }
     });
 }
@@ -626,34 +642,34 @@ function renderAgentToolsPane() {
     const render = () => {
         const all = agent.tools == null;
         const picked = new Set(all ? [] : agent.tools);
+        const list = installedTools || [];
+        const everyChecked = list.length > 0 && list.every(tool => all || picked.has(tool.name));
         pane.innerHTML = `
-            <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-3">
-                <input type="checkbox" id="agent-tools-all" ${all ? 'checked' : ''}>
-                <span>${escapeHtml(t('agents_tools_all'))}</span>
-            </label>
-            <p class="text-xs text-slate-400 mb-3">${escapeHtml(t('agents_tools_pick'))}</p>
-            ${(!installedTools || !installedTools.length)
-                ? `<p class="text-sm text-slate-400">${escapeHtml(t('agents_tools_empty'))}</p>`
-                : installedTools.map(tool => {
+            <div class="flex items-center justify-between gap-3 mb-3">
+                <p class="text-xs text-slate-400">${escapeHtml(t('agents_tools_pick'))}</p>
+                ${capabilityActionHtml(everyChecked)}
+            </div>
+            ${list.length
+                ? list.map(tool => {
                     const name = tool.name;
                     const checked = all || picked.has(name);
                     return `<label class="agent-skill-row">
-                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''} ${all ? 'disabled' : ''}>
+                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}>
                         <div>
                             <div class="text-sm text-slate-700 dark:text-slate-200 font-mono">${escapeHtml(name)}</div>
                             <div class="text-xs text-slate-400">${escapeHtml(tool.description || '')}</div>
                         </div>
                     </label>`;
-                }).join('')}`;
-        document.getElementById('agent-tools-all')?.addEventListener('change', (e) => {
-            const next = e.target.checked ? null : [];
-            saveAgentCapability(agent, 'tools', next);
+                }).join('')
+                : `<p class="text-sm text-slate-400">${escapeHtml(t('agents_tools_empty'))}</p>`}`;
+        pane.querySelector('.agent-cap-action')?.addEventListener('click', () => {
+            saveAgentCapability(agent, 'tools', everyChecked ? [] : null);
             render();
         });
         pane.querySelectorAll('.agent-tool-item').forEach(box => {
             box.addEventListener('change', () => {
-                const names = Array.from(pane.querySelectorAll('.agent-tool-item:checked')).map(el => el.value);
-                saveAgentCapability(agent, 'tools', names);
+                saveAgentCapability(agent, 'tools', capabilitySelectionValue(pane, '.agent-tool-item'));
+                render();
             });
         });
     };

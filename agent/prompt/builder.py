@@ -246,6 +246,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
             "web_search": "web search",
             "web_fetch": "fetch URL content",
             "browser": "control the browser (screenshot key results or send to the user when help is needed)",
+            "desktop": "inspect windows of workspace programs and screenshot a pixel region inside one",
             "memory_search": "search memory",
             "memory_get": "read memory content",
             "env_config": "manage API keys and skill config",
@@ -269,6 +270,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
             "web_search": "网络搜索",
             "web_fetch": "获取URL内容",
             "browser": "控制浏览器（关键结果或需要协助可截图发送给用户）",
+            "desktop": "查看当前工作区程序的窗口，并对窗口内指定像素区域截图",
             "memory_search": "搜索记忆",
             "memory_get": "读取记忆内容",
             "env_config": "管理API密钥和技能配置",
@@ -284,7 +286,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
     tool_order = [
         "read", "write", "edit", "ls", "search_files",
         "bash", "python", "terminal",
-        "web_search", "web_fetch", "browser",
+        "web_search", "web_fetch", "browser", "desktop",
         "memory_search", "memory_get",
         "env_config", "time", "scheduler", "task", "send", "vision", "subagent",
     ]
