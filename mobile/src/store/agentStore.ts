@@ -3,7 +3,6 @@ import {create} from 'zustand';
 import {
   deleteAgent,
   getAgents,
-  setAgentKnowledgeMode,
   updateAgent,
   uploadAgentAvatar,
   type AgentPatch,
@@ -33,8 +32,6 @@ interface AgentState {
   remove: (agentId: string) => Promise<void>;
   /** Replaces the Agent's picture with an uploaded image. */
   setAvatar: (agentId: string, file: PickedFile) => Promise<void>;
-  /** Shared vs own knowledge directory for a non-default Agent. */
-  setKnowledgeMode: (agentId: string, mode: 'shared' | 'own') => Promise<void>;
 }
 
 const CURRENT_KEY = 'agent:current';
@@ -111,11 +108,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   setAvatar: async (agentId, file) => {
     await uploadAgentAvatar(agentId, file);
-    await get().load();
-  },
-
-  setKnowledgeMode: async (agentId, mode) => {
-    await setAgentKnowledgeMode(agentId, mode);
     await get().load();
   },
 }));

@@ -50,7 +50,7 @@ def console(tmp_path, monkeypatch):
         path.mkdir(parents=True, exist_ok=True)
 
     registry = SimpleNamespace(
-        get=lambda agent_id=None: SimpleNamespace(workspace=str(workspaces[agent_id]))
+        get=lambda agent_id=None, **_kwargs: SimpleNamespace(workspace=str(workspaces[agent_id]))
     )
 
     from channel.web import web_channel
@@ -157,7 +157,7 @@ def test_the_recording_url_names_the_agent_so_the_bubble_can_fetch_it_back(conso
 
 
 @pytest.mark.parametrize("agent_id", [None, OTHER_AGENT], ids=["default", "named"])
-def test_an_imported_document_targets_the_selected_agents_knowledge(console, agent_id):
+def test_an_imported_document_targets_the_global_knowledge(console, agent_id):
     built = []
 
     from agent.knowledge.service import KnowledgeService as _Real
@@ -185,7 +185,8 @@ def test_an_imported_document_targets_the_selected_agents_knowledge(console, age
         )
 
     assert result["status"] == "success", result
-    assert built == [str(console.workspaces[agent_id])], (
-        f"an import sent to agent {agent_id!r} built the knowledge service for "
-        f"{built}, which is another Agent's workspace"
+    # Knowledge is global: every import goes to the instance-wide knowledge base,
+    # whichever Agent the request names.
+    assert built == [str(console.workspaces[None])], (
+        f"an import built the knowledge service for {built}, expected the global root"
     )

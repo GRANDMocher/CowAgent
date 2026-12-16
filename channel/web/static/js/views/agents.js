@@ -220,8 +220,6 @@ function loadAgentCatalog() {
             renderComposerIdentity();
             syncMemoryAgentSelection();
             renderMemoryAgentSelect();
-            // The knowledge page may have drawn its picker before the roster arrived.
-            if (typeof renderKnowledgeAgentSelect === 'function') renderKnowledgeAgentSelect();
             // The new-chat button only sprouts a menu (and its caret) once there
             // is more than one Agent to choose between.
             document.getElementById('new-chat-caret')?.classList.toggle('hidden', !multiAgentMode());
@@ -641,22 +639,7 @@ function renderAgentDetail() {
                        </div>
                        <div class="cfg-dropdown-menu"></div>
                    </div>`}
-        </div>
-        ${isDefault ? '' : `
-        <div class="agent-field">
-            ${fieldLabelWithTip(t('agents_knowledge'), t('agents_knowledge_hint'))}
-            <div class="flex items-center gap-3">
-                <div id="agent-knowledge-toggle" class="agent-seg" role="group">
-                    <button type="button" class="agent-seg-btn ${agent.knowledge_mode !== 'own' ? 'active' : ''}" data-mode="shared" onclick="setAgentKnowledgeMode('${escapeHtml(agent.id)}','shared')">
-                        <i class="fas fa-users mr-1"></i>${escapeHtml(t('agents_knowledge_shared'))}
-                    </button>
-                    <button type="button" class="agent-seg-btn ${agent.knowledge_mode === 'own' ? 'active' : ''}" data-mode="own" onclick="setAgentKnowledgeMode('${escapeHtml(agent.id)}','own')">
-                        <i class="fas fa-box-archive mr-1"></i>${escapeHtml(t('agents_knowledge_own'))}
-                    </button>
-                </div>
-                <span id="agent-knowledge-status" class="agent-field-hint" style="margin-top:0"></span>
-            </div>
-        </div>`}`;
+        </div>`;
     const descPlaceholderKey = agentKind(agent) === 'avatar'
         ? 'agents_avatar_description_placeholder'
         : 'agents_description_placeholder';
@@ -781,47 +764,6 @@ function saveAgentCapability(agent, field, value) {
             saveAgentCapability(agent, field, next);  // flush the latest queued state
         }
     });
-}
-
-// Switch an Agent between the shared knowledge base and its own. This is a
-// filesystem toggle (symlink vs a real knowledge/ dir), so it applies at once
-// rather than waiting for the profile "save".
-async function setAgentKnowledgeMode(agentId, mode) {
-    const agent = findAgent(agentId);
-    if (!agent || !canModifyAgent(agent) || agent.knowledge_mode === mode) return;
-    const status = document.getElementById('agent-knowledge-status');
-    const paintActive = (m) => document.querySelectorAll('#agent-knowledge-toggle .agent-seg-btn')
-        .forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-    const prev = agent.knowledge_mode || 'shared';
-    agent.knowledge_mode = mode;  // optimistic
-    paintActive(mode);
-    if (status) status.textContent = t('agents_knowledge_working') || '...';
-    try {
-        const res = await fetch('/api/agents', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                action: 'set_knowledge_mode',
-                id: agentId,
-                mode,
-                user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
-            }),
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
-            agent.knowledge_mode = (data.mode || mode);
-            paintActive(agent.knowledge_mode);
-            if (status) status.textContent = '';
-        } else {
-            agent.knowledge_mode = prev;  // roll back
-            paintActive(prev);
-            if (status) status.textContent = data.message || t('agents_knowledge_failed') || 'Failed';
-        }
-    } catch (e) {
-        agent.knowledge_mode = prev;
-        paintActive(prev);
-        if (status) status.textContent = t('agents_knowledge_failed') || 'Failed';
-    }
 }
 
 // One-click "select all / clear all" for a capability pane. `allChecked` is the
@@ -1467,7 +1409,6 @@ function engineCardDot(agentId) {
 }
 
 let _pendingCreateAvatar = null;
-let _createKnowledgeMode = 'shared';
 // Which roster group the create form was opened from: 'agent' or 'avatar'.
 let _createKind = 'agent';
 // The name the form filled in from the chosen preset, replaced again on the
@@ -1564,20 +1505,6 @@ function openAgentCreateForm(kind) {
         // preview has to follow what is being typed.
         name.addEventListener('input', refreshCreateAvatarPreview);
     }
-
-    // Knowledge defaults to shared; reset the segmented control on every open.
-    _createKnowledgeMode = 'shared';
-    document.querySelectorAll('#agent-create-knowledge .agent-seg-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.mode === 'shared');
-        if (!b.dataset.bound) {
-            b.dataset.bound = '1';
-            b.addEventListener('click', () => {
-                _createKnowledgeMode = b.dataset.mode;
-                document.querySelectorAll('#agent-create-knowledge .agent-seg-btn')
-                    .forEach(x => x.classList.toggle('active', x === b));
-            });
-        }
-    });
 
     const clone = document.getElementById('agent-create-clone');
     if (clone) {
@@ -1718,7 +1645,6 @@ function createAgentWorkspace() {
         }
     } else {
         body.clone_from = getDropdownValue(document.getElementById('agent-create-clone')) || null;
-        body.knowledge_mode = _createKnowledgeMode;
     }
     // A check run in the form belongs to the Agent once it exists.
     const formCheck = engineChecks[''];

@@ -23,7 +23,7 @@ def knowledge(tmp_path, monkeypatch):
     index.write_text("# Knowledge\n- [Saved](./notes/a.md) — Retained user summary\n", encoding="utf-8")
     calls = []
     monkeypatch.setattr(KnowledgeService, "_reindex", lambda self, *a, **k: calls.append((a, k)))
-    return KnowledgeService(str(tmp_path)), document, index, calls
+    return KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge")), document, index, calls
 
 
 def fail_partial_writes(monkeypatch, target):
@@ -185,7 +185,7 @@ def test_console_action_failure_keeps_saved_document(knowledge, monkeypatch, ope
     service, document, index, indexed = knowledge
     previous = document.read_bytes(), index.read_bytes()
     monkeypatch.setattr(knowledge_api, "_require_auth", lambda: None)
-    monkeypatch.setattr(knowledge_api, "_get_workspace_root", lambda **kwargs: service.workspace_root)
+    monkeypatch.setattr(knowledge_api, "_knowledge_service", lambda **kwargs: service)
     app = web.application(("/action", "KnowledgeActionHandler"), vars(knowledge_api))
     events = fail_partial_writes(monkeypatch, document)
     payload = {"path": "notes/a.md", "content": "# Console replacement\n", "overwrite": True}

@@ -126,8 +126,7 @@ def test_only_owner_can_modify_agent_and_avatar(settings, tmp_path):
         with pytest.raises(AgentAdminError):
             service.delete_agent(agent_id, user_id=intruder)
     with pytest.raises(AgentAdminError):
-        service.set_knowledge_mode("research", "own", user_id="HumanUserZhangSan")
-    with pytest.raises(AgentAdminError):
+
         service.write_core_file(
             "research", "AGENT.md", "x", "", user_id="HumanUserZhangSan"
         )

@@ -20,7 +20,6 @@ import {FlatList, Pressable, RefreshControl, Text, TextInput, View} from 'react-
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getKnowledgeGraph, getKnowledgeTree, importKnowledge, knowledgeAction} from '../api/cowApi';
 import {ApiError} from '../api/http';
-import {AgentSheet} from '../components/AgentSheet';
 import {Icon} from '../components/Icon';
 import {KnowledgeGraph} from '../components/KnowledgeGraph';
 import {ChoiceSheet, ConfirmSheet, FieldSheet, type Choice} from '../components/settings';
@@ -32,7 +31,6 @@ import {tr, trf} from '../i18n';
 import {pickDocuments} from '../media/picker';
 import type {RootStackParamList} from '../navigation/types';
 import type {KnowledgeGraph as GraphData, KnowledgeTree} from '../protocol/resources';
-import {agentParam, useViewedAgent} from '../store/agentStore';
 import {useAssetsStore} from '../store/assetsStore';
 import {describeConnectError} from '../store/serverStore';
 import {radius} from '../theme/palette';
@@ -67,8 +65,7 @@ type SheetState =
   | {kind: 'deleteCategory'; path: string; total: number}
   | {kind: 'doc'; path: string; title: string}
   | {kind: 'move'; path: string; title: string}
-  | {kind: 'deleteDoc'; path: string; title: string}
-  | {kind: 'agent'};
+  | {kind: 'deleteDoc'; path: string; title: string};
 
 /** The server's reasons are fixed English phrases; these are the ones a person can act on. */
 function actionError(e: unknown): string {
@@ -121,8 +118,6 @@ export function KnowledgeScreen({navigation}: Props) {
   const t = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const viewed = useViewedAgent('knowledge');
-  const scope = agentParam(viewed.agentId);
   const [tab, setTab] = useState<Tab>('docs');
   const [tree, setTree] = useState<KnowledgeTree | null>(null);
   const [graph, setGraph] = useState<GraphData | null>(null);
@@ -146,7 +141,7 @@ export function KnowledgeScreen({navigation}: Props) {
         setRefreshing(true);
       }
       try {
-        const res = await getKnowledgeTree(scope);
+        const res = await getKnowledgeTree();
         if (gen === generation.current) {
           setTree(res);
           setError(null);
@@ -159,13 +154,13 @@ export function KnowledgeScreen({navigation}: Props) {
         setRefreshing(false);
       }
     },
-    [scope],
+    [],
   );
 
   const loadGraph = useCallback(async () => {
     const gen = generation.current;
     try {
-      const res = await getKnowledgeGraph(scope);
+      const res = await getKnowledgeGraph();
       if (gen === generation.current) {
         setGraph(res);
         setGraphError(null);
@@ -175,7 +170,7 @@ export function KnowledgeScreen({navigation}: Props) {
         setGraphError(describeConnectError(e));
       }
     }
-  }, [scope]);
+  }, []);
 
   /** After any change the graph is stale; it is re-read the next time it is shown. */
   const reload = useCallback(async () => {
@@ -188,18 +183,16 @@ export function KnowledgeScreen({navigation}: Props) {
 
   useFocusEffect(
     useCallback(() => {
-      if (viewed.ready) {
-        loadTree();
-      }
-    }, [viewed.ready, loadTree]),
+      loadTree();
+    }, [loadTree]),
   );
 
   useFocusEffect(
     useCallback(() => {
-      if (viewed.ready && tab === 'graph') {
+      if (tab === 'graph') {
         loadGraph();
       }
-    }, [viewed.ready, tab, loadGraph]),
+    }, [tab, loadGraph]),
   );
 
   const categories = useMemo(() => flattenCategories(tree?.tree).map(c => c.path), [tree]);
@@ -212,19 +205,8 @@ export function KnowledgeScreen({navigation}: Props) {
     }
   };
 
-  const switchAgent = (id: string) => {
-    setSheet(null);
-    generation.current += 1;
-    setTree(null);
-    setGraph(null);
-    setError(null);
-    setGraphError(null);
-    setSearch('');
-    viewed.select(id);
-  };
-
   const openDoc = (path: string, title: string) =>
-    navigation.navigate('KnowledgeDoc', {path, title, agentId: scope, historyDir});
+    navigation.navigate('KnowledgeDoc', {path, title, historyDir});
 
   const needCategory = (purpose: 'doc' | 'import') => {
     if (!categories.length) {
@@ -254,7 +236,7 @@ export function KnowledgeScreen({navigation}: Props) {
     }
     showToast(trf('knowledge_importing_n', {n: ok.length}));
     try {
-      const res = await importKnowledge(ok, category, scope);
+      const res = await importKnowledge(ok, category);
       const parts = [trf('knowledge_import_imported', {n: res.imported})];
       if (res.skipped) {
         parts.push(trf('knowledge_import_skipped', {n: res.skipped}));
@@ -278,7 +260,6 @@ export function KnowledgeScreen({navigation}: Props) {
     try {
       const res = await knowledgeAction<{created: boolean; reason?: string}>(
         {action: 'create_category', payload: {path}},
-        scope,
       );
       if (!res.created) {
         throw new Error(tr('knowledge_category_exists'));
@@ -296,7 +277,6 @@ export function KnowledgeScreen({navigation}: Props) {
     try {
       const res = await knowledgeAction<{path: string}>(
         {action: 'create_document', payload: {path: `${category}/${name}`, content: docTemplate(name)}},
-        scope,
       );
       created = res.path || `${category}/${name}`;
     } catch (e) {
@@ -306,7 +286,6 @@ export function KnowledgeScreen({navigation}: Props) {
     navigation.navigate('KnowledgeDoc', {
       path: created,
       title: name.replace(/\.md$/i, ''),
-      agentId: scope,
       edit: true,
       historyDir,
     });
@@ -320,7 +299,6 @@ export function KnowledgeScreen({navigation}: Props) {
     try {
       const res = await knowledgeAction<{moved?: boolean; reason?: string}>(
         {action: 'rename_category', payload: {path, new_path: target}},
-        scope,
       );
       if (res.moved === false) {
         throw new Error(tr('knowledge_category_gone'));
@@ -334,7 +312,7 @@ export function KnowledgeScreen({navigation}: Props) {
 
   const deleteCategory = async (path: string) => {
     try {
-      await knowledgeAction({action: 'delete_category', payload: {path, confirm: true}}, scope);
+      await knowledgeAction({action: 'delete_category', payload: {path, confirm: true}});
       setSheet(null);
       showToast(tr('knowledge_category_deleted'));
       await reload();
@@ -349,7 +327,6 @@ export function KnowledgeScreen({navigation}: Props) {
     try {
       const res = await knowledgeAction<{results: {moved: boolean; reason?: string}[]}>(
         {action: 'move_documents', payload: {paths: [path], target_category: target}},
-        scope,
       );
       const r = res.results?.[0];
       showToast(
@@ -367,7 +344,7 @@ export function KnowledgeScreen({navigation}: Props) {
 
   const deleteDoc = async (path: string) => {
     try {
-      await knowledgeAction({action: 'delete_documents', payload: {paths: [path]}}, scope);
+      await knowledgeAction({action: 'delete_documents', payload: {paths: [path]}});
       setSheet(null);
       showToast(tr('common_deleted'));
       await reload();
@@ -378,11 +355,8 @@ export function KnowledgeScreen({navigation}: Props) {
   };
 
   const pages = tree?.stats?.pages ?? 0;
-  const shared = viewed.multi && !viewed.isDefault && viewed.agent?.knowledge_mode === 'shared';
   const statsLine = tree
-    ? [trf('knowledge_pages_count', {n: pages}), formatBytes(tree.stats?.size ?? 0), shared ? tr('knowledge_shared_with_default') : null]
-        .filter(Boolean)
-        .join(' · ')
+    ? [trf('knowledge_pages_count', {n: pages}), formatBytes(tree.stats?.size ?? 0)].join(' · ')
     : '';
 
   const renderRow = ({item}: {item: Row}) => {
@@ -448,8 +422,6 @@ export function KnowledgeScreen({navigation}: Props) {
     <View style={styles.root}>
       <PageHeader
         title={tr('knowledge_title')}
-        subtitle={viewed.multi ? viewed.agent?.name ?? viewed.agentId ?? undefined : undefined}
-        onTitlePress={viewed.multi ? () => setSheet({kind: 'agent'}) : undefined}
         onBack={navigation.goBack}
         right={
           <View style={styles.headerActions}>
@@ -679,13 +651,6 @@ export function KnowledgeScreen({navigation}: Props) {
         confirmLabel={tr('common_delete')}
         danger
         onConfirm={() => (sheet?.kind === 'deleteDoc' ? deleteDoc(sheet.path) : undefined)}
-        onClose={() => setSheet(null)}
-      />
-      <AgentSheet
-        visible={sheet?.kind === 'agent'}
-        title={tr('knowledge_pick_agent')}
-        selectedId={viewed.agentId}
-        onSelect={switchAgent}
         onClose={() => setSheet(null)}
       />
       <ToastHost bottom={insets.bottom + 28} />

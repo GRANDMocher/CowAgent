@@ -11,13 +11,11 @@ import web
 
 from channel.web.core._common import (
     _first_value,
-    _get_workspace_root,
     _multipart_lists,
     _read_uploaded_file_bytes_limited,
-    _request_agent_id,
     _require_auth,
-    _scoped_agent_id,
 )
+from common import state_dir
 from common.log import logger
 
 # A large base lists to megabytes of JSON; compressing shrinks that roughly
@@ -35,12 +33,20 @@ def _json_body(payload):
     return body
 
 
+def _knowledge_service(reindex_in_background: bool = False):
+    """The single global knowledge base: shared by every Agent and every user."""
+    from agent.knowledge.service import KnowledgeService
+    return KnowledgeService(
+        str(state_dir.shared_root()),
+        reindex_in_background=reindex_in_background,
+    )
+
+
 def _history_dir(knowledge_dir) -> str:
     """Where a knowledge base sits in version history, '' if it is not kept there."""
     try:
         from pathlib import Path
         from agent.assets.manifest import is_asset_path
-        from common import state_dir
         rel = Path(knowledge_dir).resolve().relative_to(state_dir.shared_root().resolve()).as_posix()
         return rel if is_asset_path(f"{rel}/index.md") else ""
     except Exception:
@@ -52,11 +58,7 @@ class KnowledgeListHandler:
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
-            from agent.knowledge.service import KnowledgeService
-            params = web.input(agent_id='')
-            svc = KnowledgeService(
-                _get_workspace_root(agent_id=_request_agent_id(params))
-            )
+            svc = _knowledge_service()
             return _json_body({"status": "success", **svc.list_tree(),
                                "history_dir": _history_dir(svc.knowledge_dir)})
         except Exception as e:
@@ -70,11 +72,8 @@ class KnowledgeReadHandler:
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             from pathlib import Path
-            from agent.knowledge.service import KnowledgeService
-            params = web.input(path='', agent_id='')
-            svc = KnowledgeService(
-                _get_workspace_root(agent_id=_request_agent_id(params))
-            )
+            params = web.input(path='')
+            svc = _knowledge_service()
             result = svc.read_file(params.path)
             # Absolute directory of the doc (posix separators), so clients can
             # resolve image srcs that are relative to the doc into /api/file
@@ -94,12 +93,7 @@ class KnowledgeGraphHandler:
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
-            from agent.knowledge.service import KnowledgeService
-            params = web.input(agent_id='')
-            svc = KnowledgeService(
-                _get_workspace_root(agent_id=_request_agent_id(params))
-            )
-            return _json_body(svc.build_graph())
+            return _json_body(_knowledge_service().build_graph())
         except Exception as e:
             logger.error(f"[WebChannel] Knowledge graph error: {e}")
             return json.dumps({"nodes": [], "links": []})
@@ -113,14 +107,10 @@ class KnowledgeActionHandler:
             body = json.loads(web.data() or b"{}")
             action = body.get("action", "")
             payload = body.get("payload") or {}
-            from agent.knowledge.service import KnowledgeService
             # Answer once the files are written; the reindex - a full scan,
             # possibly an embedding call, possibly a wait on the index the
             # Agent is using - runs behind the response.
-            result = KnowledgeService(
-                _get_workspace_root(agent_id=_request_agent_id(body)),
-                reindex_in_background=True,
-            ).dispatch(action, payload)
+            result = _knowledge_service(reindex_in_background=True).dispatch(action, payload)
             return json.dumps({
                 "status": "success" if result["code"] < 300 else "error",
                 **result,
@@ -145,7 +135,6 @@ class KnowledgeImportHandler:
                     "payload": None,
                 })
             params = _multipart_lists(KnowledgeService.MAX_IMPORT_FILES * 2 + 16)
-            agent_id = _scoped_agent_id(params)
             target_category = _first_value(params, "target_category", "")
             conflict_strategy = _first_value(params, "conflict_strategy", "skip")
             uploaded = list(params.get("files") or []) + list(params.get("file") or [])
@@ -179,10 +168,7 @@ class KnowledgeImportHandler:
                     "content": content,
                 })
 
-            result = KnowledgeService(
-                _get_workspace_root(agent_id=agent_id),
-                reindex_in_background=True,
-            ).dispatch("import_documents", {
+            result = _knowledge_service(reindex_in_background=True).dispatch("import_documents", {
                 "target_category": target_category,
                 "conflict_strategy": conflict_strategy,
                 "files": files,

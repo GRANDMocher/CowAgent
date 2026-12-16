@@ -44,11 +44,13 @@ def get_skills_dir(agent_id: str = None) -> str:
 
 
 def get_knowledge_dir(agent_id: str = None) -> str:
-    """Get the knowledge base directory."""
-    _ensure_project_on_path()
-    from common import state_dir
+    """Get the global knowledge base directory.
 
-    return str(state_dir.knowledge_dir(base=get_workspace_dir(agent_id)))
+    Knowledge is shared by every Agent, so ``agent_id`` is accepted only for
+    call-site compatibility. Resolve from the default Agent's workspace just
+    like the running gateway, without needing the global config to be loaded.
+    """
+    return os.path.join(get_workspace_dir(), "knowledge")
 
 
 def get_builtin_skills_dir() -> str:

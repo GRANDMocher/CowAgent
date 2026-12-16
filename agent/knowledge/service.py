@@ -122,20 +122,26 @@ class KnowledgeService:
     _reindex_queues: Dict[str, dict] = {}
 
     def __init__(self, workspace_root: str, memory_manager=None,
-                 reindex_in_background: bool = False):
+                 reindex_in_background: bool = False,
+                 knowledge_dir: Optional[str] = None):
         """
         :param reindex_in_background: answer a write as soon as the files are
             on disk and reindex on a worker thread. For request handlers: a
             save should not wait on the embedding provider or on the Agent
             holding the index. Left off, a caller that exits right after
             (the CLI) would take the worker down with it mid-sync.
+        :param knowledge_dir: explicit storage root; defaults to the single
+            global knowledge base shared by every Agent and user.
         """
         from common import state_dir
 
         self.workspace_root = os.path.abspath(workspace_root)
-        # Resolved rather than joined, so an Agent without a knowledge/ of its
-        # own reads the shared one instead of an empty tree.
-        self.knowledge_dir = str(state_dir.knowledge_dir(base=self.workspace_root))
+        # Knowledge is one global folder shared by every Agent and user;
+        # workspace_root only anchors memory-index storage.
+        self.knowledge_dir = (
+            os.path.abspath(knowledge_dir) if knowledge_dir is not None
+            else str(state_dir.knowledge_dir(base=self.workspace_root))
+        )
         self._memory_manager = memory_manager
         self.reindex_in_background = reindex_in_background
 

@@ -1,5 +1,4 @@
 import {
-  faBook,
   faBrain,
   faBriefcase,
   faCamera,
@@ -26,12 +25,10 @@ import {ModelPicker} from '../components/ModelPicker';
 import {
   ActionButton,
   CardLabel,
-  ChoiceSheet,
   ConfirmSheet,
   FieldSheet,
   SettingCard,
   SettingRow,
-  type Choice,
 } from '../components/settings';
 import {showToast, ToastHost} from '../components/Toast';
 import {EmptyState, PageHeader} from '../components/ui';
@@ -48,11 +45,6 @@ import {copyText} from '../utils/clipboard';
 import {agentModelLabel} from './AgentsScreen';
 
 type Props = StackScreenProps<RootStackParamList, 'AgentDetail'>;
-
-const KNOWLEDGE_OPTIONS = (): Choice<'shared' | 'own'>[] => [
-  {key: 'shared', label: tr('agent_knowledge_shared'), desc: tr('agent_knowledge_shared_desc')},
-  {key: 'own', label: tr('agent_knowledge_own'), desc: tr('agent_knowledge_own_desc')},
-];
 
 export const CORE_FILE_META: {name: AgentCoreFile; label: string}[] = [
   {
@@ -106,15 +98,12 @@ export function AgentDetailScreen({route, navigation}: Props) {
   const update = useAgentStore(s => s.update);
   const remove = useAgentStore(s => s.remove);
   const setAvatar = useAgentStore(s => s.setAvatar);
-  const setKnowledgeMode = useAgentStore(s => s.setKnowledgeMode);
   const globalModel = useConfigStore(s => s.config?.model);
   const [editing, setEditing] = useState<Editing>(null);
   const [providers, setProviders] = useState<ProviderEntry[] | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
-  const [knowledgeSheet, setKnowledgeSheet] = useState(false);
-  const [knowledgeBusy, setKnowledgeBusy] = useState(false);
 
   if (!agent) {
     return (
@@ -275,19 +264,6 @@ export function AgentDetailScreen({route, navigation}: Props) {
               chevron
             />
           )}
-          {!external && (
-            <SettingRow
-              icon={faBook}
-              title={tr('agent_knowledge')}
-              value={agent.knowledge_mode === 'own' ? tr('agent_knowledge_own') : tr('agent_knowledge_shared')}
-              detail={
-                agent.knowledge_mode === 'own' ? tr('agent_knowledge_own_desc') : tr('agent_knowledge_shared_desc')
-              }
-              // The default Agent's knowledge directory is the shared library; only members can switch.
-              onPress={isDefault || knowledgeBusy ? undefined : () => setKnowledgeSheet(true)}
-              chevron={!isDefault}
-            />
-          )}
           <SettingRow
             icon={faPuzzlePiece}
             title={tr('agent_skills')}
@@ -408,28 +384,6 @@ export function AgentDetailScreen({route, navigation}: Props) {
           }
         }}
         onClose={() => setConfirmDelete(false)}
-      />
-      <ChoiceSheet
-        visible={knowledgeSheet}
-        title={tr('agent_knowledge')}
-        selected={agent.knowledge_mode === 'own' ? 'own' : 'shared'}
-        options={KNOWLEDGE_OPTIONS()}
-        onSelect={async mode => {
-          setKnowledgeSheet(false);
-          if (mode === (agent.knowledge_mode === 'own' ? 'own' : 'shared')) {
-            return;
-          }
-          setKnowledgeBusy(true);
-          try {
-            await setKnowledgeMode(agent.id, mode);
-            showToast(tr('common_saved'));
-          } catch (e) {
-            showToast(trf('agent_knowledge_failed', {error: describeConnectError(e)}));
-          } finally {
-            setKnowledgeBusy(false);
-          }
-        }}
-        onClose={() => setKnowledgeSheet(false)}
       />
       <ToastHost bottom={insets.bottom + 28} />
     </View>

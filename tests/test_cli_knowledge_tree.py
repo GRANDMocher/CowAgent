@@ -23,7 +23,7 @@ class OwnedIndex:
     def mark_dirty(self): pass
     async def sync(self): pass
 workspace = Path('workspace').resolve()
-service = KnowledgeService(str(workspace), OwnedIndex())
+service = KnowledgeService(str(workspace), OwnedIndex(), knowledge_dir=str(workspace / 'knowledge'))
 paths = json.loads(Path('documents.json').read_text(encoding='utf-8'))
 persisted = [service.create_document(path, '# Owned guide\\n') for path in paths]
 if Path('non-symbolic-link-boundary').exists():

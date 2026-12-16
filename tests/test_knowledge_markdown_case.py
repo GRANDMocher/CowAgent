@@ -16,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 from click.testing import CliRunner
+from config import load_config
 from agent.knowledge.service import KnowledgeService
 from agent.memory.config import MemoryConfig
 from agent.memory.manager import MemoryManager
@@ -23,8 +24,9 @@ from agent.memory.storage import MemoryStorage
 from cli.commands.knowledge import knowledge
 workspace = Path(sys.argv[1]).resolve()
 extension, action = sys.argv[2:]
+load_config()
 manager = MemoryManager(MemoryConfig(workspace_root=str(workspace)), embedding_provider=None)
-service = KnowledgeService(str(workspace), manager)
+service = KnowledgeService(str(workspace), manager, knowledge_dir=str(workspace / 'knowledge'))
 source = 'category/guide.' + extension
 target = 'category/target.' + extension
 content = '# Owned guide\n\nquasarorchid knowledge test\n\n[Target](target.' + extension + '#anchor)\n'

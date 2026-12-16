@@ -10,11 +10,12 @@ Two rules keep later work cheap, and both matter:
 
 State falls into three kinds, and which kind a path is decided here:
 
-- **Shared** (``shared_root``): skills, knowledge, MCP servers, credentials,
-  products. Copying these per Agent costs an update in N places and a version
-  drift; what actually differs between Agents is which ones are switched on,
-  not which ones exist. An Agent that genuinely needs its own copy creates the
-  directory and wins by presence.
+- **Global / Shared** (``shared_root``): knowledge, skills, MCP servers,
+  credentials, products. Copying these per Agent costs an update in N places
+  and a version drift; what actually differs between Agents is which ones are
+  switched on, not which ones exist. Knowledge is always global: one folder
+  shared by every Agent and every console user, with no per-Agent opt-out.
+  Skills and the other shared assets still let an Agent opt out by presence.
 - **Per Agent** (``state_root``): persona, sessions, scratch, published files.
   What makes this Agent a different one from that Agent. Scheduled tasks are
   shared (each task carries its own ``agent_id``) so re-binding a channel
@@ -139,7 +140,8 @@ def _shared_or_own(identity, base, *parts: str) -> Path:
 # not have. It exists so the layout stays defined exactly once. It names the
 # Agent's own root, not a self-contained one: shared assets still fall back to
 # the shared copy when that root has none, which is what the callers passing it
-# actually want.
+# actually want. ``knowledge_dir`` is the exception: it is global and ignores
+# ``base`` entirely.
 
 
 # --- Shared: one copy every Agent draws on, unless it opts out ---------------
@@ -150,7 +152,14 @@ def skills_dir(identity=None, ensure: bool = False, base=None) -> Path:
 
 
 def knowledge_dir(identity=None, ensure: bool = False, base=None) -> Path:
-    return _ensure(_shared_or_own(identity, base, "knowledge"), ensure)
+    """The one instance-wide knowledge base.
+
+    Deliberately global: every Agent and every console user reads and writes
+    the same folder under the instance root. ``identity`` and ``base`` are
+    accepted for call-site compatibility but intentionally do not scope it;
+    there is no per-Agent ``knowledge/`` opt-out.
+    """
+    return _ensure(shared_root() / "knowledge", ensure)
 
 
 def subagents_dir(identity=None, ensure: bool = False, base=None) -> Path:

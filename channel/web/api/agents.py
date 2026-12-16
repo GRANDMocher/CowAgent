@@ -276,7 +276,6 @@ class AgentsHandler:
                     skills=body.get("skills"),
                     tools=body.get("tools"),
                     knowledge=body.get("knowledge"),
-                    knowledge_mode=body.get("knowledge_mode") or None,
                     engine=body.get("engine") or None,
                     kind=body.get("kind") or "agent",
                     revision=revision,
@@ -328,12 +327,6 @@ class AgentsHandler:
                 result = service.delete_agent(
                     body.get("id", ""), revision=revision, user_id=user_id
                 )
-            elif action == "set_knowledge_mode":
-                # A filesystem toggle (symlink vs own dir), not a roster edit, so
-                # it doesn't participate in the roster revision guard.
-                result = service.set_knowledge_mode(
-                    body.get("id", ""), body.get("mode", ""), user_id=user_id
-                )
             elif action == "bind_channel_instance":
                 # members: list => set team; omitted/None => leave team untouched
                 raw_members = body.get("members", None)
@@ -358,7 +351,7 @@ class AgentsHandler:
                     ensure_ascii=False,
                 )
             changed = None
-            if action in ("update", "set_persona", "archive", "delete", "set_knowledge_mode"):
+            if action in ("update", "set_persona", "archive", "delete"):
                 changed = [body.get("id", "")] if body.get("id") else None
             _reload_agent_runtime(service, changed_agent_ids=changed)
             if body.get("id") and (action in ("archive", "delete") or (action == "update" and "engine" in body)):

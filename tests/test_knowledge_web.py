@@ -13,7 +13,6 @@ def test_knowledge_action_handler_delegates_to_dispatch(tmp_path):
     with patch("channel.web.api.knowledge._require_auth"), \
          patch("channel.web.api.knowledge.web.header"), \
          patch("channel.web.api.knowledge.web.data", return_value=json.dumps(request).encode()), \
-         patch("channel.web.api.knowledge._get_workspace_root", return_value=str(tmp_path)), \
          patch("agent.knowledge.service.KnowledgeService.dispatch", return_value=dispatched) as dispatch:
         response = json.loads(KnowledgeActionHandler().POST())
 
@@ -37,7 +36,6 @@ def test_knowledge_action_handler_reindexes_behind_the_response(tmp_path):
     with patch("channel.web.api.knowledge._require_auth"), \
          patch("channel.web.api.knowledge.web.header"), \
          patch("channel.web.api.knowledge.web.data", return_value=json.dumps(request).encode()), \
-         patch("channel.web.api.knowledge._get_workspace_root", return_value=str(tmp_path)), \
          patch("agent.knowledge.service.KnowledgeService.dispatch", dispatch):
         KnowledgeActionHandler().POST()
 
@@ -54,7 +52,6 @@ def test_knowledge_action_handler_preserves_dispatch_error(tmp_path):
     with patch("channel.web.api.knowledge._require_auth"), \
          patch("channel.web.api.knowledge.web.header"), \
          patch("channel.web.api.knowledge.web.data", return_value=json.dumps(request).encode()), \
-         patch("channel.web.api.knowledge._get_workspace_root", return_value=str(tmp_path)), \
          patch("agent.knowledge.service.KnowledgeService.dispatch", return_value=dispatched):
         response = json.loads(KnowledgeActionHandler().POST())
 
@@ -92,7 +89,7 @@ def test_knowledge_frontend_management_contract():
     assert "function importKnowledgeDocuments(" in js
     assert "function validateKnowledgeImportFiles(" in js
     assert "KNOWLEDGE_IMPORT_MAX_FILE_SIZE" in js
-    assert "fetch(_kbUrl('/api/knowledge/import')" in js
+    assert "fetch('/api/knowledge/import'" in js
     assert "initKnowledgeImportDropZone()" in js
 
     knowledge_section = js[js.index("// Knowledge View"):js.index("function resolveKnowledgePath")]
@@ -120,7 +117,7 @@ def test_knowledge_document_editor_contract():
     # Every way out of an open text area asks before dropping what is in it.
     assert "memoryEditor.guard(next) && skillEditor.guard(next) && knowledgeEditor.guard(next)" in js
     for leaving in ("openKnowledgeFile(path, title, reveal)", "switchKnowledgeTab(tab)",
-                    "selectKnowledgeAgent(agentId)", "knowledgeMobileBack",
+                    "knowledgeMobileBack",
                     # These end in a tree refresh that may move or drop the
                     # open page, so they ask before an open text area goes.
                     "createKnowledgeCategory", "createKnowledgeDocument",
@@ -151,7 +148,6 @@ def test_knowledge_import_handler_delegates_to_dispatch(tmp_path):
     with patch("channel.web.api.knowledge._require_auth"), \
          patch("channel.web.api.knowledge.web.header"), \
          patch("channel.web.api.knowledge._multipart_lists", return_value=params), \
-         patch("channel.web.api.knowledge._get_workspace_root", return_value=str(tmp_path)), \
          patch("agent.knowledge.service.KnowledgeService.dispatch", return_value=dispatched) as dispatch:
         response = json.loads(KnowledgeImportHandler().POST())
 
@@ -187,10 +183,8 @@ def _list_knowledge(tmp_path, accept_encoding):
     headers = {}
     with patch("channel.web.api.knowledge._require_auth"), \
          patch("channel.web.api.knowledge.web.header", side_effect=lambda k, v: headers.__setitem__(k, v)), \
-         patch("channel.web.api.knowledge.web.input", return_value=SimpleNamespace(agent_id="default")), \
          patch("channel.web.api.knowledge.web.ctx") as ctx, \
-         patch("channel.web.api.knowledge._request_agent_id", return_value="default"), \
-         patch("channel.web.api.knowledge._get_workspace_root", return_value=str(tmp_path)):
+         patch("channel.web.api.knowledge.state_dir.shared_root", return_value=tmp_path):
         ctx.env = {"HTTP_ACCEPT_ENCODING": accept_encoding}
         body = KnowledgeListHandler().GET()
     return headers, body
@@ -224,13 +218,18 @@ def test_knowledge_list_leaves_a_small_tree_uncompressed(tmp_path):
     assert json.loads(body)["tree"][0]["files"][0]["title"] == "A"
 
 
-def test_knowledge_page_lands_on_the_index_and_refreshes_its_agent_picker():
+def test_knowledge_page_is_global_and_has_no_agent_picker():
+    from channel.web.core import template
     from conftest import console_js
+    html = template.render("chat.html")
     js = console_js()
 
     # With no page requested, the docs tab opens index.md, else the first page.
     assert "tree.byPath.get('index.md') || tree.files[0]" in js
-    # A single Agent leaves nothing to pick, and a picker drawn before the
-    # roster loaded is redrawn once it arrives.
-    assert "el.style.display = options.length < 2 ? 'none' : '';" in js
-    assert "if (typeof renderKnowledgeAgentSelect === 'function') renderKnowledgeAgentSelect();" in js
+    # One global knowledge base: no per-Agent selector and no agent_id scoping.
+    assert 'id="knowledge-agent-select"' not in html
+    assert "renderKnowledgeAgentSelect" not in js
+    assert "viewingKnowledgeAgentId" not in js
+    assert "fetch('/api/knowledge/list')" in js
+    assert "fetch('/api/knowledge/graph')" in js
+    assert "fetch('/api/knowledge/import'" in js

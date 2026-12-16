@@ -582,10 +582,7 @@ class CloudClient(LinkAIClient):
         name = str(data.get("name") or agent_id).strip()
         description = str(data.get("description") or "").strip()
         model = data.get("model")
-        # Asset isolation for the new agent. Values are "own" (a private copy)
-        # or "shared" (draw on the shared library); unset keeps the default
-        # shared behaviour so existing callers are unaffected.
-        knowledge_mode = data.get("knowledge_mode") or data.get("knowledgeMode")
+        # Skills can still be isolated per agent; knowledge is global.
         skill_mode = data.get("skill_mode") or data.get("skillMode")
         try:
             from agent.admin import get_agent_admin_service
@@ -598,7 +595,6 @@ class CloudClient(LinkAIClient):
                 agent_id=agent_id,
                 name=name,
                 description=description or None,
-                knowledge_mode=knowledge_mode,
                 skill_mode=skill_mode,
             )
             if model:

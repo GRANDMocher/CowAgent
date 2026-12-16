@@ -113,7 +113,7 @@ def test_agent_without_own_knowledge_can_edit_shared_knowledge(console, absolute
     assert Path(resolved["file"]["abs_path"]) == note
 
 
-def test_agent_own_knowledge_takes_precedence_over_shared(console):
+def test_knowledge_is_global_even_if_an_agent_has_a_local_copy(console):
     app, roots = console
     for name in ("primary", "writer"):
         (roots[name] / "knowledge").mkdir()
@@ -121,7 +121,7 @@ def test_agent_own_knowledge_takes_precedence_over_shared(console):
     query = urlencode({"path": "knowledge/note.md", "session": "chat", "agent_id": "writer"})
     loaded = json.loads(app.request("/read?" + query).data)
     assert loaded["status"] == "success", loaded
-    assert loaded["content"] == "writer knowledge\n"
+    assert loaded["content"] == "primary knowledge\n"
 
 
 def test_shared_knowledge_fallback_does_not_allow_default_agents_memory(console):

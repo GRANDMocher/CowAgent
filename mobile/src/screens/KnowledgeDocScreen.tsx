@@ -16,7 +16,7 @@ type Props = StackScreenProps<RootStackParamList, 'KnowledgeDoc'>;
 type Sheet = 'more' | 'move' | 'delete' | null;
 
 export function KnowledgeDocScreen({route, navigation}: Props) {
-  const {path, title, agentId, edit, historyDir} = route.params;
+  const {path, title, edit, historyDir} = route.params;
   const [sheet, setSheet] = useState<Sheet>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const category = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
@@ -24,7 +24,7 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
   const source = useMemo<DocSource>(
     () => ({
       load: async () => {
-        const res = await getKnowledgeDoc(path, agentId);
+        const res = await getKnowledgeDoc(path);
         return {
           content: res.content,
           mtime: res.mtime,
@@ -35,12 +35,11 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
       save: async (content, mtime) => {
         const res = await knowledgeAction<{mtime: number}>(
           {action: 'update_document', payload: {path, content, expected_mtime: mtime}},
-          agentId,
         );
         return res.mtime;
       },
     }),
-    [path, agentId],
+    [path],
   );
 
   const openLink = useCallback(
@@ -51,13 +50,12 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
       }
       (async () => {
         for (const candidate of candidates) {
-          const hit = await getKnowledgeDoc(candidate, agentId).catch(() => null);
+          const hit = await getKnowledgeDoc(candidate).catch(() => null);
           if (hit) {
             const label = hit.content.match(/^\s*#\s+(.+)/)?.[1]?.trim();
             navigation.push('KnowledgeDoc', {
               path: hit.path,
               title: label || candidate.split('/').pop() || candidate,
-              agentId,
               historyDir,
             });
             return;
@@ -67,7 +65,7 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
       })();
       return true;
     },
-    [path, agentId, historyDir, navigation],
+    [path, historyDir, navigation],
   );
 
   const next = (s: Sheet) => {
@@ -77,7 +75,7 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
 
   const pickMove = async () => {
     try {
-      const tree = await getKnowledgeTree(agentId);
+      const tree = await getKnowledgeTree();
       const paths = flattenCategories(tree.tree)
         .map(c => c.path)
         .filter(p => p !== category);
@@ -99,7 +97,6 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
     try {
       const res = await knowledgeAction<{results: {moved: boolean; target?: string; reason?: string}[]}>(
         {action: 'move_documents', payload: {paths: [path], target_category: target}},
-        agentId,
       );
       const r = res.results?.[0];
       if (!r?.moved || !r.target) {
@@ -115,7 +112,7 @@ export function KnowledgeDocScreen({route, navigation}: Props) {
 
   const remove = async () => {
     try {
-      await knowledgeAction({action: 'delete_documents', payload: {paths: [path]}}, agentId);
+      await knowledgeAction({action: 'delete_documents', payload: {paths: [path]}});
       setSheet(null);
       showToast(tr('common_deleted'));
       navigation.goBack();

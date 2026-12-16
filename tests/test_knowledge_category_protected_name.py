@@ -30,7 +30,8 @@ class FakeMemoryManager:
 
 def service(tmp_path):
     (tmp_path / "knowledge").mkdir(parents=True, exist_ok=True)
-    return KnowledgeService(str(tmp_path), FakeMemoryManager())
+    return KnowledgeService(str(tmp_path), FakeMemoryManager(),
+                            knowledge_dir=str(tmp_path / "knowledge"))
 
 
 def test_create_category_rejects_protected_name(tmp_path):

@@ -399,14 +399,7 @@ export async function deleteAgent(agentId: string, revision?: string) {
   });
 }
 
-/** Symlink vs own knowledge directory; not a roster revision edit. */
-export async function setAgentKnowledgeMode(agentId: string, mode: 'shared' | 'own') {
-  return http.request<{status?: string}>('/api/agents', {
-    body: {action: 'set_knowledge_mode', id: agentId, mode},
-  });
-}
-
-/** A blank `cloneFrom` starts from scratch; otherwise persona, skills and knowledge are copied. */
+/** A blank `cloneFrom` starts from scratch; otherwise persona and skills are copied. */
 export async function createAgent(fields: {id: string; name: string; description: string; cloneFrom?: string}) {
   return http.request<{revision?: string}>('/api/agents', {
     body: {
@@ -1027,37 +1020,34 @@ export async function writeWorkspaceText(
   });
 }
 
-export async function getKnowledgeTree(agentId?: string) {
-  return http.request<KnowledgeTree>(`/api/knowledge/list?${query({agent_id: agentId})}`);
+export async function getKnowledgeTree() {
+  return http.request<KnowledgeTree>('/api/knowledge/list');
 }
 
-export async function getKnowledgeDoc(path: string, agentId?: string) {
-  return http.request<KnowledgeDoc>(`/api/knowledge/read?${query({path, agent_id: agentId})}`);
+export async function getKnowledgeDoc(path: string) {
+  return http.request<KnowledgeDoc>(`/api/knowledge/read?${query({path})}`);
 }
 
-export async function getKnowledgeGraph(agentId?: string) {
-  return http.request<KnowledgeGraph>(`/api/knowledge/graph?${query({agent_id: agentId})}`);
+export async function getKnowledgeGraph() {
+  return http.request<KnowledgeGraph>('/api/knowledge/graph');
 }
 
 /** A stale `update_document` fails with an ApiError whose body carries `payload.conflict`. */
-export async function knowledgeAction<P = Record<string, unknown>>(req: KnowledgeAction, agentId?: string) {
+export async function knowledgeAction<P = Record<string, unknown>>(req: KnowledgeAction) {
   const res = await http.request<{payload: P}>('/api/knowledge/action', {
-    body: {...req, agent_id: agentId},
+    body: req,
     timeoutMs: 60_000,
   });
   return res.payload;
 }
 
 /** Same-named files are kept side by side rather than skipped or overwritten. */
-export async function importKnowledge(files: PickedFile[], targetCategory: string, agentId?: string) {
+export async function importKnowledge(files: PickedFile[], targetCategory: string) {
   const form = new FormData();
   form.append('target_category', targetCategory);
   form.append('conflict_strategy', 'rename');
   files.forEach(f => appendFile(form, 'files', f));
-  const res = await http.upload<{payload: KnowledgeImportResult}>(
-    `/api/knowledge/import?${query({agent_id: agentId})}`,
-    form,
-  );
+  const res = await http.upload<{payload: KnowledgeImportResult}>('/api/knowledge/import', form);
   return res.payload;
 }
 

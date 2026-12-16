@@ -36,7 +36,7 @@ class FakeMemoryManager:
 def service(tmp_path):
     (tmp_path / "knowledge").mkdir()
     manager = FakeMemoryManager()
-    return KnowledgeService(str(tmp_path), manager), manager
+    return KnowledgeService(str(tmp_path), manager, knowledge_dir=str(tmp_path / "knowledge")), manager
 
 
 def test_category_lifecycle_and_confirmation(tmp_path):
@@ -294,7 +294,8 @@ def test_background_reindex_answers_before_the_index_is_touched(tmp_path):
     page = tmp_path / "knowledge/notes/a.md"
     page.write_text("# Old\nBody", encoding="utf-8")
     manager = GatedMemoryManager()
-    svc = KnowledgeService(str(tmp_path), manager, reindex_in_background=True)
+    svc = KnowledgeService(str(tmp_path), manager, reindex_in_background=True,
+                           knowledge_dir=str(tmp_path / "knowledge"))
 
     result = svc.dispatch("update_document", {"path": "notes/a.md", "content": "# New\nBody"})
 
@@ -319,7 +320,8 @@ def test_background_reindex_coalesces_a_burst_of_saves(tmp_path):
     for name in ("a", "b", "c"):
         (tmp_path / f"knowledge/notes/{name}.md").write_text(f"# {name}", encoding="utf-8")
     manager = GatedMemoryManager()
-    svc = KnowledgeService(str(tmp_path), manager, reindex_in_background=True)
+    svc = KnowledgeService(str(tmp_path), manager, reindex_in_background=True,
+                           knowledge_dir=str(tmp_path / "knowledge"))
 
     svc.dispatch("update_document", {"path": "notes/a.md", "content": "# a2"})
     assert manager.started.wait(timeout=5)
@@ -707,7 +709,8 @@ def test_build_graph_keeps_links_under_symlinked_knowledge_dir(tmp_path):
         (tmp_path / "ws/knowledge").symlink_to(real, target_is_directory=True)
     except OSError:
         pytest.skip("symlinks unavailable")
-    svc = KnowledgeService(str(tmp_path / "ws"), FakeMemoryManager())
+    svc = KnowledgeService(str(tmp_path / "ws"), FakeMemoryManager(),
+                           knowledge_dir=str(tmp_path / "ws" / "knowledge"))
 
     edges = {(l["source"], l["target"]) for l in svc.build_graph()["links"]}
     assert edges == {("notes/a.md", "notes/b.md")}

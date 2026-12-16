@@ -5,7 +5,9 @@
 // =====================================================================
 // Knowledge View
 // =====================================================================
-// The whole tree arrives in one request (the server caches page titles), but
+// The knowledge base is global: one library shared by every Agent and user,
+// so every request here is unscoped. The whole tree arrives in one request
+// (the server caches page titles), but
 // rows are only built for open folders and a folder renders its files a page
 // at a time, so a base of tens of thousands of pages stays as responsive as a
 // small one without a request per click.
@@ -25,41 +27,6 @@ let _knowledgeHasPages = false;
 const KNOWLEDGE_IMPORT_MAX_FILES = 100;
 const KNOWLEDGE_IMPORT_MAX_FILE_SIZE = 10 * 1024 * 1024;
 const KNOWLEDGE_IMPORT_MAX_TOTAL_SIZE = 200 * 1024 * 1024;
-
-// Which Agent's knowledge base the page is viewing. Persisted like the memory
-// page's selector so a refresh keeps the last choice. An Agent on "shared" mode
-// resolves to the shared base on the backend, so this simply scopes the view.
-let knowledgeAgentId = localStorage.getItem('cow_knowledge_agent') || '';
-
-function viewingKnowledgeAgentId() {
-    return knowledgeAgentId || activeAgentId || defaultAgentId;
-}
-
-// Append the viewed Agent to a knowledge URL. The global fetch wrapper only
-// injects activeAgentId when no agent_id is present, so an explicit one wins.
-function _kbUrl(path) {
-    const joiner = path.includes('?') ? '&' : '?';
-    return `${path}${joiner}agent_id=${encodeURIComponent(viewingKnowledgeAgentId())}`;
-}
-
-function renderKnowledgeAgentSelect() {
-    const el = document.getElementById('knowledge-agent-select');
-    if (!el) return;
-    const current = viewingKnowledgeAgentId();
-    const list = agentCatalog.length ? agentCatalog : enabledAgents();
-    const options = list.map(a => ({ value: a.id, label: a.name || a.id, agent: a }));
-    // Nothing to switch between with a single Agent (or before the roster loads).
-    el.style.display = options.length < 2 ? 'none' : '';
-    initDropdown(el, options, current, (value) => selectKnowledgeAgent(value), { withAvatar: true });
-}
-
-function selectKnowledgeAgent(agentId) {
-    // Another Agent's base replaces the open document, edit and all.
-    if (!knowledgeEditor.guard(() => selectKnowledgeAgent(agentId))) return;
-    knowledgeAgentId = agentId;
-    localStorage.setItem('cow_knowledge_agent', agentId);
-    loadKnowledgeView();
-}
 
 // The knowledge page's half of the console's inline document editor. The
 // memory and skill pages build theirs in views/doc-viewers.js; all three share
@@ -82,7 +49,7 @@ const knowledgeEditor = createDocEditor({
 
 /** Read one knowledge page's raw Markdown. Throws so the editor can report it. */
 async function knowledgeReadDoc(path) {
-    const res = await fetch(_kbUrl(`/api/knowledge/read?path=${encodeURIComponent(path)}`));
+    const res = await fetch(`/api/knowledge/read?path=${encodeURIComponent(path)}`);
     const data = await res.json();
     if (data.status !== 'success') throw new Error(data.message || 'read failed');
     return data;
@@ -102,7 +69,6 @@ async function knowledgeWriteDoc(doc, content, expectedMtime) {
         body: JSON.stringify({
             action: 'update_document',
             payload: {path: doc.path, content: content, expected_mtime: expectedMtime},
-            agent_id: viewingKnowledgeAgentId(),
         }),
     });
     const data = await res.json();
@@ -169,7 +135,7 @@ function _indexKnowledgeTree(data) {
 }
 
 async function _fetchKnowledgeTree() {
-    const response = await fetch(_kbUrl('/api/knowledge/list'));
+    const response = await fetch('/api/knowledge/list');
     const data = await response.json();
     if (data.status !== 'success') throw new Error(data.message || 'list failed');
     return _indexKnowledgeTree(data);
@@ -242,10 +208,6 @@ function loadKnowledgeView(targetPath) {
     if (_knowledgeState) clearTimeout(_knowledgeState.searchTimer);
     const state = {tree: null, expanded: new Set(), shown: new Map(), known: new Set(), query: '', searchTimer: null};
     _knowledgeState = state;
-    if (knowledgeAgentId && agentCatalog.length && !agentCatalog.some(a => a.id === knowledgeAgentId)) {
-        knowledgeAgentId = '';
-        localStorage.removeItem('cow_knowledge_agent');
-    }
     _resetKnowledgeDocument();
     _knowledgeGraphLoaded = false;
     _knowledgeHasPages = false;
@@ -256,7 +218,6 @@ function loadKnowledgeView(targetPath) {
     empty.querySelector('p').textContent = t('knowledge_loading');
     document.getElementById('knowledge-empty-guide').classList.add('hidden');
     switchKnowledgeTab('docs');
-    renderKnowledgeAgentSelect();
     initKnowledgeImportDropZone();
 
     _fetchKnowledgeTree().then(tree => {
@@ -510,7 +471,7 @@ async function dispatchKnowledgeAction(action, payload, openPathResolver) {
         const response = await fetch('/api/knowledge/action', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({action, payload, agent_id: viewingKnowledgeAgentId()}),
+            body: JSON.stringify({action, payload}),
         });
         const result = await response.json();
         if (state !== _knowledgeState) return result.payload;
@@ -801,7 +762,7 @@ async function importKnowledgeDocuments(files, targetCategory) {
     supported.forEach(file => formData.append('files', file, file.name));
     _setKnowledgeStatus(currentLang === 'zh' ? '正在导入...' : 'Importing...', false, true);
     try {
-        const response = await fetch(_kbUrl('/api/knowledge/import'), { method: 'POST', body: formData });
+        const response = await fetch('/api/knowledge/import', { method: 'POST', body: formData });
         const result = await response.json();
         if (state !== _knowledgeState) return result.payload;
         if (result.status !== 'success') {
@@ -1078,7 +1039,7 @@ function loadKnowledgeGraph() {
 
     Promise.all([
         ensureD3Loaded(),
-        fetch(_kbUrl('/api/knowledge/graph')).then(r => r.json()),
+        fetch('/api/knowledge/graph').then(r => r.json()),
     ]).then(([, data]) => {
         if (!isCurrent()) return;
         const nodes = data.nodes || [];

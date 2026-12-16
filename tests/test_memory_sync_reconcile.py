@@ -3,10 +3,8 @@
 
 sync() only ever added and overwrote: ``delete_by_path`` was called on the
 file about to be rewritten, and nothing ever removed a row for a file that was
-gone. So a deleted knowledge page stayed searchable forever, and an Agent
-switched from the shared knowledge base to its own kept every shared page in
-its index — memory_search went on returning "knowledge/..." hits that
-memory_get and read (correctly scoped to the private root) could not open.
+gone. So a deleted knowledge page stayed searchable forever — memory_search
+went on returning "knowledge/..." hits that memory_get and read could not open.
 
 The reconcile pass has to run even when no file changed, because a stale index
 is exactly the case where nothing changed and there is nothing to embed.
@@ -33,7 +31,7 @@ def _indexed(manager: MemoryManager, source: str) -> set:
 
 @pytest.fixture
 def shared(tmp_path, monkeypatch):
-    """A shared root outside the workspace, as _shared_or_own resolves it."""
+    """The global knowledge root outside an Agent's workspace."""
     root = tmp_path / "shared"
     (root / "knowledge").mkdir(parents=True)
     monkeypatch.setattr("common.state_dir.shared_root", lambda: root)
@@ -42,9 +40,9 @@ def shared(tmp_path, monkeypatch):
 
 def test_a_deleted_knowledge_page_stops_being_indexed(tmp_path, shared):
     workspace = tmp_path / "workspace"
-    (workspace / "knowledge").mkdir(parents=True)
-    keep = workspace / "knowledge" / "keep.md"
-    gone = workspace / "knowledge" / "gone.md"
+    workspace.mkdir()
+    keep = shared / "knowledge" / "keep.md"
+    gone = shared / "knowledge" / "gone.md"
     keep.write_text("# keep\nGLACIERQUARTZ7731\n", encoding="utf-8")
     gone.write_text("# gone\nTOPAZLANTERN4419\n", encoding="utf-8")
 
@@ -62,32 +60,8 @@ def test_a_deleted_knowledge_page_stops_being_indexed(tmp_path, shared):
     assert manager.storage.get_file_hash("knowledge/gone.md") is None
 
 
-def test_going_exclusive_drops_the_shared_pages(tmp_path, shared):
-    """The Agent's own knowledge/ replaces the shared base it fell back to."""
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (shared / "knowledge" / "shared-page.md").write_text(
-        "# shared\nGLACIERQUARTZ7731\n", encoding="utf-8"
-    )
-
-    manager = _manager(workspace)
-    asyncio.run(manager.sync())
-    assert _indexed(manager, "knowledge") == {"knowledge/shared-page.md"}
-
-    # Opting out is by presence: creating knowledge/ makes the Agent exclusive.
-    (workspace / "knowledge").mkdir()
-    (workspace / "knowledge" / "own-page.md").write_text(
-        "# own\nTOPAZLANTERN4419\n", encoding="utf-8"
-    )
-    asyncio.run(manager.sync())
-
-    # The shared page is not merely unreachable by read/memory_get now — it is
-    # out of the index, so memory_search cannot surface it either.
-    assert _indexed(manager, "knowledge") == {"knowledge/own-page.md"}
-
-
-def test_going_shared_drops_the_private_pages(tmp_path, shared):
-    """And back the other way, without a switch hook to tell sync it happened."""
+def test_a_local_knowledge_copy_is_never_indexed(tmp_path, shared):
+    """Knowledge is global: a workspace-local knowledge/ is ignored."""
     workspace = tmp_path / "workspace"
     (workspace / "knowledge").mkdir(parents=True)
     (workspace / "knowledge" / "own-page.md").write_text(
@@ -98,11 +72,6 @@ def test_going_shared_drops_the_private_pages(tmp_path, shared):
     )
 
     manager = _manager(workspace)
-    asyncio.run(manager.sync())
-    assert _indexed(manager, "knowledge") == {"knowledge/own-page.md"}
-
-    import shutil
-    shutil.rmtree(workspace / "knowledge")
     asyncio.run(manager.sync())
 
     assert _indexed(manager, "knowledge") == {"knowledge/shared-page.md"}
@@ -133,8 +102,8 @@ def test_an_unresolvable_root_does_not_cost_the_index(tmp_path, shared, monkeypa
     re-embed once it comes back.
     """
     workspace = tmp_path / "workspace"
-    (workspace / "knowledge").mkdir(parents=True)
-    (workspace / "knowledge" / "page.md").write_text(
+    workspace.mkdir()
+    (shared / "knowledge" / "page.md").write_text(
         "# page\nGLACIERQUARTZ7731\n", encoding="utf-8"
     )
 
@@ -149,20 +118,22 @@ def test_an_unresolvable_root_does_not_cost_the_index(tmp_path, shared, monkeypa
     assert _indexed(manager, "knowledge") == {"knowledge/page.md"}
 
 
-def test_a_symlinked_knowledge_root_is_not_mistaken_for_an_empty_one(tmp_path, shared):
-    """Pointing knowledge/ at the shared base with a symlink is a real setup.
-
-    Such an Agent counts as exclusive (the path exists) while its files are the
-    shared ones. Whatever walks the root has to follow the link: a walker that
-    does not would hand reconcile an empty scan set for a root that exists, and
-    every page the Agent has would be dropped from its index.
-    """
+def test_a_symlinked_knowledge_root_is_not_mistaken_for_an_empty_one(tmp_path, monkeypatch):
+    """A shared knowledge folder that is itself a symlink must still be walked."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    (shared / "knowledge" / "shared-page.md").write_text(
+    real = tmp_path / "real-knowledge"
+    real.mkdir()
+    (real / "shared-page.md").write_text(
         "# shared\nGLACIERQUARTZ7731\n", encoding="utf-8"
     )
-    (workspace / "knowledge").symlink_to(shared / "knowledge", target_is_directory=True)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    try:
+        (shared / "knowledge").symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    monkeypatch.setattr("common.state_dir.shared_root", lambda: shared)
 
     manager = _manager(workspace)
     asyncio.run(manager.sync())
@@ -176,8 +147,8 @@ def test_a_symlinked_knowledge_root_is_not_mistaken_for_an_empty_one(tmp_path, s
 def test_a_present_but_unreadable_page_keeps_its_rows(tmp_path, shared):
     """Unreadable is not gone: the file is still there, so the rows stand."""
     workspace = tmp_path / "workspace"
-    (workspace / "knowledge").mkdir(parents=True)
-    page = workspace / "knowledge" / "page.md"
+    workspace.mkdir()
+    page = shared / "knowledge" / "page.md"
     page.write_text("# page\nGLACIERQUARTZ7731\n", encoding="utf-8")
 
     manager = _manager(workspace)

@@ -21,7 +21,8 @@ class FakeMemoryManager:
 def test_import_keeps_the_uploaded_line_endings(tmp_path):
     notes = tmp_path / "knowledge" / "notes"
     notes.mkdir(parents=True)
-    svc = KnowledgeService(str(tmp_path), FakeMemoryManager())
+    svc = KnowledgeService(str(tmp_path), FakeMemoryManager(),
+                           knowledge_dir=str(tmp_path / "knowledge"))
     # Notepad and VS Code on Windows save CRLF, and Git with autocrlf checks files out that way.
     crlf = b"# Pricing\r\n\r\n| Plan | Price |\r\n| --- | --- |\r\n| Free | 0 |\r\n| Pro | 20 |\r\n"
     lf = b"# Notes\n\nfirst line\nsecond line\n"

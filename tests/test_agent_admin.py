@@ -137,30 +137,16 @@ def test_clone_inherits_skills_subset(admin):
     assert not (root / "copy" / "skills").exists()
 
 
-def test_clone_inherits_own_knowledge_content(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"), knowledge_mode="own")
-    (root / "research" / "knowledge" / "notes.md").write_text("private notes", encoding="utf-8")
-    (root / "research" / "AGENT.md").write_text("# Research", encoding="utf-8")
-
-    created = service.create_agent("copy", "Copy", str(root / "copy"), clone_from="research")
-
-    assert service.knowledge_mode("copy") == "own"
-    kdir = root / "copy" / "knowledge"
-    assert kdir.is_dir() and not kdir.is_symlink()
-    assert (kdir / "notes.md").read_text(encoding="utf-8") == "private notes"
-    assert "skills" not in created
-
-
-def test_clone_from_shared_knowledge_stays_shared(admin):
+def test_cloning_an_agent_does_not_fork_a_knowledge_base(admin):
     service, root, _ = admin
     service.create_agent("research", "Research", str(root / "research"))
     (root / "research" / "AGENT.md").write_text("# Research", encoding="utf-8")
 
-    service.create_agent("copy", "Copy", str(root / "copy"), clone_from="research")
+    created = service.create_agent("copy", "Copy", str(root / "copy"), clone_from="research")
 
-    assert service.knowledge_mode("copy") == "shared"
+    # Knowledge is global, never copied into a per-Agent directory.
     assert not (root / "copy" / "knowledge").exists()
+    assert "skills" not in created
 
 
 def test_cloning_the_default_agent_into_its_own_subtree_terminates(tmp_path):
@@ -605,15 +591,6 @@ def test_a_description_round_trips(admin):
     assert "description" not in stored()
 
 
-def test_new_agent_can_start_with_its_own_knowledge(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"), knowledge_mode="own")
-    kdir = root / "research" / "knowledge"
-    assert kdir.is_dir() and not kdir.is_symlink()
-    assert (kdir / "index.md").is_file()
-    assert service.knowledge_mode("research") == "own"
-
-
 def test_new_agent_inherits_the_operator_profile(admin):
     service, root, _ = admin
     # The default Agent's USER.md is what a fresh Agent should carry over.
@@ -625,79 +602,14 @@ def test_new_agent_inherits_the_operator_profile(admin):
     assert "Zhang" in seeded
 
 
-def test_knowledge_mode_defaults_to_shared(admin):
+def test_knowledge_is_global_with_no_per_agent_mode(admin):
     service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"))
-    # No knowledge/ dir of its own -> reads the shared base.
-    assert service.knowledge_mode("research") == "shared"
+    created = service.create_agent("research", "Research", str(root / "research"))
+
     assert not (root / "research" / "knowledge").exists()
-
-
-def test_switching_to_own_creates_a_real_knowledge_dir(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"))
-
-    result = service.set_knowledge_mode("research", "own")
-
-    assert result == {"id": "research", "mode": "own", "changed": True}
-    kdir = root / "research" / "knowledge"
-    assert kdir.is_dir() and not kdir.is_symlink()
-    assert (kdir / "index.md").is_file()
-    assert service.knowledge_mode("research") == "own"
-
-
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need developer mode on Windows")
-def test_switching_back_to_shared_links_the_shared_base(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"))
-    service.set_knowledge_mode("research", "own")
-    # Empty own base is safe to swap for the shared link.
-    result = service.set_knowledge_mode("research", "shared")
-
-    assert result["mode"] == "shared"
-    kdir = root / "research" / "knowledge"
-    assert kdir.is_symlink()
-    assert service.knowledge_mode("research") == "shared"
-
-
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need developer mode on Windows")
-def test_shared_sets_aside_a_non_empty_own_base_and_own_restores_it(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"))
-    service.set_knowledge_mode("research", "own")
-    kdir = root / "research" / "knowledge"
-    (kdir / "note.md").write_text("keep me", encoding="utf-8")
-
-    # Shared is only a reference: the switch is allowed, the data is kept aside.
-    result = service.set_knowledge_mode("research", "shared")
-    assert result["mode"] == "shared" and result["changed"] is True
-    assert kdir.is_symlink()
-    stash = root / "research" / "knowledge.own"
-    assert (stash / "note.md").read_text(encoding="utf-8") == "keep me"
-
-    # Going back to own brings the very same base back, nothing recreated.
-    result = service.set_knowledge_mode("research", "own")
-    assert result["mode"] == "own" and result["changed"] is True
-    assert kdir.is_dir() and not kdir.is_symlink()
-    assert (kdir / "note.md").read_text(encoding="utf-8") == "keep me"
-    assert not stash.exists()
-
-
-def test_default_agent_cannot_switch_knowledge_mode(admin):
-    service, _, _ = admin
-    assert service.knowledge_mode("primary") == "shared"
-    with pytest.raises(AgentAdminError):
-        service.set_knowledge_mode("primary", "own")
-
-
-def test_snapshot_reports_knowledge_mode(admin):
-    service, root, _ = admin
-    service.create_agent("research", "Research", str(root / "research"))
-    service.set_knowledge_mode("research", "own")
-
-    modes = {a["id"]: a.get("knowledge_mode") for a in service.snapshot()["agents"]}
-    assert modes["primary"] == "shared"
-    assert modes["research"] == "own"
+    assert "knowledge_mode" not in created
+    served = {a["id"]: a for a in service.snapshot()["agents"]}
+    assert all("knowledge_mode" not in a for a in served.values())
 
 
 def test_create_avatar_uses_avatar_persona_without_user_file(admin):

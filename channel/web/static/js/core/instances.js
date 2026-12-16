@@ -18,7 +18,7 @@ const INSTANCE_CACHE_KEY = '/__cow_instance__';
 const INSTANCE_RELOAD_FLAG = 'cow_instance_reload';
 // What the console remembers about the data of the device it talks to.
 // Each device keeps its own copy, so switching back lands where it was.
-const INSTANCE_SCOPED_KEYS = ['cow_active_agent', 'cow_default_agent', 'cow_memory_agent', 'cow_knowledge_agent',
+const INSTANCE_SCOPED_KEYS = ['cow_active_agent', 'cow_default_agent', 'cow_memory_agent',
     'cow_menu_cache', 'cow_collapsed_projects', 'cow_notified_run_ids', 'cow_manual_run_origin', 'cow_message_queues'];
 const INSTANCE_SCOPED_PREFIXES = ['cow_session_id'];
 

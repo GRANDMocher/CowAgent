@@ -1,9 +1,9 @@
 # encoding:utf-8
 """sync() must survive scan targets that live outside the workspace.
 
-``common.state_dir._shared_or_own`` sends an Agent that has no local
-``knowledge/`` of its own to the SHARED root, so sync() legitimately scans
-files that are not under the workspace. Indexing them called
+Knowledge is global: ``common.state_dir.knowledge_dir`` always resolves to the
+shared root, so sync() legitimately scans files that are not under the
+workspace. Indexing them called
 ``file_path.relative_to(workspace_dir)``, which raises ValueError for those
 paths; the call sat inside the scan loop, so one such file aborted the whole
 sync — and every retrieval routed through the ``search()`` in front of it
@@ -24,8 +24,7 @@ def test_sync_indexes_shared_knowledge_outside_the_workspace(tmp_path, monkeypat
     workspace = tmp_path / "workspace"
     workspace.mkdir()
 
-    # A shared root outside the workspace, the way _shared_or_own resolves it
-    # for an Agent whose workspace has no knowledge/ of its own.
+    # The global knowledge root outside every Agent's workspace.
     shared = tmp_path / "shared"
     (shared / "knowledge").mkdir(parents=True)
     (shared / "knowledge" / "note.md").write_text(

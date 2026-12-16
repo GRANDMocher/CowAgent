@@ -33,7 +33,8 @@ class FakeMemoryManager:
 
 def make_service(tmp_path):
     (tmp_path / "knowledge").mkdir()
-    return KnowledgeService(str(tmp_path), FakeMemoryManager())
+    return KnowledgeService(str(tmp_path), FakeMemoryManager(),
+                            knowledge_dir=str(tmp_path / "knowledge"))
 
 
 def make_pages(root):

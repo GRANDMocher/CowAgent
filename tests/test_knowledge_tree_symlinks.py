@@ -12,7 +12,7 @@ def test_directory_cycle_does_not_break_knowledge_listing(tmp_path):
         (root / "notes/loop").symlink_to(root, target_is_directory=True)
     except OSError:
         pytest.skip("symlinks are not permitted on this platform")
-    svc = KnowledgeService(str(tmp_path))
+    svc = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge"))
     tree = svc.list_tree()
     assert tree["stats"]["pages"] == 1
     assert tree["tree"][0]["children"] == []
@@ -28,7 +28,7 @@ def test_external_symlink_titles_are_not_exposed(tmp_path):
         (root / "secret.md").symlink_to(external / "secret.md")
     except OSError:
         pytest.skip("symlinks are not permitted on this platform")
-    tree = KnowledgeService(str(tmp_path)).list_tree()
+    tree = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge")).list_tree()
     assert tree["tree"] == []
     assert tree["root_files"] == []
 
@@ -47,7 +47,7 @@ def test_external_symlink_titles_are_not_exposed_in_graph_or_index(tmp_path):
     except OSError:
         pytest.skip("symlinks are not permitted on this platform")
 
-    svc = KnowledgeService(str(tmp_path))
+    svc = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge"))
     graph = svc.build_graph()
     assert {n["id"] for n in graph["nodes"]} == {"notes/local.md"}
     assert all("Private title" not in n["label"] for n in graph["nodes"])
@@ -69,7 +69,7 @@ def test_graph_and_index_skip_hidden_paths_and_md_named_directories(tmp_path):
     (root / "folder.md/inside.md").write_text("# Nested page\n", encoding="utf-8")
     (root / "local.md").write_text("# Local doc\n", encoding="utf-8")
 
-    svc = KnowledgeService(str(tmp_path))
+    svc = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge"))
     graph = svc.build_graph()
     assert {n["id"] for n in graph["nodes"]} == {"local.md", "folder.md/inside.md"}
 
@@ -97,7 +97,7 @@ def test_graph_and_index_skip_junction_directories(tmp_path, monkeypatch):
         lambda path: os.path.normcase(os.path.abspath(path)) == target,
     )
 
-    svc = KnowledgeService(str(tmp_path))
+    svc = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge"))
     graph = svc.build_graph()
     assert {n["id"] for n in graph["nodes"]} == {"local.md"}
 
@@ -123,7 +123,7 @@ def test_symlinked_knowledge_root_stays_readable_while_child_symlinks_are_skippe
     except OSError:
         pytest.skip("symlinks are not permitted on this platform")
 
-    svc = KnowledgeService(str(ws))
+    svc = KnowledgeService(str(ws), knowledge_dir=str(ws / "knowledge"))
     graph = svc.build_graph()
     assert {n["id"] for n in graph["nodes"]} == {"notes/a.md"}
 

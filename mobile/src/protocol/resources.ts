@@ -12,7 +12,6 @@ export interface AgentProfile {
   /** Unset means the Agent follows the global model. */
   model?: string | null;
   bot_type?: string | null;
-  knowledge_mode?: 'shared' | 'own' | (string & {});
   skills?: string[] | null;
   /** Set when its turns run on an external program (Claude Code, Codex, ...); secret env values arrive masked. */
   engine?: AgentEngine | null;

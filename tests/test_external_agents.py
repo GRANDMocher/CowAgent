@@ -676,7 +676,7 @@ def test_admin_creates_and_edits_an_agent_on_an_engine(admin):
     service, root = admin
     created = service.create_agent(
         "claude", "Claude", engine={"preset": "claude-code", "env": {"ANTHROPIC_API_KEY": "sk-ant-1234567890"}},
-        clone_from="primary", knowledge_mode="own",
+        clone_from="primary",
     )
     assert created["engine"]["preset"] == "claude-code"
     assert created["engine"]["env"]["ANTHROPIC_API_KEY"] != "sk-ant-1234567890"

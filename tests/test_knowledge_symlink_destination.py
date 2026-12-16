@@ -10,7 +10,7 @@ def _symlink_or_skip(link, target):
 
 def service(tmp_path, monkeypatch):
     (tmp_path / "knowledge" / "notes").mkdir(parents=True)
-    svc = KnowledgeService(str(tmp_path))
+    svc = KnowledgeService(str(tmp_path), knowledge_dir=str(tmp_path / "knowledge"))
     monkeypatch.setattr(svc, "_sync_index", lambda *a, **k: None)
     return svc
 

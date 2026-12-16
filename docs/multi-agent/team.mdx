@@ -22,13 +22,13 @@ For users who only use a single Agent, the experience stays the same; team-relat
 
 ## Creating an Agent
 
-Click Create on the "Agent Team" page in the Web console or desktop client to add an Agent. An Agent is made up of the following parts:
+Click Create on the "Agent Team" page in the Web console to add an Agent. An Agent is made up of the following parts:
 
 - **Name and avatar**: the identity within the team, shown in chat bubbles, the member list, and channel bindings.
 - **Responsibilities**: one sentence describing what the Agent handles. It helps you tell members apart and is used to decide who a task should go to during collaboration.
 - **Default model**: you can assign a model to this Agent individually. The default Agent follows the global configuration.
-- **Skills and knowledge**: these can be shared with the team, or an Agent can have its own dedicated knowledge base that stays isolated from the others.
-- **Copy from an existing Agent**: when creating a new Agent, you can copy an existing Agent's configuration, skills, and knowledge as a starting point.
+- **Skills**: these can be shared with the team, or assigned to an Agent individually.
+- **Copy from an existing Agent**: when creating a new Agent, you can copy an existing Agent's configuration and skills as a starting point.
 
 <Frame>
   <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/en/agent-create.png" alt="Agent-create" width="800"/>
@@ -43,14 +43,9 @@ There is always a default Agent in the team. It is the fallback for new sessions
 
 If you add a second Agent and the log says the conversation database still uses single-Agent keys, restart CowAgent. Startup upgrades the database so the new Agent can save its history.
 
-### Knowledge Base: Shared or Independent
+### Knowledge Base: Global
 
-Every non-default Agent can choose a knowledge base mode:
-
-- **Shared**: reads and writes the same knowledge base as the team, which fits scenarios where everyone works with the same materials.
-- **Independent**: has a dedicated knowledge base isolated from other members, which fits cases where materials differ significantly across domains.
-
-You can switch between the two modes at any time; when switching back to shared, the content of the independent base is preserved.
+There is a single knowledge base shared by every Agent and every user. Open it from the Knowledge page in the sidebar to view and edit it; it is no longer isolated per Agent.
 
 ## Joining Sessions and Group Chats
 

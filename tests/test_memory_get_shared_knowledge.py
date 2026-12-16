@@ -40,9 +40,9 @@ def test_reads_shared_knowledge_when_the_agent_has_no_copy(tmp_path, monkeypatch
     assert "VELVETCOMPASS8815" in result.result
 
 
-def test_a_private_copy_still_wins_over_the_shared_one(tmp_path, monkeypatch):
+def test_the_global_copy_wins_over_a_local_one(tmp_path, monkeypatch):
     workspace, shared = _layout(tmp_path)
-    (shared / "knowledge" / "entities" / "linkai.md").write_text("shared\n", encoding="utf-8")
+    (shared / "knowledge" / "entities" / "linkai.md").write_text("# LinkAI\nSHARED7521\n", encoding="utf-8")
     (workspace / "knowledge" / "entities").mkdir(parents=True)
     (workspace / "knowledge" / "entities" / "linkai.md").write_text(
         "# LinkAI\nOWNCOPY2290\n", encoding="utf-8"
@@ -52,7 +52,7 @@ def test_a_private_copy_still_wins_over_the_shared_one(tmp_path, monkeypatch):
     result = _tool(workspace).execute({"path": "knowledge/entities/linkai.md"})
 
     assert result.status == "success"
-    assert "OWNCOPY2290" in result.result
+    assert "SHARED7521" in result.result
 
 
 def test_traversal_out_of_the_knowledge_root_is_still_denied(tmp_path, monkeypatch):
