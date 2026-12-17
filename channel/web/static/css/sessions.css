@@ -195,34 +195,49 @@
 }
 .session-panel-new-wrap { position: relative; flex-shrink: 0; }
 .session-panel-new-wrap .session-panel-new { width: calc(100% - 24px); }
-.new-chat-caret { margin-left: auto; font-size: 10px; opacity: .7; }
-.new-chat-menu {
-    position: absolute; left: 12px; right: 12px; top: calc(100% - 2px);
-    z-index: 70; padding: 6px;
-    background: #fff; border: 1px solid rgb(var(--cw-slate-200)); border-radius: 12px;
-    box-shadow: 0 16px 40px -12px rgba(0,0,0,.28);
+
+/* New-project modal: folder summary, recent projects and folder actions. */
+.np-folder-box {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; min-height: 44px;
+    border-radius: 10px; border: 1px solid rgb(var(--cw-slate-200));
+    background: rgb(var(--cw-slate-50));
 }
-.dark .new-chat-menu { background: rgb(var(--cw-panel)); border-color: rgba(255,255,255,.1); }
-.new-chat-menu.hidden { display: none; }
-.new-chat-section { display: flex; flex-direction: column; }
-.new-chat-item {
-    display: flex; align-items: center; gap: 9px;
-    padding: 7px 9px; border-radius: 8px;
-    font-size: 13px; color: rgb(var(--cw-slate-700)); cursor: pointer; background: none; border: none;
-    text-align: left; width: 100%;
+.np-folder-box.empty { border-style: dashed; }
+.np-folder-box > i { color: rgb(var(--cw-primary-400)); flex-shrink: 0; }
+.np-folder-text { min-width: 0; flex: 1; }
+.np-folder-name {
+    font-size: 13px; font-weight: 500; color: rgb(var(--cw-slate-800));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.new-chat-item:hover { background: rgb(var(--cw-primary-50)); color: rgb(var(--cw-primary-600)); }
-.dark .new-chat-item { color: rgb(var(--cw-slate-300)); }
-.dark .new-chat-item:hover { background: rgb(var(--cw-primary-400) / .14); color: rgb(var(--cw-accent-ink)); }
-.new-chat-item .agent-avatar { flex-shrink: 0; }
-.new-chat-sep { height: 1px; background: rgb(var(--cw-slate-100)); margin: 5px 4px; }
-.dark .new-chat-sep { background: rgba(255,255,255,.07); }
-.new-chat-team-ico {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 22px; height: 22px; border-radius: 50%;
-    background: rgb(var(--cw-primary-50)); color: rgb(var(--cw-accent-ink)); font-size: 11px; flex-shrink: 0;
+.np-folder-box.empty .np-folder-name { color: rgb(var(--cw-slate-400)); font-weight: 400; }
+.np-folder-path {
+    margin-top: 2px; font-size: 11px; color: rgb(var(--cw-slate-400));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.dark .new-chat-team-ico { background: rgb(var(--cw-primary-400) / .16); color: rgb(var(--cw-accent-ink)); }
+.np-folder-path:empty { display: none; }
+.dark .np-folder-box { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.04); }
+.dark .np-folder-name { color: rgb(var(--cw-slate-100)); }
+.dark .np-folder-box.empty .np-folder-name { color: rgb(var(--cw-slate-500)); }
+.np-folder-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.np-recents-label { margin: 12px 0 6px; display: block; }
+.np-recents { display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; }
+.np-recent-row {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 8px 10px; text-align: left;
+    border-radius: 8px; border: 1px solid rgb(var(--cw-slate-200));
+    background: none; color: rgb(var(--cw-slate-700)); font-size: 13px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+}
+.np-recent-row:hover { border-color: rgb(var(--cw-slate-300)); background: rgb(var(--cw-slate-50)); }
+.np-recent-row.on { border-color: rgb(var(--cw-primary-400)); background: rgb(var(--cw-primary-50)); }
+.np-recent-row > i:first-child { color: rgb(var(--cw-slate-400)); flex-shrink: 0; }
+.np-recent-row.on > i:first-child { color: rgb(var(--cw-primary-500)); }
+.np-recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-check { color: rgb(var(--cw-primary-500)); flex-shrink: 0; }
+.dark .np-recent-row { border-color: rgba(255,255,255,.1); color: rgb(var(--cw-slate-300)); }
+.dark .np-recent-row:hover { background: rgba(255,255,255,.05); }
+.dark .np-recent-row.on { border-color: rgb(var(--cw-primary-400)); background: rgb(var(--cw-primary-400) / .12); }
 
 /* Team-chat picker rows in the modal */
 .team-chat-list-head {

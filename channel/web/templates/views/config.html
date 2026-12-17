@@ -20,7 +20,7 @@
                                 </div>
                             </div>
 
-                            <!-- Tabs: 基础配置 / 模型配置 / 集成配置 / 设备 -->
+                            <!-- Tabs: 基础配置 / 模型配置 / 文件配置 / 设备管理 -->
                             <div class="flex items-center justify-between gap-3 mb-6">
                                 <div class="flex items-center bg-slate-100 dark:bg-white/10 rounded-lg p-0.5 w-max">
                                     <button id="config-tab-basic" onclick="switchConfigTab('basic')"
@@ -30,6 +30,10 @@
                                     <button id="config-tab-models" onclick="switchConfigTab('models')"
                                             class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
                                         <i class="fas fa-microchip mr-1.5"></i><span data-i18n="settings_tab_models">模型配置</span>
+                                    </button>
+                                    <button id="config-tab-files" onclick="switchConfigTab('files')"
+                                            class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
+                                        <i class="fas fa-file-lines mr-1.5"></i><span data-i18n="settings_tab_default_files">文件配置</span>
                                     </button>
                                     <button id="config-tab-devices" onclick="switchConfigTab('devices')"
                                             class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
@@ -318,6 +322,53 @@
                                     <i class="fas fa-spinner fa-spin text-xs"></i><span>Loading...</span>
                                 </div>
                                 <div id="models-content" class="grid gap-6 hidden"></div>
+                            </div>
+
+                            <!-- Panel: 文件配置. Per-user initial files written when the user
+                                 creates an Agent or Avatar; views/config.js -->
+                            <div id="config-panel-files" class="hidden">
+                                <div class="bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-6">
+                                    <div class="flex items-center gap-3 mb-4">
+                                        <div class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center flex-shrink-0">
+                                            <i class="fas fa-file-lines text-indigo-500 text-sm"></i>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <h3 class="font-semibold text-slate-800 dark:text-slate-100" data-i18n="config_default_files">默认初始文件</h3>
+                                            <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5" data-i18n="config_default_files_hint">创建智能体或数字分身时使用的初始文件，只对当前用户生效</p>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                                        <div class="flex items-center bg-slate-100 dark:bg-white/10 rounded-lg p-0.5 w-max">
+                                            <button id="config-files-kind-agent" onclick="switchDefaultFilesKind('agent')"
+                                                    class="config-tab px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150 active">
+                                                <i class="fas fa-robot mr-1.5"></i><span data-i18n="config_default_files_agent">智能体</span>
+                                            </button>
+                                            <button id="config-files-kind-avatar" onclick="switchDefaultFilesKind('avatar')"
+                                                    class="config-tab px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
+                                                <i class="fas fa-user mr-1.5"></i><span data-i18n="config_default_files_avatar">数字分身</span>
+                                            </button>
+                                        </div>
+                                        <span id="cfg-default-files-status" class="text-xs text-primary-500 opacity-0 transition-opacity duration-300"></span>
+                                    </div>
+                                    <div id="cfg-default-files-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
+                                    <textarea id="cfg-default-files-editor" rows="18" spellcheck="false"
+                                              class="w-full min-h-[320px] resize-y rounded-lg border border-slate-200 dark:border-slate-600
+                                                     bg-slate-50 dark:bg-[#1A1A1A] text-sm text-slate-800 dark:text-slate-100
+                                                     p-3 font-mono leading-relaxed focus:outline-none focus:border-primary-500 transition-colors"
+                                              data-i18n-placeholder="config_default_files_placeholder" placeholder="在这里编写默认初始文件内容"></textarea>
+                                    <div class="flex flex-wrap items-center justify-between gap-3 mt-3">
+                                        <span id="cfg-default-files-meta" class="text-xs text-slate-400 dark:text-slate-500"></span>
+                                        <div class="flex items-center gap-2">
+                                            <button id="cfg-default-files-reset" onclick="resetDefaultFileDraft()"
+                                                    class="px-3 py-2 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 text-xs font-medium cursor-pointer transition-colors duration-150">
+                                                <span data-i18n="config_default_files_reset">恢复默认</span>
+                                            </button>
+                                            <button id="cfg-default-files-save" onclick="saveDefaultFiles()"
+                                                    class="px-4 py-2 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-sm font-medium cursor-pointer transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    data-i18n="config_save">保存</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- Panel: 设备. A CowAgent device connects to other devices, and

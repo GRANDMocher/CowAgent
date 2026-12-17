@@ -102,6 +102,46 @@ def test_create_agent_rejects_unknown_user(settings, tmp_path):
         service.create_agent("stranger", "Stranger", user_id="HumanUserNobody")
 
 
+def test_create_agent_uses_owner_default_files(settings, tmp_path):
+    users.add_user(settings, "张三")
+    overlay = tmp_path / "users" / "HumanUserZhangSan" / "config.json"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text(json.dumps({
+        "agent_default_files": {
+            "AGENT.md": "# 张三的助手\n\n- **名字**: *(待填写)*\n",
+            "USER.md": "# 张三的用户资料\n",
+            "RULE.md": "# 自定义规则\n",
+        },
+        "avatar_default_files": {
+            "AVATAR.md": "# 张三的分身\n",
+            "RULE.md": "# 分身规则\n",
+            "MEMORY.md": "# 分身记忆\n",
+        },
+    }, ensure_ascii=False), encoding="utf-8")
+    # The default Agent's USER.md must not overwrite the user's own default.
+    (tmp_path / "USER.md").write_text("# 默认用户资料\n", encoding="utf-8")
+    service = AgentAdminService(str(tmp_path / "config.json"), settings=settings)
+
+    service.create_agent("mine", "我的助手", user_id="HumanUserZhangSan")
+    agent_ws = tmp_path / "agents" / "mine"
+    assert "我的助手" in (agent_ws / "AGENT.md").read_text(encoding="utf-8")
+    assert (agent_ws / "USER.md").read_text(encoding="utf-8") == "# 张三的用户资料\n"
+    assert (agent_ws / "RULE.md").read_text(encoding="utf-8") == "# 自定义规则\n"
+    assert (agent_ws / "MEMORY.md").is_file()
+    assert (agent_ws / "BOOTSTRAP.md").is_file()
+
+    service.create_agent("twin", "我的分身", kind="avatar", user_id="HumanUserZhangSan")
+    avatar_ws = tmp_path / "agents" / "twin"
+    assert (avatar_ws / "AVATAR.md").read_text(encoding="utf-8") == "# 张三的分身\n"
+    assert (avatar_ws / "RULE.md").read_text(encoding="utf-8") == "# 分身规则\n"
+    assert (avatar_ws / "MEMORY.md").read_text(encoding="utf-8") == "# 分身记忆\n"
+
+    # Another user still gets the built-in templates.
+    service.create_agent("other", "Other")
+    other_ws = tmp_path / "agents" / "other"
+    assert "自定义规则" not in (other_ws / "RULE.md").read_text(encoding="utf-8")
+
+
 def test_only_owner_can_modify_agent_and_avatar(settings, tmp_path):
     users.add_user(settings, "张三")
     service = AgentAdminService(str(tmp_path / "config.json"), settings=settings)

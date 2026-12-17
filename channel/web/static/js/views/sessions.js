@@ -90,13 +90,13 @@ function _applyInputTooltips() {
         _setBtnTooltip(el, t(key));
         if (pos) el.setAttribute('data-tooltip-pos', pos);
     };
-    set('new-chat-btn', 'tip_new_chat');
+    set('new-chat-btn', 'tip_new_project');
     // #clear-context-btn gets a rich hover popover (context-usage chart) instead
     // of the plain text tooltip, so it must not carry a data-tooltip here —
     // otherwise both would pop at once.
     set('attach-btn', 'tip_attach');
     if (typeof renderMessageQueue === 'function') renderMessageQueue();
-    set('session-toggle-btn', 'session_history', 'bottom');
+    set('session-toggle-btn', 'project_list', 'bottom');
     set('artifacts-toggle-btn', 'artifacts_title', 'bottom');
     set('workspace-toggle-btn', 'ws_toggle', 'bottom');
     set('timeline-toggle-btn', 'timeline_nav', 'bottom');
@@ -312,7 +312,7 @@ function _renderSessionList() {
     if (!container) return;
 
     if (!_sessionItems.length) {
-        container.innerHTML = '<div class="session-empty">' + t('untitled_session') + '</div>';
+        container.innerHTML = '<div class="session-empty">' + t('project_list_empty') + '</div>';
         return;
     }
 

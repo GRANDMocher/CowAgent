@@ -1,47 +1,228 @@
-/* New chat and multi-agent team chat.
+/* New project dialog and multi-agent team chat.
    Split out of console.js. These are classic scripts sharing one global
    scope; see channel/web/README.md before changing the load order. */
 
-/* The session-panel "新对话" button. With a single Agent there is nobody to
-   choose between, so it just starts a chat. With several, it opens a menu: pick
-   an Agent for a solo chat, or open the team picker for a group chat. */
-function onNewChatButton(event) {
-    if (!multiAgentMode()) { newChat(true); return; }
-    if (event) event.stopPropagation();
-    const menu = document.getElementById('new-chat-menu');
-    if (!menu) { newChat(true); return; }
-    if (!menu.classList.contains('hidden')) { menu.classList.add('hidden'); return; }
-    const rows = enabledAgents().map(agent => `
-        <button type="button" class="new-chat-item" onclick="startSoloChat('${escapeHtml(agent.id)}')">
-            ${agentAvatarHTML(agent, 22)}
-            <span>${escapeHtml(agent.name)}</span>
-        </button>`).join('');
-    menu.innerHTML = `
-        <div class="new-chat-section">${rows}</div>
-        <div class="new-chat-sep"></div>
-        <button type="button" class="new-chat-item new-chat-team" onclick="openTeamChatModal()">
-            <span class="new-chat-team-ico"><i class="fas fa-user-group"></i></span>
-            <span>${escapeHtml(t('new_team_chat'))}</span>
-        </button>`;
-    menu.classList.remove('hidden');
+// =====================================================================
+// 新项目弹窗（会话面板 / 输入框的“新项目”入口）
+// =====================================================================
+let _npState = { agentId: '', projectDir: '', projectName: '', recents: [], projectsRoot: '' };
+
+function _npProjectName(path) {
+    return String(path || '').split(/[\\/]/).filter(Boolean).pop() || String(path || '');
 }
 
-function startSoloChat(agentId) {
-    document.getElementById('new-chat-menu')?.classList.add('hidden');
-    if (!agentId) { newChat(true); return; }
-    activeAgentId = agentId;
-    localStorage.setItem('cow_active_agent', activeAgentId);
-    newChat(true);
-    if (typeof resetWorkspaceToAgentRoot === 'function') resetWorkspaceToAgentRoot();
-    renderComposerIdentity();
+function openNewProjectModal(event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const modal = document.getElementById('new-project-modal');
+    if (!modal) { newChat(true); return; }
+    const agents = enabledAgents();
+    if (!agents.length) { newChat(true); return; }
+    const preferred = agents.some(a => a.id === activeAgentId)
+        ? activeAgentId
+        : (agents.some(a => a.id === defaultAgentId) ? defaultAgentId : agents[0].id);
+    const current = _wsSelState.current;
+    _npState = {
+        agentId: preferred,
+        projectDir: current ? current.path : '',
+        projectName: current ? current.name : '',
+        recents: Array.isArray(_wsSelState.recents) ? _wsSelState.recents.slice() : [],
+        projectsRoot: _wsSelState.projectsRoot || '',
+    };
+    const status = document.getElementById('new-project-status');
+    if (status) status.textContent = '';
+    renderNewProjectModal();
+    modal.classList.remove('hidden');
+    // 拉取最新的最近项目列表与项目根目录（不阻塞弹窗打开）。
+    let url = `/api/projects?session=${encodeURIComponent(sessionId)}`;
+    if (activeAgentId) url += `&agent=${encodeURIComponent(activeAgentId)}`;
+    fetch(url).then(r => r.json()).then(data => {
+        if (data.status !== 'success') return;
+        _npState.recents = data.recents || [];
+        _npState.projectsRoot = data.projects_root || '';
+        if (!_npState.projectDir && data.current) {
+            _npState.projectDir = data.current.path;
+            _npState.projectName = data.current.name;
+        }
+        if (!document.getElementById('new-project-modal')?.classList.contains('hidden')) renderNewProjectModal();
+    }).catch(() => {});
 }
+
+function closeNewProjectModal() {
+    document.getElementById('new-project-modal')?.classList.add('hidden');
+}
+
+function renderNewProjectModal() {
+    const box = document.getElementById('new-project-folder-box');
+    const nameEl = document.getElementById('new-project-folder-name');
+    const pathEl = document.getElementById('new-project-folder-path');
+    if (box && nameEl && pathEl) {
+        const has = !!_npState.projectDir;
+        box.classList.toggle('empty', !has);
+        nameEl.textContent = has
+            ? (_npState.projectName || _npProjectName(_npState.projectDir))
+            : t('new_project_no_folder');
+        pathEl.textContent = has ? _npState.projectDir : '';
+    }
+    const recentsWrap = document.getElementById('new-project-recents-wrap');
+    const recentsEl = document.getElementById('new-project-recents');
+    if (recentsWrap && recentsEl) {
+        const recents = _npState.recents || [];
+        recentsWrap.classList.toggle('hidden', !recents.length);
+        recentsEl.innerHTML = recents.map(r => {
+            const active = _npState.projectDir && r.path === _npState.projectDir;
+            return `<button type="button" class="np-recent-row${active ? ' on' : ''}"
+                        title="${escapeHtml(r.path)}" onclick="npSelectRecent('${_wsAttr(r.path)}')">
+                <i class="fas fa-folder"></i>
+                <span class="np-recent-name">${escapeHtml(r.name || _npProjectName(r.path))}</span>
+                ${active ? '<i class="fas fa-check np-check"></i>' : ''}
+            </button>`;
+        }).join('');
+    }
+    const agentsEl = document.getElementById('new-project-agents');
+    if (agentsEl) {
+        agentsEl.innerHTML = enabledAgents().map(agent => {
+            const on = agent.id === _npState.agentId;
+            return `<button type="button" class="team-chat-row${on ? ' on' : ''}" onclick="npSelectAgent('${escapeHtml(agent.id)}')">
+                ${agentAvatarHTML(agent, 28)}
+                <span class="team-chat-name">${escapeHtml(agent.name)}</span>
+                <span class="team-chat-check"><i class="fas ${on ? 'fa-circle-check' : 'fa-circle'}"></i></span>
+            </button>`;
+        }).join('');
+    }
+}
+
+function npSelectAgent(agentId) {
+    _npState.agentId = agentId;
+    const status = document.getElementById('new-project-status');
+    if (status) status.textContent = '';
+    renderNewProjectModal();
+}
+
+function npSelectRecent(path) {
+    _npState.projectDir = path;
+    _npState.projectName = _npProjectName(path);
+    const status = document.getElementById('new-project-status');
+    if (status) status.textContent = '';
+    renderNewProjectModal();
+}
+
+function npPickFolder() {
+    openServerFolderPicker(path => {
+        _npState.projectDir = path;
+        _npState.projectName = _npProjectName(path);
+        renderNewProjectModal();
+    }, {
+        title: t('new_project_folder'),
+        okText: t('new_project_pick_confirm'),
+    });
+}
+
+function npCreateFolder() {
+    openKnowledgeDialog({
+        title: t('new_project_new_folder'),
+        subtitle: (t('ws_sel_new_subtitle') || '').replace('{root}', _npState.projectsRoot || ''),
+        label: t('ws_sel_new_placeholder'),
+        hint: t('ws_sel_new_hint'),
+        icon: 'fa-folder-plus',
+        value: '',
+        validate: (v) => {
+            v = (v || '').trim();
+            if (!v) return t('ws_sel_name_required');
+            if (v.includes('/') || v.includes('\\')) return t('ws_sel_name_no_slash');
+            return '';
+        },
+        onSubmit: async (name) => {
+            try {
+                const res = await fetch('/api/projects/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name.trim() }),
+                });
+                const data = await res.json();
+                if (data.status !== 'success') throw new Error(data.message || 'failed');
+                _npState.projectDir = data.path || '';
+                _npState.projectName = _npProjectName(_npState.projectDir);
+                if (Array.isArray(data.recents)) _npState.recents = data.recents;
+                if (data.projects_root) _npState.projectsRoot = data.projects_root;
+                renderNewProjectModal();
+                return true;
+            } catch (e) {
+                const errorEl = document.getElementById('knowledge-dialog-error');
+                if (errorEl) {
+                    errorEl.textContent = String(e.message || e);
+                    errorEl.classList.remove('hidden');
+                }
+                return null;
+            }
+        },
+    });
+}
+
+// 把新会话绑定到选定的项目目录；后端响应返回后同步左侧项目列表。
+async function _bindProjectToSession(sid, agentId, projectDir) {
+    if (!sid || !projectDir) return false;
+    const data = await _wsSelApply('/api/projects/select', {
+        session: sid, agent: agentId, project_dir: projectDir,
+    });
+    if (!data) return false;
+    const entry = _sessionItems.find(s => s.session_id === sid);
+    if (entry) {
+        entry.project = data.current
+            ? { path: data.current.path, name: data.current.name }
+            : { path: projectDir, name: _npProjectName(projectDir) };
+        _renderSessionList();
+    }
+    return true;
+}
+
+async function submitNewProject() {
+    const status = document.getElementById('new-project-status');
+    if (status) status.textContent = '';
+    if (!_npState.projectDir) {
+        if (status) status.textContent = t('new_project_folder_required');
+        return;
+    }
+    if (!_npState.agentId || !enabledAgents().some(a => a.id === _npState.agentId)) {
+        if (status) status.textContent = t('new_project_agent_required');
+        return;
+    }
+    const projectDir = _npState.projectDir;
+    const agentId = _npState.agentId;
+    closeNewProjectModal();
+    if (agentId !== activeAgentId) {
+        activeAgentId = agentId;
+        localStorage.setItem('cow_active_agent', activeAgentId);
+        renderComposerIdentity();
+    }
+    newChat(true);
+    const sid = sessionId;
+    const aid = activeAgentId;
+    await _bindProjectToSession(sid, aid, projectDir);
+}
+
+function openAgentCreateFromNewProject() {
+    closeNewProjectModal();
+    openAgentCreateFromModal();
+}
+
+// =====================================================================
+// 多智能体对话
+// =====================================================================
 
 // The first checked Agent owns the conversation; the rest are invited as guests.
 let _teamChatPicks = [];
+let _teamChatProjectDir = '';
 
-function openTeamChatModal() {
-    document.getElementById('new-chat-menu')?.classList.add('hidden');
-    _teamChatPicks = [activeAgentId || defaultAgentId];
+function openTeamChatFromNewProject() {
+    const owner = _npState.agentId;
+    _teamChatProjectDir = _npState.projectDir || '';
+    closeNewProjectModal();
+    openTeamChatModal(owner);
+}
+
+function openTeamChatModal(ownerId) {
+    const preferred = ownerId || activeAgentId || defaultAgentId;
+    _teamChatPicks = enabledAgents().some(a => a.id === preferred) ? [preferred] : [defaultAgentId];
     const status = document.getElementById('team-chat-status');
     if (status) status.textContent = '';
     renderTeamChatList();
@@ -50,6 +231,7 @@ function openTeamChatModal() {
 
 function closeTeamChatModal() {
     document.getElementById('team-chat-modal')?.classList.add('hidden');
+    _teamChatProjectDir = '';
 }
 
 /** From the group-chat picker, jump to creating a new Agent. */
@@ -89,12 +271,16 @@ function startTeamChat() {
         if (status) status.textContent = t('new_team_chat_min');
         return;
     }
+    const projectDir = _teamChatProjectDir;
     closeTeamChatModal();
     const [owner, ...guests] = picks;
     activeAgentId = owner;
     localStorage.setItem('cow_active_agent', activeAgentId);
     newChat(true);
     if (typeof resetWorkspaceToAgentRoot === 'function') resetWorkspaceToAgentRoot();
+    const sid = sessionId;
+    const aid = activeAgentId;
+    if (projectDir) _bindProjectToSession(sid, aid, projectDir).catch(() => {});
     // The fresh session exists client-side; invite the guests onto it so the
     // very first message already goes to a group.
     setTeamMembers(guests).then(() => renderComposerIdentity());

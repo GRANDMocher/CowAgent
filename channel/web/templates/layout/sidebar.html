@@ -48,7 +48,7 @@
 
             <!-- Navigation -->
             <nav id="sidebar-nav" class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-                <!-- Team Group -->
+                <!-- Team Group：部门人员、智能体与简易对话 -->
                 <div class="menu-group open" data-group="team">
                     <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
                         <i class="fas fa-chevron-right text-[10px] chevron"></i>
@@ -65,21 +65,21 @@
                             <i class="fas fa-people-group item-icon text-xs w-5 text-center"></i>
                             <span data-i18n="menu_agents">智能体</span>
                         </a>
-                    </div>
-                </div>
-
-                <!-- Chat Group -->
-                <div class="menu-group open" data-group="chat">
-                    <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
-                        <i class="fas fa-chevron-right text-[10px] chevron"></i>
-                        <span data-i18n="nav_chat">对话</span>
-                    </button>
-                    <div class="menu-group-items pl-2">
                         <a class="sidebar-item active flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
                            data-view="chat">
                             <i class="fas fa-message item-icon text-xs w-5 text-center"></i>
                             <span data-i18n="menu_chat">对话</span>
                         </a>
+                    </div>
+                </div>
+
+                <!-- Project Group：任务（项目列表在对话页左侧面板） -->
+                <div class="menu-group open" data-group="project">
+                    <button class="menu-group-head w-full flex items-center gap-2 pl-3 pr-8 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-300 cursor-pointer transition-colors duration-150">
+                        <i class="fas fa-chevron-right text-[10px] chevron"></i>
+                        <span data-i18n="nav_project">项目</span>
+                    </button>
+                    <div class="menu-group-items pl-2">
                         <a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
                            data-view="tasks">
                             <i class="fas fa-list-check item-icon text-xs w-5 text-center"></i>

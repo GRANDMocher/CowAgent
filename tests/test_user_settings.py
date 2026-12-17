@@ -57,6 +57,50 @@ def test_non_default_user_gets_clean_defaults_and_own_overlay(isolated_base_conf
         assert config.active_config_override_path() is None
 
 
+def test_default_files_payload_merges_overrides_and_clears_blank():
+    from channel.web.api.config import ConfigHandler
+
+    payload = ConfigHandler._default_files_payload({
+        "agent_default_files": {"AGENT.md": "# 自定义助手\n"},
+    })
+    assert payload["agent"]["values"]["AGENT.md"] == "# 自定义助手\n"
+    assert payload["agent"]["values"]["USER.md"] == payload["agent"]["defaults"]["USER.md"]
+    assert "AGENT.md" not in payload["avatar"]["defaults"]
+
+    merged = ConfigHandler._merge_default_files(
+        "agent", {"AGENT.md": "# 旧"}, {"AGENT.md": "", "USER.md": "# 新"}
+    )
+    assert merged == {"USER.md": "# 新"}
+    with pytest.raises(ValueError):
+        ConfigHandler._merge_default_files("agent", {}, {"AVATAR.md": "# 不属于 Agent"})
+
+
+def test_default_files_are_saved_in_the_current_user_overlay(isolated_base_config):
+    from unittest.mock import patch
+    from channel.web.api import config as config_api
+    from channel.web.api.config import ConfigHandler
+
+    payload = {
+        "updates": {
+            "agent_default_files": {"AGENT.md": "# 王五的助手\n"},
+            "avatar_default_files": {"AVATAR.md": "# 王五的分身\n"},
+        }
+    }
+    with user_settings.user_settings_scope("HumanUserXiaoWang"):
+        with patch("channel.web.api.config._require_auth", lambda: None), \
+                patch.object(config_api.web, "header", lambda *a, **k: None), \
+                patch.object(config_api.web, "data", return_value=json.dumps(payload).encode()):
+            result = json.loads(ConfigHandler()._save_settings())
+        assert result["status"] == "success"
+        assert result["default_files"]["agent"]["values"]["AGENT.md"] == "# 王五的助手\n"
+
+    overlay = isolated_base_config / "users" / "HumanUserXiaoWang" / "config.json"
+    saved = json.loads(overlay.read_text(encoding="utf-8"))
+    assert saved["agent_default_files"] == {"AGENT.md": "# 王五的助手\n"}
+    assert saved["avatar_default_files"] == {"AVATAR.md": "# 王五的分身\n"}
+    assert not (isolated_base_config / "config.json").exists()
+
+
 def test_agent_ownership_check_normalises_request_user(monkeypatch):
     monkeypatch.setattr(user_settings, "owner_of_agent", lambda agent_id: "HumanUserXiaoWang")
     assert user_settings.agent_owned_by_user("w-agent", "HumanUserXiaoWang") is True

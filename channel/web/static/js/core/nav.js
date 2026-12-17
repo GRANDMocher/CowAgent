@@ -7,8 +7,8 @@
 // =====================================================================
 // `nav` names the sidebar entry to light when the view has none of its own.
 const VIEW_META = {
-    chat:     { group: 'nav_chat',    page: 'menu_chat' },
-    artifacts:{ group: 'nav_chat',    page: 'menu_artifacts', nav: 'chat' },
+    chat:     { group: 'nav_team',    page: 'menu_chat' },
+    artifacts:{ group: 'nav_project', page: 'menu_artifacts', nav: 'chat' },
     departments:{ group: 'nav_team',  page: 'menu_departments' },
     agents:   { group: 'nav_team',    page: 'menu_agents' },
     config:   { group: 'nav_personal_manage', page: 'menu_config' },
@@ -16,9 +16,9 @@ const VIEW_META = {
     memory:   { group: 'nav_personal_manage', page: 'menu_memory' },
     knowledge:{ group: 'nav_team_manage',     page: 'menu_knowledge' },
     channels: { group: 'nav_personal_manage', page: 'menu_channels' },
-    tasks:    { group: 'nav_chat',    page: 'menu_tasks_all' },
+    tasks:    { group: 'nav_project', page: 'menu_tasks_all' },
     // One background task, opened from the board.
-    task:     { group: 'nav_chat',    page: 'task_page_crumb', nav: 'tasks' },
+    task:     { group: 'nav_project', page: 'task_page_crumb', nav: 'tasks' },
     logs:     { group: 'nav_monitor', page: 'menu_logs' },
     // An artifact or link the user put in the menu; menu.js names it in the breadcrumb.
     custom:   { group: 'nav_chat',    page: 'menu_chat' },

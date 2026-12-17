@@ -343,6 +343,197 @@ function initConfigView(data) {
         });
         pwdInput._cfgBound = true;
     }
+
+    initDefaultFilesPanel();
+    if (data.default_files) {
+        applyDefaultFilesPayload(data.default_files, { force: false });
+    }
+    renderDefaultFilesPanel();
+}
+
+// =====================================================================
+// Default initial files (per-user)
+// =====================================================================
+const CFG_DEFAULT_FILE_KINDS = ['agent', 'avatar'];
+let cfgDefaultFilesKind = 'agent';
+let cfgDefaultFilesLoaded = false;
+// values: what the server last returned (override or built-in); defaults:
+// built-in templates for restore; drafts/cleared: edits not saved yet.
+let cfgDefaultFiles = {
+    agent: { values: {}, defaults: {}, active: '', drafts: {}, cleared: {} },
+    avatar: { values: {}, defaults: {}, active: '', drafts: {}, cleared: {} },
+};
+
+function _cfgDefaultFilesDirty(state, name) {
+    if (Object.prototype.hasOwnProperty.call(state.cleared, name)) return true;
+    return Object.prototype.hasOwnProperty.call(state.drafts, name)
+        && state.drafts[name] !== state.values[name];
+}
+
+function _cfgDefaultFilesDirtyAnywhere() {
+    return CFG_DEFAULT_FILE_KINDS.some(kind => {
+        const state = cfgDefaultFiles[kind];
+        return Object.keys(state.drafts).some(name => _cfgDefaultFilesDirty(state, name))
+            || Object.keys(state.cleared).length > 0;
+    });
+}
+
+function applyDefaultFilesPayload(payload, opts) {
+    if (!payload || typeof payload !== 'object') return;
+    const force = !!(opts && opts.force);
+    if (!force && _cfgDefaultFilesDirtyAnywhere()) return;
+    CFG_DEFAULT_FILE_KINDS.forEach(kind => {
+        const incoming = payload[kind] || {};
+        const values = incoming.values && typeof incoming.values === 'object' ? incoming.values : {};
+        const defaults = incoming.defaults && typeof incoming.defaults === 'object' ? incoming.defaults : {};
+        const prevActive = cfgDefaultFiles[kind].active;
+        const names = Object.keys(values);
+        cfgDefaultFiles[kind] = {
+            values, defaults,
+            active: names.includes(prevActive) ? prevActive : (names[0] || ''),
+            drafts: {}, cleared: {},
+        };
+    });
+    cfgDefaultFilesLoaded = true;
+    renderDefaultFilesPanel();
+}
+
+function loadDefaultFilesView(force) {
+    return fetch('/config').then(r => r.json()).then(data => {
+        if (data.status === 'success' && data.default_files) {
+            applyDefaultFilesPayload(data.default_files, { force: !!force });
+        }
+    }).catch(() => {});
+}
+
+function initDefaultFilesPanel() {
+    const editor = document.getElementById('cfg-default-files-editor');
+    if (!editor || editor._cfgDefaultFilesBound) return;
+    editor._cfgDefaultFilesBound = true;
+    editor.addEventListener('input', () => {
+        const state = cfgDefaultFiles[cfgDefaultFilesKind];
+        const name = state.active;
+        if (!name) return;
+        state.drafts[name] = editor.value;
+        delete state.cleared[name];
+        _renderDefaultFilesTabs();
+        _updateDefaultFilesMeta();
+    });
+}
+
+function _renderDefaultFilesTabs() {
+    const tabs = document.getElementById('cfg-default-files-tabs');
+    if (!tabs) return;
+    const state = cfgDefaultFiles[cfgDefaultFilesKind];
+    tabs.innerHTML = Object.keys(state.values).map(name => {
+        const active = name === state.active;
+        const dirty = _cfgDefaultFilesDirty(state, name);
+        const cls = active
+            ? 'bg-primary-500 text-white'
+            : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/20';
+        return `<button type="button" class="px-2.5 py-1 rounded-md text-xs font-mono cursor-pointer transition-colors duration-150 ${cls}"
+                    onclick="selectDefaultFile('${name}')">${escapeHtml(name)}${dirty ? ' *' : ''}</button>`;
+    }).join('');
+}
+
+function _updateDefaultFilesMeta() {
+    const meta = document.getElementById('cfg-default-files-meta');
+    if (!meta) return;
+    const state = cfgDefaultFiles[cfgDefaultFilesKind];
+    const name = state.active;
+    if (!name) {
+        meta.textContent = '';
+        return;
+    }
+    if (Object.prototype.hasOwnProperty.call(state.cleared, name)) {
+        meta.textContent = `${name} · ${t('config_default_files_reset_pending')}`;
+    } else if (_cfgDefaultFilesDirty(state, name)) {
+        meta.textContent = `${name} · ${t('config_default_files_dirty')}`;
+    } else {
+        meta.textContent = name;
+    }
+}
+
+function renderDefaultFilesPanel() {
+    const editor = document.getElementById('cfg-default-files-editor');
+    if (!editor) return;
+    CFG_DEFAULT_FILE_KINDS.forEach(kind => {
+        document.getElementById(`config-files-kind-${kind}`)?.classList.toggle('active', kind === cfgDefaultFilesKind);
+    });
+    _renderDefaultFilesTabs();
+    const state = cfgDefaultFiles[cfgDefaultFilesKind];
+    const name = state.active;
+    if (!name) {
+        editor.value = '';
+        editor.disabled = true;
+        _updateDefaultFilesMeta();
+        return;
+    }
+    editor.disabled = false;
+    const hasDraft = Object.prototype.hasOwnProperty.call(state.drafts, name);
+    editor.value = hasDraft ? state.drafts[name] : (state.values[name] || '');
+    _updateDefaultFilesMeta();
+}
+
+function selectDefaultFile(name) {
+    const state = cfgDefaultFiles[cfgDefaultFilesKind];
+    if (!Object.prototype.hasOwnProperty.call(state.values, name)) return;
+    state.active = name;
+    renderDefaultFilesPanel();
+}
+
+function switchDefaultFilesKind(kind) {
+    if (!CFG_DEFAULT_FILE_KINDS.includes(kind)) return;
+    cfgDefaultFilesKind = kind;
+    renderDefaultFilesPanel();
+}
+
+function resetDefaultFileDraft() {
+    const state = cfgDefaultFiles[cfgDefaultFilesKind];
+    const name = state.active;
+    if (!name) return;
+    state.drafts[name] = state.defaults[name] || '';
+    state.cleared[name] = true;
+    renderDefaultFilesPanel();
+}
+
+function saveDefaultFiles() {
+    const updates = {};
+    CFG_DEFAULT_FILE_KINDS.forEach(kind => {
+        const state = cfgDefaultFiles[kind];
+        const key = `${kind}_default_files`;
+        Object.keys(state.drafts).forEach(name => {
+            if (Object.prototype.hasOwnProperty.call(state.cleared, name)) {
+                updates[key] = updates[key] || {};
+                updates[key][name] = '';
+            } else if (state.drafts[name] !== state.values[name]) {
+                updates[key] = updates[key] || {};
+                updates[key][name] = state.drafts[name];
+            }
+        });
+    });
+    if (!Object.keys(updates).length) {
+        showStatus('cfg-default-files-status', 'config_saved', false);
+        return;
+    }
+    const btn = document.getElementById('cfg-default-files-save');
+    btn.disabled = true;
+    fetch('/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status !== 'success') {
+            showStatus('cfg-default-files-status', 'config_save_error', true);
+            return;
+        }
+        if (data.default_files) applyDefaultFilesPayload(data.default_files, { force: true });
+        showStatus('cfg-default-files-status', 'config_saved', false);
+    })
+    .catch(() => showStatus('cfg-default-files-status', 'config_save_error', true))
+    .finally(() => { btn.disabled = false; });
 }
 
 function detectProvider(model) {
@@ -711,6 +902,7 @@ function refreshConfigViewForCurrentUser() {
     if (modelsPanel && !modelsPanel.classList.contains('hidden') && typeof loadModelsView === 'function') {
         loadModelsView({ preserveScroll: true });
     }
+    loadDefaultFilesView(true);
 }
 
 // ---- Chat API: the OpenAI-compatible /v1 endpoint, an entry in Integrations --
@@ -862,11 +1054,16 @@ function copyExternalApiField(id, btn) {
 }
 
 function switchConfigTab(tab) {
-    ['basic', 'models', 'devices'].forEach(name => {
+    ['basic', 'models', 'files', 'devices'].forEach(name => {
         document.getElementById(`config-tab-${name}`)?.classList.toggle('active', name === tab);
         document.getElementById(`config-panel-${name}`)?.classList.toggle('hidden', name !== tab);
     });
     if (tab === 'models') loadModelsView();
+    if (tab === 'files') {
+        initDefaultFilesPanel();
+        renderDefaultFilesPanel();
+        loadDefaultFilesView(false);
+    }
     if (tab === 'devices') loadDevicesView();
     else stopDevicesView();
     // Re-pull /config when returning to Basic: a provider added on the Models

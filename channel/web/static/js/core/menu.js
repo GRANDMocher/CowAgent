@@ -24,9 +24,10 @@ const MENU_BUILTINS = {
 };
 
 // The built-in menu, as sidebar.html draws it before any script runs.
+// 团队里放“对话”作为简易对话入口；项目分组容纳任务，项目列表在对话页左侧面板。
 const MENU_DEFAULT = [
-    { id: 'team',    views: ['departments', 'agents'] },
-    { id: 'chat',    views: ['chat', 'tasks', 'artifacts'] },
+    { id: 'team',    views: ['departments', 'agents', 'chat'] },
+    { id: 'project', views: ['tasks', 'artifacts'] },
     { id: 'personal_manage', views: ['config', 'memory', 'channels'] },
     { id: 'team_manage', views: ['skills', 'knowledge'] },
     { id: 'monitor', views: ['logs'] },
@@ -34,7 +35,7 @@ const MENU_DEFAULT = [
 // Built-in pages that start hidden, so only the menu editor offers them.
 const MENU_DEFAULT_HIDDEN = new Set(['artifacts']);
 const MENU_GROUP_LABELS = {
-    team: 'nav_team', chat: 'nav_chat', personal_manage: 'nav_personal_manage',
+    team: 'nav_team', project: 'nav_project', personal_manage: 'nav_personal_manage',
     team_manage: 'nav_team_manage', monitor: 'nav_monitor',
 };
 // Pages a menu must always lead to; mirrors REQUIRED_VIEWS in api/menu.py.
@@ -97,9 +98,10 @@ function menuMerge(saved) {
             items: (g.items || []).map(i => Object.assign({}, i)),
         })),
     };
-    // 团队分组放在最上方；旧菜单里还在“管理”下的智能体统一迁入团队。
+    // 团队分组固定在顶部：部门人员、智能体、对话（简易对话）。
+    // 旧菜单里散落在其他分组的这些内置页面统一迁入团队。
     const team = _menuEnsureGroup(doc, 'team', 0);
-    const teamViews = ['departments', 'agents'];
+    const teamViews = ['departments', 'agents', 'chat'];
     const captured = {};
     teamViews.forEach(view => {
         let found = null;
@@ -114,7 +116,44 @@ function menuMerge(saved) {
         });
         captured[view] = found || _menuDefaultItem(view);
     });
-    team.items = [captured.departments, captured.agents, ...team.items];
+    team.items = [captured.departments, captured.agents, captured.chat, ...team.items];
+    doc.groups = [team, ...doc.groups.filter(g => g !== team)];
+
+    // 项目分组：旧“对话”分组直接改作项目（保留其中的自定义条目）；
+    // 任务与产物统一迁入项目分组，项目列表在对话页左侧面板展示。
+    let project = doc.groups.find(g => g.id === 'project');
+    const legacyChat = doc.groups.find(g => g.id === 'chat');
+    if (!project && legacyChat) {
+        legacyChat.id = 'project';
+        legacyChat.title = '';
+        project = legacyChat;
+    } else if (legacyChat) {
+        // 已有项目分组时，把旧对话分组里的剩余条目并入后移除旧分组。
+        project.items = [...project.items, ...legacyChat.items];
+        doc.groups = doc.groups.filter(g => g !== legacyChat);
+    }
+    if (!project) {
+        project = { id: 'project', title: '', items: [] };
+        doc.groups.splice(doc.groups.indexOf(team) + 1, 0, project);
+    }
+    const projectViews = ['tasks', 'artifacts'];
+    const capturedProject = {};
+    projectViews.forEach(view => {
+        let found = null;
+        doc.groups.forEach(group => {
+            group.items = group.items.filter(item => {
+                if (item.type === 'builtin' && item.view === view) {
+                    if (!found) found = item;
+                    return false;
+                }
+                return true;
+            });
+        });
+        capturedProject[view] = found || _menuDefaultItem(view);
+    });
+    project.items = [capturedProject.tasks, capturedProject.artifacts, ...project.items];
+    doc.groups = doc.groups.filter(g => g !== project);
+    doc.groups.splice(doc.groups.indexOf(team) + 1, 0, project);
 
     // Replace the former Management group while preserving its order and any
     // custom entries. Pull built-in pages into their new groups even if users
@@ -152,7 +191,7 @@ function menuMerge(saved) {
     const present = new Set();
     doc.groups.forEach(g => g.items.forEach(i => { if (i.type === 'builtin') present.add(i.view); }));
     MENU_DEFAULT.forEach(def => {
-        if (def.id === 'team' || def.id === 'personal_manage' || def.id === 'team_manage') return;
+        if (def.id === 'team' || def.id === 'project' || def.id === 'personal_manage' || def.id === 'team_manage') return;
         def.views.forEach(view => {
             if (present.has(view)) return;
             const home = doc.groups.find(g => g.id === def.id) || doc.groups[doc.groups.length - 1];

@@ -6,7 +6,7 @@ Initializes the workspace, creates template files, and loads context files.
 
 from __future__ import annotations
 import os
-from typing import List, Optional
+from typing import Dict, List, Mapping, Optional
 from dataclasses import dataclass
 
 from common.log import logger
@@ -27,6 +27,61 @@ DEFAULT_BOOTSTRAP_FILENAME = "BOOTSTRAP.md"
 WORKSPACE_KIND_AGENT = "agent"
 WORKSPACE_KIND_AVATAR = "avatar"
 
+# Files a brand-new Agent / Avatar starts with, in display order. USER.md and
+# BOOTSTRAP.md belong to Agents only; AVATAR.md replaces AGENT.md for twins.
+DEFAULT_FILES_BY_KIND = {
+    WORKSPACE_KIND_AGENT: (
+        DEFAULT_AGENT_FILENAME,
+        DEFAULT_USER_FILENAME,
+        DEFAULT_RULE_FILENAME,
+        DEFAULT_MEMORY_FILENAME,
+        DEFAULT_BOOTSTRAP_FILENAME,
+    ),
+    WORKSPACE_KIND_AVATAR: (
+        DEFAULT_AVATAR_FILENAME,
+        DEFAULT_RULE_FILENAME,
+        DEFAULT_MEMORY_FILENAME,
+    ),
+}
+
+
+def default_file_templates(kind: str = WORKSPACE_KIND_AGENT) -> Dict[str, str]:
+    """The built-in initial file contents for a workspace kind, in display order."""
+    kind = WORKSPACE_KIND_AVATAR if kind == WORKSPACE_KIND_AVATAR else WORKSPACE_KIND_AGENT
+    if kind == WORKSPACE_KIND_AVATAR:
+        return {
+            DEFAULT_AVATAR_FILENAME: _get_avatar_template(),
+            DEFAULT_RULE_FILENAME: _get_rule_template(kind),
+            DEFAULT_MEMORY_FILENAME: _get_memory_template(),
+        }
+    return {
+        DEFAULT_AGENT_FILENAME: _get_agent_template(),
+        DEFAULT_USER_FILENAME: _get_user_template(),
+        DEFAULT_RULE_FILENAME: _get_rule_template(kind),
+        DEFAULT_MEMORY_FILENAME: _get_memory_template(),
+        DEFAULT_BOOTSTRAP_FILENAME: _get_bootstrap_template(),
+    }
+
+
+def effective_default_files(
+    kind: str = WORKSPACE_KIND_AGENT,
+    overrides: Optional[Mapping[str, str]] = None,
+) -> Dict[str, str]:
+    """Built-in initial files with a user's non-empty custom contents applied.
+
+    Blank values mean "use the built-in template", so clearing an override in
+    the console restores the shipped default instead of creating empty files.
+    Unknown file names are ignored: only the files a workspace kind owns can
+    be customised.
+    """
+    files = default_file_templates(kind)
+    if isinstance(overrides, Mapping):
+        for name in files:
+            value = overrides.get(name)
+            if isinstance(value, str) and value.strip():
+                files[name] = value
+    return files
+
 
 def workspace_kind(workspace_dir: str) -> str:
     """Detect a workspace's kind from the files already on disk."""
@@ -46,7 +101,8 @@ class WorkspaceFiles:
 
 
 def ensure_workspace(
-    workspace_dir: str, create_templates: bool = True, kind: str = WORKSPACE_KIND_AGENT
+    workspace_dir: str, create_templates: bool = True, kind: str = WORKSPACE_KIND_AGENT,
+    default_files: Optional[Mapping[str, str]] = None,
 ) -> WorkspaceFiles:
     """
     Ensure the workspace exists and create the necessary template files.
@@ -55,6 +111,7 @@ def ensure_workspace(
         workspace_dir: workspace directory path
         create_templates: whether to create template files (on first run)
         kind: ``agent`` for a regular Agent, ``avatar`` for a digital twin
+        default_files: per-user initial file overrides keyed by file name
 
     Returns:
         A WorkspaceFiles object with all file paths.
@@ -97,17 +154,18 @@ def ensure_workspace(
     
     # Create template files if requested
     if create_templates:
+        defaults = effective_default_files(kind, default_files)
         if is_avatar:
             # A digital twin's persona lives in AVATAR.md and there is no
             # USER.md: the twin represents the user rather than an assistant
             # serving one.
-            _create_template_if_missing(agent_path, _get_avatar_template())
-            _create_template_if_missing(rule_path, _get_rule_template(kind))
+            _create_template_if_missing(agent_path, defaults[DEFAULT_AVATAR_FILENAME])
+            _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
         else:
-            _create_template_if_missing(agent_path, _get_agent_template())
-            _create_template_if_missing(user_path, _get_user_template())
-            _create_template_if_missing(rule_path, _get_rule_template())
-        _create_template_if_missing(memory_path, _get_memory_template())
+            _create_template_if_missing(agent_path, defaults[DEFAULT_AGENT_FILENAME])
+            _create_template_if_missing(user_path, defaults[DEFAULT_USER_FILENAME])
+            _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
+        _create_template_if_missing(memory_path, defaults[DEFAULT_MEMORY_FILENAME])
         if knowledge_enabled:
             _create_template_if_missing(
                 os.path.join(knowledge_dir, "index.md"),
@@ -123,7 +181,7 @@ def ensure_workspace(
         # console and has no first-run identity onboarding.
         if is_new_workspace and not is_avatar:
             bootstrap_path = os.path.join(workspace_dir, DEFAULT_BOOTSTRAP_FILENAME)
-            _create_template_if_missing(bootstrap_path, _get_bootstrap_template())
+            _create_template_if_missing(bootstrap_path, defaults[DEFAULT_BOOTSTRAP_FILENAME])
         
         logger.debug(f"[Workspace] Initialized workspace at: {workspace_dir}")
     

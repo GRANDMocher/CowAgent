@@ -220,9 +220,6 @@ function loadAgentCatalog() {
             renderComposerIdentity();
             syncMemoryAgentSelection();
             renderMemoryAgentSelect();
-            // The new-chat button only sprouts a menu (and its caret) once there
-            // is more than one Agent to choose between.
-            document.getElementById('new-chat-caret')?.classList.toggle('hidden', !multiAgentMode());
             // A name or avatar may have changed; keep faces already on screen in
             // sync with the roster instead of only new bubbles.
             refreshBubbleAvatars();
@@ -1570,11 +1567,6 @@ document.addEventListener('click', (e) => {
     if (modal && !modal.classList.contains('hidden') && e.target === modal) {
         closeAgentCreateForm();
     }
-    const newMenu = document.getElementById('new-chat-menu');
-    const newWrap = document.querySelector('.session-panel-new-wrap');
-    if (newMenu && !newMenu.classList.contains('hidden') && newWrap && !newWrap.contains(e.target)) {
-        newMenu.classList.add('hidden');
-    }
     const teamModal = document.getElementById('team-chat-modal');
     if (teamModal && !teamModal.classList.contains('hidden') && e.target === teamModal) {
         closeTeamChatModal();
@@ -1599,7 +1591,6 @@ function refreshAgentViewForCurrentUser() {
         }
         renderComposerIdentity();
         if (typeof refreshComposerAgentMenuIfOpen === 'function') refreshComposerAgentMenuIfOpen();
-        document.getElementById('new-chat-caret')?.classList.toggle('hidden', !multiAgentMode());
         syncMemoryAgentSelection();
         renderMemoryAgentSelect();
     };

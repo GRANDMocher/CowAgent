@@ -62,6 +62,7 @@ class ConfigHandler:
         "agent_max_context_tokens", "agent_max_context_turns", "agent_max_steps",
         "enable_thinking", "reasoning_effort", "reasoning_effort_by_model", "self_evolution_enabled", "web_password",
         "agent_permission_mode",
+        "agent_default_files", "avatar_default_files",
         "skill_hub_url", "skill_hub_api_key",
     }
 
@@ -70,6 +71,57 @@ class ConfigHandler:
     NESTED_BOOLS = {
         "subagent_enabled": ("subagent", "enabled"),
     }
+
+    # Per-user default initial files for Agents and Avatars, keyed by kind.
+    DEFAULT_FILE_KEYS = {
+        "agent_default_files": "agent",
+        "avatar_default_files": "avatar",
+    }
+    DEFAULT_FILE_MAX_BYTES = 1024 * 1024
+
+    @classmethod
+    def _default_files_payload(cls, config: dict) -> dict:
+        """Effective and built-in contents for both workspace kinds.
+
+        The console shows effective values (custom override or built-in default)
+        and keeps the built-ins so "restore default" can clear an override
+        without a round trip.
+        """
+        from agent.prompt.workspace import default_file_templates
+
+        payload = {}
+        for key, kind in cls.DEFAULT_FILE_KEYS.items():
+            defaults = default_file_templates(kind)
+            raw = config.get(key) if isinstance(config, dict) else None
+            raw = raw if isinstance(raw, dict) else {}
+            values = {}
+            for name, builtin in defaults.items():
+                override = raw.get(name)
+                values[name] = override if isinstance(override, str) and override.strip() else builtin
+            payload[kind] = {"values": values, "defaults": defaults}
+        return payload
+
+    @classmethod
+    def _merge_default_files(cls, kind: str, existing, incoming) -> dict:
+        """Merge one save into the stored overrides; blank content clears it."""
+        from agent.prompt.workspace import DEFAULT_FILES_BY_KIND
+
+        if not isinstance(incoming, dict):
+            raise ValueError("default file overrides must be an object")
+        allowed = DEFAULT_FILES_BY_KIND.get(kind, ())
+        merged = dict(existing) if isinstance(existing, dict) else {}
+        for name, content in incoming.items():
+            if name not in allowed:
+                raise ValueError(f"unknown default file: {name}")
+            if not isinstance(content, str):
+                raise ValueError(f"default file content must be a string: {name}")
+            if len(content.encode("utf-8")) > cls.DEFAULT_FILE_MAX_BYTES:
+                raise ValueError(f"default file is too large: {name}")
+            if content.strip():
+                merged[name] = content
+            else:
+                merged.pop(name, None)
+        return merged
 
     @personal_scope
     def GET(self):
@@ -184,6 +236,8 @@ class ConfigHandler:
                 "web_password_masked": masked_pwd,
                 "managed": is_managed(),
                 "skill_hub_url": local_config.get("skill_hub_url", ""),
+                # Per-user initial files for new Agents / Avatars.
+                "default_files": self._default_files_payload(local_config),
                 # Whether "show in folder" can open this machine's file manager.
                 "can_reveal_files": _can_reveal_in_file_manager(),
             }
@@ -219,6 +273,10 @@ class ConfigHandler:
                 if key in self.NESTED_BOOLS:
                     section, leaf = self.NESTED_BOOLS[key]
                     nested.setdefault(section, {})[leaf] = bool(value)
+                    continue
+                if key in self.DEFAULT_FILE_KEYS:
+                    value = self._merge_default_files(self.DEFAULT_FILE_KEYS[key], local_config.get(key), value)
+                    applied[key] = value
                     continue
                 if key not in self.EDITABLE_KEYS:
                     continue
@@ -344,7 +402,8 @@ class ConfigHandler:
                 except Exception as limits_err:
                     logger.warning(f"[WebChannel] Failed to apply runtime limits: {limits_err}")
 
-            result = {"status": "success", "applied": applied, "warning": password_warning}
+            result = {"status": "success", "applied": applied, "warning": password_warning,
+                      "default_files": self._default_files_payload(local_config)}
             # A new password signs out everyone who got in with the old one;
             # devices that were paired never knew it and stay. The first
             # password signs out every device: without one, anybody who

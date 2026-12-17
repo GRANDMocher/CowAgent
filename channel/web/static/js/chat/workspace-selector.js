@@ -6,6 +6,8 @@
 // Workspace selector (project picker above the input)
 // =====================================================================
 let _wsSelState = { current: null, recents: [], defaultWorkspace: '', projectsRoot: '' };
+// 请求序号：新项目绑定等操作完成后，较早发出的刷新响应不再覆盖新状态。
+let _wsSelReqSeq = 0;
 
 function _wsSelBtn() { return document.getElementById('workspace-selector-btn'); }
 function _wsSelMenu() { return document.getElementById('workspace-selector-menu'); }
@@ -29,16 +31,19 @@ function _wsToast(msg) {
 
 // Refresh the selector state + label for the current session.
 async function refreshWorkspaceSelector() {
-    const label = document.getElementById('workspace-selector-label');
+    const seq = ++_wsSelReqSeq;
+    const sid = sessionId;
     try {
         // Scope the request to the active Agent so the default-workspace hint
         // matches the file panel's real root in multi-Agent setups.
-        let url = `/api/projects?session=${encodeURIComponent(sessionId)}`;
+        let url = `/api/projects?session=${encodeURIComponent(sid)}`;
         const aid = (typeof activeAgentId !== 'undefined') ? activeAgentId : '';
         if (aid) url += `&agent=${encodeURIComponent(aid)}`;
         const res = await fetch(url);
         const data = await res.json();
         if (data.status !== 'success') return;
+        // 会话已切换或已有更新的状态写入时丢弃这次响应。
+        if (seq !== _wsSelReqSeq || sid !== sessionId) return;
         _wsSelState = {
             current: data.current || null,
             recents: data.recents || [],
@@ -305,6 +310,8 @@ function wsSelNewProjectDialog() {
 
 // Shared apply path for select/create: POST, update label, then reveal the
 // project in the right-hand file panel so the user sees they are "inside" it.
+// 新项目流程会把已生成的会话与指定智能体一起传入；若用户期间切换了会话，
+// 只返回结果而不改动当前界面，由调用方同步列表。
 async function _wsSelApply(url, body) {
     try {
         const res = await fetch(url, {
@@ -314,12 +321,21 @@ async function _wsSelApply(url, body) {
         });
         const data = await res.json();
         if (data.status !== 'success') { _wsToast(data.message || 'failed'); return false; }
-        _wsSelState.current = data.current || null;
-        if (Array.isArray(data.recents)) _wsSelState.recents = data.recents;
-        if (data.default_workspace) _wsSelState.defaultWorkspace = data.default_workspace;
-        _wsSelUpdateLabel();
-        _wsSelRevealFiles();
-        return true;
+        const targetSid = body.session || body.session_id || '';
+        const targetAid = body.agent || body.agent_id || '';
+        const sameSession = !targetSid || targetSid === sessionId;
+        const sameAgent = !targetAid || typeof activeAgentId === 'undefined'
+            || !activeAgentId || targetAid === activeAgentId;
+        if (sameSession && sameAgent) {
+            _wsSelReqSeq++;
+            _wsSelState.current = data.current || null;
+            if (Array.isArray(data.recents)) _wsSelState.recents = data.recents;
+            if (data.default_workspace) _wsSelState.defaultWorkspace = data.default_workspace;
+            if (data.projects_root) _wsSelState.projectsRoot = data.projects_root;
+            _wsSelUpdateLabel();
+            _wsSelRevealFiles();
+        }
+        return data;
     } catch (e) { _wsToast(String(e.message || e)); return false; }
 }
 

@@ -232,7 +232,36 @@ class AgentAdminService:
         return str(Path(expand_path(workspace.strip())).resolve(strict=False))
 
     @staticmethod
-    def _bootstrap_workspace(workspace: str, kind: str = "agent") -> None:
+    def _configured_default_files(settings: Mapping, owner_id: str, kind: str) -> Dict[str, str]:
+        """Initial file overrides saved by one simulated user.
+
+        Default user overrides live in the global config; every other user has
+        a personal overlay under ``users/<id>/config.json``. Only non-empty
+        strings for the files this kind owns are used; anything else falls back
+        to the built-in template.
+        """
+        from agent.prompt.workspace import DEFAULT_FILES_BY_KIND
+
+        if owner_id == DEFAULT_USER_ID:
+            data = settings
+        else:
+            from agent.user_settings import load_user_overlay
+
+            data = load_user_overlay(settings, owner_id)
+        raw = data.get(f"{kind}_default_files") if isinstance(data, Mapping) else None
+        if not isinstance(raw, Mapping):
+            return {}
+        allowed = DEFAULT_FILES_BY_KIND.get(kind, ())
+        return {
+            name: raw.get(name)
+            for name in allowed
+            if isinstance(raw.get(name), str) and raw.get(name).strip()
+        }
+
+    @staticmethod
+    def _bootstrap_workspace(
+        workspace: str, kind: str = "agent", default_files: Optional[Mapping[str, str]] = None
+    ) -> None:
         """Create only what belongs to this Agent alone.
 
         Deliberately does not create ``skills/`` or ``knowledge/``: an Agent opts
@@ -244,27 +273,29 @@ class AgentAdminService:
         from agent.prompt import ensure_workspace
         from common import state_dir
 
-        ensure_workspace(workspace, create_templates=True, kind=kind)
+        ensure_workspace(workspace, create_templates=True, kind=kind, default_files=default_files)
         state_dir.scheduler_file(base=workspace).parent.mkdir(
             parents=True, exist_ok=True
         )
 
     @staticmethod
-    def _seed_persona(destination: Path, kind: str = "agent") -> None:
+    def _seed_persona(
+        destination: Path, kind: str = "agent", default_files: Optional[Mapping[str, str]] = None
+    ) -> None:
         from agent.prompt.workspace import (
             DEFAULT_AGENT_FILENAME,
             DEFAULT_AVATAR_FILENAME,
-            _get_agent_template,
-            _get_avatar_template,
+            effective_default_files,
         )
 
+        defaults = effective_default_files(kind, default_files)
         if kind == "avatar":
-            filename, template = DEFAULT_AVATAR_FILENAME, _get_avatar_template()
+            filename = DEFAULT_AVATAR_FILENAME
         else:
-            filename, template = DEFAULT_AGENT_FILENAME, _get_agent_template()
+            filename = DEFAULT_AGENT_FILENAME
         target = destination / filename
         if not target.exists():
-            target.write_text(template, encoding="utf-8")
+            target.write_text(defaults[filename], encoding="utf-8")
 
     @staticmethod
     def _seed_name(workspace: str, name: str, kind: str = "agent") -> None:
@@ -293,18 +324,29 @@ class AgentAdminService:
             logger.warning(f"[AgentAdmin] Could not seed name into {path}: {e}")
 
     @staticmethod
-    def _seed_user_profile(registry: AgentRegistry, destination: Path, *, cloned: bool, kind: str = "agent") -> None:
+    def _seed_user_profile(
+        registry: AgentRegistry, destination: Path, *, cloned: bool, kind: str = "agent",
+        default_files: Optional[Mapping[str, str]] = None,
+    ) -> None:
         """Carry the operator profile (USER.md) into a new Agent.
 
         USER.md is a fact about the person running the instance, not about the
         persona, so a fresh Agent should start knowing it rather than blank. If a
         persona template was cloned it already brought its own USER.md, so this
-        only fills the gap for an Agent created without a template. A digital
-        twin has no USER.md at all: it represents the user rather than serving them.
+        only fills the gap for an Agent created without a template. A user's own
+        default USER.md wins over the default Agent's copy. A digital twin has no
+        USER.md at all: it represents the user rather than serving them.
         """
         if kind == "avatar":
             return
         target = destination / "USER.md"
+        custom = (default_files or {}).get("USER.md")
+        if isinstance(custom, str) and custom.strip():
+            # The bootstrap wrote the user's custom default already; an external
+            # engine path has not, so fill it here without touching a clone.
+            if not target.is_file():
+                target.write_text(custom, encoding="utf-8")
+            return
         if cloned and target.is_file():
             return
         try:
@@ -469,24 +511,27 @@ class AgentAdminService:
                 if knowledge is None and source_profile.knowledge is not None:
                     knowledge = list(source_profile.knowledge)
 
+            default_files = self._configured_default_files(settings, owner_id, kind)
             created_destination = not destination.exists()
             try:
                 if engine:
                     # Only the persona and the user profile: the engine has its
                     # own tools, and its memory is the shared one.
                     destination.mkdir(parents=True, exist_ok=True)
-                    self._seed_persona(destination)
-                    self._seed_user_profile(registry, destination, cloned=False)
+                    self._seed_persona(destination, default_files=default_files)
+                    self._seed_user_profile(registry, destination, cloned=False,
+                                            default_files=default_files)
                     self._seed_name(workspace, name)
                 else:
-                    self._bootstrap_workspace(workspace, kind)
+                    self._bootstrap_workspace(workspace, kind, default_files=default_files)
                     if source is not None:
                         self._clone_persona(source, destination, kind)
                     # USER.md describes the operator, not the persona, so it belongs
                     # to whoever runs the instance: seed every new Agent with the
                     # default's copy (unless a chosen template already supplied one),
                     # so the operator profile carries over rather than starting blank.
-                    self._seed_user_profile(registry, destination, cloned=source is not None, kind=kind)
+                    self._seed_user_profile(registry, destination, cloned=source is not None,
+                                            kind=kind, default_files=default_files)
                     self._seed_name(workspace, name, kind)
                 if skill_mode == "own":
                     self._make_own_skills(destination)
