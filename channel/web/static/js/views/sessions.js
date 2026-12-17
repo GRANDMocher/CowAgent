@@ -90,7 +90,6 @@ function _applyInputTooltips() {
         _setBtnTooltip(el, t(key));
         if (pos) el.setAttribute('data-tooltip-pos', pos);
     };
-    set('new-chat-btn', 'tip_new_project');
     // #clear-context-btn gets a rich hover popover (context-usage chart) instead
     // of the plain text tooltip, so it must not carry a data-tooltip here —
     // otherwise both would pop at once.
@@ -191,6 +190,8 @@ let _sessionItems = [];
 // Known projects from the backend: [{path, name, count}]. First-level entries of
 // the project list; includes projects that have no sessions yet.
 let _sessionProjects = [];
+// 默认空间的真实会话数（后端 spaces 汇总）；默认空间即使为 0 也常驻项目列表。
+let _defaultSpaceCount = 0;
 // User-chosen order of project spaces (paths + '__default__'), from the backend.
 let _projectOrder = [];
 // Sentinel the backend uses for the default workspace in the ordering.
@@ -244,7 +245,7 @@ function _fetchSessionPage(page, clear, onDone) {
             _sessionLoading = false;
             if (data.status !== 'success') { _sessionDoneQueue = []; return; }
 
-            if (clear) _sessionItems = [];
+            if (clear) { _sessionItems = []; _defaultSpaceCount = 0; }
 
             const sessions = data.sessions || [];
             _sessionPage = page;
@@ -273,7 +274,14 @@ function _fetchSessionPage(page, clear, onDone) {
                 if (count) entry.count = Math.max(entry.count, count);
             };
             (data.projects || []).forEach(p => addProject(p.path, p.name, 0));
-            (data.spaces || []).forEach(s => addProject(s.path, s.name, s.count || 0));
+            (data.spaces || []).forEach(s => {
+                // 默认空间没有路径，单独记住其会话数，不作为普通项目加入 _sessionProjects。
+                if (s.key === DEFAULT_SPACE_KEY || !s.path) {
+                    _defaultSpaceCount = Math.max(_defaultSpaceCount, s.count || 0);
+                    return;
+                }
+                addProject(s.path, s.name, s.count || 0);
+            });
             _sessionItems.forEach(s => {
                 if (s.project && s.project.path) addProject(s.project.path, s.project.name, 0);
             });
@@ -294,7 +302,7 @@ function _fetchSessionPage(page, clear, onDone) {
 // Split the loaded sessions into project-first groups.
 //
 // 第一级是项目名（默认取项目文件夹名，可重命名）；对话只放在该项目
-// 下拉栏里展开后显示。未绑定项目的对话归入“默认空间”。
+// 下拉栏里展开后显示。未绑定项目的对话归入“默认空间”，且默认空间常驻。
 function _sessionGroups() {
     const groups = [];
     const byKey = new Map();
@@ -315,6 +323,8 @@ function _sessionGroups() {
     _sessionProjects.forEach(p => {
         ensure(p.path, p.name || _projectBasename(p.path), 'fa-folder', p.path, true, p.count || 0);
     });
+    // 默认空间常驻项目列表，即使暂无对话也不消失；未指定顺序时排在项目之后。
+    ensure(DEFAULT_SPACE_KEY, t('ws_default_workspace'), 'fa-house', '', false, _defaultSpaceCount);
     // `_sessionItems` is already pinned-first / newest-first, so appending in
     // order gives each project the same ordering for free.
     _sessionItems.forEach(s => {
@@ -327,17 +337,15 @@ function _sessionGroups() {
             ensure(DEFAULT_SPACE_KEY, t('ws_default_workspace'), 'fa-house', '', false, 0).items.push(s);
         }
     });
-    // 没有对话的默认空间不占一级入口。
-    const visible = groups.filter(g => g.isProject || g.items.length);
     if (_projectOrder.length) {
         const rank = new Map(_projectOrder.map((k, i) => [k, i]));
-        visible.sort((a, b) => {
+        groups.sort((a, b) => {
             const ra = rank.has(a.key) ? rank.get(a.key) : Infinity;
             const rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
             return ra - rb;
         });
     }
-    return visible;
+    return groups;
 }
 
 function _renderSessionList() {

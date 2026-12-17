@@ -322,6 +322,12 @@
     padding: 10px 0; border-bottom: 1px solid rgb(var(--cw-slate-100));
 }
 .dark .agent-skill-row { border-color: rgba(255,255,255,.05); }
+/* 全局能力页已关闭的技能：置灰且不可勾选。 */
+.agent-skill-row.is-disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+.agent-skill-row.is-disabled input[type="checkbox"] { cursor: not-allowed; }
 
 /* "Select all / clear all" button at the top of the Skills and Tools panes. */
 .agent-cap-action {

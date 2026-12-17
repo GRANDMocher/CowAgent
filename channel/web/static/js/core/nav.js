@@ -7,7 +7,7 @@
 // =====================================================================
 // `nav` names the sidebar entry to light when the view has none of its own.
 const VIEW_META = {
-    chat:     { group: 'nav_team',    page: 'menu_chat' },
+    chat:     { group: 'nav_project', page: 'menu_chat' },
     artifacts:{ group: 'nav_project', page: 'menu_artifacts', nav: 'chat' },
     departments:{ group: 'nav_team',  page: 'menu_departments' },
     agents:   { group: 'nav_team',    page: 'menu_agents' },

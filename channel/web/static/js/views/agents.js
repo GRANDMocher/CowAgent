@@ -772,10 +772,14 @@ function capabilityActionHtml(allChecked) {
 
 // Resolve the checkbox list of a capability pane into the stored value:
 // every row ticked collapses back to null ("all", so later additions count), an
-// empty or partial pick is the explicit list of ticked names.
+// empty or partial pick is the explicit list of ticked names. Disabled rows
+// (globally closed skills) are not selectable and never count towards "all".
 function capabilitySelectionValue(pane, itemSelector) {
-    const total = pane.querySelectorAll(itemSelector).length;
-    const names = Array.from(pane.querySelectorAll(`${itemSelector}:checked`)).map(el => el.value);
+    const usable = pane.querySelectorAll(`${itemSelector}:not(:disabled)`);
+    const total = usable.length;
+    const names = Array.from(usable)
+        .filter(el => el.checked)
+        .map(el => el.value);
     return total > 0 && names.length === total ? null : names;
 }
 
@@ -788,7 +792,10 @@ function renderAgentSkillsPane() {
         const all = agent.skills == null;
         const picked = new Set(all ? [] : agent.skills);
         const list = installedSkills || [];
-        const everyChecked = list.length > 0 && list.every(s => all || picked.has(s.name || s.id));
+        // 全局“能力”页关闭的技能在智能体这里不可再勾选，置灰展示。
+        const usableList = list.filter(s => s.enabled !== false);
+        const everyChecked = usableList.length > 0
+            && usableList.every(s => all || picked.has(s.name || s.id));
         pane.innerHTML = `
             <div class="flex items-center justify-between gap-3 mb-3">
                 <p class="text-xs text-slate-400">${escapeHtml(t(readonly ? 'agents_readonly_cap' : 'agents_skills_pick'))}</p>
@@ -796,9 +803,12 @@ function renderAgentSkillsPane() {
             </div>
             ${list.length ? list.map(skill => {
                 const name = skill.name || skill.id;
-                const checked = all || picked.has(name);
-                return `<label class="agent-skill-row">
-                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${readonly ? ' disabled' : ''}>
+                const usable = skill.enabled !== false;
+                // 已关闭的技能保持未勾选且禁用，不会进入保存的选择列表。
+                const checked = usable && (all || picked.has(name));
+                const disabled = readonly || !usable;
+                return `<label class="agent-skill-row${usable ? '' : ' is-disabled'}"${usable ? '' : ` title="${escapeHtml(t('agents_skill_disabled_hint'))}"`}>
+                    <input type="checkbox" class="agent-skill-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${disabled ? ' disabled' : ''}>
                     <div>
                         <div class="text-sm text-slate-700 dark:text-slate-200">${escapeHtml(skill.display_name || name)}</div>
                         <div class="text-xs text-slate-400">${escapeHtml(skill.display_description || skill.description || '')}</div>

@@ -157,18 +157,19 @@ def test_sidebar_splits_personal_and_team_management_groups():
     from channel.web.core import template
 
     html = template.render("chat.html")
-    # 对话已移入团队分组作为简易对话入口；项目分组独立成栏并容纳任务。
+    # 项目分组容纳对话与任务；团队分组只保留部门人员与智能体。
     team_start = html.index('data-group="team"')
     project_start = html.index('data-group="project"')
     assert team_start < project_start
     team_html = html[team_start:project_start]
     assert 'data-view="departments"' in team_html
     assert 'data-view="agents"' in team_html
-    assert 'data-view="chat"' in team_html
+    assert 'data-view="chat"' not in team_html
     assert 'data-group="chat"' not in html
 
     personal_start = html.index('data-group="personal_manage"')
     project_html = html[project_start:personal_start]
+    assert 'data-view="chat"' in project_html
     assert 'data-view="tasks"' in project_html
     assert 'data-view="tasks"' not in team_html
 

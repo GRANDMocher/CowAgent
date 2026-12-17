@@ -24,10 +24,10 @@ const MENU_BUILTINS = {
 };
 
 // The built-in menu, as sidebar.html draws it before any script runs.
-// 团队里放“对话”作为简易对话入口；项目分组容纳任务，项目列表在对话页左侧面板。
+// 项目分组容纳“对话”与任务，项目列表在对话页左侧面板。
 const MENU_DEFAULT = [
-    { id: 'team',    views: ['departments', 'agents', 'chat'] },
-    { id: 'project', views: ['tasks', 'artifacts'] },
+    { id: 'team',    views: ['departments', 'agents'] },
+    { id: 'project', views: ['chat', 'tasks', 'artifacts'] },
     { id: 'personal_manage', views: ['config', 'memory', 'channels'] },
     { id: 'team_manage', views: ['skills', 'knowledge'] },
     { id: 'monitor', views: ['logs'] },
@@ -98,10 +98,10 @@ function menuMerge(saved) {
             items: (g.items || []).map(i => Object.assign({}, i)),
         })),
     };
-    // 团队分组固定在顶部：部门人员、智能体、对话（简易对话）。
+    // 团队分组固定在顶部：部门人员、智能体。
     // 旧菜单里散落在其他分组的这些内置页面统一迁入团队。
     const team = _menuEnsureGroup(doc, 'team', 0);
-    const teamViews = ['departments', 'agents', 'chat'];
+    const teamViews = ['departments', 'agents'];
     const captured = {};
     teamViews.forEach(view => {
         let found = null;
@@ -116,11 +116,11 @@ function menuMerge(saved) {
         });
         captured[view] = found || _menuDefaultItem(view);
     });
-    team.items = [captured.departments, captured.agents, captured.chat, ...team.items];
+    team.items = [captured.departments, captured.agents, ...team.items];
     doc.groups = [team, ...doc.groups.filter(g => g !== team)];
 
     // 项目分组：旧“对话”分组直接改作项目（保留其中的自定义条目）；
-    // 任务与产物统一迁入项目分组，项目列表在对话页左侧面板展示。
+    // 对话、任务与产物统一迁入项目分组，项目列表在对话页左侧面板展示。
     let project = doc.groups.find(g => g.id === 'project');
     const legacyChat = doc.groups.find(g => g.id === 'chat');
     if (!project && legacyChat) {
@@ -136,7 +136,7 @@ function menuMerge(saved) {
         project = { id: 'project', title: '', items: [] };
         doc.groups.splice(doc.groups.indexOf(team) + 1, 0, project);
     }
-    const projectViews = ['tasks', 'artifacts'];
+    const projectViews = ['chat', 'tasks', 'artifacts'];
     const capturedProject = {};
     projectViews.forEach(view => {
         let found = null;
@@ -151,7 +151,9 @@ function menuMerge(saved) {
         });
         capturedProject[view] = found || _menuDefaultItem(view);
     });
-    project.items = [capturedProject.tasks, capturedProject.artifacts, ...project.items];
+    project.items = [
+        capturedProject.chat, capturedProject.tasks, capturedProject.artifacts, ...project.items,
+    ];
     doc.groups = doc.groups.filter(g => g !== project);
     doc.groups.splice(doc.groups.indexOf(team) + 1, 0, project);
 

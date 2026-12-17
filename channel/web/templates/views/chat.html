@@ -107,10 +107,6 @@
 
                                 <div class="composer-toolbar">
                                     <div class="composer-group">
-                                        <button id="new-chat-btn" type="button" class="composer-icon-btn"
-                                                onclick="openNewProjectModal(event)">
-                                            <i class="fas fa-plus"></i>
-                                        </button>
                                         <button id="clear-context-btn" type="button" class="composer-icon-btn ctx-pie-btn">
                                             <span id="ctx-pie-mini" class="ctx-pie-mini"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="4" opacity="0.35"></circle></svg></span>
                                         </button>
@@ -120,14 +116,6 @@
                                         </button>
 
                                         <span class="composer-divider"></span>
-
-                                        <button id="workspace-selector-btn" type="button" class="composer-chip"
-                                                onclick="toggleWorkspaceSelector(event)"
-                                                data-tip-float data-tooltip-pos="top">
-                                            <i class="fas fa-folder-open"></i>
-                                            <span id="workspace-selector-label" class="composer-chip-label" data-i18n="ws_default_workspace">默认空间</span>
-                                            <i class="fas fa-chevron-down composer-chip-caret"></i>
-                                        </button>
 
                                         <button id="permission-selector-btn" type="button" class="composer-chip composer-chip-icon-only"
                                                 onclick="togglePermissionSelector(event)"
@@ -187,7 +175,6 @@
                                 </div>
                                 <div id="slash-menu" class="slash-menu hidden"></div>
                                 <div id="mention-menu" class="mention-menu hidden"></div>
-                                <div id="workspace-selector-menu" class="workspace-selector-menu hidden"></div>
                                 <div id="permission-selector-menu" class="composer-menu hidden"></div>
                                 <div id="model-selector-menu" class="composer-menu composer-menu-wide hidden"></div>
                             </div>
