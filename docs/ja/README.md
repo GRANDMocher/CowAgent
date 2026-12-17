@@ -17,6 +17,8 @@
   [<a href="../../README.md">English</a>] | [<a href="../zh/README.md">中文</a>] | [<a href="../zh/README-Hant.md">繁體中文</a>] | [日本語]
 </p>
 
+> **Fork について**：このリポジトリは [zhayujie/CowAgent](https://github.com/zhayujie/CowAgent) を fork した二次開発版です。開発範囲を簡潔に保つため、デスクトップクライアントとモバイルアプリを削除し、Web コンソール（`web` チャネル）とバックエンドのみを保持しています。
+
 **CowAgent** は、自律的にタスクを計画し、コンピュータや外部リソースを操作し、Skill を作成・実行し、ローカルナレッジベースと長期記憶を構築し、マルチエージェントチームを編成し、自己進化によってユーザーとともに成長するオープンソースのスーパー AI アシスタントです。エンドツーエンドの Agent Harness のリファレンス実装の一つでもあります。
 
 CowAgent は軽量でデプロイしやすく、拡張性に優れています。主要な LLM プロバイダーをそのまま組み込み、Web や主要な IM プラットフォーム上で動作。個人 PC やサーバー上で 24 時間 365 日稼働できます。
@@ -26,7 +28,6 @@ CowAgent は軽量でデプロイしやすく、拡張性に優れています�
   <a href="https://docs.cowagent.ai/ja/intro/index">📖 ドキュメント</a> &nbsp;·&nbsp;
   <a href="https://docs.cowagent.ai/ja/guide">🚀 クイックスタート</a> &nbsp;·&nbsp;
   <a href="https://skills.cowagent.ai/">🧩 Skill Hub</a> &nbsp;·&nbsp;
-  <a href="https://cowagent.ai/download/">💻 ダウンロード</a> &nbsp;·&nbsp;
   <a href="https://link-ai.tech/cowagent/create?utm_source=cowagent&utm_medium=readme&utm_campaign=nav">☁️ オンラインで試す</a>
 </p>
 
@@ -73,7 +74,7 @@ CowAgent は完全な **Agent Harness** です：メッセージは各種**チ�
 
 ## 🚀 クイックスタート
 
-CowAgent はソースインストール、デスクトップクライアント、CowAgent Cloud の 3 つの方法で利用できます。違いは [利用方法を選ぶ](https://docs.cowagent.ai/ja/guide) を参照してください。
+CowAgent はソースインストール、Docker、CowAgent Cloud の 3 つの方法で利用でき、Web コンソールからアクセスします。違いは [利用方法を選ぶ](https://docs.cowagent.ai/ja/guide) を参照してください。
 
 ### ソースインストール
 
@@ -115,10 +116,6 @@ cow install-browser                # ブラウザツールのインストール
 cow pair                           # ペアリングコードを生成し、他のデバイスを接続
 ```
 
-### デスクトップクライアント
-
-💻 **[CowAgent デスクトップクライアント](https://cowagent.ai/download/)**（macOS / Windows）はバックエンドを内蔵し、ダウンロードしてすぐに使えます。詳しくは [デスクトップクライアント](https://docs.cowagent.ai/ja/guide/desktop) を参照してください。
-
 ### CowAgent Cloud
 
 ☁️ デプロイせずに使いたい場合は、**[クラウドコンソールを開く](https://cloud.cowagent.ai/?utm_source=github)** から専用インスタンスを作成できます。モデルを内蔵し、24 時間 365 日オンラインです。詳しくは [CowAgent Cloud](https://docs.cowagent.ai/ja/guide/cloud) を参照してください。
@@ -127,7 +124,7 @@ cow pair                           # ペアリングコードを生成し、他�
 
 ## 👥 マルチエージェントチーム
 
-複数の Agent でチームを編成できます。各メンバーは独自の記憶・能力・知識・ワークスペースを持ち、それぞれの領域に集中することも、同一の会話で協働して複雑なタスクを解決することもできます。マルチエージェントチームは Web 端、デスクトップクライアント、IM チャネル接続で利用できます。
+複数の Agent でチームを編成できます。各メンバーは独自の記憶・能力・知識・ワークスペースを持ち、それぞれの領域に集中することも、同一の会話で協働して複雑なタスクを解決することもできます。マルチエージェントチームは Web コンソールと IM チャネル接続で利用できます。
 
 <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/en/agent-team-overview.png" alt="CowAgent Multi-Agent Team" width="800"/>
 

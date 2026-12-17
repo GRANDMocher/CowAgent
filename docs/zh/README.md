@@ -17,6 +17,8 @@
   [<a href="../../README.md">English</a>] | [中文] | [<a href="README-Hant.md">繁體中文</a>] | [<a href="../ja/README.md">日本語</a>]
 </p>
 
+> **Fork 说明**：本仓库 fork 自 [zhayujie/CowAgent](https://github.com/zhayujie/CowAgent) 进行二次开发。为精简开发范围，本分支已移除桌面客户端和移动端 App，仅保留 Web 控制台（`web` 通道）与后端。
+
 **CowAgent** 是开源的 Personal Agent，属于你自己的超级 AI 助理：能主动规划任务，调用工具、技能与 MCP，通过长期记忆、知识库和自进化能力越用越懂你，同时也是开放可扩展的 Agent Harness。
 
 CowAgent 支持多模型、多通道、多智能体，轻量且易于扩展，可接入微信、飞书、钉钉、企微、QQ、Telegram、Slack、网页等消息通道，7×24 小时运行于个人电脑或服务器中。
@@ -26,7 +28,6 @@ CowAgent 支持多模型、多通道、多智能体，轻量且易于扩展，�
   <a href="https://docs.cowagent.ai/zh/">📖 文档中心</a> &nbsp;·&nbsp;
   <a href="https://docs.cowagent.ai/zh/guide">🚀 快速开始</a> &nbsp;·&nbsp;
   <a href="https://skills.cowagent.ai/">🧩 技能广场</a> &nbsp;·&nbsp;
-  <a href="https://cowagent.cn/zh/download/">💻 下载客户端</a> &nbsp;·&nbsp;
   <a href="https://cloud.cowagent.cn/?utm_source=github">☁️ 在线使用</a>
 </p>
 
@@ -57,7 +58,7 @@ CowAgent 支持多模型、多通道、多智能体，轻量且易于扩展，�
 | [通道](https://docs.cowagent.ai/zh/channels) | 一个 Agent 同时接入 Web、微信、飞书、钉钉、企微、QQ、公众号、Telegram、Slack 等多个渠道 |
 | 多模态 | 文本、图片、语音、文件全消息类型支持，覆盖识别、生成、收发 |
 | [模型](https://docs.cowagent.ai/zh/models) | DeepSeek、Claude、Gemini、GPT、GLM、Qwen、Kimi、MiniMax、Doubao 等主流厂商，配置一行切换 |
-| [部署](https://docs.cowagent.ai/zh/guide/quick-start) | 一键脚本安装或桌面客户端，Web 控制台统一管理；支持本地、Docker、服务器多种部署方式 |
+| [部署](https://docs.cowagent.ai/zh/guide/quick-start) | 一键脚本安装，Web 控制台统一管理；支持本地、Docker、服务器多种部署方式 |
 
 <br/>
 
@@ -73,7 +74,7 @@ CowAgent 是一个完整的 **Agent Harness**：消息从各类**通道**进入�
 
 ## 🚀 快速开始
 
-CowAgent 支持源码部署、桌面客户端和云端托管三种使用方式，可按运行位置和使用场景选择，详见 [选择使用方式](https://docs.cowagent.ai/zh/guide)。
+CowAgent 支持源码部署、Docker 和云端托管三种使用方式，并通过 Web 控制台访问。可按运行位置和使用场景选择，详见 [选择使用方式](https://docs.cowagent.ai/zh/guide)。
 
 ### 源码部署
 
@@ -115,10 +116,6 @@ cow install-browser                # 安装浏览器工具
 cow pair                           # 生成配对码，连接其他设备
 ```
 
-### 桌面客户端
-
-💻 前往 **[下载 CowAgent 桌面客户端](https://cowagent.cn/zh/download/)**（macOS / Windows），内置 Agent 运行环境，开箱即用，详见 [桌面客户端](https://docs.cowagent.ai/zh/guide/desktop)。
-
 ### 云端托管
 
 ☁️ 不想自己部署，也可以直接 **[打开云端控制台](https://cloud.cowagent.cn/?utm_source=github)** 创建专属实例，内置模型服务，7×24 小时在线，详见 [云端托管](https://docs.cowagent.ai/zh/guide/cloud)。
@@ -127,7 +124,7 @@ cow pair                           # 生成配对码，连接其他设备
 
 ## 👥 多智能体团队
 
-支持创建多个 Agent 组成团队，每个成员拥有独立的记忆、能力、知识与工作空间，既能专注各自领域，也能在同一会话中通过协作完成复杂任务。多 Agent 团队支持在 Web 端、桌面客户端、IM 通道接入端使用。
+支持创建多个 Agent 组成团队，每个成员拥有独立的记忆、能力、知识与工作空间，既能专注各自领域，也能在同一会话中通过协作完成复杂任务。多 Agent 团队支持在 Web 端和 IM 通道接入端使用。
 
 <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/zh/agent-team-overview.png" alt="CowAgent 多智能体团队" width="800"/>
 

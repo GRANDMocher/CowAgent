@@ -17,6 +17,8 @@
 [<a href="../../README.md">English</a>] | [<a href="README.md">中文</a>] | [繁體中文] | [<a href="../ja/README.md">日本語</a>]
 </p>
 
+> **Fork 說明**：本倉庫 fork 自 [zhayujie/CowAgent](https://github.com/zhayujie/CowAgent) 進行二次開發。為精簡開發範圍，本分支已移除桌面客戶端和行動端 App，僅保留 Web 控制台（`web` 通道）與後端。
+
 **CowAgent** 是一個開源的超級 AI 助理，能夠主動思考和規劃任務、操作電腦和外部資源、創造和執行 Skills、構建知識庫與長期記憶、創建多智能體團隊，並透過自主進化與你一同成長，是 Agent Harness 工程的最佳實踐之一。
 
 CowAgent 輕量、易部署、可擴充，自由接入主流大模型，覆蓋微信、飛書、釘釘、企微、QQ、Telegram、Slack、網頁等多渠道，7×24 執行於個人電腦或伺服器中。
@@ -26,7 +28,6 @@ CowAgent 輕量、易部署、可擴充，自由接入主流大模型，覆蓋�
   <a href="https://docs.cowagent.ai/zh/">📖 文件中心</a> &nbsp;·&nbsp;
   <a href="https://docs.cowagent.ai/zh/guide">🚀 快速開始</a> &nbsp;·&nbsp;
   <a href="https://skills.cowagent.ai/">🧩 技能廣場</a> &nbsp;·&nbsp;
-  <a href="https://cowagent.ai/zh/download/">💻 下載客戶端</a> &nbsp;·&nbsp;
   <a href="https://link-ai.tech/cowagent/create?utm_source=cowagent&utm_medium=readme&utm_campaign=nav">☁️ 線上體驗</a>
 </p>
 
@@ -73,7 +74,7 @@ CowAgent 是一個完整的 **Agent Harness**：訊息從各類**通道**進入�
 
 ## 🚀 快速開始
 
-CowAgent 支援原始碼部署、桌面客戶端和雲端託管三種使用方式，可依執行位置和使用情境選擇，詳見 [選擇使用方式](https://docs.cowagent.ai/zh/guide)。
+CowAgent 支援原始碼部署、Docker 和雲端託管三種使用方式，並透過 Web 控制台存取。可依執行位置和使用情境選擇，詳見 [選擇使用方式](https://docs.cowagent.ai/zh/guide)。
 
 ### 原始碼部署
 
@@ -115,10 +116,6 @@ cow install-browser                # 安裝瀏覽器工具
 cow pair                           # 產生配對碼，連接其他裝置
 ```
 
-### 桌面客戶端
-
-💻 前往 **[下載 CowAgent 桌面客戶端](https://cowagent.ai/zh/download/)**（macOS / Windows），內建 Agent 執行環境，開箱即用，詳見 [桌面客戶端](https://docs.cowagent.ai/zh/guide/desktop)。
-
 ### 雲端託管
 
 ☁️ 不想自己部署，也可以直接 **[開啟雲端控制台](https://cloud.cowagent.ai/?utm_source=github)** 建立專屬實例，內建模型服務，7×24 小時線上，詳見 [雲端託管](https://docs.cowagent.ai/zh/guide/cloud)。
@@ -127,7 +124,7 @@ cow pair                           # 產生配對碼，連接其他裝置
 
 ## 👥 多智能體團隊
 
-支援創建多個 Agent 組成團隊，每個成員擁有獨立的記憶、能力、知識與工作空間，既能專注各自領域，也能在同一會話中透過協作完成複雜任務。多 Agent 團隊支援在 Web 端、桌面客戶端、IM 通道接入端使用。
+支援創建多個 Agent 組成團隊，每個成員擁有獨立的記憶、能力、知識與工作空間，既能專注各自領域，也能在同一會話中透過協作完成複雜任務。多 Agent 團隊支援在 Web 端和 IM 通道接入端使用。
 
 <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/zh/agent-team-overview.png" alt="CowAgent 多智能體團隊" width="800"/>
 
