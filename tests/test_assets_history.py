@@ -549,8 +549,8 @@ def test_knowledge_index_keeps_both_sides_and_is_rebuilt(tmp_path, monkeypatch):
     monkeypatch.setattr(s, "kick", lambda: None)
     s._rebuild(result.rebuild)
     index = read(s.root, "knowledge/index.md")
-    assert "- [Alpha](./notes/a.md) — laptop summary" in index
-    assert "- [Beta](./notes/b.md) — phone summary" in index
+    assert "[a.md](./notes/a.md) — laptop summary" in index
+    assert "[b.md](./notes/b.md) — phone summary" in index
     assert manifest.generated_in("agents/w/knowledge/index.md") == "agents/w"
     assert manifest.generated_in("knowledge/index.md") == ""
     assert manifest.generated_in("knowledge/a.md") is None

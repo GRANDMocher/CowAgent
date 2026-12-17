@@ -353,6 +353,30 @@ def test_write_handler_leaves_the_index_alone_for_an_unindexed_file(tmp_path):
     assert manager.calls == 0
 
 
+def test_generated_knowledge_index_is_read_only_in_the_web_editor(tmp_path):
+    from channel.web.api.workspace import WorkspaceReadHandler, WorkspaceWriteHandler
+
+    (tmp_path / "knowledge").mkdir()
+    index = _write(tmp_path / "knowledge" / "index.md", "# generated\n")
+    manager = _DirtyRecorder(tmp_path)
+
+    with patch("channel.web.api.workspace._get_workspace_root", return_value=str(tmp_path)), \
+         patch("common.state_dir.state_root_str", return_value=str(tmp_path)):
+        read = _get(WorkspaceReadHandler, {
+            "path": "knowledge/index.md", "session": "s1", "agent": "", "agent_id": "",
+        })
+        write = _post(WorkspaceWriteHandler, {
+            "path": "knowledge/index.md", "content": "changed\n", "session": "s1",
+        })
+
+    assert read["status"] == "success"
+    assert read["editable"] is False
+    assert write["status"] == "error"
+    assert write["message"] == "protected knowledge file: index.md"
+    assert index.read_text(encoding="utf-8") == "# generated\n"
+    assert manager.calls == 0
+
+
 def _roots_by_agent(tmp_path):
     """One workspace per Agent, plus a `_root` resolver to hand out by id."""
     roots = {"default": tmp_path / "default", "writer": tmp_path / "writer"}

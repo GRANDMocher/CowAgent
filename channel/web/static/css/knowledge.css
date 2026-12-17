@@ -116,6 +116,16 @@
     color: #ef4444;
     background: rgba(239, 68, 68, 0.08);
 }
+.doc-action-btn-danger:hover {
+    color: #ef4444;
+    border-color: rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.08);
+}
+.dark .doc-action-btn-danger:hover {
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.35);
+    background: rgba(248, 113, 113, 0.12);
+}
 .dark .knowledge-tree-file:hover {
     background: rgba(255,255,255,0.06);
     color: rgb(var(--cw-slate-200));

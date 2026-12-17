@@ -154,7 +154,7 @@ def _templates() -> set:
     for name, value in vars(workspace).items():
         if re.match(r"^_[A-Z_]+_TEMPLATE(_ZH|_EN)?$", name) and isinstance(value, str):
             out.add(value.strip())
-    for getter in ("_get_knowledge_index_template", "_get_knowledge_log_template"):
+    for getter in ("_get_knowledge_index_template",):
         fn = getattr(workspace, getter, None)
         try:
             if fn:

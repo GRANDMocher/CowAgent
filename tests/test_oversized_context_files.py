@@ -1,6 +1,6 @@
 """A large knowledge index or workspace file must not cost the Agent its history.
 
-- index.md past a size is injected as titles only, then cut, and the prompt says so
+- index.md past a size is injected as directory tree + file names only, then cut, and the prompt says so
 - the root index.md / log.md are left out of the vector index
 - MEMORY.md past the byte cap keeps its newest entries, not just the hint
 - a system prompt that alone fills the budget still keeps the previous turn
@@ -72,9 +72,23 @@ class TestCompactKnowledgeIndex(unittest.TestCase):
     def test_the_prompt_points_at_the_full_index_when_compacted(self):
         with _knowledge_dir(_index(per_category=20)) as ws:
             prompt = "\n".join(_build_knowledge_section(ws, "zh"))
-        self.assertIn("索引较大，此处只列出标题", prompt)
+        self.assertIn("索引较大，此处只列出目录结构与文件名", prompt)
         self.assertIn("index.md", prompt)
         self.assertNotIn("xxxx", prompt)
+
+    def test_tree_format_keeps_branch_lines_and_drops_summaries(self):
+        lines = ["# 知识库目录", ""]
+        for c in range(2):
+            lines.append(f"├── cat{c}/")
+            for i in range(6):
+                lines.append(f"│   ├── [p{i}.md](./cat{c}/p{i}.md) — {'x' * 1100}")
+        text, omitted, compacted = _compact_knowledge_index("\n".join(lines))
+        self.assertTrue(compacted)
+        self.assertEqual(omitted, 0)
+        self.assertIn("├── cat0/", text)
+        self.assertIn("├── cat1/", text)
+        self.assertIn("│   ├── [p0.md](./cat0/p0.md)", text)
+        self.assertNotIn("xxxx", text)
 
     def test_the_prompt_is_unchanged_for_a_small_index(self):
         content = "# Knowledge Index\n\n## A\n- [T](a/t.md) — short summary"

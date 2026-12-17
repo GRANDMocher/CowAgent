@@ -21,13 +21,14 @@ Maintain a persistent, structured knowledge base in the `knowledge/` directory.
    - If a matching category exists, follow that structure
    - If not, create a new subdirectory with a clear name
 4. Create the knowledge page: `knowledge/<category>/<slug>.md`
-5. Update `knowledge/index.md` and append to `knowledge/log.md`
+
+`knowledge/index.md` is generated automatically from the files and folders — do not edit it manually.
 
 ### 2. Synthesize — Conversation produces valuable structured knowledge
 
 1. Create a knowledge page under the appropriate category
 2. Update related pages with cross-references
-3. Update `knowledge/index.md` and `knowledge/log.md`
+3. The directory index refreshes automatically; no manual index edit is needed
 
 ### 3. Query — User asks about accumulated knowledge
 
@@ -59,30 +60,19 @@ The `> Source:` line records where the knowledge came from (URL, document name, 
 
 Cross-references build a knowledge graph. When creating or updating a page, link to related pages and update those pages to link back. **Only link to pages that already exist** — if a concept deserves its own page, create it first, then add the link.
 
-## Index Format (`knowledge/index.md`)
+## Index (`knowledge/index.md`)
 
-Flat list, one line per page: `[Title](path) — one-line summary`. Group by category (matching subdirectories). No tables, no emoji.
-
-```markdown
-# Knowledge Index
-
-## Category A
-- [Page Title](category-a/page-slug.md) — one-line summary
-
-## Category B
-- [Page Title](category-b/page-slug.md) — one-line summary
-```
-
-Category names and structure are flexible — follow whatever organization already exists in the index, or create new categories based on the content.
-
-## Log Format (`knowledge/log.md`)
-
-Append-only, newest at bottom:
+The index is generated automatically from the actual files and folders and is read-only. It is a branch-symbol tree showing the real folder and file names:
 
 ```markdown
-## [YYYY-MM-DD] ingest | Page Title
-## [YYYY-MM-DD] synthesize | Page Title
+# 知识库目录
+
+├── category-a/
+│   └── [page-slug.md](./category-a/page-slug.md)
+└── [root.md](./root.md)
 ```
+
+Category names and structure are flexible — follow whatever folders already exist, or create new folders based on the content. Do not edit or delete `knowledge/index.md`; the system rebuilds it after pages or folders change.
 
 ## Guidelines
 
@@ -90,7 +80,7 @@ Append-only, newest at bottom:
 - **One topic per page**: link between pages rather than duplicating
 - **Update, don't duplicate**: if a page exists, update it
 - **Cross-reference**: every page should link to related pages; keep the knowledge graph connected
-- **Index is mandatory**: always update `knowledge/index.md` after any change
+- **Index is automatic**: organize pages under `knowledge/`; never edit or delete `knowledge/index.md`
 - **Be concise**: capture essence, not copy entire sources
 - **Full paths in replies**: when referencing knowledge files in conversation replies, use the full path from workspace root (e.g. `[Title](knowledge/<category>/<slug>.md)`), not relative paths. Relative paths are only for cross-references inside knowledge pages themselves.
 - **Cite sources**: when answering based on knowledge pages, include links to the relevant pages so the user can explore further.

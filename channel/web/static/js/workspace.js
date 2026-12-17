@@ -438,7 +438,7 @@ function revealPreviewFile() {
 // Preview editor
 // =====================================================================
 function wsIsEditable(meta) {
-    if (!meta || meta.is_dir) return false;
+    if (!meta || meta.is_dir || meta.editable === false) return false;
     return WS_EDITABLE.has(meta.kind || wsKindOf(meta.file_name || meta.name || meta.path));
 }
 

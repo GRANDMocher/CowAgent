@@ -59,6 +59,10 @@ class KnowledgeListHandler:
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             svc = _knowledge_service()
+            # Pages and folders may have been changed directly by the Agent;
+            # refresh the generated index before the console lists the base.
+            if svc.has_indexable_content():
+                svc.rebuild_index_md()
             return _json_body({"status": "success", **svc.list_tree(),
                                "history_dir": _history_dir(svc.knowledge_dir)})
         except Exception as e:

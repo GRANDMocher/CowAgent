@@ -5,8 +5,7 @@ Provides a unified interface for listing, reading, and graphing knowledge files,
 callable from the web console, API, or CLI.
 
 Knowledge file layout (under workspace_root):
-    knowledge/index.md
-    knowledge/log.md
+    knowledge/index.md          # auto-generated path index, read-only in the web app
     knowledge/<category>/<slug>.md
 """
 
@@ -96,7 +95,10 @@ class KnowledgeService:
     Operates directly on the filesystem.
     """
 
-    PROTECTED_FILES = {"index.md", "log.md"}
+    PROTECTED_FILES = {"index.md"}
+    # The old operation log was removed; still recognize it so a stale copy is
+    # cleaned up and any attempt to recreate it is refused.
+    LEGACY_LOG_FILENAME = "log.md"
     INVALID_NAME_RE = re.compile(r'[<>:"|?*\x00-\x1f]')
     # Reserved Windows device names, including those with an extension
     # (CON.md). INVALID_NAME_RE already rejects Windows-illegal punctuation;
@@ -144,6 +146,16 @@ class KnowledgeService:
         )
         self._memory_manager = memory_manager
         self.reindex_in_background = reindex_in_background
+        self._purge_legacy_log()
+
+    def _purge_legacy_log(self):
+        """Remove the retired knowledge operation log if an older install left one."""
+        path = Path(self.knowledge_dir) / self.LEGACY_LOG_FILENAME
+        try:
+            if os.path.lexists(path) and not os.path.isdir(path):
+                os.unlink(path)
+        except OSError:
+            pass
 
     def _is_invalid_name(self, part: str) -> bool:
         return (
@@ -177,7 +189,7 @@ class KnowledgeService:
         return rel_path, candidate
 
     def _ensure_not_protected(self, rel_path: str):
-        if rel_path in self.PROTECTED_FILES:
+        if rel_path in self.PROTECTED_FILES or rel_path == self.LEGACY_LOG_FILENAME:
             raise ValueError(f"protected knowledge file: {rel_path}")
 
     def _manager(self):
@@ -287,44 +299,65 @@ class KnowledgeService:
         for worker in workers:
             worker.join(timeout)
 
-    @staticmethod
-    def _extract_title(md_path: Path, fallback: str) -> str:
-        """Read a markdown file's H1 title, falling back to the file stem."""
+    def _scan_index_structure(self, dir_path: str, prefix: str = ""):
+        """Return (files, folders) describing the real knowledge tree.
+
+        ``files`` holds relative paths and ``folders`` holds
+        ``(rel, child_files, child_folders)`` tuples. Hidden entries, symlinks
+        and Windows junctions are skipped so the generated index only ever
+        lists entries that actually belong to the knowledge base. Folders are
+        kept even when empty: the index is the directory tree, so an empty
+        category must remain visible.
+        """
+        files = []
+        folders = []
         try:
-            # utf-8-sig: match _page_meta so a Windows BOM cannot hide the H1
-            # and leave rebuild_index_md falling back to the file stem.
-            with open(md_path, "r", encoding="utf-8-sig") as f:
-                for _ in range(20):
-                    line = f.readline()
-                    if not line:
-                        break
-                    stripped = line.strip()
-                    if stripped.startswith("# "):
-                        return stripped[2:].strip() or fallback
-        except Exception:
-            pass
-        return fallback
+            with os.scandir(dir_path) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return files, folders
+        for entry in entries:
+            name = entry.name
+            if name.startswith("."):
+                continue
+            try:
+                if entry.is_symlink() or _is_junction(entry.path):
+                    continue
+                rel = f"{prefix}/{name}" if prefix else name
+                if entry.is_dir(follow_symlinks=False):
+                    child_files, child_folders = self._scan_index_structure(entry.path, rel)
+                    folders.append((rel, child_files, child_folders))
+                    continue
+                if not name.lower().endswith(".md") or not entry.is_file(follow_symlinks=False):
+                    continue
+                if rel in self.PROTECTED_FILES or rel == self.LEGACY_LOG_FILENAME:
+                    continue
+            except OSError:
+                continue
+            files.append(rel)
+        return files, folders
+
+    def has_indexable_content(self) -> bool:
+        """Whether the knowledge base has anything for index.md to describe."""
+        files, folders = self._scan_index_structure(self.knowledge_dir)
+        return bool(files or folders)
 
     def rebuild_index_md(self, renamed: Optional[dict] = None) -> bool:
         """Regenerate knowledge/index.md from the actual directory tree.
 
-        Keeps the index in sync with real files so it never drifts or loses
-        documents. Summaries the model wrote on existing lines are carried over
-        by path (see _read_index_summaries) instead of being dropped;
-        ``renamed`` maps old -> new relative paths so a moved document keeps
-        its summary. Returns True when the file was (re)written.
+        The file is a branch-symbol tree (``├──`` / ``└──``) showing the real
+        folder and file names, including empty folders. Summaries previously
+        written on index lines are carried over by path (see
+        _read_index_summaries) instead of being dropped; ``renamed`` maps old ->
+        new relative paths so a moved document keeps its summary. Returns True
+        when the file is current (re-written or already matching).
         """
+        self._purge_legacy_log()
         root = Path(self.knowledge_dir)
         if not root.is_dir():
             return False
 
-        all_entries = []
-        for rel, full_path, _st in self._iter_markdown_files(self.knowledge_dir):
-            if rel in self.PROTECTED_FILES:
-                continue
-            md = Path(full_path)
-            all_entries.append((rel, self._extract_title(md, md.stem)))
-        all_entries.sort(key=lambda item: item[0].split("/"))
+        root_files, folders = self._scan_index_structure(self.knowledge_dir)
         summaries = self._read_index_summaries()
         for old_rel, new_rel in (renamed or {}).items():
             if old_rel in summaries:
@@ -336,38 +369,52 @@ class KnowledgeService:
             encoded = "/".join(quote(part) for part in rel.split("/"))
             return f"./{encoded}"
 
-        def entry_line(rel: str, title: str) -> str:
-            line = f"- [{title}]({link(rel)})"
+        def entry_line(rel: str) -> str:
+            name = rel.rsplit("/", 1)[-1]
+            line = f"[{name}]({link(rel)})"
             summary = summaries.get(rel)
             if summary:
                 line = f"{line} — {summary}"
             return line
 
+        # Regular spaces collapse in rendered Markdown, losing the tree's
+        # indentation. Non-breaking spaces keep the branch alignment intact
+        # while still reading as ordinary spaces in the source file.
+        indent_pad = "\u00a0" * 4
+        branch_pad = "│" + "\u00a0" * 3
+
+        def emit_entries(files, child_folders, prefix):
+            entries = [("file", rel) for rel in files]
+            entries += [("folder", folder) for folder in child_folders]
+
+            def entry_name(item):
+                kind, data = item
+                rel = data if kind == "file" else data[0]
+                return rel.rsplit("/", 1)[-1].lower()
+
+            entries.sort(key=entry_name)
+            for index, (kind, item) in enumerate(entries):
+                last = index == len(entries) - 1
+                connector = "└── " if last else "├── "
+                if kind == "file":
+                    lines.append(f"{prefix}{connector}{entry_line(item)}")
+                    continue
+                rel, nested_files, nested_folders = item
+                name = rel.rsplit("/", 1)[-1]
+                lines.append(f"{prefix}{connector}{name}/")
+                emit_entries(nested_files, nested_folders,
+                             prefix + (indent_pad if last else branch_pad))
+
         lines = ["# 知识库目录", ""]
-        # Root-level documents first (no category dir).
-        root_docs = [(rel, title) for rel, title in all_entries if "/" not in rel]
-        for rel, title in root_docs:
-            lines.append(entry_line(rel, title))
-        if root_docs:
-            lines.append("")
-
-        # Group remaining documents by their top-level category.
-        categories = {}
-        for rel, title in all_entries:
-            if "/" not in rel:
-                continue
-            category = rel.split("/", 1)[0]
-            categories.setdefault(category, []).append((rel, title))
-
-        for category in sorted(categories.keys()):
-            lines.append(f"## {category}")
-            for rel, title in categories[category]:
-                lines.append(entry_line(rel, title))
-            lines.append("")
-
+        emit_entries(root_files, folders, "")
         content = "\n".join(lines).rstrip() + "\n"
         index_path = root / "index.md"
         try:
+            try:
+                if index_path.read_text(encoding="utf-8") == content:
+                    return True
+            except Exception:
+                pass
             write_text_atomic(index_path, content)
             return True
         except Exception as exc:
@@ -377,12 +424,10 @@ class KnowledgeService:
     def _read_index_summaries(self) -> dict:
         """Map index entries to the one-line summaries already written there.
 
-        The model maintains index.md by hand (the knowledge-wiki skill asks for
-        ``[Title](path) — one-line summary``) while the console rebuilds the
-        file from the directory tree. Reading the old summaries back before the
-        rewrite is what keeps a rebuild from dropping them; a summary for a file
-        that no longer exists is simply not emitted, which also clears the stale
-        index lines an earlier rebuild left behind.
+        The index itself is generated from the directory tree; reading any
+        summaries left on existing lines before a rewrite keeps them from being
+        dropped. A summary for a file that no longer exists is simply not
+        emitted, which also clears stale index lines.
         """
         index_path = Path(self.knowledge_dir) / "index.md"
         try:
@@ -728,6 +773,7 @@ class KnowledgeService:
         if not os.path.isdir(self.knowledge_dir):
             return {"tree": [], "stats": {"pages": 0, "size": 0}, "enabled": conf().get("knowledge", True)}
 
+        self._purge_legacy_log()
         stats = {"pages": 0, "size": 0}
         root_files, tree = self._scan_dir(self.knowledge_dir, stats, is_root=True)
 
@@ -772,8 +818,8 @@ class KnowledgeService:
                 stats["pages"] += 1
                 stats["size"] += st.st_size
             # Prefer the H1 heading as a readable title for normal docs.
-            # System files (index.md / log.md) keep their filename so the
-            # tree never hides what they actually are.
+            # The generated index.md keeps its filename so the tree never
+            # hides what it actually is.
             title = name[:-3]
             if name not in self.PROTECTED_FILES:
                 title = _page_meta(entry.path, st)[0] or title
@@ -805,6 +851,8 @@ class KnowledgeService:
                     continue
                 if not name.lower().endswith(".md") or not entry.is_file(follow_symlinks=False):
                     continue
+                if rel in self.PROTECTED_FILES or rel == self.LEGACY_LOG_FILENAME:
+                    continue
                 st = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
@@ -825,12 +873,13 @@ class KnowledgeService:
         """
         from agent.workspace.service import MAX_TEXT_BYTES
 
+        self._purge_legacy_log()
         rel_path, full_path = self._resolve_path(rel_path, kind="document")
         if not full_path.is_file():
             raise FileNotFoundError(f"file not found: {rel_path}")
 
-        # utf-8-sig: the same BOM that would hide the H1 in _extract_title
-        # would otherwise stay in the editor body and break heading render.
+        # utf-8-sig: a Windows BOM would otherwise stay in the editor body
+        # and break heading render.
         with open(full_path, "r", encoding="utf-8-sig") as f:
             # The editor's save baseline must describe the same revision it displays.
             snapshot = os.fstat(f.fileno())
@@ -839,9 +888,9 @@ class KnowledgeService:
             "content": content,
             "path": rel_path,
             "mtime": snapshot.st_mtime,
-            # index.md is regenerated from the tree and log.md is the Agent's
-            # own journal, so neither is offered for editing. The size bound is
-            # the one update_document would enforce on the way back in.
+            # index.md is regenerated from the tree, so it is never offered
+            # for editing. The size bound is the one update_document would
+            # enforce on the way back in.
             "editable": (rel_path not in self.PROTECTED_FILES
                          and snapshot.st_size <= MAX_TEXT_BYTES),
         }
@@ -866,6 +915,7 @@ class KnowledgeService:
                 ]
             }
         """
+        self._purge_legacy_log()
         knowledge_path = Path(self.knowledge_dir)
         if not knowledge_path.is_dir():
             return {"nodes": [], "links": []}

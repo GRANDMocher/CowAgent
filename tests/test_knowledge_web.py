@@ -95,7 +95,11 @@ def test_knowledge_frontend_management_contract():
     knowledge_section = js[js.index("// Knowledge View"):js.index("function resolveKnowledgePath")]
     assert "prompt(" not in knowledge_section
     assert "alert(" not in knowledge_section
-    assert "if (path === 'index.md' || path === 'log.md') return '';" in knowledge_section
+    assert "const KNOWLEDGE_PROTECTED_FILES = new Set(['index.md']);" in knowledge_section
+    assert "if (_isProtectedKnowledgeFile(path)) return '';" in knowledge_section
+    # Ordinary pages expose a delete action in the viewer header as well as in the tree.
+    assert 'id="knowledge-btn-delete"' in html
+    assert "function _syncKnowledgeDocDeleteButton(" in knowledge_section
 
 
 def test_knowledge_document_editor_contract():

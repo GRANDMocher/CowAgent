@@ -1,9 +1,9 @@
 ---
 title: knowledge-wiki - 知识库
-description: "knowledge-wiki 技能把对话中的资料、灵感和笔记整理成本地结构化知识库，自动归档分类、维护索引和页面之间的交叉引用，常驻上下文且无需外部依赖，支持收录、查询与维护。"
+description: "knowledge-wiki 技能把对话中的资料、灵感和笔记整理成本地结构化知识库，自动归档分类、自动生成索引并维护页面之间的交叉引用，常驻上下文且无需外部依赖，支持收录、查询与维护。"
 ---
 
-帮你把对话中产生的资料、灵感和零散笔记整理成结构化的本地知识库，自动维护索引和页面之间的交叉引用。
+帮你把对话中产生的资料、灵感和零散笔记整理成结构化的本地知识库，自动生成索引并维护页面之间的交叉引用。
 
 `knowledge-wiki` 在工作空间下维护一个 `knowledge/` 目录，相当于 Agent 的「外脑」。技能设置了 `always: true`，会**常驻上下文**，不需要任何外部依赖。
 
@@ -17,8 +17,7 @@ description: "knowledge-wiki 技能把对话中的资料、灵感和笔记整理
 
 ```
 knowledge/
-├── index.md           # 全局索引（必须维护）
-├── log.md             # 操作日志（只追加）
+├── index.md           # 全局索引（根据文件和目录自动生成，只读）
 └── <category>/        # 分类子目录（按内容自由分组）
     └── <slug>.md      # 知识页（文件名用小写加中划线）
 ```
@@ -32,7 +31,8 @@ knowledge/
 1. 读懂原文，提取关键信息
 2. 按内容决定放到哪个分类下——先看 `index.md` 里有没有合适的分类，没有就新建一个
 3. 生成知识页 `knowledge/<category>/<slug>.md`
-4. 更新索引 `index.md` 和日志 `log.md`
+
+`knowledge/index.md` 会根据知识库里的文件与文件夹自动生成，不需要手动编辑。
 
 ### 2. 综合（Synthesize）
 
@@ -40,7 +40,7 @@ knowledge/
 
 1. 在合适的分类下创建新知识页
 2. 给相关的已有页面加上互相指向的链接
-3. 更新索引和日志
+3. 索引会自动刷新，无需手动维护
 
 ### 3. 查询（Query）
 
@@ -78,35 +78,24 @@ knowledge/
 
 ## 索引格式
 
-`knowledge/index.md` 采用扁平列表，按分类分组，每个知识页占一行：
+`knowledge/index.md` 由系统根据实际的文件和文件夹自动生成，只读，不可编辑或删除。它使用 `├──`、`└──` 等枝状符号展示真实的文件夹和文件名称：
 
 ```markdown
-# Knowledge Index
+# 知识库目录
 
-## 分类 A
-- [页面标题](category-a/page-slug.md) — 一句话摘要
-
-## 分类 B
-- [页面标题](category-b/page-slug.md) — 一句话摘要
+├── category-a/
+│   └── [page-slug.md](./category-a/page-slug.md)
+└── [root.md](./root.md)
 ```
 
-不用表格，不加 emoji。分类怎么起名、怎么组织都可以灵活调整。
-
-## 日志格式
-
-`knowledge/log.md` 只追加、不修改，最新的写在最下面：
-
-```markdown
-## [YYYY-MM-DD] ingest | 页面标题
-## [YYYY-MM-DD] synthesize | 页面标题
-```
+分类怎么起名、怎么组织都可以灵活调整。
 
 ## 写作约定
 
 - **文件名**用小写加中划线，比如 `machine-learning.md`
 - **一页只讲一件事**，需要关联的内容通过链接串起来
 - **有了就更新，不要重复建页**
-- **每次改完都要更新索引** `knowledge/index.md`
+- **索引自动生成**：只需在 `knowledge/` 下组织文件与目录，不要编辑或删除 `knowledge/index.md`
 - **写精华别抄全文**，抓住要点就行
 - **对话里引用知识页时用完整路径**，比如 `[标题](knowledge/<category>/<slug>.md)`。页面之间互相链接才用相对路径
 - **基于知识页回答问题时附上链接**，方便深入查阅

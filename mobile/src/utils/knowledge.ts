@@ -1,8 +1,8 @@
 import {tr, trf} from '../i18n';
 import type {KnowledgeDir, KnowledgeFile, KnowledgeTree} from '../protocol/resources';
 
-/** index.md is regenerated from the tree and log.md is the Agent's journal; the server refuses edits to both. */
-export const PROTECTED_PAGES = ['index.md', 'log.md'];
+/** index.md is regenerated from the tree; the server refuses edits and deletion. */
+export const PROTECTED_PAGES = ['index.md'];
 
 export const isProtectedPage = (path: string) => PROTECTED_PAGES.includes(path);
 

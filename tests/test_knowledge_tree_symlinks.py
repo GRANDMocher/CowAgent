@@ -54,7 +54,7 @@ def test_external_symlink_titles_are_not_exposed_in_graph_or_index(tmp_path):
 
     assert svc.rebuild_index_md() is True
     index_text = (root / "index.md").read_text(encoding="utf-8")
-    assert "[Local doc](./notes/local.md)" in index_text
+    assert "[local.md](./notes/local.md)" in index_text
     assert "secret.md" not in index_text
     assert "Private title" not in index_text
     assert "external" not in index_text
@@ -75,8 +75,8 @@ def test_graph_and_index_skip_hidden_paths_and_md_named_directories(tmp_path):
 
     assert svc.rebuild_index_md() is True
     index_text = (root / "index.md").read_text(encoding="utf-8")
-    assert "[Local doc](./local.md)" in index_text
-    assert "[Nested page](./folder.md/inside.md)" in index_text
+    assert "[local.md](./local.md)" in index_text
+    assert "[inside.md](./folder.md/inside.md)" in index_text
     assert "](./folder.md)" not in index_text
     assert ".obsidian" not in index_text
     assert ".secret.md" not in index_text
@@ -103,7 +103,7 @@ def test_graph_and_index_skip_junction_directories(tmp_path, monkeypatch):
 
     assert svc.rebuild_index_md() is True
     index_text = (root / "index.md").read_text(encoding="utf-8")
-    assert "[Local doc](./local.md)" in index_text
+    assert "[local.md](./local.md)" in index_text
     assert "ext_junction" not in index_text
     assert "Junction secret" not in index_text
 
@@ -129,6 +129,6 @@ def test_symlinked_knowledge_root_stays_readable_while_child_symlinks_are_skippe
 
     assert svc.rebuild_index_md() is True
     index_text = (real / "index.md").read_text(encoding="utf-8")
-    assert "[Page A](./notes/a.md)" in index_text
+    assert "[a.md](./notes/a.md)" in index_text
     assert "leak.md" not in index_text
     assert "Private outside" not in index_text

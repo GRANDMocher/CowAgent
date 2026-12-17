@@ -2000,7 +2000,7 @@ class CowCliPlugin(Plugin):
             rel_root = os.path.relpath(root, knowledge_dir)
             category = rel_root.split(os.sep)[0] if rel_root != "." else "root"
             for f in files:
-                if f.endswith(".md") and f not in ("index.md", "log.md"):
+                if f.endswith(".md") and f != "index.md":
                     total_files += 1
                     total_bytes += os.path.getsize(os.path.join(root, f))
                     cat_count[category] = cat_count.get(category, 0) + 1

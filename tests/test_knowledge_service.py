@@ -246,8 +246,8 @@ def test_update_document_rewrites_and_reindexes(tmp_path):
     assert manager.storage.deleted == ["knowledge/notes/a.md"]
     assert manager.dirty == 1
     assert manager.synced == 1
-    # The H1 is the page's title, so the regenerated index links the new one.
-    assert "[New](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
+    # The regenerated index lists the real file name and links the page.
+    assert "[a.md](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
 
 
 def test_update_document_survives_an_index_that_will_not_open(tmp_path):
@@ -302,7 +302,7 @@ def test_background_reindex_answers_before_the_index_is_touched(tmp_path):
     # Answered with the file written and index.md rebuilt, sync still pending.
     assert result["code"] == 200
     assert page.read_text(encoding="utf-8") == "# New\nBody"
-    assert "[New](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
+    assert "[a.md](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
     assert manager.started.wait(timeout=5)
     assert manager.synced == 0
 
@@ -488,13 +488,59 @@ def test_delete_documents_rebuilds_index(tmp_path):
 
     index = tmp_path / "knowledge/index.md"
     svc.rebuild_index_md()
-    assert "[A](./notes/a.md)" in index.read_text(encoding="utf-8")
+    assert "[a.md](./notes/a.md)" in index.read_text(encoding="utf-8")
 
     svc.dispatch("delete_documents", {"paths": ["notes/a.md"]})
 
     content = index.read_text(encoding="utf-8")
     assert "notes/a.md" not in content
-    assert "[B](./notes/b.md)" in content
+    assert "[b.md](./notes/b.md)" in content
+
+
+def test_index_is_generated_from_folders_and_pages(tmp_path):
+    svc, _ = service(tmp_path)
+    root = tmp_path / "knowledge"
+    (root / "notes" / "deep").mkdir(parents=True)
+    (root / "empty").mkdir()
+    (root / "root.md").write_text("# Root Page\n", encoding="utf-8")
+    (root / "notes" / "a.md").write_text("# Note A\n", encoding="utf-8")
+    (root / "notes" / "deep" / "b.md").write_text("# Deep B\n", encoding="utf-8")
+
+    assert svc.rebuild_index_md() is True
+    content = (root / "index.md").read_text(encoding="utf-8")
+    normalized = content.replace("\u00a0", " ")
+    assert normalized == (
+        "# 知识库目录\n\n"
+        "├── empty/\n"
+        "├── notes/\n"
+        "│   ├── [a.md](./notes/a.md)\n"
+        "│   └── deep/\n"
+        "│       └── [b.md](./notes/deep/b.md)\n"
+        "└── [root.md](./root.md)\n"
+    )
+
+    # Direct filesystem changes are picked up when the index is rebuilt.
+    (root / "new-folder").mkdir()
+    (root / "notes" / "a.md").write_text("# Renamed A\n", encoding="utf-8")
+    svc.rebuild_index_md()
+    content = (root / "index.md").read_text(encoding="utf-8").replace("\u00a0", " ")
+    assert "├── new-folder/\n" in content
+    assert "[a.md](./notes/a.md)" in content
+    assert "Renamed A" not in content
+
+
+def test_retired_operation_log_is_removed_and_refused(tmp_path):
+    svc, _ = service(tmp_path)
+    root = tmp_path / "knowledge"
+    legacy = root / "log.md"
+    legacy.write_text("# Log\n", encoding="utf-8")
+
+    svc.list_tree()
+
+    assert not legacy.exists()
+    created = svc.dispatch("create_document", {"path": "log.md", "content": "# Log\n"})
+    assert created["code"] == 403
+    assert not legacy.exists()
 
 
 def test_index_summaries_survive_rebuild(tmp_path):
@@ -511,10 +557,10 @@ def test_index_summaries_survive_rebuild(tmp_path):
     svc.dispatch("create_document", {"path": "notes/b.md", "content": "# B\n"})
 
     content = index.read_text(encoding="utf-8")
-    assert "[A](./notes/a.md) — what A is about" in content
-    assert "[B](./notes/b.md)" in content
+    assert "[a.md](./notes/a.md) — what A is about" in content
+    assert "[b.md](./notes/b.md)" in content
     # Documents that never had a summary keep the plain one-line form.
-    assert "[B](./notes/b.md) —" not in content
+    assert "[b.md](./notes/b.md) —" not in content
 
 
 def test_encoded_paths_keep_their_summary_across_rebuild(tmp_path):
@@ -542,11 +588,11 @@ def test_rename_and_move_rebuild_index(tmp_path):
 
     svc.dispatch("rename_category", {"path": "old", "new_path": "new"})
     content = index.read_text(encoding="utf-8")
-    assert "## new" in content and "old/" not in content
+    assert "[a.md](./new/a.md)" in content and "old/" not in content
 
     svc.dispatch("move_documents", {"paths": ["new/a.md"], "target_category": "notes"})
     content = index.read_text(encoding="utf-8")
-    assert "[A](./notes/a.md)" in content
+    assert "[a.md](./notes/a.md)" in content
     assert "new/a.md" not in content
 
 
@@ -572,7 +618,7 @@ def test_delete_batch_with_rejected_path_deletes_nothing(tmp_path):
         assert result["code"] == 403
 
     assert (tmp_path / "knowledge/notes/a.md").exists()
-    assert "[A](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
+    assert "[a.md](./notes/a.md)" in (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
     assert manager.storage.deleted == []
 
 
@@ -608,8 +654,8 @@ def test_move_failing_mid_batch_still_rebuilds_index(tmp_path):
 
     assert result["code"] == 500
     content = (tmp_path / "knowledge/index.md").read_text(encoding="utf-8")
-    assert "[A](./dst/a.md)" in content and "src/a.md" not in content
-    assert "[B](./src/b.md)" in content
+    assert "[a.md](./dst/a.md)" in content and "src/a.md" not in content
+    assert "[b.md](./src/b.md)" in content
     assert manager.storage.deleted == ["knowledge/src/a.md"]
 
 
@@ -631,8 +677,8 @@ def test_summaries_follow_moved_and_renamed_documents(tmp_path):
     svc.dispatch("rename_category", {"path": "old", "new_path": "new"})
 
     content = index.read_text(encoding="utf-8")
-    assert "[A](./notes/a.md) — about A" in content
-    assert "[B](./new/b.md) — about B" in content
+    assert "[a.md](./notes/a.md) — about A" in content
+    assert "[b.md](./new/b.md) — about B" in content
 
 
 def test_double_hyphen_summary_separator(tmp_path):
@@ -643,7 +689,7 @@ def test_double_hyphen_summary_separator(tmp_path):
 
     svc.rebuild_index_md()
 
-    assert "- [A](./a.md) — about A\n" in index.read_text(encoding="utf-8")
+    assert "└── [a.md](./a.md) — about A\n" in index.read_text(encoding="utf-8")
 
 
 def test_build_graph_resolves_encoded_and_anchored_links(tmp_path):
@@ -802,11 +848,9 @@ def test_listing_reuses_cached_titles_until_a_page_changes(tmp_path):
 def test_rebuild_index_keeps_an_h1_hidden_by_a_utf8_bom(tmp_path):
     """A Windows-saved page starts with a UTF-8 BOM.
 
-    list_tree already strips it (via _page_meta) so the tree shows the H1.
-    rebuild_index_md used a different reader that left the BOM in place, so
-    the heading no longer started with "# " and the index fell back to the
-    file stem. The console editor's read_file path had the same gap: the
-    BOM stayed in the body, so the H1 did not render as a heading.
+    list_tree strips it (via _page_meta) so the tree shows the H1, and the
+    console editor's read_file path does too so the body keeps its heading.
+    The generated index always lists the real file name.
     """
     svc, _ = service(tmp_path)
     root = tmp_path / "knowledge"
@@ -818,8 +862,7 @@ def test_rebuild_index_keeps_an_h1_hidden_by_a_utf8_bom(tmp_path):
 
     svc.rebuild_index_md()
     index = (root / "index.md").read_text(encoding="utf-8")
-    assert "[Release Plan](./notes/plan.md)" in index
-    assert "[plan](./notes/plan.md)" not in index
+    assert "[plan.md](./notes/plan.md)" in index
 
     page = svc.read_file("notes/plan.md")
     assert page["content"].startswith("# Release Plan\n")

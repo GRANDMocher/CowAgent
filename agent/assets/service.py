@@ -374,7 +374,9 @@ class AssetService:
             if prefix is None or not (workspace / "knowledge").is_dir():
                 continue
             try:
-                KnowledgeService(str(workspace)).rebuild_index_md()
+                KnowledgeService(
+                    str(workspace), knowledge_dir=str(workspace / "knowledge")
+                ).rebuild_index_md()
             except Exception as e:
                 logger.warning(f"[Assets] Could not rebuild {path}: {e}")
         self.kick()

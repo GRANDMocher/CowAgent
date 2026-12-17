@@ -57,6 +57,30 @@ def _system_workspace_service(agent_id: str = None, rel_path: str = None):
     return WorkspaceService(root)
 
 
+def _is_knowledge_index_path(path: str) -> bool:
+    """Whether ``path`` is the auto-generated knowledge index.md.
+
+    The index is generated from the knowledge tree and is read-only in the web
+    app: neither the knowledge endpoints nor the generic workspace editor may
+    write or delete it.
+    """
+    try:
+        target = os.path.realpath(os.path.expanduser(str(path)))
+    except Exception:
+        return False
+    # The global knowledge base lives under the shared state root.
+    try:
+        from common.state_dir import knowledge_dir
+        if target == os.path.realpath(str(knowledge_dir() / "index.md")):
+            return True
+    except Exception:
+        pass
+    # Also protect a workspace-local knowledge/index.md (single-Agent layout or
+    # an older per-Agent knowledge folder) even when state_dir cannot resolve.
+    normalized = os.path.normcase(target.replace("\\", "/"))
+    return normalized.endswith(os.path.normcase("knowledge/index.md"))
+
+
 def _decorate_entry(svc, entry: dict) -> dict:
     """Attach the URLs the frontend needs to preview or download an entry."""
     if entry.get("is_dir"):
@@ -65,6 +89,8 @@ def _decorate_entry(svc, entry: dict) -> dict:
     entry["abs_path"] = abs_path
     entry["raw_url"] = f"/api/file?path={quote(abs_path)}"
     entry["preview_url"] = _build_preview_url(abs_path)
+    if _is_knowledge_index_path(abs_path):
+        entry["editable"] = False
     return entry
 
 
@@ -156,6 +182,8 @@ class WorkspaceResolveHandler:
             if not entry["is_dir"]:
                 entry["raw_url"] = f"/api/file?path={quote(entry['abs_path'])}"
                 entry["preview_url"] = _build_preview_url(entry["abs_path"])
+                if _is_knowledge_index_path(entry["abs_path"]):
+                    entry["editable"] = False
             return json.dumps({"status": "success", "file": entry}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
             return json.dumps({"status": "error", "message": str(e)})
@@ -244,7 +272,10 @@ class WorkspaceReadHandler:
             if not raw_path:
                 return json.dumps({"status": "error", "message": "path is required"})
             svc, rel = _editable_target(raw_path, params.session or None, params.agent or params.agent_id or None)
-            return json.dumps({"status": "success", **svc.read_text(rel)}, ensure_ascii=False)
+            result = svc.read_text(rel)
+            if _is_knowledge_index_path(svc.resolve(rel)):
+                result["editable"] = False
+            return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
@@ -283,6 +314,11 @@ class WorkspaceWriteHandler:
 
             agent_id = body.get("agent") or body.get("agent_id") or None
             svc, rel = _editable_target(raw_path, body.get("session") or None, agent_id)
+            if _is_knowledge_index_path(svc.resolve(rel)):
+                return json.dumps({
+                    "status": "error",
+                    "message": "protected knowledge file: index.md",
+                }, ensure_ascii=False)
             try:
                 result = svc.write_text(rel, content, expected_mtime=body.get("expected_mtime"))
             except WorkspaceConflictError as e:

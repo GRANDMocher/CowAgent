@@ -586,13 +586,18 @@ def _build_memory_section(
 
 
 # index.md grows by a line per knowledge page and is re-sent on every turn.
-# Past _INDEX_FULL_CHARS only the entry titles are injected, and past
-# _INDEX_MAX_CHARS the list is cut; the pages stay reachable through read and
-# memory_search, and the prompt says so.
+# Past _INDEX_FULL_CHARS only the file entries are injected (summaries are
+# dropped but the branch tree is kept), and past _INDEX_MAX_CHARS the list is
+# cut; the pages stay reachable through read and memory_search, and the prompt
+# says so.
 _INDEX_FULL_CHARS = 8000
 _INDEX_MAX_CHARS = 20000
-# Titles come from each page's H1 and may contain brackets ("[WIP] Plan").
-_INDEX_ENTRY_RE = re.compile(r"^\s*[-*]\s+\[.*?\]\([^)]*\)")
+# File entries may be legacy "- [Title](path)" lines or generated tree lines
+# like "│   ├── [name.md](./path)". Titles may contain brackets ("[WIP] Plan").
+_INDEX_ENTRY_RE = re.compile(
+    r"^(\s*(?:[-*]\s+|(?:[│├└─]\s*)+))\[.*?\]\([^)]*\)"
+)
+_INDEX_BRANCH_RE = re.compile(r"^\s*[│├└─]")
 
 
 def _compact_knowledge_index(content: str) -> Tuple[str, int, bool]:
@@ -607,8 +612,11 @@ def _compact_knowledge_index(content: str) -> Tuple[str, int, bool]:
     for line in content.split("\n"):
         entry = _INDEX_ENTRY_RE.match(line)
         if entry:
-            line = entry.group(0).strip()
-        elif not line.lstrip().startswith("#"):
+            # Keep the leading branch prefix, drop the summary suffix.
+            line = entry.group(0).rstrip()
+        elif _INDEX_BRANCH_RE.match(line) or line.lstrip().startswith("#"):
+            line = line.rstrip()
+        else:
             continue
         if full or size + len(line) + 1 > _INDEX_MAX_CHARS:
             full = True
@@ -632,6 +640,16 @@ def _build_knowledge_section(
     # its own) still gets the shared index injected, not an empty local one.
     from common import state_dir
     knowledge_root = str(state_dir.knowledge_dir(base=workspace_dir))
+    # Keep the index current when pages or folders were written directly by
+    # tools. A base with only a hand-written index and no pages is left alone
+    # so callers can still inject an externally supplied index.
+    try:
+        from agent.knowledge.service import KnowledgeService
+        service = KnowledgeService(workspace_dir, knowledge_dir=knowledge_root)
+        if service.has_indexable_content():
+            service.rebuild_index_md()
+    except Exception:
+        pass
     index_path = os.path.join(knowledge_root, "index.md")
     if not os.path.exists(index_path):
         return []
@@ -661,7 +679,7 @@ def _build_knowledge_section(
             f"3. **The conversation involves an important entity** (person / company / project) → create or update `{kb}/entities/<name>.md`",
             f"4. **A technical concept / methodology is discussed** → organize it into `{kb}/concepts/<topic>.md`",
             "",
-            f"After writing any knowledge page, you **must update** `{kb}/index.md` with a new index line in sync.",
+            f"`{kb}/index.md` is generated automatically from the actual files and folders — don't edit or maintain it manually.",
             "For detailed page format and conventions, read the SKILL.md of the `knowledge-wiki` skill.",
             "",
             "⚠️ Don't ask \"should I save this to the knowledge base?\" — if a case above matches, just write it. This is instinctive.",
@@ -682,7 +700,7 @@ def _build_knowledge_section(
             f"3. **对话涉及重要实体**（人物/公司/项目）→ 创建或更新 `{kb}/entities/<name>.md`",
             f"4. **讨论了技术概念/方法论** → 整理为 `{kb}/concepts/<topic>.md`",
             "",
-            f"每次写入知识页面后，**必须同步更新** `{kb}/index.md` 添加一行索引。",
+            f"`{kb}/index.md` 会根据知识库中实际的文件和文件夹自动生成，不需要手动编辑或维护。",
             "详细的页面格式和操作规范，请读取技能 `knowledge-wiki` 的 SKILL.md。",
             "",
             "⚠️ 不要问「要不要存到知识库」——符合上述场景就直接写入，这是你的本能行为。",
@@ -698,11 +716,11 @@ def _build_knowledge_section(
         if compacted:
             if language == "en":
                 more = f", {omitted} more entries are not listed" if omitted else ""
-                note = (f"The index is large, so only titles are listed here{more}. "
+                note = (f"The index is large, so only the directory structure and file names are listed here{more}. "
                         f"`read` `{kb}/index.md` for the full index, or use `memory_search`.")
             else:
                 more = f"，另有 {omitted} 条未列出" if omitted else ""
-                note = (f"索引较大，此处只列出标题{more}。"
+                note = (f"索引较大，此处只列出目录结构与文件名{more}。"
                         f"完整索引请 `read` `{kb}/index.md` 查看，或用 `memory_search` 检索。")
             lines.extend([note, ""])
         lines.extend([index_text, ""])

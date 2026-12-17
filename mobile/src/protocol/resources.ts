@@ -294,14 +294,14 @@ export interface KnowledgeTree {
   /** Missing while the knowledge directory doesn't exist yet. */
   root_files?: KnowledgeFile[];
   tree: KnowledgeDir[];
-  /** Root files (index.md, log.md) are not counted. */
+  /** Root files (index.md) are not counted. */
   stats?: {pages: number; size: number};
   enabled?: boolean;
   /** Where the base sits in the version history, '' when it is not kept there. */
   history_dir?: string;
 }
 
-/** `GET /api/knowledge/read`. index.md and log.md come back with `editable: false`. */
+/** `GET /api/knowledge/read`. index.md comes back with `editable: false`. */
 export interface KnowledgeDoc {
   path: string;
   content: string;

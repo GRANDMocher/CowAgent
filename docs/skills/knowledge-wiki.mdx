@@ -1,6 +1,6 @@
 ---
 title: knowledge-wiki
-description: "The knowledge-wiki skill turns shared material, ideas and notes into a local structured knowledge base, filing pages and maintaining an index and cross-links. Always loaded, no dependencies."
+description: "The knowledge-wiki skill turns shared material, ideas and notes into a local structured knowledge base, filing pages and an auto-generated index with cross-links. Always loaded, no dependencies."
 ---
 
 Organises notes, insights, and reference materials from your conversations into a structured local knowledge base, automatically maintaining an index and cross-references between pages.
@@ -17,8 +17,7 @@ Organises notes, insights, and reference materials from your conversations into 
 
 ```
 knowledge/
-├── index.md           # Global index (must be maintained)
-├── log.md             # Operation log (append-only)
+├── index.md           # Global index (auto-generated from files and folders, read-only)
 └── <category>/        # Category subdirectories (grouped by content)
     └── <slug>.md      # Knowledge page (lowercase-hyphenated filename)
 ```
@@ -32,7 +31,8 @@ When you share some material, the Agent will:
 1. Read and understand the original content, extracting key information
 2. Decide which category it belongs to — check `index.md` first; create a new category if none fits
 3. Generate a knowledge page at `knowledge/<category>/<slug>.md`
-4. Update the index `index.md` and the log `log.md`
+
+`knowledge/index.md` is generated automatically from the files and folders — do not edit it manually.
 
 ### 2. Synthesise
 
@@ -40,7 +40,7 @@ When a conversation produces new conclusions or insights:
 
 1. Create a new knowledge page under an appropriate category
 2. Add cross-links to and from related existing pages
-3. Update the index and log
+3. The index refreshes automatically; no manual maintenance needed
 
 ### 3. Query
 
@@ -78,35 +78,24 @@ Body content. Link between pages using relative paths:
 
 ## Index Format
 
-`knowledge/index.md` uses a flat list grouped by category, one knowledge page per line:
+`knowledge/index.md` is generated automatically from the real files and folders and is read-only. It uses branch symbols (`├──`, `└──`) to show the actual folder and file names:
 
 ```markdown
-# Knowledge Index
+# 知识库目录
 
-## Category A
-- [Page Title](category-a/page-slug.md) — one-line summary
-
-## Category B
-- [Page Title](category-b/page-slug.md) — one-line summary
+├── category-a/
+│   └── [page-slug.md](./category-a/page-slug.md)
+└── [root.md](./root.md)
 ```
 
-No tables, no emojis. Category names and organisation can be adjusted freely.
-
-## Log Format
-
-`knowledge/log.md` is append-only — newest entries go at the bottom:
-
-```markdown
-## [YYYY-MM-DD] ingest | Page Title
-## [YYYY-MM-DD] synthesize | Page Title
-```
+Category names and organisation can be adjusted freely.
 
 ## Writing Guidelines
 
 - **Filenames**: lowercase with hyphens, e.g. `machine-learning.md`
 - **One topic per page** — link related content across pages
 - **Update, don't duplicate** — if a page already exists, update it rather than creating a new one
-- **Always update the index** `knowledge/index.md` after any change
+- **Index is automatic**: organize pages under `knowledge/`; never edit or delete `knowledge/index.md`
 - **Distill, don't copy** — capture the key points, not the entire source
 - **Use full paths when referencing knowledge pages in conversations**, e.g. `[Title](knowledge/<category>/<slug>.md)`. Use relative paths only for inter-page links
 - **Include links when answering questions based on knowledge pages** so users can dig deeper

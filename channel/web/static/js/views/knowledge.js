@@ -41,11 +41,27 @@ const knowledgeEditor = createDocEditor({
     read: (doc) => knowledgeReadDoc(doc.path),
     write: (doc, content, mtime) => knowledgeWriteDoc(doc, content, mtime),
     render: (doc) => renderKnowledgeDoc(doc),
-    // index.md and log.md are maintained by the Agent, and a page too large to
-    // write back is refused up front rather than at save time.
+    // index.md is generated from the tree, and a page too large to write back
+    // is refused up front rather than at save time.
     canEdit: (doc) => doc.editable,
-    onState: (state) => docRenderTitle('knowledge-viewer-title', knowledgeEditor.current()?.title, state),
+    onState: (state) => {
+        docRenderTitle('knowledge-viewer-title', knowledgeEditor.current()?.title, state);
+        _syncKnowledgeDocDeleteButton();
+    },
 });
+
+// Only index.md is system-owned; every ordinary knowledge page can be deleted.
+const KNOWLEDGE_PROTECTED_FILES = new Set(['index.md']);
+const _isProtectedKnowledgeFile = (path) => KNOWLEDGE_PROTECTED_FILES.has(path);
+
+/** Show the viewer's delete action only for an ordinary, non-editing page. */
+function _syncKnowledgeDocDeleteButton() {
+    const button = document.getElementById('knowledge-btn-delete');
+    if (!button) return;
+    const path = knowledgeEditor.current()?.path;
+    button.classList.toggle('hidden',
+        !path || _isProtectedKnowledgeFile(path) || knowledgeEditor.isEditing());
+}
 
 /** Read one knowledge page's raw Markdown. Throws so the editor can report it. */
 async function knowledgeReadDoc(path) {
@@ -199,6 +215,7 @@ function _resetKnowledgeDocument() {
     _knowledgeDocumentRequest = null;
     _knowledgeCurrentFile = null;
     knowledgeEditor.forget();
+    _syncKnowledgeDocDeleteButton();
     document.getElementById('knowledge-sidebar').classList.remove('hidden');
     document.getElementById('knowledge-content-placeholder').classList.toggle('hidden', window.innerWidth < 768);
     document.getElementById('knowledge-content-viewer').classList.add('hidden');
@@ -454,7 +471,7 @@ function _knowledgeActionButton(icon, title, handler) {
 }
 
 function _knowledgeFileActions(path) {
-    if (path === 'index.md' || path === 'log.md') return '';
+    if (_isProtectedKnowledgeFile(path)) return '';
     const value = escapeHtml(JSON.stringify(path)).replace(/"/g, '&quot;');
     return `<span class="knowledge-actions">${_knowledgeActionButton('fa-arrow-right-arrow-left', '移动', `moveKnowledgeDocument(${value})`)}${_knowledgeActionButton('fa-trash', '删除', `deleteKnowledgeDocument(${value})`)}</span>`;
 }

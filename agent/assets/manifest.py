@@ -27,7 +27,7 @@ _SKIP_SUFFIXES = (".pyc", ".tmp", ".swp", ".lock")
 _AGENT_ID = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 
 # Notes that only ever grow: a conflict in one of these keeps both sides.
-_GROWING = re.compile(r"^(agents/[^/]+/)?(MEMORY\.md|memory/.+\.md|knowledge/log\.md)$")
+_GROWING = re.compile(r"^(agents/[^/]+/)?(MEMORY\.md|memory/.+\.md)$")
 # Files the system generates from others: a merge keeps both sides, then
 # generates the file again from what is there.
 _REGENERATED = re.compile(r"^(?P<workspace>agents/[^/]+/)?knowledge/index\.md$")
