@@ -5,7 +5,7 @@
 // =====================================================================
 // 新项目弹窗（会话面板 / 输入框的“新项目”入口）
 // =====================================================================
-let _npState = { agentId: '', projectDir: '', projectName: '', recents: [], projectsRoot: '' };
+let _npState = { projectDir: '', projectName: '', recents: [], projectsRoot: '' };
 
 function _npProjectName(path) {
     return String(path || '').split(/[\\/]/).filter(Boolean).pop() || String(path || '');
@@ -15,14 +15,8 @@ function openNewProjectModal(event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
     const modal = document.getElementById('new-project-modal');
     if (!modal) { newChat(true); return; }
-    const agents = enabledAgents();
-    if (!agents.length) { newChat(true); return; }
-    const preferred = agents.some(a => a.id === activeAgentId)
-        ? activeAgentId
-        : (agents.some(a => a.id === defaultAgentId) ? defaultAgentId : agents[0].id);
     const current = _wsSelState.current;
     _npState = {
-        agentId: preferred,
         projectDir: current ? current.path : '',
         projectName: current ? current.name : '',
         recents: Array.isArray(_wsSelState.recents) ? _wsSelState.recents.slice() : [],
@@ -78,24 +72,6 @@ function renderNewProjectModal() {
             </button>`;
         }).join('');
     }
-    const agentsEl = document.getElementById('new-project-agents');
-    if (agentsEl) {
-        agentsEl.innerHTML = enabledAgents().map(agent => {
-            const on = agent.id === _npState.agentId;
-            return `<button type="button" class="team-chat-row${on ? ' on' : ''}" onclick="npSelectAgent('${escapeHtml(agent.id)}')">
-                ${agentAvatarHTML(agent, 28)}
-                <span class="team-chat-name">${escapeHtml(agent.name)}</span>
-                <span class="team-chat-check"><i class="fas ${on ? 'fa-circle-check' : 'fa-circle'}"></i></span>
-            </button>`;
-        }).join('');
-    }
-}
-
-function npSelectAgent(agentId) {
-    _npState.agentId = agentId;
-    const status = document.getElementById('new-project-status');
-    if (status) status.textContent = '';
-    renderNewProjectModal();
 }
 
 function npSelectRecent(path) {
@@ -172,6 +148,17 @@ async function _bindProjectToSession(sid, agentId, projectDir) {
             : { path: projectDir, name: _npProjectName(projectDir) };
         _renderSessionList();
     }
+    // 新建对话绑定项目后展开该项目的下拉栏，让刚创建的对话直接可见。
+    const expandPath = data.current ? data.current.path : projectDir;
+    if (typeof expandProjectGroup === 'function') expandProjectGroup(expandPath);
+    // 会话列表刷新是异步的，若刚创建的会话还没来得及进入列表则补一条占位，
+    // 避免项目下拉栏里暂时显示“暂无对话”。
+    if (typeof _addOptimisticSessionItem === 'function'
+        && !_sessionItems.some(s => s.session_id === sid)) {
+        _addOptimisticSessionItem(sid);
+    } else if (entry) {
+        _renderSessionList();
+    }
     return true;
 }
 
@@ -182,27 +169,39 @@ async function submitNewProject() {
         if (status) status.textContent = t('new_project_folder_required');
         return;
     }
-    if (!_npState.agentId || !enabledAgents().some(a => a.id === _npState.agentId)) {
-        if (status) status.textContent = t('new_project_agent_required');
+    try {
+        const res = await fetch('/api/projects/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: _npState.projectDir }),
+        });
+        const data = await res.json();
+        if (data.status !== 'success') {
+            if (status) status.textContent = data.message || 'failed';
+            return;
+        }
+    } catch (e) {
+        if (status) status.textContent = String(e.message || e);
         return;
     }
-    const projectDir = _npState.projectDir;
-    const agentId = _npState.agentId;
     closeNewProjectModal();
-    if (agentId !== activeAgentId) {
-        activeAgentId = agentId;
-        localStorage.setItem('cow_active_agent', activeAgentId);
-        renderComposerIdentity();
-    }
-    newChat(true);
-    const sid = sessionId;
-    const aid = activeAgentId;
-    await _bindProjectToSession(sid, aid, projectDir);
+    // 只登记项目，不自动创建对话；对话由项目下拉栏右侧的“新建对话”创建。
+    loadSessionList();
+    if (typeof refreshWorkspaceSelector === 'function') refreshWorkspaceSelector();
 }
 
-function openAgentCreateFromNewProject() {
-    closeNewProjectModal();
-    openAgentCreateFromModal();
+// 在指定项目下新建对话（项目下拉栏右侧的“新建对话”按钮）。
+// 沿用当前智能体，不弹出选择；默认空间只新建对话，不绑定项目。
+async function newChatInProject(projectPath, isProject) {
+    const prevSid = sessionId;
+    newChat(true);
+    // 未保存编辑确认被取消时不会切换会话，此时不要改动原会话的项目绑定。
+    if (sessionId === prevSid) return;
+    const sid = sessionId;
+    const aid = activeAgentId;
+    if (isProject && projectPath) {
+        await _bindProjectToSession(sid, aid, projectPath);
+    }
 }
 
 // =====================================================================
@@ -212,13 +211,6 @@ function openAgentCreateFromNewProject() {
 // The first checked Agent owns the conversation; the rest are invited as guests.
 let _teamChatPicks = [];
 let _teamChatProjectDir = '';
-
-function openTeamChatFromNewProject() {
-    const owner = _npState.agentId;
-    _teamChatProjectDir = _npState.projectDir || '';
-    closeNewProjectModal();
-    openTeamChatModal(owner);
-}
 
 function openTeamChatModal(ownerId) {
     const preferred = ownerId || activeAgentId || defaultAgentId;

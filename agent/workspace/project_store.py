@@ -227,6 +227,26 @@ def _touch_recent(data: Dict, real_path: str) -> None:
     data["recents"] = recents[:MAX_RECENTS]
 
 
+def register_project(path: str) -> str:
+    """Remember an existing folder as a project without binding any session.
+
+    The sidebar project list is built from recents/meta/order/bindings, so
+    touching recents is enough to make a project created or opened from the
+    "new project" dialog show up before it has any conversation. Returns the
+    normalized absolute path.
+    """
+    if not path:
+        raise ValueError("path is required")
+    real = _normalize(path)
+    if not os.path.isdir(real):
+        raise FileNotFoundError(f"Not a directory: {path}")
+    with _lock:
+        data = _load()
+        _touch_recent(data, real)
+        _save(data)
+    return real
+
+
 def _display_name(data: Dict, path: str) -> str:
     """The user-facing name for a project path: rename override, else basename."""
     meta = data.get("meta") or {}
@@ -256,6 +276,37 @@ def list_recents() -> List[Dict]:
             if path and os.path.isdir(path):
                 out.append({"path": path, "name": _display_name(data, path)})
     return out
+
+
+def list_projects() -> List[Dict]:
+    """Every known project directory that still exists, with display names.
+
+    Covers projects that currently have sessions as well as ones the user
+    created or opened but has not added a conversation to yet, so the sidebar
+    project list does not lose a project just because its chats were deleted.
+    Recents order comes first; older records follow.
+    """
+    with _lock:
+        data = _load()
+    paths: List[str] = []
+
+    def _add(raw) -> None:
+        if not isinstance(raw, str) or not raw:
+            return
+        real = _normalize(raw)
+        if real not in paths and os.path.isdir(real):
+            paths.append(real)
+
+    for r in data.get("recents") or []:
+        _add(r.get("path") if isinstance(r, dict) else r)
+    for key in (data.get("meta") or {}):
+        _add(key)
+    for key in (data.get("order") or []):
+        if key != DEFAULT_SPACE_KEY:
+            _add(key)
+    for entry in (data.get("sessions") or {}).values():
+        _add(entry.get("path") if isinstance(entry, dict) else entry)
+    return [{"path": path, "name": _display_name(data, path)} for path in paths]
 
 
 def rename_project(path: str, display_name: str) -> str:

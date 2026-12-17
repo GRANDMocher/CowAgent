@@ -319,7 +319,11 @@ def _project_state(session_id: str, agent_id: str = None) -> dict:
     default_workspace = state_root_str(RuntimeIdentity(agent_id=agent_id))
     return {
         "current": (
-            {"path": current, "name": os.path.basename(current) or current}
+            {
+                "path": current,
+                "name": project_store.display_name_for(current)
+                or os.path.basename(current) or current,
+            }
             if current else None
         ),
         "default_workspace": default_workspace,
@@ -410,6 +414,35 @@ class ProjectCreateHandler:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
             logger.error(f"[WebChannel] Project create error: {e}")
+            return json.dumps({"status": "error", "message": str(e)})
+
+
+class ProjectRegisterHandler:
+    """Register an existing folder as a project without creating a session.
+
+    Used by the "new project" dialog, which only adds the project to the list;
+    conversations are created separately from a project row.
+    """
+
+    def POST(self):
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            from agent.workspace import project_store
+            body = json.loads(web.data() or b"{}")
+            path = (body.get("path") or "").strip()
+            if not path:
+                return json.dumps({"status": "error", "message": "path is required"})
+            real = project_store.register_project(path)
+            return json.dumps({
+                "status": "success",
+                "path": real,
+                "recents": project_store.list_recents(),
+            }, ensure_ascii=False)
+        except (ValueError, FileNotFoundError) as e:
+            return json.dumps({"status": "error", "message": str(e)})
+        except Exception as e:
+            logger.error(f"[WebChannel] Project register error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
 

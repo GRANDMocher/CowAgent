@@ -55,7 +55,7 @@ def store(tmp_path):
 
 
 @contextmanager
-def _endpoint(store, **query):
+def _endpoint(store, projects=None, known_projects=None, **query):
     from channel.web.api import sessions as sessions_api
 
     params = types.SimpleNamespace(
@@ -69,9 +69,12 @@ def _endpoint(store, **query):
          patch.object(sessions_api.web, "header", lambda *a, **k: None), \
          patch.object(sessions_api.web, "input", lambda **kwargs: params), \
          patch("agent.memory.get_conversation_store", lambda *a, **k: store), \
-         patch("agent.workspace.project_store.get_project_map", lambda *a, **k: PROJECTS), \
+         patch("agent.workspace.project_store.get_project_map",
+               lambda *a, **k: PROJECTS if projects is None else projects), \
          patch("agent.workspace.project_store.display_name_for", os.path.basename), \
          patch("agent.workspace.project_store.get_order", lambda: []), \
+         patch("agent.workspace.project_store.list_projects",
+               lambda: list(known_projects or [])), \
          patch("agent.workspace.session_prefs.members_index", lambda: {}), \
          patch("agent.registry.get_agent_registry") as registry:
         registry.return_value.list.return_value = [profile]
@@ -88,6 +91,18 @@ def test_every_space_is_reported_with_its_true_count(store):
     assert len(response["sessions"]) == 2
     names = {space["key"]: space["name"] for space in response["spaces"]}
     assert names["/work/alpha"] == "alpha" and names[DEFAULT] == ""
+
+
+def test_a_single_space_still_reports_the_project_list_shape(store):
+    """项目列表第一级始终是项目名：即使只有一个项目，也不退回按时间分组。"""
+    one_project = {f"s{i}": "/work/alpha" for i in range(6)}
+    known = [{"path": "/work/alpha", "name": "alpha"}, {"path": "/work/gamma", "name": "gamma"}]
+    with _endpoint(store, projects=one_project, known_projects=known) as get:
+        response = get()
+
+    assert response["group_mode"] == "project"
+    assert response["space_count"] == 1
+    assert response["projects"] == known
 
 
 def test_one_space_pages_on_its_own(store):
@@ -115,3 +130,48 @@ def test_births_list_every_session_of_the_channel(store):
     births = dict(store.list_session_births(channel_type="web"))
     assert sorted(births) == [f"s{i}" for i in range(6)]
     assert all(births.values())
+
+
+def test_list_projects_includes_projects_without_sessions(tmp_path, monkeypatch):
+    from agent.workspace import project_store
+
+    recents = tmp_path / "recents"
+    empty = tmp_path / "empty-project"
+    recents.mkdir()
+    empty.mkdir()
+    missing = tmp_path / "missing"
+    store_file = tmp_path / "projects.json"
+    store_file.write_text(json.dumps({
+        "sessions": {},
+        "recents": [{"path": str(recents), "name": "recents", "ts": 1}],
+        "meta": {str(empty): {"display_name": "空项目"}},
+        "order": [str(missing)],
+    }), encoding="utf-8")
+    monkeypatch.setattr(project_store, "_store_file", lambda: str(store_file))
+
+    projects = project_store.list_projects()
+    assert projects == [
+        {"path": os.path.realpath(str(recents)), "name": "recents"},
+        {"path": os.path.realpath(str(empty)), "name": "空项目"},
+    ]
+    assert project_store.rename_project(str(empty), "重命名") == "重命名"
+    assert project_store.rename_project(str(empty), "") == "empty-project"
+
+
+def test_register_project_adds_existing_folder_without_binding_a_session(tmp_path, monkeypatch):
+    """新项目流程只登记项目：出现在项目清单里，但不占用任何会话绑定。"""
+    from agent.workspace import project_store
+
+    folder = tmp_path / "fresh-project"
+    folder.mkdir()
+    store_file = tmp_path / "projects.json"
+    monkeypatch.setattr(project_store, "_store_file", lambda: str(store_file))
+
+    real = project_store.register_project(str(folder))
+    assert real == os.path.realpath(str(folder))
+    assert project_store.list_projects() == [{"path": real, "name": "fresh-project"}]
+    # 没有写入任何会话绑定。
+    assert project_store.get_project_map("default") == {}
+
+    with pytest.raises(FileNotFoundError):
+        project_store.register_project(str(tmp_path / "missing"))

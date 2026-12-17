@@ -1,11 +1,11 @@
-        <!-- 新项目弹窗：选择项目文件夹 + 智能体后创建会话 -->
+        <!-- 新项目弹窗：只选择/新建项目文件夹并登记项目，不创建对话 -->
         <div id="new-project-modal" class="agent-modal hidden"
              onclick="if(event.target===this) closeNewProjectModal()">
             <div class="agent-modal-card agent-modal-card-wide" role="dialog" aria-modal="true"
                  aria-labelledby="new-project-title">
                 <h3 id="new-project-title" class="agent-modal-title" data-i18n="new_project">新项目</h3>
                 <div class="agent-modal-body">
-                    <p class="agent-field-hint mb-3" data-i18n="new_project_hint">选择项目文件夹和智能体，开始一个新项目。</p>
+                    <p class="agent-field-hint mb-3" data-i18n="new_project_hint">选择项目文件夹，创建新项目。</p>
 
                     <!-- 项目文件夹 -->
                     <div class="agent-field">
@@ -34,25 +34,6 @@
                         </div>
                     </div>
 
-                    <!-- 智能体 -->
-                    <div class="agent-field">
-                        <div class="team-chat-list-head">
-                            <label class="agent-field-label m-0" data-i18n="new_project_agent">智能体</label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" class="agent-btn agent-btn-text agent-btn-sm"
-                                        onclick="openTeamChatFromNewProject()">
-                                    <i class="fas fa-user-group"></i>
-                                    <span data-i18n="new_team_chat">多智能体对话</span>
-                                </button>
-                                <button type="button" class="agent-btn agent-btn-text agent-btn-sm"
-                                        onclick="openAgentCreateFromNewProject()">
-                                    <i class="fas fa-plus"></i>
-                                    <span data-i18n="agents_create">创建智能体</span>
-                                </button>
-                            </div>
-                        </div>
-                        <div id="new-project-agents" class="team-chat-list"></div>
-                    </div>
                 </div>
                 <div class="agent-modal-foot">
                     <span id="new-project-status" class="agent-field-hint text-red-500 mr-auto"></span>

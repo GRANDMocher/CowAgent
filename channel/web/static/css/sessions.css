@@ -303,24 +303,24 @@
 }
 .dark .session-group-label { color: #525252; }
 
-/* Collapsible, draggable project group header. Deliberately styled unlike the
-   date headers and session rows: normal-case, larger and darker, so a project
-   reads as a real section title rather than a faint label. */
+/* Collapsible, draggable project group header: the first level of the list.
+   Conversations sit inside its dropdown; the header itself reads as a real
+   section title rather than a faint label. */
 .session-group-project {
     position: relative;
     cursor: pointer;
     border-radius: 6px;
     margin-top: 4px;
-    padding: 6px 8px;
+    padding: 8px;
     transition: background 0.12s ease;
     user-select: none;
     text-transform: none;
     letter-spacing: 0;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
-    color: #9ca3af;
+    color: #4b5563;
 }
-.dark .session-group-project { color: #8a8a8a; }
+.dark .session-group-project { color: #d4d4d4; }
 .session-group-project:hover { background: rgb(var(--cw-slate-400) / 0.12); }
 .session-group-project.dragging { opacity: 0.5; }
 .session-group-project.drop-target { box-shadow: inset 0 2px 0 0 rgb(var(--cw-primary-400)); }
@@ -354,10 +354,11 @@
     opacity: 0.8;
 }
 /* Actions overlay the right edge (absolute, out of flow) so they never shift
-   the count's position; they only appear on hover, replacing the count. */
+   the count's position; they only appear on hover, replacing the count. They
+   sit just left of the always-visible "new chat" button. */
 .session-group-actions {
     position: absolute;
-    right: 6px;
+    right: 28px;
     top: 50%;
     transform: translateY(-50%);
     display: inline-flex;
@@ -365,8 +366,13 @@
     opacity: 0;
     transition: opacity 0.12s ease;
 }
-.session-group-project:hover .session-group-actions { opacity: 1; }
-.session-group-project:hover .session-group-count { visibility: hidden; }
+.session-group-project.has-actions:hover .session-group-actions { opacity: 1; }
+.session-group-project.has-actions:hover .session-group-count { visibility: hidden; }
+/* “新建对话”按钮固定显示在项目行最右侧，不随悬停隐藏。 */
+.session-group-add {
+    flex-shrink: 0;
+    margin-left: 2px;
+}
 /* A collapsed project with a running or unread session inside. */
 .session-group-project.has-activity .session-group-count::before {
     content: '';
@@ -415,6 +421,11 @@
     text-align: center;
     font-size: 13px;
     color: #9ca3af;
+}
+.session-empty-project {
+    padding: 8px 12px 8px 30px;
+    text-align: left;
+    font-size: 12px;
 }
 .session-item {
     display: flex;

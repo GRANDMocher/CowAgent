@@ -102,7 +102,7 @@ from channel.web.api.update import (  # noqa: F401
 from channel.web.api.users import UsersHandler  # noqa: F401
 from channel.web.api.workspace import (  # noqa: F401
     ProjectBrowseHandler, ProjectCreateHandler, ProjectManageHandler,
-    ProjectOrderHandler, ProjectSelectHandler, ProjectsHandler,
+    ProjectOrderHandler, ProjectRegisterHandler, ProjectSelectHandler, ProjectsHandler,
     WorkspaceMetaHandler, WorkspaceReadHandler, WorkspaceResolveHandler,
     WorkspaceSearchHandler, WorkspaceTreeHandler, WorkspaceWriteHandler,
 )
@@ -169,6 +169,7 @@ URLS = (
     '/api/projects', 'ProjectsHandler',
     '/api/projects/select', 'ProjectSelectHandler',
     '/api/projects/create', 'ProjectCreateHandler',
+    '/api/projects/register', 'ProjectRegisterHandler',
     '/api/projects/browse', 'ProjectBrowseHandler',
     '/api/projects/order', 'ProjectOrderHandler',
     '/api/projects/manage', 'ProjectManageHandler',

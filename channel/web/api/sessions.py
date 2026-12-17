@@ -203,17 +203,14 @@ def _generate_session_title(user_message: str, assistant_reply: str = "",
 def _annotate_sessions_with_projects(store, result: dict, agent_id: Optional[str]) -> None:
     """Attach each session's project space, and say how to group the list.
 
-    ``group_mode`` is decided here rather than in the browser because the client
-    only ever holds one page: whether more than one space is in play is a fact
-    about all sessions, not about the fifty currently on screen.
-
-    - ``time``    one space in use (the common case) - group by 今天/昨天/更早,
-                  exactly as before projects existed.
-    - ``project`` several spaces in use - group by project, so multi-project
-                  users can find a conversation by where it belongs.
+    The sidebar is a project list: its first level is always the project name
+    (the project folder's name unless renamed) and conversations live under
+    that project's dropdown. ``group_mode`` therefore stays ``project`` even
+    when only one space is in use.
 
     ``spaces`` lists every space in use with its true session count, so a client
     can show each project even when none of its sessions is on the loaded pages.
+    ``projects`` adds known projects that have no sessions yet.
     """
     from agent.workspace import project_store
     from common.state_dir import state_root_str
@@ -272,7 +269,9 @@ def _add_space_summary(result: dict, births: Dict[str, tuple]) -> None:
             space["born"] = born
     result["spaces"] = list(spaces.values())
     result["space_count"] = len(spaces)
-    result["group_mode"] = "project" if len(spaces) > 1 else "time"
+    # 项目列表始终按项目名分组；兼容字段保留为 project。
+    result["group_mode"] = "project"
+    result["projects"] = project_store.list_projects()
 
 
 def _page_of_space(sessions: List[dict], space: str, page: int, page_size: int) -> dict:

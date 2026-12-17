@@ -130,6 +130,9 @@ function _addOptimisticSessionItem(sid) {
     // that has already happened.
     const roster = sid === sessionId && _sessCfg ? _rosterFromTeam(_sessCfg.team) : [];
 
+    const freshProject = _wsSelState.current
+        ? { path: _wsSelState.current.path, name: _wsSelState.current.name }
+        : null;
     _sessionItems.unshift({
         session_id: sid,
         title: t('new_chat'),
@@ -137,10 +140,12 @@ function _addOptimisticSessionItem(sid) {
         pinned: 0,
         participants: roster.length ? roster : undefined,
         // The fresh session inherits the workspace the selector currently shows.
-        project: _wsSelState.current
-            ? { path: _wsSelState.current.path, name: _wsSelState.current.name }
-            : null,
+        project: freshProject,
     });
+    // 新会话所在项目展开，避免刚创建的对话被折叠隐藏。
+    if (typeof expandProjectGroup === 'function') {
+        expandProjectGroup(freshProject ? freshProject.path : DEFAULT_SPACE_KEY);
+    }
     _renderSessionList();
 }
 
@@ -174,16 +179,6 @@ function setSessionParticipants(sid, team) {
     _renderSessionList();
 }
 
-function _sessionTimeGroup(ts) {
-    const now = new Date();
-    const d = new Date(ts * 1000);
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-    if (d >= today) return t('today');
-    if (d >= yesterday) return t('yesterday');
-    return t('earlier');
-}
-
 let _sessionPage = 1;
 let _sessionHasMore = false;
 let _sessionLoading = false;
@@ -193,30 +188,43 @@ const _SESSION_PAGE_SIZE = 50;
 // Kept as data rather than only as DOM because grouping by project reorders the
 // whole list, which cannot be done by appending page by page.
 let _sessionItems = [];
-// 'time' (今天/昨天/更早, the behavior before projects existed) or 'project'.
-// The backend decides, based on how many spaces are in use across all sessions.
-let _sessionGroupMode = 'time';
+// Known projects from the backend: [{path, name, count}]. First-level entries of
+// the project list; includes projects that have no sessions yet.
+let _sessionProjects = [];
 // User-chosen order of project spaces (paths + '__default__'), from the backend.
 let _projectOrder = [];
 // Sentinel the backend uses for the default workspace in the ordering.
 const DEFAULT_SPACE_KEY = '__default__';
 
-// Which project groups are collapsed, persisted per-browser so the choice
-// survives reloads. Keyed by space key (project path or the default sentinel).
-const _COLLAPSED_KEY = 'cow_collapsed_projects';
-function _loadCollapsed() {
-    try { return new Set(JSON.parse(localStorage.getItem(_COLLAPSED_KEY) || '[]')); }
+// Projects the user has dropped open, persisted per-browser. The list starts
+// collapsed so its first level is only project names; conversations appear
+// inside a project's dropdown once opened.
+const _EXPANDED_KEY = 'cow_expanded_projects';
+function _loadExpanded() {
+    try { return new Set(JSON.parse(localStorage.getItem(_EXPANDED_KEY) || '[]')); }
     catch (e) { return new Set(); }
 }
-function _saveCollapsed(set) {
-    try { localStorage.setItem(_COLLAPSED_KEY, JSON.stringify([...set])); } catch (e) {}
+function _saveExpanded(set) {
+    try { localStorage.setItem(_EXPANDED_KEY, JSON.stringify([...set])); } catch (e) {}
 }
-let _collapsedProjects = _loadCollapsed();
+let _expandedProjects = _loadExpanded();
+
+function _projectBasename(path) {
+    return String(path || '').split(/[\\/]/).filter(Boolean).pop() || String(path || '');
+}
+
+// 正在刷新的回调队列：加载中再次请求时排队，等本次响应处理完再执行，
+// 避免新建会话的占位/展开回调被丢弃。
+let _sessionDoneQueue = [];
 
 function loadSessionList(onDone) {
     const container = document.getElementById('session-list');
     if (!container) return;
 
+    if (_sessionLoading) {
+        if (typeof onDone === 'function') _sessionDoneQueue.push(onDone);
+        return;
+    }
     _sessionPage = 1;
     _sessionHasMore = false;
 
@@ -234,14 +242,13 @@ function _fetchSessionPage(page, clear, onDone) {
         .then(r => r.json())
         .then(data => {
             _sessionLoading = false;
-            if (data.status !== 'success') return;
+            if (data.status !== 'success') { _sessionDoneQueue = []; return; }
 
             if (clear) _sessionItems = [];
 
             const sessions = data.sessions || [];
             _sessionPage = page;
             _sessionHasMore = !!data.has_more;
-            _sessionGroupMode = data.group_mode === 'project' ? 'project' : 'time';
             if (Array.isArray(data.project_order)) _projectOrder = data.project_order;
 
             const sessionKey = s => `${(s.agent && s.agent.id) || ''}::${s.session_id}`;
@@ -253,122 +260,158 @@ function _fetchSessionPage(page, clear, onDone) {
                 _sessionItems.push(s);
             });
 
+            // 项目清单 = 已知项目 + 会话所属项目空间（含无会话项目）。
+            const byPath = new Map();
+            const addProject = (path, name, count) => {
+                if (!path) return;
+                let entry = byPath.get(path);
+                if (!entry) {
+                    entry = { path, name: name || _projectBasename(path), count: 0 };
+                    byPath.set(path, entry);
+                }
+                if (name) entry.name = name;
+                if (count) entry.count = Math.max(entry.count, count);
+            };
+            (data.projects || []).forEach(p => addProject(p.path, p.name, 0));
+            (data.spaces || []).forEach(s => addProject(s.path, s.name, s.count || 0));
+            _sessionItems.forEach(s => {
+                if (s.project && s.project.path) addProject(s.project.path, s.project.name, 0);
+            });
+            _sessionProjects = [...byPath.values()];
+
             _renderSessionList();
+            const queued = _sessionDoneQueue;
+            _sessionDoneQueue = [];
             if (typeof onDone === 'function') onDone();
+            queued.forEach(fn => fn());
         })
-        .catch(() => { _sessionLoading = false; });
+        .catch(() => {
+            _sessionLoading = false;
+            _sessionDoneQueue = [];
+        });
 }
 
-// Split the loaded sessions into ordered, labelled groups.
+// Split the loaded sessions into project-first groups.
 //
-// Time mode keeps the original today/yesterday/earlier buckets, with one
-// addition: pinned conversations move into a group of their own at the top,
-// because a pin that stayed inside its date bucket would not be findable.
-// Project mode groups by workspace instead, and pins float to the top of their
-// own project - that is where the user filed them.
+// 第一级是项目名（默认取项目文件夹名，可重命名）；对话只放在该项目
+// 下拉栏里展开后显示。未绑定项目的对话归入“默认空间”。
 function _sessionGroups() {
     const groups = [];
-    const bucket = (key, label, icon, hint, isProject) => {
-        let g = groups.find(x => x.key === key);
-        if (!g) { g = { key, label, icon, hint, isProject, items: [] }; groups.push(g); }
+    const byKey = new Map();
+    const ensure = (key, label, icon, hint, isProject, declaredCount) => {
+        let g = byKey.get(key);
+        if (!g) {
+            g = { key, label, icon, hint, isProject, items: [], declaredCount: declaredCount || 0 };
+            byKey.set(key, g);
+            groups.push(g);
+        } else {
+            if (label && !g.label) g.label = label;
+            if (declaredCount) g.declaredCount = Math.max(g.declaredCount, declaredCount);
+        }
         return g;
     };
 
-    if (_sessionGroupMode === 'project') {
-        // `_sessionItems` is already pinned-first / newest-first, so appending in
-        // order gives each project the same ordering for free.
-        _sessionItems.forEach(s => {
-            const key = s.project ? s.project.path : DEFAULT_SPACE_KEY;
-            const name = s.project ? s.project.name : t('ws_default_workspace');
-            const icon = s.project ? 'fa-folder' : 'fa-house';
-            bucket(key, name, icon, s.project ? s.project.path : '', !!s.project).items.push(s);
-        });
-        // Sort groups by the user's chosen order; spaces without a saved
-        // position keep their natural (recency) order after the ordered ones.
-        if (_projectOrder.length) {
-            const rank = new Map(_projectOrder.map((k, i) => [k, i]));
-            groups.sort((a, b) => {
-                const ra = rank.has(a.key) ? rank.get(a.key) : Infinity;
-                const rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
-                return ra - rb;
-            });
-        }
-        return groups;
-    }
-
-    const pinned = _sessionItems.filter(s => s.pinned);
-    if (pinned.length) {
-        bucket('__pinned__', t('session_pinned_group'), 'fa-thumbtack', '', false).items.push(...pinned);
-    }
-    _sessionItems.filter(s => !s.pinned).forEach(s => {
-        const label = _sessionTimeGroup(s.last_active);
-        bucket('time:' + label, label, '', '', false).items.push(s);
+    // 已知项目先占位（含还没有会话的项目）。
+    _sessionProjects.forEach(p => {
+        ensure(p.path, p.name || _projectBasename(p.path), 'fa-folder', p.path, true, p.count || 0);
     });
-    return groups;
+    // `_sessionItems` is already pinned-first / newest-first, so appending in
+    // order gives each project the same ordering for free.
+    _sessionItems.forEach(s => {
+        const path = s.project && s.project.path;
+        if (path) {
+            const g = ensure(path, (s.project && s.project.name) || _projectBasename(path),
+                'fa-folder', path, true, 0);
+            g.items.push(s);
+        } else {
+            ensure(DEFAULT_SPACE_KEY, t('ws_default_workspace'), 'fa-house', '', false, 0).items.push(s);
+        }
+    });
+    // 没有对话的默认空间不占一级入口。
+    const visible = groups.filter(g => g.isProject || g.items.length);
+    if (_projectOrder.length) {
+        const rank = new Map(_projectOrder.map((k, i) => [k, i]));
+        visible.sort((a, b) => {
+            const ra = rank.has(a.key) ? rank.get(a.key) : Infinity;
+            const rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
+            return ra - rb;
+        });
+    }
+    return visible;
 }
 
 function _renderSessionList() {
     const container = document.getElementById('session-list');
     if (!container) return;
 
-    if (!_sessionItems.length) {
+    const groups = _sessionGroups();
+    if (!groups.length) {
         container.innerHTML = '<div class="session-empty">' + t('project_list_empty') + '</div>';
         return;
     }
 
     container.innerHTML = '';
-    const projectMode = _sessionGroupMode === 'project';
-    // Indent sessions under their project header when several projects are
-    // shown, so the list reads as a tree aligned to the folder icon above.
-    const indentItems = projectMode && _sessionGroups().length > 1;
-    _sessionGroups().forEach(group => {
-        const collapsed = projectMode && _collapsedProjects.has(group.key);
+    groups.forEach(group => {
+        const expanded = _expandedProjects.has(group.key);
         const header = document.createElement('div');
-        header.className = 'session-group-label' + (projectMode ? ' session-group-project' : '');
+        header.className = 'session-group-label session-group-project'
+            + (group.isProject ? ' has-actions' : '');
         if (group.hint) header.title = group.hint;
+        header.draggable = true;
+        header.dataset.spaceKey = group.key;
 
-        if (projectMode) {
-            // A collapsible, draggable project header. The default space has no
-            // rename/delete actions (there is no record to edit) but still drags.
-            header.draggable = true;
-            header.dataset.spaceKey = group.key;
-            const isDefault = group.key === DEFAULT_SPACE_KEY;
-            const actions = isDefault ? '' : `
-                <button class="session-group-action" title="${escapeHtml(t('project_rename'))}"
-                        onclick="event.stopPropagation(); renameProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
-                    <i class="fas fa-pen"></i>
-                </button>
-                <button class="session-group-action" title="${escapeHtml(t('project_delete'))}"
-                        onclick="event.stopPropagation(); deleteProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
-                    <i class="fas fa-trash-can"></i>
-                </button>`;
-            header.innerHTML = `
-                <i class="fas fa-chevron-down session-group-caret ${collapsed ? 'collapsed' : ''}"></i>
-                <i class="fas ${group.icon} session-group-icon"></i>
-                <span class="session-group-name">${escapeHtml(group.label)}</span>
-                <span class="session-group-count">${group.items.length}</span>
-                <span class="session-group-actions">${actions}</span>`;
-            header.addEventListener('click', () => _toggleProjectCollapse(group.key));
-            _wireGroupDrag(header, group.key);
-        } else if (group.icon) {
-            header.innerHTML = `<i class="fas ${group.icon}"></i><span>${escapeHtml(group.label)}</span>`;
-        } else {
-            header.textContent = group.label;
-        }
+        // 项目可重命名/删除；默认空间没有项目记录可改。
+        const actions = group.isProject ? `
+            <button class="session-group-action" title="${escapeHtml(t('project_rename'))}"
+                    onclick="event.stopPropagation(); renameProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
+                <i class="fas fa-pen"></i>
+            </button>
+            <button class="session-group-action" title="${escapeHtml(t('project_delete'))}"
+                    onclick="event.stopPropagation(); deleteProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
+                <i class="fas fa-trash-can"></i>
+            </button>` : '';
+        const count = Math.max(group.items.length, group.declaredCount || 0);
+        // 项目名下拉栏右侧固定的“新建对话”按钮：在该项目下新建一个对话。
+        header.innerHTML = `
+            <i class="fas fa-chevron-down session-group-caret ${expanded ? '' : 'collapsed'}"></i>
+            <i class="fas ${group.icon} session-group-icon"></i>
+            <span class="session-group-name">${escapeHtml(group.label)}</span>
+            <span class="session-group-count">${count}</span>
+            <span class="session-group-actions">${actions}</span>
+            <button class="session-group-action session-group-add" title="${escapeHtml(t('tip_new_chat'))}"
+                    onclick="event.stopPropagation(); newChatInProject('${_wsAttr(group.key)}', ${group.isProject ? 'true' : 'false'})">
+                <i class="fas fa-plus"></i>
+            </button>`;
+        header.addEventListener('click', () => _toggleProjectCollapse(group.key));
+        _wireGroupDrag(header, group.key);
         container.appendChild(header);
 
-        if (!collapsed) {
-            group.items.forEach(s => container.appendChild(_sessionItemEl(s, indentItems)));
+        if (expanded) {
+            if (!group.items.length) {
+                const empty = document.createElement('div');
+                empty.className = 'session-empty session-empty-project';
+                empty.textContent = t('project_no_sessions');
+                container.appendChild(empty);
+            } else {
+                group.items.forEach(s => container.appendChild(_sessionItemEl(s, true)));
+            }
         }
     });
     refreshSessionStatus();
 }
 
 function _toggleProjectCollapse(key) {
-    if (_collapsedProjects.has(key)) _collapsedProjects.delete(key);
-    else _collapsedProjects.add(key);
-    _saveCollapsed(_collapsedProjects);
+    if (_expandedProjects.has(key)) _expandedProjects.delete(key);
+    else _expandedProjects.add(key);
+    _saveExpanded(_expandedProjects);
     _renderSessionList();
+}
+
+/** 展开指定项目下拉栏（新建项目后让新会话立即可见）。 */
+function expandProjectGroup(key) {
+    if (!key || _expandedProjects.has(key)) return;
+    _expandedProjects.add(key);
+    _saveExpanded(_expandedProjects);
 }
 
 // --- Project group drag-to-reorder -------------------------------------------
@@ -432,7 +475,9 @@ function renameProject(path, currentName) {
             .then(r => r.json())
             .then(data => {
                 if (data.status !== 'success') { _wsToast(data.message || t('session_settings_failed')); return; }
+                // 同步本地名称，随后重拉列表与当前项目选择器。
                 loadSessionList();
+                if (typeof refreshWorkspaceSelector === 'function') refreshWorkspaceSelector();
             })
             .catch(() => _wsToast(t('session_settings_failed')));
     });

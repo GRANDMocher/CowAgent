@@ -197,11 +197,11 @@ function applySessionStatus(item) {
 /** Repaint every row's status, plus the hint on collapsed project headers. */
 function refreshSessionStatus() {
     document.querySelectorAll('.session-item[data-session-id]').forEach(applySessionStatus);
-    if (typeof _sessionGroups !== 'function' || _sessionGroupMode !== 'project') return;
+    if (typeof _sessionGroups !== 'function' || typeof _expandedProjects === 'undefined') return;
     const groups = new Map(_sessionGroups().map(g => [g.key, g]));
     document.querySelectorAll('.session-group-project[data-space-key]').forEach(header => {
         const group = groups.get(header.dataset.spaceKey);
-        const busy = !!group && _collapsedProjects.has(group.key) && group.items.some(s => {
+        const busy = !!group && !_expandedProjects.has(group.key) && group.items.some(s => {
             const status = sessionStatusOf(s.session_id, s.agent && s.agent.id);
             return status === 'running' || status === 'unread';
         });
