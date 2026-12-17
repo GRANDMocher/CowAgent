@@ -1,11 +1,11 @@
 ---
 title: Device Management
-description: "Connect CowAgent across devices with one-time pairing codes: scan with your phone to connect to a computer or server, switch between instances in the Web console and desktop client, and manage connected devices in one place."
+description: "Connect CowAgent across devices with one-time pairing codes, switch between instances in the Web console and desktop client, and manage connected devices in one place."
 ---
 
-Device management connects CowAgent across multiple devices. For example, you can scan a code with your phone to use the Agent on your computer, switch from your laptop to the computer or server at home, and review or remove connected devices at any time.
+Device management connects CowAgent across multiple devices. For example, you can connect from another computer to the Agent on your computer or server, switch from your laptop to the computer or server at home, and review or remove connected devices at any time.
 
-It is under "Config → Devices" in the Web console and desktop client, and under "Settings → Devices" in the mobile app.
+It is under "Config → Devices" in the Web console and desktop client.
 
 <Frame>
   <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/en/devices.png" alt="Device management" width="800" />
@@ -15,14 +15,11 @@ The page has three parts:
 
 - **This device**: the name and version of the current CowAgent. Click the edit button next to the name to rename it; other devices show the same name.
 - **Devices I connect to**: other CowAgent instances this device has connected to, which you can switch to and operate.
-- **Devices connected to me**: phones, computers, and browsers connected to the current CowAgent, which can be removed at any time.
+- **Devices connected to me**: other computers and browsers connected to the current CowAgent, which can be removed at any time.
 
 ## Let a Device Connect
 
-Under "Devices connected to me", click "Let a device connect". The page shows a pairing QR code, a pairing code, and the address:
-
-- **Phone**: scan the QR code with the CowAgent app.
-- **Computer**: on the other device, go to "Config → Devices", click "Connect to a device", and enter the address and pairing code.
+Under "Devices connected to me", click "Let a device connect". The page shows a pairing QR code, a pairing code, and the address. On the other device, go to "Config → Devices", click "Connect to a device", and enter the address and pairing code.
 
 A pairing code is valid for 5 minutes and can be used once. The page tells you when the other device has connected.
 
@@ -54,7 +51,7 @@ Add `--no-wait` to print the pairing code only, without waiting for a connection
 
 ## Connect to a Device
 
-In the Web console or desktop client, click "Connect to a device" under "Devices I connect to", and fill in the other device's address and pairing code, or paste a pairing link. For connecting from a phone, see [Mobile App](/guide/mobile#connect-to-other-devices).
+In the Web console or desktop client, click "Connect to a device" under "Devices I connect to", and fill in the other device's address and pairing code, or paste a pairing link.
 
 After connecting:
 

@@ -19,7 +19,6 @@ import sys
 import threading
 from typing import Optional
 
-from common.deployment import is_mobile
 from common.log import logger
 from config import conf, get_device_dir
 
@@ -87,25 +86,24 @@ def _linux_pretty_name() -> str:
 
 def system_name() -> str:
     """The computer's name as its owner sees it, or "" when it has none worth
-    showing (a container, the phone's embedded kernel)."""
+    showing (a container)."""
     global _system_name
     if _system_name is not None:
         return _system_name
     name = ""
-    if not is_mobile():
-        if sys.platform == "darwin":
-            name = _macos_computer_name()
-        elif sys.platform.startswith("linux"):
-            name = _linux_pretty_name()
-        if not name:
-            try:
-                name = socket.gethostname() or ""
-            except (OSError, UnicodeError):
-                name = ""
-            if name.endswith(".local"):
-                name = name[: -len(".local")]
-            if _CONTAINER_HOST_RE.match(name):
-                name = ""
+    if sys.platform == "darwin":
+        name = _macos_computer_name()
+    elif sys.platform.startswith("linux"):
+        name = _linux_pretty_name()
+    if not name:
+        try:
+            name = socket.gethostname() or ""
+        except (OSError, UnicodeError):
+            name = ""
+        if name.endswith(".local"):
+            name = name[: -len(".local")]
+        if _CONTAINER_HOST_RE.match(name):
+            name = ""
     _system_name = clean_name(name)
     return _system_name
 

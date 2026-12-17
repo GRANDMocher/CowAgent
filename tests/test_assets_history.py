@@ -762,21 +762,6 @@ def test_dream_and_evolution_show_as_their_own_changes(tmp_path, monkeypatch):
     assert len(s.repo.log()[0]) == 2
 
 
-def test_a_phone_joins_others_but_never_hosts(tmp_path, monkeypatch):
-    from agent.assets.sync import SyncError
-
-    svc, s = _service(tmp_path, monkeypatch)
-    monkeypatch.setenv("COW_DEPLOYMENT", "mobile")
-    monkeypatch.setattr("sys.platform", "android")
-    assert svc._platform() == "android"
-    monkeypatch.setattr("sys.platform", "linux")
-    assert svc._platform() == "harmony"
-    with pytest.raises(SyncError) as refused:
-        s.prepare_hub()
-    assert refused.value.reason == "local_only"
-    assert s.mode() == "local" and not s.hub_path.exists()
-
-
 def test_a_new_device_name_goes_on_the_next_versions(tmp_path, monkeypatch):
     svc, s = _service(tmp_path, monkeypatch)
     monkeypatch.setattr(svc, "_author", lambda: b"Pixel <pixel@cowagent>")

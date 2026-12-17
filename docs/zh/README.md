@@ -58,7 +58,6 @@ CowAgent 支持多模型、多通道、多智能体，轻量且易于扩展，�
 | 多模态 | 文本、图片、语音、文件全消息类型支持，覆盖识别、生成、收发 |
 | [模型](https://docs.cowagent.ai/zh/models) | DeepSeek、Claude、Gemini、GPT、GLM、Qwen、Kimi、MiniMax、Doubao 等主流厂商，配置一行切换 |
 | [部署](https://docs.cowagent.ai/zh/guide/quick-start) | 一键脚本安装或桌面客户端，Web 控制台统一管理；支持本地、Docker、服务器多种部署方式 |
-| [移动端](https://docs.cowagent.ai/zh/guide/mobile) | iOS / Android / 鸿蒙 App（公开测试），可在手机上运行 Agent，或扫码连接电脑、服务器上的 CowAgent |
 
 <br/>
 
@@ -74,7 +73,7 @@ CowAgent 是一个完整的 **Agent Harness**：消息从各类**通道**进入�
 
 ## 🚀 快速开始
 
-CowAgent 支持源码部署、桌面客户端、移动端和云端托管四种使用方式，可按运行位置和使用场景选择，详见 [选择使用方式](https://docs.cowagent.ai/zh/guide)。
+CowAgent 支持源码部署、桌面客户端和云端托管三种使用方式，可按运行位置和使用场景选择，详见 [选择使用方式](https://docs.cowagent.ai/zh/guide)。
 
 ### 源码部署
 
@@ -113,16 +112,12 @@ cow status | logs                  # 状态和日志
 cow update                         # 拉取最新代码并重启
 cow skill install <名称>           # 安装技能
 cow install-browser                # 安装浏览器工具
-cow pair                           # 生成配对码，连接手机等设备
+cow pair                           # 生成配对码，连接其他设备
 ```
 
 ### 桌面客户端
 
 💻 前往 **[下载 CowAgent 桌面客户端](https://cowagent.cn/zh/download/)**（macOS / Windows），内置 Agent 运行环境，开箱即用，详见 [桌面客户端](https://docs.cowagent.ai/zh/guide/desktop)。
-
-### 移动端
-
-📱 **[下载 CowAgent App](https://cowagent.cn/zh/download/#mobile)**（iOS / Android / 鸿蒙，公开测试），可直接在手机上运行，也可扫码连接电脑或服务器，详见 [移动端](https://docs.cowagent.ai/zh/guide/mobile)。
 
 ### 云端托管
 

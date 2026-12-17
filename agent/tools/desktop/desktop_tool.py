@@ -91,13 +91,7 @@ class DesktopTool(BaseTool):
 
     @staticmethod
     def is_available() -> bool:
-        """Only offered on Windows desktops; the mobile app has no local windows."""
-        try:
-            from common.deployment import is_mobile
-            if is_mobile():
-                return False
-        except Exception:
-            pass
+        """Only offered on Windows desktops."""
         return sys.platform == "win32"
 
     def _workspace_root(self) -> str:

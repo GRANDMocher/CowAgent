@@ -179,18 +179,12 @@ def test_unknown_action_fails(tmp_path):
 # --- platform gating and registration -----------------------------------
 
 def test_tool_is_only_available_on_windows_desktop(monkeypatch):
-    import common.deployment as deployment
     from agent.tools.desktop import desktop_tool as module
 
-    monkeypatch.setattr(deployment, "is_mobile", lambda: False)
     monkeypatch.setattr(module.sys, "platform", "win32")
     assert module.DesktopTool.is_available() is True
 
     monkeypatch.setattr(module.sys, "platform", "linux")
-    assert module.DesktopTool.is_available() is False
-
-    monkeypatch.setattr(module.sys, "platform", "win32")
-    monkeypatch.setattr(deployment, "is_mobile", lambda: True)
     assert module.DesktopTool.is_available() is False
 
 
@@ -200,18 +194,10 @@ def test_unsupported_platform_raises_a_clear_error(monkeypatch):
         desktop_service.list_windows("/tmp")
 
 
-def test_desktop_is_registered_and_hidden_on_mobile():
+def test_desktop_is_registered():
     from agent.tools import DesktopTool
-    from agent.tools import tool_manager
 
     assert DesktopTool.name == "desktop"
-    assert tool_manager._available_here("desktop", DesktopTool)
-    monkeypatch = pytest.MonkeyPatch()
-    try:
-        monkeypatch.setattr(tool_manager, "is_mobile", lambda: True)
-        assert not tool_manager._available_here("desktop", DesktopTool)
-    finally:
-        monkeypatch.undo()
 
 
 def test_tooling_section_summarises_desktop():

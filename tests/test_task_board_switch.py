@@ -30,11 +30,12 @@ def test_defaults_and_values():
 
 def test_task_tools_are_always_registered():
     from agent.tools import RequestApprovalTool, TaskTool
-    from agent.tools.tool_manager import _available_here
+    from agent.tools import __all__ as exported
 
-    with patch("config.conf", return_value={"task": {"enabled": False, "chat_create": False}}):
-        assert _available_here("task", TaskTool)
-        assert _available_here("request_approval", RequestApprovalTool)
+    assert "TaskTool" in exported
+    assert "RequestApprovalTool" in exported
+    assert TaskTool.name == "task"
+    assert RequestApprovalTool.name == "request_approval"
 
 
 def test_scheduled_agent_task_goes_to_the_board_on_any_config(tmp_path):

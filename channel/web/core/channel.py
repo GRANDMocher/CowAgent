@@ -41,7 +41,7 @@ from common import i18n
 from common.log import logger
 from common.singleton import singleton
 from config import conf
-from common.deployment import is_app_bundled, is_mobile
+from common.deployment import is_app_bundled
 
 
 @singleton
@@ -1624,10 +1624,6 @@ class WebChannel(ChatChannel):
     def startup(self):
         configured_host = conf().get("web_host", "")
         host = configured_host or ("0.0.0.0" if _is_password_enabled() else "127.0.0.1")
-        # The mobile app is the only client of its embedded backend; anything
-        # wider would expose the phone's agent to whoever shares its network.
-        if is_mobile():
-            host = "127.0.0.1"
         # The desktop app passes its chosen port via COW_WEB_PORT so its backend
         # never collides with a source-run web console (default 9899). This makes
         # the port a single source of truth owned by the Electron shell.
@@ -1686,8 +1682,8 @@ class WebChannel(ChatChannel):
             else:
                 logger.info(f"[WebChannel] 🔒 Listening on {host} only (local access). For public access, set web_host to 0.0.0.0 and configure web_password")
 
-            # The desktop and mobile apps render the UI themselves, so don't pop
-            # a browser window (also avoids issues when running detached/headless).
+            # The desktop app renders the UI itself, so don't pop a browser
+            # window (also avoids issues when running detached/headless).
             if not is_app_bundled():
                 try:
                     import webbrowser
@@ -1840,17 +1836,6 @@ class WebChannel(ChatChannel):
 
         threading.Thread(target=swap, daemon=True, name="web-rebind").start()
 
-    def relisten(self) -> None:
-        """Listen afresh on the current address. iOS may reclaim a suspended
-        app's listening socket, after which it accepts no connection, and the
-        mobile app runs this backend in its own process."""
-        server = self._http_server
-        if server is None:
-            return
-        host, port = server.bind_addr[:2]
-        logger.info(f"[WebChannel] Listening again on {host}:{port}")
-        self.rebind(host, port)
-
     def _can_fall_back(self, host: str) -> bool:
         """Whether a failed bind on ``host`` should start on 127.0.0.1 instead
         of not at all: always in the desktop app, whose shell only needs
@@ -1917,10 +1902,3 @@ class WebChannel(ChatChannel):
             except Exception as e:
                 logger.warning(f"[WebChannel] Error stopping HTTP server: {e}")
             self._http_server = None
-
-
-def relisten() -> None:
-    """For the mobile app that embeds this backend: see WebChannel.relisten.
-    Does nothing until the console is serving, so it never builds the channel."""
-    if SERVING.is_set():
-        WebChannel().relisten()

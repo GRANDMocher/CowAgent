@@ -58,7 +58,6 @@ CowAgent は軽量でデプロイしやすく、拡張性に優れています�
 | マルチモーダル | テキスト・画像・音声・ファイルをフルサポート — 認識・生成・双方向送受信 |
 | [モデル](https://docs.cowagent.ai/ja/models/index) | Claude、GPT、Gemini、DeepSeek、GLM、Qwen、Kimi、MiniMax、Doubao など、設定 1 行で切り替え可能 |
 | [デプロイ](https://docs.cowagent.ai/ja/guide/quick-start) | ワンラインインストーラー、統合された Web コンソール、複数のデプロイモード（ローカル / Docker / サーバー） |
-| [モバイル](https://docs.cowagent.ai/ja/guide/mobile) | iOS / Android / HarmonyOS アプリ（公開ベータ版）。スマートフォン上で Agent を実行するか、QR コードで PC やサーバー上の CowAgent に接続 |
 
 <br/>
 
@@ -74,7 +73,7 @@ CowAgent は完全な **Agent Harness** です：メッセージは各種**チ�
 
 ## 🚀 クイックスタート
 
-CowAgent はソースインストール、デスクトップクライアント、モバイルアプリ、CowAgent Cloud の 4 つの方法で利用できます。違いは [利用方法を選ぶ](https://docs.cowagent.ai/ja/guide) を参照してください。
+CowAgent はソースインストール、デスクトップクライアント、CowAgent Cloud の 3 つの方法で利用できます。違いは [利用方法を選ぶ](https://docs.cowagent.ai/ja/guide) を参照してください。
 
 ### ソースインストール
 
@@ -113,16 +112,12 @@ cow status | logs                  # ステータスとログ
 cow update                         # 最新コード取得後に再起動
 cow skill install <名前>           # Skill のインストール
 cow install-browser                # ブラウザツールのインストール
-cow pair                           # ペアリングコードを生成し、スマートフォンなどのデバイスを接続
+cow pair                           # ペアリングコードを生成し、他のデバイスを接続
 ```
 
 ### デスクトップクライアント
 
 💻 **[CowAgent デスクトップクライアント](https://cowagent.ai/download/)**（macOS / Windows）はバックエンドを内蔵し、ダウンロードしてすぐに使えます。詳しくは [デスクトップクライアント](https://docs.cowagent.ai/ja/guide/desktop) を参照してください。
-
-### モバイルアプリ
-
-📱 **[CowAgent アプリをダウンロード](https://cowagent.ai/download/#mobile)**（iOS / Android / HarmonyOS、公開ベータ版）。スマートフォン上で直接実行するほか、QR コードで PC やサーバーに接続できます。詳しくは [モバイルアプリ](https://docs.cowagent.ai/ja/guide/mobile) を参照してください。
 
 ### CowAgent Cloud
 

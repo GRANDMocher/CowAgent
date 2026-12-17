@@ -23,17 +23,13 @@ import threading
 # second, separate ``app`` module). The registry is a single shared cell every
 # caller sees — see common/channel_registry.py and issue #3120.
 from common.channel_registry import get_channel_manager, set_channel_manager  # noqa: F401 - re-exported for `from app import get_channel_manager`
-from common.deployment import is_app_bundled, is_desktop, is_mobile
+from common.deployment import is_app_bundled, is_desktop
 
 # Desktop mode: a lighter runtime for the packaged Electron client. Plugins are
 # loaded in a background thread (so command plugins like cow_cli/godcmd work
 # without slowing startup), while MCP warmup is still skipped to keep it fast.
 DESKTOP_MODE = is_desktop()
-# Mobile mode: the backend runs inside the mobile app's process, on a thread it
-# owns. Only the web console starts (no IM channels or plugins), and nothing
-# here may exit the process, since that would close the app with it.
-MOBILE_MODE = is_mobile()
-# Either app shell: it owns the UI, so web readiness comes before warmups.
+# The app shell owns the UI, so web readiness comes before warmups.
 BUNDLED_MODE = is_app_bundled()
 
 
@@ -250,11 +246,10 @@ class ChannelManager:
                 self._primary_channel = channels[0][1]
 
             if first_start:
-                if DESKTOP_MODE or MOBILE_MODE:
+                if DESKTOP_MODE:
                     # Load plugins in the background so command plugins
                     # (cow_cli / godcmd, e.g. /status, #help) work in the
                     # desktop client, without blocking web-service readiness.
-                    # A mobile app ships the commands plugin alone.
                     threading.Thread(
                         target=PluginManager().load_plugins, daemon=True
                     ).start()
@@ -825,9 +820,7 @@ def run():
         # Parse channel_type into a list
         raw_channel = conf().get("channel_type", "web")
 
-        if MOBILE_MODE:
-            channel_names = ["web"]
-        elif "--cmd" in sys.argv:
+        if "--cmd" in sys.argv:
             channel_names = ["terminal"]
         else:
             # Multi-instance opt-in: when team.json defines channel_instances,

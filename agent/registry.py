@@ -455,7 +455,7 @@ def get_agent_registry() -> AgentRegistry:
                 # An invalid `agents`/`default_agent_id` block would otherwise
                 # bubble all the way up through load_config() and take the whole
                 # process down before the web console can bind — leaving a
-                # desktop or mobile user with no UI to fix the very config that is broken.
+                # desktop user with no UI to fix the very config that is broken.
                 # Fall back to the default single agent so the app still starts;
                 # the console can then edit the bad block. Source deployments
                 # keep failing loudly so the developer sees the error at once.

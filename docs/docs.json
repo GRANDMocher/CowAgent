@@ -171,7 +171,6 @@
                   "guide/index",
                   "guide/quick-start",
                   "guide/desktop",
-                  "guide/mobile",
                   "guide/cloud"
                 ]
               },
@@ -479,7 +478,6 @@
                   "zh/guide/index",
                   "zh/guide/quick-start",
                   "zh/guide/desktop",
-                  "zh/guide/mobile",
                   "zh/guide/cloud"
                 ]
               },
@@ -787,7 +785,6 @@
                   "ja/guide/index",
                   "ja/guide/quick-start",
                   "ja/guide/desktop",
-                  "ja/guide/mobile",
                   "ja/guide/cloud"
                 ]
               },

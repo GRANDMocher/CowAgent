@@ -165,17 +165,6 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
 _ENGINE_ACTIONS = ("list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in")
 
 
-def _engines_supported() -> bool:
-    """External engines are programs CowAgent starts; the phone's kernel can't
-    start any, so there an Agent can only run on CowAgent itself."""
-    from common.deployment import is_mobile
-
-    return not is_mobile()
-
-
-_ENGINES_UNSUPPORTED = "External engines need CowAgent on a computer; this device cannot start them"
-
-
 def _engine_action(action: str, body: dict, service) -> dict:
     """Choosing, checking and installing an external engine from the console.
 
@@ -237,7 +226,7 @@ class AgentsHandler:
                 {
                     "status": "success",
                     **_annotate_avatar_revs(_agent_admin_service().snapshot()),
-                    "engines": _engines_supported(),
+                    "engines": True,
                 },
                 ensure_ascii=False,
             )
@@ -254,10 +243,6 @@ class AgentsHandler:
             service = _agent_admin_service()
             revision = body.get("revision") or None
             user_id = str(body.get("user_id") or "").strip() or None
-            # Moving an Agent back to CowAgent (engine: null) stays possible.
-            wants_engine = action in _ENGINE_ACTIONS or (action in ("create", "update") and body.get("engine"))
-            if wants_engine and not _engines_supported():
-                return json.dumps({"status": "error", "message": _ENGINES_UNSUPPORTED}, ensure_ascii=False)
             if action in _ENGINE_ACTIONS:
                 return json.dumps(
                     {"status": "success", "result": _engine_action(action, body, service)},

@@ -351,14 +351,6 @@ class ExternalAgentTransport(PeerTransport):
         if request.mode == MODE_CLEAR:
             self.pool.discard(spec.id, request.root_session_id)
             return InvokeResult(status="done", agent_id=spec.id, agent_name=spec.name)
-        from common.deployment import is_mobile
-
-        if is_mobile():
-            return InvokeResult.failed(
-                f"{spec.name} runs on {spec.preset or 'an external engine'}, which this phone cannot start; "
-                "chat with it from CowAgent on a computer, or a phone connected to one",
-                spec.id, spec.name,
-            )
 
         started = time.monotonic()
         mode = effective_mode(spec, request.permission_mode)

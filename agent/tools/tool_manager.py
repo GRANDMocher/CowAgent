@@ -4,24 +4,8 @@ import threading
 from pathlib import Path
 from typing import Dict, Optional
 from agent.tools.base_tool import BaseTool
-from agent.tools.phone.base import PhoneTool
-from common.deployment import is_mobile
 from common.log import logger
 from config import conf
-
-# Tools that need a shell, a local browser or a desktop session, none of which
-# the mobile app can provide.
-_MOBILE_UNAVAILABLE_TOOLS = frozenset({"bash", "browser", "desktop"})
-# Runs code in the kernel's own process, standing in for the shell the mobile
-# app lacks; everywhere else bash does the same in a process of its own.
-_MOBILE_ONLY_TOOLS = frozenset({"python"})
-
-
-def _available_here(tool_name: str, cls: type) -> bool:
-    if is_mobile():
-        return tool_name not in _MOBILE_UNAVAILABLE_TOOLS
-    # The mobile app carries these out on its phone; nothing else can.
-    return not issubclass(cls, PhoneTool) and tool_name not in _MOBILE_ONLY_TOOLS
 
 
 def _normalize_mcp_configs(raw) -> list:
@@ -202,9 +186,6 @@ class ToolManager:
                                     # Create a temporary instance to get the name
                                     temp_instance = cls()
                                     tool_name = temp_instance.name
-                                    if not _available_here(tool_name, cls):
-                                        logger.debug(f"Skipped tool {tool_name} (unavailable in this deployment)")
-                                        continue
                                     # Store the class, not the instance
                                     self.tool_classes[tool_name] = cls
                                     logger.debug(f"Loaded tool: {tool_name} from class {class_name}")
@@ -269,8 +250,6 @@ class ToolManager:
                                 # Create a temporary instance to get the name
                                 temp_instance = cls()
                                 tool_name = temp_instance.name
-                                if not _available_here(tool_name, cls):
-                                    continue
                                 # Store the class, not the instance
                                 self.tool_classes[tool_name] = cls
                             except ImportError as e:

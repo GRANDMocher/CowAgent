@@ -373,21 +373,11 @@ def test_web_pages_go_to_its_websites_dir_outside_the_project(fake, tmp_path, mo
     assert session.write_roots == [str(site)]
 
 
-def test_the_phone_does_not_start_engines(fake, monkeypatch):
-    transport, work, _ = fake
-    monkeypatch.setenv("COW_DEPLOYMENT", "mobile")
-    result = transport.invoke(_request("fake", task=f"EDIT {work}/page.html"))
-    assert not result.ok
-    assert "cannot start" in result.error
-    assert len(transport.pool) == 0
-
-
-def test_console_on_the_phone_offers_no_engines(monkeypatch):
+def test_console_offers_engines(monkeypatch):
     import json
 
     from channel.web.api import agents as api
 
-    monkeypatch.setenv("COW_DEPLOYMENT", "mobile")
     monkeypatch.setattr(api, "_require_auth", lambda: None)
     monkeypatch.setattr(api.web, "header", lambda *a, **k: None)
 
@@ -397,15 +387,6 @@ def test_console_on_the_phone_offers_no_engines(monkeypatch):
 
     monkeypatch.setattr(api, "_agent_admin_service", lambda: _Service())
     monkeypatch.setattr(api, "_annotate_avatar_revs", lambda snap: snap)
-    assert json.loads(api.AgentsHandler().GET())["engines"] is False
-
-    for body in ({"action": "list_engines"}, {"action": "create", "id": "x", "engine": {"preset": "codex"}},
-                 {"action": "update", "id": "x", "engine": {"preset": "codex"}}):
-        monkeypatch.setattr(api.web, "data", lambda b=body: json.dumps(b))
-        out = json.loads(api.AgentsHandler().POST())
-        assert out["status"] == "error" and "computer" in out["message"]
-
-    monkeypatch.setenv("COW_DEPLOYMENT", "desktop")
     assert json.loads(api.AgentsHandler().GET())["engines"] is True
 
 

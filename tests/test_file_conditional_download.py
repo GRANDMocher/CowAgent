@@ -1,6 +1,6 @@
 """A resumed download splices onto bytes already held, so the file has to prove it is
-still the same file. Without an ETag a client cannot tell that, and both Chrome and the
-mobile app go back to the first byte instead of finishing the transfer."""
+still the same file. Without an ETag a client cannot tell that, and Chrome goes back
+to the first byte instead of finishing the transfer."""
 
 from urllib.parse import urlencode
 

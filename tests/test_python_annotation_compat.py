@@ -31,7 +31,6 @@ SKIP_DIRS = {
     "tests",
     "docs",
     "desktop",
-    "mobile",
 }
 
 _BUILTIN_GENERICS = {"list", "dict", "tuple", "set", "frozenset", "type"}

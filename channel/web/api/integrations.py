@@ -37,7 +37,7 @@ from channel.web.core._common import (
     _require_auth,
     _write_config_file_for_write,
 )
-from common.deployment import is_app_bundled, is_managed, is_mobile
+from common.deployment import is_app_bundled, is_managed
 
 _PUBLIC_URL_RE = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?$")
 # Interfaces VPNs, containers and VMs create; their addresses are not on the
@@ -263,8 +263,8 @@ def _behind_auth_proxy() -> bool:
 
 def _listen_fixed() -> bool:
     """Whether host and port are not the owner's to change: an auth proxy
-    forwards to a fixed address, and the mobile app only serves itself."""
-    return _behind_auth_proxy() or is_mobile()
+    forwards to a fixed address."""
+    return _behind_auth_proxy()
 
 
 def _public_url_fixed() -> bool:
@@ -282,7 +282,7 @@ def _state(host: str = None, port: int = None) -> dict:
         "lan_urls": [] if proxied else lan_urls(host, port),
         "listen": {"host": host, "port": port},
         "listen_fixed": _listen_fixed(),
-        # The desktop and mobile apps own their backend's port.
+        # The desktop app owns its backend's port.
         "port_fixed": is_app_bundled(),
         "local_only": is_loopback_host(host),
         "password_set": _is_password_enabled(),

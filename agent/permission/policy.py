@@ -53,7 +53,7 @@ from agent.permission.shell_syntax import long_option as _long_option
 from agent.permission.shell_syntax import normalize_line as _normalize_line
 from agent.permission.shell_syntax import split_substitutions as _split_substitutions
 
-from common.deployment import is_desktop, is_mobile
+from common.deployment import is_desktop
 
 READ_ONLY = "read-only"
 WORKSPACE_WRITE = "workspace-write"
@@ -125,12 +125,8 @@ _IS_WIN = sys.platform == "win32"
 
 
 def available_modes() -> Tuple[str, ...]:
-    """The modes this deployment offers.
-
-    The phone's agent lives inside the app's sandbox and never reaches the
-    rest of the device, so "full access" would promise what it cannot do.
-    """
-    return tuple(m for m in MODES if m != FULL_ACCESS) if is_mobile() else MODES
+    """The modes this deployment offers."""
+    return MODES
 
 
 def normalize_mode(value: Any, default: Optional[str] = None) -> str:
@@ -181,9 +177,6 @@ _ACTION_TOOLS: Dict[str, Tuple[str, frozenset]] = {
     # page; navigating and reading it does not.
     "browser": ("action", frozenset({"click", "fill", "select", "press", "evaluate", "upload"})),
     "scheduler": ("action", frozenset({"create", "delete", "enable", "disable"})),
-    "phone_calendar": ("action", frozenset({"create"})),
-    # Reading another app's screen does not change it; touching it does.
-    "phone_ui": ("action", frozenset({"start", "tap", "type", "submit", "scroll", "back"})),
     "env_config": ("action", frozenset({"set", "delete"})),
 }
 
@@ -193,12 +186,6 @@ _KNOWN_TOOLS = frozenset({
     "read", "ls", "search_files", "memory_search", "memory_get", "web_search",
     "web_fetch", "vision", "send", "subagent", "bash", "write", "edit",
     "browser", "scheduler", "env_config", "evolution_undo", "time",
-    # Confined while it runs, write by write (see check_write_path).
-    "python",
-    # phone_open and phone_share only hand over to another app, where the user
-    # finishes it, and phone_photos shares only what the user picks.
-    "phone_open", "phone_location", "phone_contacts", "phone_photos", "phone_share", "phone_device",
-    "phone_health",
 })
 
 # MCP tools arrive with names we have never seen. Rather than guess "safe", read
@@ -791,12 +778,12 @@ def _switch_hint() -> str:
     """One line telling the model what to do, without a UI location that could
     mislead a channel user.
 
-    The permission selector lives in the console — the desktop app, the mobile
-    app or the Web console — so a user chatting through a channel (WeChat, Telegram, ...)
+    The permission selector lives in the console — the desktop app or the Web
+    console — so a user chatting through a channel (WeChat, Telegram, ...)
     cannot see anything "under the chat input". We name the console by build so
     the model can point the user to the right place, and keep it short.
     """
-    where = "the desktop app" if is_desktop() else "the mobile app" if is_mobile() else "the Web console"
+    where = "the desktop app" if is_desktop() else "the Web console"
     return (
         f"To allow it, the user can change this session's permission in {where} "
         f"(or the global security setting). Do not retry the same call: use a "
@@ -955,7 +942,7 @@ def _knowledge_target_path(
 
 
 def _knowledge_switch_hint() -> str:
-    where = "the desktop app" if is_desktop() else "the mobile app" if is_mobile() else "the Web console"
+    where = "the desktop app" if is_desktop() else "the Web console"
     return (
         f"To allow it, the user can change the knowledge permission in {where}. "
         f"Do not retry the same call; tell the user which knowledge permission is needed."

@@ -7,7 +7,6 @@ from agent.tools.read.read import Read
 from agent.tools.write.write import Write
 from agent.tools.edit.edit import Edit
 from agent.tools.bash.bash import Bash
-from agent.tools.python.python_tool import Python
 from agent.tools.ls.ls import Ls
 from agent.tools.send.send import Send
 from agent.tools.search_files.search_files import SearchFiles
@@ -147,11 +146,6 @@ _mcp_tools = _import_mcp_tools()
 McpTool = _mcp_tools.get('McpTool')
 McpClientRegistry = _mcp_tools.get('McpClientRegistry')
 
-from agent.tools.phone import (
-    PhoneCalendar, PhoneContacts, PhoneDevice, PhoneHealth, PhoneLocation, PhoneOpen, PhonePhotos, PhoneShare,
-    PhoneUi,
-)
-
 # Export all tools (including optional ones that might be None)
 __all__ = [
     'BaseTool',
@@ -160,7 +154,6 @@ __all__ = [
     'Write',
     'Edit',
     'Bash',
-    'Python',
     'Ls',
     'Send',
     'SearchFiles',
@@ -180,15 +173,6 @@ __all__ = [
     'DesktopTool',
     'McpTool',
     'TimeTool',
-    'PhoneOpen',
-    'PhoneLocation',
-    'PhoneCalendar',
-    'PhoneContacts',
-    'PhonePhotos',
-    'PhoneShare',
-    'PhoneDevice',
-    'PhoneHealth',
-    'PhoneUi',
 ]
 
 """

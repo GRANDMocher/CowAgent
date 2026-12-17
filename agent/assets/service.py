@@ -346,7 +346,7 @@ class AssetService:
             events.append({**e, "name": d["name"], "instance_id": d["instance_id"]})
             if len(events) >= 12:
                 break
-        return {"hub": {"id": device_id, "name": name, "platform": _platform()},
+        return {"hub": {"id": device_id, "name": name, "platform": "desktop"},
                 "devices": devices, "events": events}
 
     def _on_applied(self, result) -> None:
@@ -411,7 +411,7 @@ class AssetService:
         out = {
             "enabled": True,
             "mode": mode,
-            "self": {"id": device_id, "name": name, "platform": _platform()},
+            "self": {"id": device_id, "name": name, "platform": "desktop"},
             "head": head.decode("ascii")[:8] if head else "",
             "syncing": self.state["syncing"],
             "last_sync_at": self.state["last_sync_at"],
@@ -452,8 +452,6 @@ class AssetService:
         from agent.assets import hub
         from agent.assets.sync import Remote, SyncError
 
-        if not _can_host():
-            raise SyncError("Other devices cannot reach this one; join one of them instead", "local_only")
         if self.mode() in (MODE_KERNEL, MODE_GIT):
             raise SyncError("This device syncs with another one", "is_client")
         if (self.hub_path / "HEAD").is_file():
@@ -479,7 +477,7 @@ class AssetService:
             raise SyncError("Enter the address and the pairing code", "invalid")
         device_id, name = _identity()
         body = {"code": code, "scope": "sync",
-                "device": {"name": name, "platform": _platform(), "app_version": _version(),
+                "device": {"name": name, "platform": "desktop", "app_version": _version(),
                            "instance_id": device_id}}
         last_error = None
         for base in urls:
@@ -609,30 +607,6 @@ def _parse_join(link: str, url: str, code: str):
 def _git_name(url: str) -> str:
     path = urlsplit(url).path.strip("/")
     return path[:-4] if path.endswith(".git") else path
-
-
-def _platform() -> str:
-    try:
-        from common.deployment import is_mobile
-
-        if is_mobile():
-            import sys
-
-            # HarmonyOS builds its Python as Linux; the mobile kernel runs nowhere else.
-            return sys.platform if sys.platform in ("android", "ios") else "harmony"
-    except Exception:
-        pass
-    return "desktop"
-
-
-def _can_host() -> bool:
-    """The phone's kernel listens on loopback only and sleeps with the app."""
-    try:
-        from common.deployment import is_mobile
-
-        return not is_mobile()
-    except Exception:
-        return True
 
 
 def _version() -> str:

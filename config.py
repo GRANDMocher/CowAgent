@@ -355,8 +355,8 @@ available_setting = {
     # Default permission mode for sessions that have not picked one of their own:
     # "read-only" | "workspace-write" | "full-access". Kept at full-access so an
     # existing install behaves exactly as before an upgrade. Only a fresh desktop
-    # or mobile client (no config.json yet) is tightened to the stricter
-    # workspace-write in load_config(); docker/source stay at full-access.
+    # client (no config.json yet) is tightened to the stricter workspace-write
+    # in load_config(); docker/source stay at full-access.
     "agent_permission_mode": "full-access",
     # Optional hardening, all off so an upgrade changes nothing.
     # mark_external_content: results of tools that read the outside world (web
@@ -691,7 +691,7 @@ def load_config():
     # otherwise silently drop all but the last occurrence.
     #
     # Self-heal a corrupted user config.json instead of crashing on startup —
-    # but ONLY for the packaged desktop and mobile clients. A truncated or
+    # but ONLY for the packaged desktop client. A truncated or
     # invalid file (e.g. a bad write during a previous update) would otherwise
     # make json.loads raise and strand the app on "Initialization
     # Failed" forever, with no way for an end user to recover short of manually

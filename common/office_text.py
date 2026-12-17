@@ -3,7 +3,7 @@
 The parsers are optional dependencies, so they are imported lazily (docx) or
 supplied by the caller (openpyxl's ``load_workbook``). Word and PowerPoint
 files can also be read with the standard library alone, for installs without
-python-docx / python-pptx (which need lxml), such as the mobile apps.
+python-docx / python-pptx (which need lxml).
 """
 
 import posixpath

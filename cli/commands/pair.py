@@ -151,8 +151,8 @@ def pair(url, no_wait):
     click.echo("")
     click.echo(click.style(_t(f"让其他设备连接 · {title}", f"Let another device connect · {title}"), bold=True))
     _print_qr(res.get("link") or "")
-    click.echo(_t("  用 CowAgent App 扫码；或在另一台设备的「连接其他设备」中输入：",
-                  "  Scan with the CowAgent app, or enter on the other device under \"Connect to a device\":"))
+    click.echo(_t("  在另一台设备的「连接其他设备」中输入，或打开上面的链接：",
+                  "  Enter on the other device under \"Connect to a device\", or open the link above:"))
     label_addr, label_code = _t("地址", "Address"), _t("配对码", "Code")
     width = max(_width(label_addr), _width(label_code)) + 2
     for i, address in enumerate(urls):

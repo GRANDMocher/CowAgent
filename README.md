@@ -58,7 +58,6 @@ CowAgent is multi-model, multi-channel and multi-agent, lightweight and built to
 | Multimodal | First-class support for text, images, voice, and files — recognition, generation, and delivery |
 | [Models](https://docs.cowagent.ai/models/index) | Claude, GPT, Gemini, DeepSeek, Qwen, GLM, Kimi, MiniMax, Doubao, and more — swap providers from the Web console with one click |
 | [Deploy](https://docs.cowagent.ai/guide/quick-start) | One-line installer or desktop client, unified Web console, multiple deployment modes (local, Docker, server) |
-| [Mobile](https://docs.cowagent.ai/guide/mobile) | iOS / Android / HarmonyOS app (public beta): run the Agent on your phone, or scan a code to connect to CowAgent on a computer or server |
 
 <br/>
 
@@ -74,7 +73,7 @@ Read more in [Architecture](https://docs.cowagent.ai/intro/architecture).
 
 ## 🚀 Quick Start
 
-CowAgent can be used through a source install, the desktop client, the mobile app, or CowAgent Cloud. See [Choose How to Use](https://docs.cowagent.ai/guide) to compare them.
+CowAgent can be used through a source install, the desktop client, or CowAgent Cloud. See [Choose How to Use](https://docs.cowagent.ai/guide) to compare them.
 
 ### Source Install
 
@@ -113,16 +112,12 @@ cow status | logs                  # status and logs
 cow update                         # pull latest code and restart
 cow skill install <name>           # install a skill
 cow install-browser                # install browser automation
-cow pair                           # generate a pairing code to connect a phone or other device
+cow pair                           # generate a pairing code to connect another device
 ```
 
 ### Desktop Client
 
 💻 **[Download the CowAgent Desktop client](https://cowagent.ai/download/)** (macOS / Windows). The backend is bundled, so it is ready to use out of the box. See [Desktop Client](https://docs.cowagent.ai/guide/desktop).
-
-### Mobile App
-
-📱 **[Download the CowAgent app](https://cowagent.ai/download/#mobile)** (iOS / Android / HarmonyOS, public beta) to run the Agent on your phone, or scan a code to connect to CowAgent on a computer or server. See [Mobile App](https://docs.cowagent.ai/guide/mobile).
 
 ### CowAgent Cloud
 
