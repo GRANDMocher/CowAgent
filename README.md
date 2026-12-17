@@ -17,6 +17,8 @@
   [English] | [<a href="docs/zh/README.md">中文</a>] | [<a href="docs/zh/README-Hant.md">繁體中文</a>] | [<a href="docs/ja/README.md">日本語</a>]
 </p>
 
+> **Fork notice**: This repository is a fork of [zhayujie/CowAgent](https://github.com/zhayujie/CowAgent) for secondary development. To keep the development scope streamlined, the desktop client and mobile app have been removed from this fork. Only the Web console (the `web` channel) and the backend are kept.
+
 **CowAgent** is your own open-source personal AI agent. It plans tasks proactively, uses tools, skills and MCP, and gets to know you over time through long-term memory, a knowledge base and self-evolution. It's also an open, extensible Agent Harness.
 
 CowAgent is multi-model, multi-channel and multi-agent, lightweight and built to extend. Plug in any major LLM provider, run it 24/7 on your computer or server, and reach it from the web and all major IM platforms.
@@ -26,7 +28,6 @@ CowAgent is multi-model, multi-channel and multi-agent, lightweight and built to
   <a href="https://docs.cowagent.ai/intro/index">📖 Docs</a> &nbsp;·&nbsp;
   <a href="https://docs.cowagent.ai/guide">🚀 Quick Start</a> &nbsp;·&nbsp;
   <a href="https://skills.cowagent.ai/">🧩 Skill Hub</a> &nbsp;·&nbsp;
-  <a href="https://cowagent.ai/download/">💻 Download</a> &nbsp;·&nbsp;
   <a href="https://cloud.cowagent.ai/?utm_source=github">☁️ Try Online</a>
 </p>
 
@@ -57,7 +58,7 @@ CowAgent is multi-model, multi-channel and multi-agent, lightweight and built to
 | [Channels](https://docs.cowagent.ai/channels/index) | Integrates with Web, WeChat, Feishu, DingTalk, WeCom, QQ, Official Accounts, Telegram, and Slack |
 | Multimodal | First-class support for text, images, voice, and files — recognition, generation, and delivery |
 | [Models](https://docs.cowagent.ai/models/index) | Claude, GPT, Gemini, DeepSeek, Qwen, GLM, Kimi, MiniMax, Doubao, and more — swap providers from the Web console with one click |
-| [Deploy](https://docs.cowagent.ai/guide/quick-start) | One-line installer or desktop client, unified Web console, multiple deployment modes (local, Docker, server) |
+| [Deploy](https://docs.cowagent.ai/guide/quick-start) | One-line installer, unified Web console, multiple deployment modes (local, Docker, server) |
 
 <br/>
 
@@ -73,7 +74,7 @@ Read more in [Architecture](https://docs.cowagent.ai/intro/architecture).
 
 ## 🚀 Quick Start
 
-CowAgent can be used through a source install, the desktop client, or CowAgent Cloud. See [Choose How to Use](https://docs.cowagent.ai/guide) to compare them.
+CowAgent can be used through a source install, Docker, or CowAgent Cloud, and is accessed through the Web console. See [Choose How to Use](https://docs.cowagent.ai/guide) to compare them.
 
 ### Source Install
 
@@ -115,10 +116,6 @@ cow install-browser                # install browser automation
 cow pair                           # generate a pairing code to connect another device
 ```
 
-### Desktop Client
-
-💻 **[Download the CowAgent Desktop client](https://cowagent.ai/download/)** (macOS / Windows). The backend is bundled, so it is ready to use out of the box. See [Desktop Client](https://docs.cowagent.ai/guide/desktop).
-
 ### CowAgent Cloud
 
 ☁️ Prefer not to deploy? **[Open the cloud console](https://cloud.cowagent.ai/?utm_source=github)** to create a dedicated instance with built-in models, online 24/7. See [CowAgent Cloud](https://docs.cowagent.ai/guide/cloud).
@@ -127,7 +124,7 @@ cow pair                           # generate a pairing code to connect another 
 
 ## 👥 Multi-Agent Team
 
-Create a team of Agents, each with its own memory, capabilities, knowledge, and workspace. Each can focus on its own domain, or collaborate within a shared conversation to tackle complex tasks together. Multi-Agent teams are available on the Web, the desktop client, and IM channel integrations.
+Create a team of Agents, each with its own memory, capabilities, knowledge, and workspace. Each can focus on its own domain, or collaborate within a shared conversation to tackle complex tasks together. Multi-Agent teams are available on the Web console and IM channel integrations.
 
 <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/en/agent-team-overview.png" alt="CowAgent Multi-Agent Team" width="800"/>
 
