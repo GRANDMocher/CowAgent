@@ -42,7 +42,7 @@ from common.log import logger
 # reason the model override is — it can be set before the conversation has a
 # single message, so there is no row to hang it off yet. An empty roster is
 # stored as absent, which is exactly "not a team conversation".
-_FIELDS = ("provider", "model", "permission", "members")
+_FIELDS = ("provider", "model", "permission", "knowledge_permission", "members")
 
 _lock = threading.Lock()
 
@@ -219,3 +219,13 @@ def resolve_permission(session_id: str, agent_id: Optional[str] = None) -> str:
     if prefs.get("permission"):
         return normalize_mode(prefs["permission"], global_mode())
     return global_mode()
+
+
+def resolve_knowledge_permission(session_id: str, agent_id: Optional[str] = None) -> str:
+    """The knowledge permission in force for a session, else the default (writable)."""
+    from agent.permission import DEFAULT_KNOWLEDGE_MODE, normalize_knowledge_mode
+
+    prefs = get_prefs(session_id, agent_id)
+    if prefs.get("knowledge_permission"):
+        return normalize_knowledge_mode(prefs["knowledge_permission"], DEFAULT_KNOWLEDGE_MODE)
+    return DEFAULT_KNOWLEDGE_MODE

@@ -156,6 +156,8 @@ class Agent:
         # "follow the global setting", resolved at check time so a change to the
         # global default reaches sessions that never picked a mode themselves.
         self.permission_mode = None
+        # 会话级知识库权限（独立于工作区权限）；None 表示使用默认（可写）。
+        self.knowledge_permission = None
         # Names of the only tools this agent may be given, or None for no limit.
         # Tools added while it runs (MCP servers that finish loading, newly
         # enabled plugins) are filtered by it too.
@@ -265,6 +267,30 @@ class Agent:
 
         self.permission_mode = normalize_mode(mode) if mode else None
         return self.permission_mode
+
+    def effective_knowledge_mode(self) -> str:
+        """The knowledge permission in force: session's own, else the default."""
+        from agent.permission import DEFAULT_KNOWLEDGE_MODE, normalize_knowledge_mode
+
+        if self.knowledge_permission:
+            return normalize_knowledge_mode(self.knowledge_permission, DEFAULT_KNOWLEDGE_MODE)
+        return DEFAULT_KNOWLEDGE_MODE
+
+    def apply_knowledge_mode(self, mode):
+        """Set (or clear, with None) this session's knowledge permission."""
+        from agent.permission import normalize_knowledge_mode
+
+        self.knowledge_permission = normalize_knowledge_mode(mode) if mode else None
+        return self.knowledge_permission
+
+    def knowledge_roots(self) -> list:
+        """The knowledge directory whose access the knowledge permission governs."""
+        try:
+            from common import state_dir
+
+            return [str(state_dir.knowledge_dir())]
+        except Exception:
+            return []
 
     def write_roots(self) -> list:
         """Directories that stay writable under the workspace-write mode.

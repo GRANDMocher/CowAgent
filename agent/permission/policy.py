@@ -67,6 +67,45 @@ DEFAULT_MODE = FULL_ACCESS
 
 CONFIG_KEY = "agent_permission_mode"
 
+# 知识库权限（与工作区权限互相独立）：
+# - knowledge-write      可读、可检索、可写知识库
+# - knowledge-read-only  可读、可检索，不可写
+# - knowledge-none       不可读、不可检索、不可写
+# 无论工作区权限是什么，只要这里为 knowledge-write，知识库写入都放行。
+KNOWLEDGE_WRITE = "knowledge-write"
+KNOWLEDGE_READ_ONLY = "knowledge-read-only"
+KNOWLEDGE_NONE = "knowledge-none"
+KNOWLEDGE_MODES: Tuple[str, ...] = (KNOWLEDGE_WRITE, KNOWLEDGE_READ_ONLY, KNOWLEDGE_NONE)
+DEFAULT_KNOWLEDGE_MODE = KNOWLEDGE_WRITE
+
+_KNOWLEDGE_ALIASES = {
+    "write": KNOWLEDGE_WRITE,
+    "knowledge_write": KNOWLEDGE_WRITE,
+    "knowledgewrite": KNOWLEDGE_WRITE,
+    "read": KNOWLEDGE_READ_ONLY,
+    "read-only": KNOWLEDGE_READ_ONLY,
+    "readonly": KNOWLEDGE_READ_ONLY,
+    "read_only": KNOWLEDGE_READ_ONLY,
+    "knowledge_read": KNOWLEDGE_READ_ONLY,
+    "knowledge_read_only": KNOWLEDGE_READ_ONLY,
+    "knowledge-read": KNOWLEDGE_READ_ONLY,
+    "none": KNOWLEDGE_NONE,
+    "no": KNOWLEDGE_NONE,
+    "off": KNOWLEDGE_NONE,
+    "disabled": KNOWLEDGE_NONE,
+    "knowledge_none": KNOWLEDGE_NONE,
+    "knowledge-no-access": KNOWLEDGE_NONE,
+}
+
+
+def normalize_knowledge_mode(value: Any, default: Optional[str] = None) -> str:
+    """把知识库权限值归一化为三档之一（默认知识库可写）。"""
+    fallback = default if default in KNOWLEDGE_MODES else DEFAULT_KNOWLEDGE_MODE
+    v = value.strip().lower() if isinstance(value, str) else ""
+    if v in KNOWLEDGE_MODES:
+        return v
+    return _KNOWLEDGE_ALIASES.get(v, fallback)
+
 _ALIASES = {
     "readonly": READ_ONLY,
     "read_only": READ_ONLY,
@@ -781,6 +820,8 @@ def check_tool_call(
     write_roots: Optional[Iterable[str]] = None,
     protected_paths: Optional[Iterable[str]] = None,
     shell: Optional[str] = None,
+    knowledge_mode: Optional[str] = None,
+    knowledge_roots: Optional[Iterable[str]] = None,
 ) -> Decision:
     """Decide whether ``tool_name`` may run with ``arguments`` under ``mode``.
 
@@ -795,17 +836,29 @@ def check_tool_call(
         shell: the Windows shell the bash tool runs (``"pwsh"`` or ``"cmd"``),
             or None for a POSIX shell. Windows shells keep backslashes literal,
             and pwsh binds aliases such as ``rm`` and ``cp`` as cmdlets.
+        knowledge_mode: 独立的知识库权限（knowledge-write / knowledge-read-only /
+            knowledge-none）。为 None 时不做知识库专项判断，保持旧行为。
+        knowledge_roots: 知识库目录；与 knowledge_mode 一起传入才会生效。
 
     Returns:
         A :class:`Decision` whose ``reason`` is written for the model: what was
         refused, and what to do instead.
     """
+    tool_name = (tool_name or "").strip()
+    args = arguments if isinstance(arguments, dict) else {}
+
+    # 知识库权限独立于工作区权限：先判断调用目标是否在知识库目录内，
+    # 命中就直接按知识库权限放行/拒绝（full-access 也不能绕过知识库不可访问）。
+    if knowledge_mode is not None and knowledge_roots:
+        decision = _knowledge_tool_decision(
+            knowledge_mode, tool_name, args, cwd, knowledge_roots
+        )
+        if decision is not None:
+            return decision
+
     mode = normalize_mode(mode)
     if mode == FULL_ACCESS:
         return ALLOW
-
-    tool_name = (tool_name or "").strip()
-    args = arguments if isinstance(arguments, dict) else {}
 
     if mode == READ_ONLY:
         return _check_read_only(tool_name, args, shell)
@@ -818,12 +871,17 @@ def check_write_path(
     cwd: Optional[str] = None,
     write_roots: Optional[Iterable[str]] = None,
     protected_paths: Optional[Iterable[str]] = None,
+    knowledge_mode: Optional[str] = None,
+    knowledge_roots: Optional[Iterable[str]] = None,
 ) -> Decision:
     """Whether code running under ``mode`` may write ``path``.
 
     For tools that run code in-process and so see each write as it happens,
     rather than reading the targets from their arguments up front.
     """
+    if knowledge_mode is not None and knowledge_roots:
+        if _is_knowledge_path(path, knowledge_roots, cwd):
+            return _knowledge_write_decision(knowledge_mode, path)
     mode = normalize_mode(mode)
     if mode == FULL_ACCESS:
         return ALLOW
@@ -838,6 +896,117 @@ def check_write_path(
             WORKSPACE_WRITE,
         )
     return ALLOW
+
+
+def _normalize_knowledge_roots(roots: Optional[Iterable[str]]) -> List[str]:
+    """知识库目录列表：只解析传入路径，不自动追加 cwd / temp。"""
+    out: List[str] = []
+    for root in roots or []:
+        if not root:
+            continue
+        try:
+            real = os.path.realpath(os.path.expanduser(root))
+        except Exception:
+            continue
+        if real and real not in out:
+            out.append(real)
+    return out
+
+
+def _is_knowledge_path(
+    path: str, knowledge_roots: Iterable[str], cwd: Optional[str]
+) -> bool:
+    if not path:
+        return False
+    roots = _normalize_knowledge_roots(knowledge_roots)
+    return bool(roots) and _inside_roots(path, roots, cwd)
+
+
+def _knowledge_target_path(
+    tool_name: str, args: Dict[str, Any], cwd: Optional[str], knowledge_roots: Iterable[str]
+) -> Optional[str]:
+    """调用是否指向知识库：是则返回原路径字符串，否则返回 None。
+
+    write/edit/read/ls/search_files 以解析后的真实路径是否落在知识库目录内为准；
+    read/memory_get 额外把 ``knowledge/...`` 这种别名也视为知识库路径，
+    避免通过相对别名绕过“知识库不可访问”。
+    """
+    raw = str(args.get("path") or "").strip()
+    if not raw:
+        return None
+    roots = _normalize_knowledge_roots(knowledge_roots)
+    if not roots:
+        return None
+    if tool_name in ("write", "edit", "read", "ls", "search_files"):
+        if _inside_roots(raw, roots, cwd):
+            return raw
+        if tool_name == "read":
+            norm = raw.replace("\\", "/")
+            if norm == "knowledge" or norm.startswith("knowledge/"):
+                return raw
+        return None
+    if tool_name == "memory_get":
+        norm = raw.replace("\\", "/")
+        if norm == "knowledge" or norm.startswith("knowledge/"):
+            return raw
+        if _inside_roots(raw, roots, cwd):
+            return raw
+    return None
+
+
+def _knowledge_switch_hint() -> str:
+    where = "the desktop app" if is_desktop() else "the mobile app" if is_mobile() else "the Web console"
+    return (
+        f"To allow it, the user can change the knowledge permission in {where}. "
+        f"Do not retry the same call; tell the user which knowledge permission is needed."
+    )
+
+
+def _deny_knowledge(what: str, mode: str) -> Decision:
+    return Decision(
+        False,
+        f"Blocked by knowledge permission '{mode}': {what}\n\n{_knowledge_switch_hint()}",
+    )
+
+
+def _knowledge_write_decision(knowledge_mode: str, path: str) -> Decision:
+    km = normalize_knowledge_mode(knowledge_mode)
+    if km == KNOWLEDGE_WRITE:
+        return ALLOW
+    if km == KNOWLEDGE_READ_ONLY:
+        return _deny_knowledge(
+            f"'{path}' was not written: the knowledge base is read-only in this session.",
+            KNOWLEDGE_READ_ONLY,
+        )
+    return _deny_knowledge(
+        f"'{path}' was not written: the knowledge base is not accessible in this session.",
+        KNOWLEDGE_NONE,
+    )
+
+
+def _knowledge_tool_decision(
+    knowledge_mode: str,
+    tool_name: str,
+    args: Dict[str, Any],
+    cwd: Optional[str],
+    knowledge_roots: Iterable[str],
+) -> Optional[Decision]:
+    """知识库目标调用的专项判断；不涉及知识库返回 None。"""
+    path = _knowledge_target_path(tool_name, args, cwd, knowledge_roots)
+    if path is None:
+        return None
+    km = normalize_knowledge_mode(knowledge_mode)
+    if tool_name in ("write", "edit"):
+        return _knowledge_write_decision(km, path)
+    # 读取类工具：只有“知识库不可访问”会拒绝，只读/可写都允许读取。
+    if tool_name in ("read", "memory_get", "ls", "search_files"):
+        if km == KNOWLEDGE_NONE:
+            return _deny_knowledge(
+                f"'{path}' cannot be read: the knowledge base is not accessible in this session.",
+                KNOWLEDGE_NONE,
+            )
+        return ALLOW
+    return None
 
 
 def _check_read_only(tool_name: str, args: Dict[str, Any], shell: Optional[str]) -> Decision:

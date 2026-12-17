@@ -1,8 +1,13 @@
 """Permission modes that bound what the Agent's tools are allowed to do."""
 
 from agent.permission.policy import (
+    DEFAULT_KNOWLEDGE_MODE,
     DEFAULT_MODE,
     FULL_ACCESS,
+    KNOWLEDGE_MODES,
+    KNOWLEDGE_NONE,
+    KNOWLEDGE_READ_ONLY,
+    KNOWLEDGE_WRITE,
     MODES,
     READ_ONLY,
     WORKSPACE_WRITE,
@@ -12,12 +17,18 @@ from agent.permission.policy import (
     check_write_path,
     describe_mode,
     global_mode,
+    normalize_knowledge_mode,
     normalize_mode,
 )
 
 __all__ = [
+    "DEFAULT_KNOWLEDGE_MODE",
     "DEFAULT_MODE",
     "FULL_ACCESS",
+    "KNOWLEDGE_MODES",
+    "KNOWLEDGE_NONE",
+    "KNOWLEDGE_READ_ONLY",
+    "KNOWLEDGE_WRITE",
     "MODES",
     "READ_ONLY",
     "WORKSPACE_WRITE",
@@ -27,5 +38,6 @@ __all__ = [
     "check_write_path",
     "describe_mode",
     "global_mode",
+    "normalize_knowledge_mode",
     "normalize_mode",
 ]

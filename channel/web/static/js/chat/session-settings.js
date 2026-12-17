@@ -19,19 +19,30 @@ const PERMISSION_META = {
     'read-only':       { icon: 'fa-eye',           key: 'perm_read_only' },
 };
 
+// 知识库权限三档（独立于工作区权限）。
+const KNOWLEDGE_META = {
+    'knowledge-write':     { icon: 'fa-book',         key: 'kperm_write' },
+    'knowledge-read-only': { icon: 'fa-book-open',    key: 'kperm_read_only' },
+    'knowledge-none':      { icon: 'fa-book-medical', key: 'kperm_none' },
+};
+
 // Last state from GET /api/sessions/<id>/settings; null until first fetch.
 let _sessCfg = null;
 
 function _permBtn() { return document.getElementById('permission-selector-btn'); }
 function _permMenu() { return document.getElementById('permission-selector-menu'); }
+function _knowledgeBtn() { return document.getElementById('knowledge-selector-btn'); }
+function _knowledgeMenu() { return document.getElementById('knowledge-selector-menu'); }
 function _modelBtn() { return document.getElementById('model-selector-btn'); }
 function _modelMenu() { return document.getElementById('model-selector-menu'); }
 
 function _permLabel(mode) { return t((PERMISSION_META[mode] || {}).key || 'perm_full_access'); }
+function _kpermLabel(mode) { return t((KNOWLEDGE_META[mode] || {}).key || 'kperm_write'); }
 
 /** Close every composer popover except `keep` (so one chip's menu replaces another's). */
 function _closeComposerMenus(keep) {
-    [[_wsSelMenu(), _wsSelBtn()], [_permMenu(), _permBtn()], [_modelMenu(), _modelBtn()]]
+    [[_wsSelMenu(), _wsSelBtn()], [_permMenu(), _permBtn()],
+     [_knowledgeMenu(), _knowledgeBtn()], [_modelMenu(), _modelBtn()]]
         .forEach(([menu, btn]) => {
             if (!menu || menu === keep) return;
             menu.classList.add('hidden');
@@ -47,12 +58,18 @@ async function refreshSessionSettings() {
         const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/settings`);
         const data = await res.json();
         if (data.status !== 'success') return;
-        _sessCfg = { model: data.model, permission: data.permission, team: data.team };
+        _sessCfg = {
+            model: data.model,
+            permission: data.permission,
+            knowledge_permission: data.knowledge_permission,
+            team: data.team,
+        };
     } catch (e) {
         // Keep whatever the chips already show rather than blanking them.
         return;
     }
     _renderPermissionChip();
+    _renderKnowledgeChip();
     _renderModelChip();
     _renderInputPlaceholder();
     renderComposerIdentity();
@@ -78,6 +95,26 @@ function _renderPermissionChip() {
     const tip = t('perm_tip').replace('{name}', _permLabel(mode))
         + (state.source === 'global' ? ` · ${t('perm_follow_global')}` : '');
     btn.setAttribute('data-tooltip', tip);
+    btn.setAttribute('data-tooltip-pos', 'top');
+    btn.setAttribute('data-tip-float', '');
+}
+
+function _renderKnowledgeChip() {
+    const btn = _knowledgeBtn();
+    if (!btn || !_sessCfg) return;
+    const state = _sessCfg.knowledge_permission || {};
+    const mode = state.mode || 'knowledge-write';
+    const meta = KNOWLEDGE_META[mode] || KNOWLEDGE_META['knowledge-write'];
+
+    const label = document.getElementById('knowledge-selector-label');
+    if (label) label.textContent = _kpermLabel(mode);
+    const icon = document.getElementById('knowledge-selector-icon');
+    if (icon) icon.className = `fas ${meta.icon}`;
+
+    btn.classList.remove('kperm-knowledge-write', 'kperm-knowledge-read-only', 'kperm-knowledge-none');
+    btn.classList.add(`kperm-${mode}`);
+
+    btn.setAttribute('data-tooltip', t('kperm_tip').replace('{name}', _kpermLabel(mode)));
     btn.setAttribute('data-tooltip-pos', 'top');
     btn.setAttribute('data-tip-float', '');
 }
@@ -180,6 +217,53 @@ function renderPermissionMenu() {
 async function selectSessionPermission(mode) {
     _closeComposerMenus();
     await _applySessionSettings({ permission: mode });
+}
+
+function toggleKnowledgeSelector(event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const menu = _knowledgeMenu();
+    if (!menu) return;
+    if (!menu.classList.contains('hidden')) {
+        _closeComposerMenus();
+        return;
+    }
+    _closeComposerMenus(menu);
+    const open = () => {
+        renderKnowledgeMenu();
+        menu.classList.remove('hidden');
+        _knowledgeBtn()?.classList.add('open');
+    };
+    if (_sessCfg) open(); else refreshSessionSettings().then(open);
+}
+
+function renderKnowledgeMenu() {
+    const menu = _knowledgeMenu();
+    if (!menu) return;
+    const state = (_sessCfg && _sessCfg.knowledge_permission) || {};
+    const current = state.mode || 'knowledge-write';
+    const modes = state.modes && state.modes.length ? state.modes : Object.keys(KNOWLEDGE_META);
+
+    const parts = [`<div class="composer-menu-title">${escapeHtml(t('kperm_menu_title'))}</div>`];
+    Object.keys(KNOWLEDGE_META).filter(m => modes.includes(m)).forEach(mode => {
+        const meta = KNOWLEDGE_META[mode];
+        const active = mode === current;
+        parts.push(`
+            <button class="composer-menu-item ${active ? 'active' : ''}" onclick="selectSessionKnowledgePermission('${mode}')">
+                <i class="fas ${meta.icon}"></i>
+                <span class="composer-menu-body">
+                    <span class="composer-menu-name">${escapeHtml(t(meta.key))}</span>
+                    <span class="composer-menu-desc">${escapeHtml(t(meta.key + '_desc'))}</span>
+                </span>
+                ${active ? '<i class="fas fa-check composer-menu-check"></i>' : ''}
+            </button>`);
+    });
+    menu.innerHTML = parts.join('');
+}
+
+/** 设置本次会话的知识库权限（独立于工作区权限）。 */
+async function selectSessionKnowledgePermission(mode) {
+    _closeComposerMenus();
+    await _applySessionSettings({ knowledge_permission: mode });
 }
 
 // Insert an actionable hint after a tool card whose call was refused by the
@@ -346,8 +430,14 @@ async function _applySessionSettings(body) {
         });
         const data = await res.json();
         if (data.status !== 'success') { _wsToast(data.message || t('session_settings_failed')); return; }
-        _sessCfg = { model: data.model, permission: data.permission };
+        _sessCfg = {
+            model: data.model,
+            permission: data.permission,
+            knowledge_permission: data.knowledge_permission,
+            team: data.team,
+        };
         _renderPermissionChip();
+        _renderKnowledgeChip();
         _renderModelChip();
     } catch (e) {
         _wsToast(t('session_settings_failed'));
@@ -355,11 +445,12 @@ async function _applySessionSettings(body) {
 }
 
 document.addEventListener('click', (e) => {
-    [[_permMenu(), _permBtn()], [_modelMenu(), _modelBtn()]].forEach(([menu, btn]) => {
-        if (!menu || menu.classList.contains('hidden')) return;
-        if (menu.contains(e.target) || (btn && btn.contains(e.target))) return;
-        menu.classList.add('hidden');
-        if (btn) btn.classList.remove('open');
-    });
+    [[_permMenu(), _permBtn()], [_knowledgeMenu(), _knowledgeBtn()], [_modelMenu(), _modelBtn()]]
+        .forEach(([menu, btn]) => {
+            if (!menu || menu.classList.contains('hidden')) return;
+            if (menu.contains(e.target) || (btn && btn.contains(e.target))) return;
+            menu.classList.add('hidden');
+            if (btn) btn.classList.remove('open');
+        });
 });
 

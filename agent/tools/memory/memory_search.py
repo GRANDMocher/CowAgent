@@ -112,6 +112,15 @@ class MemorySearchTool(BaseTool):
                 # search would have found.
                 results = run(None, None)
                 notice = "No daily memory found in the given date range; showing results from all dates.\n"
+            # 知识库权限为“不可访问”时，过滤掉知识库条目的搜索结果（记忆检索不受影响）。
+            if not self._knowledge_search_allowed():
+                results = [r for r in results if not self._is_knowledge_result(r)]
+                if not results:
+                    return ToolResult.success(
+                        f"No memories found for '{query}'. "
+                        f"This is normal if no memories have been stored yet. "
+                        f"You can store new memories by writing to MEMORY.md or memory/YYYY-MM-DD.md files."
+                    )
             
             if not results:
                 # Return clear message that no memories exist yet
@@ -155,6 +164,24 @@ class MemorySearchTool(BaseTool):
     def _has_diary_hit(results) -> bool:
         from agent.memory.manager import _diary_date
         return any(_diary_date(str(r.path)) is not None for r in results)
+
+    def _knowledge_search_allowed(self) -> bool:
+        """当前会话是否允许检索知识库（知识库不可访问时返回 False）。"""
+        agent = getattr(self, "context", None)
+        fn = getattr(agent, "effective_knowledge_mode", None)
+        if callable(fn):
+            try:
+                from agent.permission import KNOWLEDGE_NONE
+
+                return fn() != KNOWLEDGE_NONE
+            except Exception:
+                pass
+        return True
+
+    @staticmethod
+    def _is_knowledge_result(result) -> bool:
+        path = str(getattr(result, "path", "")).replace("\\", "/")
+        return path.startswith("knowledge/") or path.startswith("./knowledge/")
 
     def _knowledge_root_hint(self, results) -> Optional[str]:
         """Where the "knowledge/..." paths below actually live, when that is not

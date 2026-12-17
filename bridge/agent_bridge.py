@@ -1617,6 +1617,9 @@ class AgentBridge:
                 # A delegated turn's session has no prefs; it carries the
                 # delegating conversation's mode instead.
                 agent.apply_permission_mode(permission_mode or prefs.get("permission"))
+            if hasattr(agent, "apply_knowledge_mode"):
+                # 知识库权限独立于工作区权限，按会话自己的覆盖值应用。
+                agent.apply_knowledge_mode(prefs.get("knowledge_permission"))
         except Exception as e:
             logger.debug(f"[AgentBridge] apply_session_prefs failed: {e}")
 

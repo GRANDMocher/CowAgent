@@ -17,8 +17,11 @@ import re
 import web
 
 from agent.permission import (
+    DEFAULT_KNOWLEDGE_MODE as permission_default_knowledge,
+    KNOWLEDGE_MODES as permission_knowledge_modes,
     available_modes as permission_modes,
     global_mode as permission_global_mode,
+    normalize_knowledge_mode as permission_normalize_knowledge,
     normalize_mode as permission_normalize_mode,
 )
 from channel.web.api.models import ModelsHandler
@@ -740,6 +743,15 @@ def _session_settings_state(session_id: str, agent_id: Optional[str]) -> dict:
             "global": global_permission,
             "modes": list(permission_modes()),
         },
+        "knowledge_permission": {
+            "mode": (
+                permission_normalize_knowledge(prefs["knowledge_permission"])
+                if prefs.get("knowledge_permission") else permission_default_knowledge
+            ),
+            "source": "session" if prefs.get("knowledge_permission") else "default",
+            "default": permission_default_knowledge,
+            "modes": list(permission_knowledge_modes),
+        },
         "team": _session_team_state(prefs, agent_id),
     }
 
@@ -841,6 +853,11 @@ class SessionSettingsHandler:
                 updates["permission"] = (
                     permission_normalize_mode(mode) if mode else None
                 )
+            if "knowledge_permission" in body:
+                kmode = body.get("knowledge_permission")
+                updates["knowledge_permission"] = (
+                    permission_normalize_knowledge(kmode) if kmode else None
+                )
             if "model" in body or "provider" in body:
                 model = (body.get("model") or "").strip() or None
                 provider = (body.get("provider") or "").strip() or None
@@ -865,7 +882,7 @@ class SessionSettingsHandler:
             if not updates:
                 return json.dumps({
                     "status": "error",
-                    "message": "permission, model, provider or members required",
+                    "message": "permission, knowledge_permission, model, provider or members required",
                 })
 
             session_prefs.set_prefs(session_id, agent_id, **updates)

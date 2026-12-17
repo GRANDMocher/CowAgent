@@ -234,16 +234,24 @@ class Python(BaseTool):
 
         agent = getattr(self, "context", None)
         mode, roots, protected = WORKSPACE_WRITE, [cwd], []
+        knowledge_mode, knowledge_roots = None, None
         try:
             if callable(getattr(agent, "effective_permission_mode", None)):
                 mode, roots, protected = agent.effective_permission_mode(), agent.write_roots(), agent.protected_paths()
             else:
                 mode = global_mode()
+            if callable(getattr(agent, "effective_knowledge_mode", None)):
+                knowledge_mode = agent.effective_knowledge_mode()
+                if callable(getattr(agent, "knowledge_roots", None)):
+                    knowledge_roots = agent.knowledge_roots()
         except Exception as e:
             logger.warning(f"[python] Permission mode unavailable, confining to the workspace: {e}")
 
         def check(path: str) -> Optional[str]:
-            decision = check_write_path(mode, path, cwd, roots, protected)
+            decision = check_write_path(
+                mode, path, cwd, roots, protected,
+                knowledge_mode=knowledge_mode, knowledge_roots=knowledge_roots,
+            )
             return None if decision.allowed else decision.reason
 
         return check

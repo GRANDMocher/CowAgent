@@ -124,6 +124,14 @@
                                             <span id="permission-selector-label" class="composer-chip-label" data-i18n="perm_full_access">全部可访问</span>
                                             <i class="fas fa-chevron-down composer-chip-caret"></i>
                                         </button>
+
+                                        <button id="knowledge-selector-btn" type="button" class="composer-chip composer-chip-icon-only"
+                                                onclick="toggleKnowledgeSelector(event)"
+                                                data-tip-float data-tooltip-pos="top">
+                                            <i id="knowledge-selector-icon" class="fas fa-book"></i>
+                                            <span id="knowledge-selector-label" class="composer-chip-label" data-i18n="kperm_write">知识库可写</span>
+                                            <i class="fas fa-chevron-down composer-chip-caret"></i>
+                                        </button>
                                     </div>
 
                                     <div class="composer-group composer-group-end">
@@ -176,6 +184,7 @@
                                 <div id="slash-menu" class="slash-menu hidden"></div>
                                 <div id="mention-menu" class="mention-menu hidden"></div>
                                 <div id="permission-selector-menu" class="composer-menu hidden"></div>
+                                <div id="knowledge-selector-menu" class="composer-menu hidden"></div>
                                 <div id="model-selector-menu" class="composer-menu composer-menu-wide hidden"></div>
                             </div>
                         </div>

@@ -293,6 +293,13 @@
 .dark .composer-chip.perm-read-only { color: rgb(var(--cw-slate-400)); }
 .dark .composer-chip.perm-workspace-write { color: rgb(var(--cw-slate-400)); }
 .dark .composer-chip.perm-full-access { color: rgb(var(--cw-slate-400)); }
+/* 知识库权限三档：可写 / 只读 / 不可访问 */
+.composer-chip.kperm-knowledge-write { color: rgb(var(--cw-slate-500)); }
+.composer-chip.kperm-knowledge-read-only { color: rgb(var(--cw-slate-500)); }
+.composer-chip.kperm-knowledge-none { color: rgb(var(--cw-slate-500)); }
+.dark .composer-chip.kperm-knowledge-write { color: rgb(var(--cw-slate-400)); }
+.dark .composer-chip.kperm-knowledge-read-only { color: rgb(var(--cw-slate-400)); }
+.dark .composer-chip.kperm-knowledge-none { color: rgb(var(--cw-slate-400)); }
 
 /* Inline hint shown under a tool card that the permission gate refused.
    Neutral, not alarming: it explains why nothing happened and offers the fix. */

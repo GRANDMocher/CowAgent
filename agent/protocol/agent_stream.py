@@ -3040,15 +3040,20 @@ class AgentStreamExecutor:
         if agent is None:
             return None
         try:
-            from agent.permission import FULL_ACCESS, check_tool_call
+            from agent.permission import check_tool_call
 
             mode = agent.effective_permission_mode()
-            if mode == FULL_ACCESS:
-                return None
             # The bash tool runs cmd or pwsh on Windows, which parse paths and
             # aliases differently from a POSIX shell.
             bash_tool = (getattr(self, "tools", None) or {}).get("bash")
             shell = getattr(bash_tool, "windows_shell", None) if getattr(bash_tool, "_IS_WIN", False) else None
+            knowledge_mode = None
+            knowledge_roots = None
+            if callable(getattr(agent, "effective_knowledge_mode", None)):
+                knowledge_mode = agent.effective_knowledge_mode()
+                knowledge_roots = agent.knowledge_roots() if callable(
+                    getattr(agent, "knowledge_roots", None)
+                ) else None
             decision = check_tool_call(
                 mode,
                 tool_name,
@@ -3057,6 +3062,8 @@ class AgentStreamExecutor:
                 write_roots=agent.write_roots(),
                 protected_paths=agent.protected_paths(),
                 shell=shell,
+                knowledge_mode=knowledge_mode,
+                knowledge_roots=knowledge_roots,
             )
             return None if decision.allowed else decision.reason
         except Exception as e:

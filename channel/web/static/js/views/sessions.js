@@ -110,6 +110,7 @@ function _applyInputTooltips() {
     // The permission / model chips carry translated labels and tooltips, so they
     // are repainted here too (this runs on every language switch).
     _renderPermissionChip();
+    _renderKnowledgeChip();
     _renderModelChip();
     // applyI18n resets the placeholder to the solo hint via data-i18n-placeholder,
     // so re-apply the team-aware variant for group conversations.
