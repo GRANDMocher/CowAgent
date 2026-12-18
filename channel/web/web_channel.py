@@ -59,7 +59,7 @@ from channel.web.api.knowledge import (  # noqa: F401
 )
 from channel.web.api.logs import LogsDownloadHandler, LogsHandler  # noqa: F401
 from channel.web.api.memory import (  # noqa: F401
-    MemoryContentHandler, MemoryHandler,
+    MemoryContentHandler, MemoryDeleteHandler, MemoryHandler,
 )
 from channel.web.api.menu import MenuHandler  # noqa: F401
 from channel.web.api.models import ModelsHandler  # noqa: F401
@@ -196,6 +196,7 @@ URLS = (
     '/api/skills/upload', 'SkillUploadHandler',
     '/api/memory', 'MemoryHandler',
     '/api/memory/content', 'MemoryContentHandler',
+    '/api/memory/delete', 'MemoryDeleteHandler',
     '/api/knowledge/list', 'KnowledgeListHandler',
     '/api/knowledge/read', 'KnowledgeReadHandler',
     '/api/knowledge/graph', 'KnowledgeGraphHandler',

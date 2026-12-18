@@ -59,6 +59,13 @@ function loadMemoryView(page) {
         const files = data.list || [];
         const total = data.total || 0;
 
+        // A delete can leave the current page past the end; step back so the
+        // user is not stranded on an empty table with the pagination hidden.
+        if (files.length === 0 && total > 0 && page > 1) {
+            loadMemoryView(page - 1);
+            return;
+        }
+
         if (total === 0) {
             if (memoryCategory === 'evolution') {
                 _memoryEmptyState(currentLang === 'zh' ? '暂无进化记录' : 'No evolution records yet', false);

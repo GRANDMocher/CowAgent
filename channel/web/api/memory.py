@@ -1,13 +1,15 @@
 """The memory view's endpoints: /api/memory.
 
 Lists the Agent's memory files and serves one for the viewer. Editing them
-goes through the workspace write route, which knows where system assets live.
+goes through the workspace write route, which knows where system assets live;
+deletion only applies to daily memory files (MEMORY.md is protected).
 """
 
 import json
 
 import web
 
+from channel.web.api.workspace import _mark_memory_dirty
 from channel.web.core._common import (
     _get_workspace_root,
     _request_agent_id,
@@ -80,4 +82,38 @@ class MemoryContentHandler:
             return json.dumps({"status": "error", "message": "file not found"})
         except Exception as e:
             logger.error(f"[WebChannel] Memory content API error: {e}")
+            return json.dumps({"status": "error", "message": str(e)})
+
+
+class MemoryDeleteHandler:
+    """Delete one daily memory file; MEMORY.md is never deletable here."""
+
+    def POST(self):
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            from agent.memory.service import MemoryService
+            body = json.loads(web.data() or b"{}")
+            filename = (body.get("filename") or "").strip()
+            if not filename:
+                return json.dumps({"status": "error", "message": "filename required"})
+            agent_id = _require_owned_agent(body)
+            workspace_root = _get_workspace_root(agent_id=agent_id)
+            result = MemoryService(workspace_root).delete_daily(filename)
+            # The search index is built from the files on disk; flag it stale
+            # so the next search drops the deleted file's chunks.
+            _mark_memory_dirty(agent_id)
+            logger.info(
+                f"[WebChannel] Memory file deleted: {result['filename']} "
+                f"(agent={agent_id or 'default'})"
+            )
+            return json.dumps({"status": "success", **result}, ensure_ascii=False)
+        except ValueError as e:
+            return json.dumps({"status": "error", "message": str(e)})
+        except PermissionError as e:
+            return json.dumps({"status": "error", "message": str(e)})
+        except FileNotFoundError:
+            return json.dumps({"status": "error", "message": "file not found"})
+        except Exception as e:
+            logger.error(f"[WebChannel] Memory delete API error: {e}")
             return json.dumps({"status": "error", "message": str(e)})

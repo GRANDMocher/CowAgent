@@ -152,6 +152,36 @@ class MemoryService:
         }
 
     # ------------------------------------------------------------------
+    # delete — remove one daily memory file
+    # ------------------------------------------------------------------
+    def delete_daily(self, filename: str) -> dict:
+        """
+        Delete one daily memory file directly under ``{workspace_root}/memory/``.
+
+        Only top-level ``*.md`` files are accepted: ``MEMORY.md`` is the
+        long-term memory and is never deletable here, and sub-directories
+        (``dreams/``, ``evolution/``, ``shared/``) are outside this action.
+
+        :raises ValueError: invalid filename, or MEMORY.md was requested
+        :raises FileNotFoundError: if the file does not exist
+        """
+        name = (filename or "").strip()
+        if name == "MEMORY.md":
+            raise ValueError("MEMORY.md cannot be deleted")
+        if (
+            not name
+            or "/" in name
+            or "\\" in name
+            or not name.endswith(".md")
+        ):
+            raise ValueError("invalid filename")
+        path = self._resolve_path(name, "memory")
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"Memory file not found: {name}")
+        os.remove(path)
+        return {"filename": name, "deleted": True}
+
+    # ------------------------------------------------------------------
     # dispatch — single entry point for protocol messages
     # ------------------------------------------------------------------
     def dispatch(self, action: str, payload: Optional[dict] = None) -> dict:

@@ -546,6 +546,83 @@ def test_memory_content_handler_includes_the_editable_path(tmp_path):
 
 
 # ----------------------------------------------------------------------
+# Memory: deleting a daily file
+# ----------------------------------------------------------------------
+def test_memory_service_deletes_a_daily_file(tmp_path):
+    daily = _write(tmp_path / "memory" / "2026-08-26.md", "# daily\n")
+    svc = _memory(tmp_path)
+
+    result = svc.delete_daily("2026-08-26.md")
+
+    assert result == {"filename": "2026-08-26.md", "deleted": True}
+    assert not daily.exists()
+
+
+def test_memory_service_refuses_to_delete_memory_md(tmp_path):
+    global_file = _write(tmp_path / "MEMORY.md", "# global\n")
+    svc = _memory(tmp_path)
+
+    with pytest.raises(ValueError):
+        svc.delete_daily("MEMORY.md")
+    assert global_file.exists()
+
+
+@pytest.mark.parametrize("name", [
+    "", "../MEMORY.md", "dreams/2026-08-26.md", "sub/2026-08-26.md", "notes.txt",
+])
+def test_memory_service_delete_daily_rejects_paths_outside_daily_files(tmp_path, name):
+    _write(tmp_path / "memory" / "dreams" / "2026-08-26.md", "# dream\n")
+    _write(tmp_path / "memory" / "notes.txt", "txt\n")
+    svc = _memory(tmp_path)
+
+    with pytest.raises(ValueError):
+        svc.delete_daily(name)
+
+
+def test_memory_service_delete_daily_reports_missing_file(tmp_path):
+    svc = _memory(tmp_path)
+
+    with pytest.raises(FileNotFoundError):
+        svc.delete_daily("2026-08-26.md")
+
+
+def test_memory_delete_handler_deletes_and_marks_index_dirty(tmp_path):
+    from channel.web.api.memory import MemoryDeleteHandler
+
+    daily = _write(tmp_path / "memory" / "2026-08-26.md", "# daily\n")
+
+    with patch("channel.web.api.memory._get_workspace_root", return_value=str(tmp_path)), \
+         patch("channel.web.api.memory._mark_memory_dirty") as mark_dirty:
+        response = _post(MemoryDeleteHandler, {"filename": "2026-08-26.md", "agent_id": "writer"})
+
+    assert response["status"] == "success"
+    assert response["deleted"] is True
+    assert not daily.exists()
+    mark_dirty.assert_called_once_with("writer")
+
+
+def test_memory_delete_handler_refuses_memory_md(tmp_path):
+    from channel.web.api.memory import MemoryDeleteHandler
+
+    global_file = _write(tmp_path / "MEMORY.md", "# global\n")
+
+    with patch("channel.web.api.memory._get_workspace_root", return_value=str(tmp_path)), \
+         patch("channel.web.api.memory._mark_memory_dirty") as mark_dirty:
+        response = _post(MemoryDeleteHandler, {"filename": "MEMORY.md"})
+
+    assert response["status"] == "error"
+    assert global_file.exists()
+    assert mark_dirty.call_count == 0
+
+
+def test_memory_delete_route_is_wired_into_the_url_table():
+    from channel.web import web_channel
+
+    urls = web_channel.URLS
+    assert urls[urls.index('/api/memory/delete') + 1] == 'MemoryDeleteHandler'
+
+
+# ----------------------------------------------------------------------
 # Frontend contract
 # ----------------------------------------------------------------------
 def _read(rel):
@@ -676,4 +753,49 @@ def test_memory_and_skill_editor_wiring():
     # Every string these views show must exist in all three locales.
     for key in ("skill_back", "skill_open_hint", "skill_load_failed",
                 "skill_builtin_readonly", "skill_files_title", "skill_file_not_text"):
+        assert console.count(f"{key}:") == 3, key
+
+
+def test_memory_editor_names_the_agent_it_opened_from():
+    """The memory page has its own Agent picker (``viewingMemoryAgentId``) that
+    can differ from the chat's active Agent. Read/write must name the viewed
+    Agent explicitly; otherwise the global fetch wrapper injects the active one
+    and the editor opens a missing file (File not found) or edits another
+    Agent's file of the same name."""
+    from conftest import console_js
+    console = console_js()
+
+    read_fn = re.search(r"async function docReadFile\(.*?\n\}", console, re.S).group(0)
+    write_fn = re.search(r"async function docWriteFile\(.*?\n\}", console, re.S).group(0)
+    assert "agent_id=" in read_fn
+    assert "agent_id:" in write_fn
+    # The opened document carries the Agent the list/content call used.
+    assert "docReadFile(doc.relPath, doc.agentId)" in console
+    assert "docWriteFile(doc.relPath, doc.agentId, content, mtime)" in console
+    open_fn = re.search(r"function openMemoryFile\(.*?\n\}", console, re.S).group(0)
+    assert "agentId: agent" in open_fn
+
+
+def test_memory_delete_button_sits_right_of_edit_and_skips_memory_md():
+    from conftest import console_js
+    from channel.web.core import template
+    html = template.render("chat.html")
+    console = console_js()
+
+    # The delete button follows the edit button in the viewer header.
+    edit_at = html.index('id="memory-btn-edit"')
+    delete_at = html.index('id="memory-btn-delete"')
+    assert edit_at < delete_at
+    assert delete_at < html.index('id="memory-btn-save"')
+    assert 'onclick="deleteMemoryDocument()"' in html
+
+    # MEMORY.md and the evolution/dream tabs stay non-deletable.
+    open_fn = re.search(r"function openMemoryFile\(.*?\n\}", console, re.S).group(0)
+    assert "deletable: category === 'memory' && filename !== 'MEMORY.md'" in open_fn
+    sync_fn = re.search(r"function _syncMemoryDeleteButton\(.*?\n\}", console, re.S).group(0)
+    assert "!doc || !doc.deletable || memoryEditor.isEditing()" in sync_fn
+    assert "fetch(`/api/memory/delete?agent_id=${encodeURIComponent(doc.agentId || '')}`" in console
+
+    # Every string the confirmation shows exists in all three locales.
+    for key in ("memory_delete_title", "memory_delete_confirm", "memory_delete_failed"):
         assert console.count(f"{key}:") == 3, key
