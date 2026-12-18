@@ -5,6 +5,10 @@ import json
 from typing import Optional
 
 from models.bot import Bot
+from agent.protocol.message_utils import (
+    split_tool_result_content,
+    tool_user_message_content,
+)
 from models.zhipuai.zhipu_ai_session import ZhipuAISession
 from models.zhipuai.zhipu_ai_image import ZhipuAIImage
 from models.session_manager import SessionManager
@@ -527,20 +531,21 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
                 # Check if this is a tool result message (user role with tool_result blocks)
                 if role == "user" and any(block.get("type") == "tool_result" for block in content):
                     # Convert each tool_result block to a separate tool message
-                    text_parts = []
-                    for block in content:
-                        if block.get("type") == "tool_result":
-                            zhipu_messages.append({
-                                "role": "tool",
-                                "tool_call_id": block.get("tool_use_id"),
-                                "content": block.get("content", "")
-                            })
-                        elif block.get("type") == "text":
-                            text_parts.append(block.get("text", ""))
-                    # Text next to tool results (e.g. a steering message sent
-                    # while tools ran) follows them as a user message.
-                    if text_parts:
-                        zhipu_messages.append({"role": "user", "content": "\n".join(text_parts)})
+                    text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
+                    for block in tool_result_blocks:
+                        zhipu_messages.append({
+                            "role": "tool",
+                            "tool_call_id": block.get("tool_use_id"),
+                            "content": block.get("content", "")
+                        })
+                    # Text/images next to tool results (e.g. a steering message
+                    # sent while tools ran, or a screenshot) follow them as a
+                    # user message.
+                    if text_parts or image_blocks:
+                        zhipu_messages.append({
+                            "role": "user",
+                            "content": tool_user_message_content(text_parts, image_blocks),
+                        })
                 
                 # Check if this is an assistant message with tool_use blocks
                 elif role == "assistant":

@@ -34,7 +34,9 @@ class DesktopTool(BaseTool):
         "Workflow: call list_windows first to see the window and its pixel range, then "
         "screenshot a region within that window. Screenshots are never full-screen - "
         "they are bounded to the chosen window and region. The saved PNG path is "
-        "returned; use the vision tool to read it (or send it to the user). If a window "
+        "returned and the screenshot is attached to you directly when the model "
+        "supports image input; otherwise use the vision tool with that path "
+        "(or send it to the user). If a window "
         "is missing, the program may not be running, its window may be minimized, or its "
         "executable may live outside the workspace."
     )
@@ -186,4 +188,4 @@ class DesktopTool(BaseTool):
             "width": image.size[0],
             "height": image.size[1],
             "message": message,
-        })
+        }, ext_data={"images": [path]})

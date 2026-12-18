@@ -10,7 +10,11 @@ This includes: OpenAI, LinkAI, Azure OpenAI, and many third-party providers.
 import json
 from typing import Optional
 from common.log import logger
-from agent.protocol.message_utils import drop_orphaned_tool_results_openai
+from agent.protocol.message_utils import (
+    drop_orphaned_tool_results_openai,
+    split_tool_result_content,
+    tool_user_message_content,
+)
 from models.openai.openai_http_client import OpenAIHTTPClient, OpenAIHTTPError
 
 
@@ -478,15 +482,8 @@ class OpenAICompatibleBot:
             if isinstance(content, list):
                 # Check if this is a tool result message (user role with tool_result blocks)
                 if role == "user" and any(block.get("type") == "tool_result" for block in content):
-                    # Separate text content and tool_result blocks
-                    text_parts = []
-                    tool_results = []
-
-                    for block in content:
-                        if block.get("type") == "text":
-                            text_parts.append(block.get("text", ""))
-                        elif block.get("type") == "tool_result":
-                            tool_results.append(block)
+                    # Separate text, tool_result and image blocks
+                    text_parts, tool_results, image_blocks = split_tool_result_content(content)
 
                     # First, add tool result messages (must come immediately after assistant with tool_calls)
                     for block in tool_results:
@@ -503,11 +500,11 @@ class OpenAICompatibleBot:
                             "content": result_content
                         })
 
-                    # Then, add text content as a separate user message if present
-                    if text_parts:
+                    # Then, add text/images as a separate user message if present
+                    if text_parts or image_blocks:
                         openai_messages.append({
                             "role": "user",
-                            "content": " ".join(text_parts)
+                            "content": tool_user_message_content(text_parts, image_blocks, " ")
                         })
 
                 # Check if this is an assistant message with tool_use blocks

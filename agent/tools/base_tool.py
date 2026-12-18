@@ -16,6 +16,10 @@ class ToolResult:
     exit codes, whatever parses cleanly. ``display`` is the same outcome
     written for a person, and clients render it instead when it is set. A tool
     whose result is already readable leaves it None and the two stay one thing.
+    ``ext_data`` is an optional side channel never sent to the model; a tool
+    that returns local images (screenshots) puts their paths under
+    ``{"images": [...]}`` and the agent attaches them when the model can see
+    images, falling back to the saved path for the vision tool otherwise.
     """
 
     def __init__(self, status: str = None, result: Any = None, ext_data: Any = None,

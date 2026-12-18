@@ -33,6 +33,10 @@ from config import conf, load_config
 from models.bot import Bot
 from models.openai_compatible_bot import OpenAICompatibleBot
 from models.session_manager import SessionManager
+from agent.protocol.message_utils import (
+    split_tool_result_content,
+    tool_user_message_content,
+)
 from .mimo_session import MimoSession
 
 DEFAULT_API_BASE = "https://api.xiaomimimo.com/v1"
@@ -581,29 +585,23 @@ class MimoBot(Bot, OpenAICompatibleBot):
                     isinstance(b, dict) and b.get("type") == "tool_result" for b in content
                 )
                 if has_tool_result:
-                    text_parts = []
-                    tool_results = []
+                    text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
+                    for block in tool_result_blocks:
+                        tool_call_id = block.get("tool_use_id") or ""
+                        result_content = block.get("content", "")
+                        if not isinstance(result_content, str):
+                            result_content = json.dumps(result_content, ensure_ascii=False)
+                        converted.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                            "content": result_content,
+                        })
 
-                    for block in content:
-                        if not isinstance(block, dict):
-                            continue
-                        if block.get("type") == "text":
-                            text_parts.append(block.get("text", ""))
-                        elif block.get("type") == "tool_result":
-                            tool_call_id = block.get("tool_use_id") or ""
-                            result_content = block.get("content", "")
-                            if not isinstance(result_content, str):
-                                result_content = json.dumps(result_content, ensure_ascii=False)
-                            tool_results.append({
-                                "role": "tool",
-                                "tool_call_id": tool_call_id,
-                                "content": result_content,
-                            })
-
-                    converted.extend(tool_results)
-
-                    if text_parts:
-                        converted.append({"role": "user", "content": "\n".join(text_parts)})
+                    if text_parts or image_blocks:
+                        converted.append({
+                            "role": "user",
+                            "content": tool_user_message_content(text_parts, image_blocks),
+                        })
                 else:
                     # 多模态原样保留（image_url / input_audio / video_url 等 block）
                     converted.append(msg)

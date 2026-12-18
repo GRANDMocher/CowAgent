@@ -8,6 +8,10 @@ from models.session_manager import SessionManager
 from bridge.context import ContextType
 from bridge.reply import Reply, ReplyType
 from common.log import logger
+from agent.protocol.message_utils import (
+    split_tool_result_content,
+    tool_user_message_content,
+)
 from config import conf, load_config
 from .dashscope_session import DashscopeSession
 import os
@@ -670,20 +674,29 @@ class DashscopeBot(Bot):
                 # Check if this is a tool result message (user role with tool_result blocks)
                 if role == "user" and any(block.get("type") == "tool_result" for block in content):
                     # Convert each tool_result block to a separate tool message
-                    text_parts = []
-                    for block in content:
-                        if block.get("type") == "tool_result":
+                    text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
+                    for block in tool_result_blocks:
+                        dashscope_messages.append({
+                            "role": "tool",
+                            "content": block.get("content", ""),
+                            "tool_call_id": block.get("tool_use_id")  # DashScope uses 'tool_call_id'
+                        })
+                    # Text/images next to tool results (e.g. a steering message
+                    # sent while tools ran, or a screenshot) follow them as a
+                    # user message; DashScope expects image parts as {"image": url}.
+                    if text_parts or image_blocks:
+                        if image_blocks:
+                            converted_images = [
+                                {"image": (b.get("image_url") or {}).get("url", "")}
+                                if isinstance(b, dict) and b.get("type") == "image_url" else b
+                                for b in image_blocks
+                            ]
                             dashscope_messages.append({
-                                "role": "tool",
-                                "content": block.get("content", ""),
-                                "tool_call_id": block.get("tool_use_id")  # DashScope uses 'tool_call_id'
+                                "role": "user",
+                                "content": tool_user_message_content(text_parts, converted_images),
                             })
-                        elif block.get("type") == "text":
-                            text_parts.append(block.get("text", ""))
-                    # Text next to tool results (e.g. a steering message sent
-                    # while tools ran) follows them as a user message.
-                    if text_parts:
-                        dashscope_messages.append({"role": "user", "content": "\n".join(text_parts)})
+                        else:
+                            dashscope_messages.append({"role": "user", "content": "\n".join(text_parts)})
                 
                 # Check if this is an assistant message with tool_use blocks
                 elif role == "assistant":

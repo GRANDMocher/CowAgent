@@ -138,6 +138,7 @@ def test_screenshot_saves_the_requested_region_to_tmp(tmp_path, monkeypatch):
     assert os.path.isfile(path)
     assert (result.result["width"], result.result["height"]) == (120, 80)
     assert result.result["region"] == {"x": 10, "y": 20, "width": 120, "height": 80}
+    assert result.ext_data == {"images": [path]}
 
 
 def test_screenshot_requires_window_and_region_args(tmp_path, monkeypatch):

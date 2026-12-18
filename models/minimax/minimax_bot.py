@@ -15,7 +15,11 @@ from bridge.reply import Reply, ReplyType
 from common.log import logger
 from config import conf, load_config
 from common import const
-from agent.protocol.message_utils import drop_orphaned_tool_results_openai
+from agent.protocol.message_utils import (
+    drop_orphaned_tool_results_openai,
+    split_tool_result_content,
+    tool_user_message_content,
+)
 
 # An overloaded endpoint can hold the stream open with only ": keep-alive"
 # comments. Each one resets the socket read timeout, so without this cap a
@@ -365,33 +369,24 @@ class MinimaxBot(Bot):
                         isinstance(b, dict) and b.get("type") == "tool_result" for b in content
                     )
                     if has_tool_result:
-                        text_parts = []
-                        tool_results = []
+                        text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
+                        for block in tool_result_blocks:
+                            tool_call_id = block.get("tool_use_id") or ""
+                            if not tool_call_id:
+                                logger.warning("[MINIMAX] tool_result missing tool_use_id")
+                            result_content = block.get("content", "")
+                            if not isinstance(result_content, str):
+                                result_content = json.dumps(result_content, ensure_ascii=False)
+                            converted.append({
+                                "role": "tool",
+                                "tool_call_id": tool_call_id,
+                                "content": result_content
+                            })
 
-                        for block in content:
-                            if isinstance(block, dict):
-                                if block.get("type") == "text":
-                                    text_parts.append(block.get("text", ""))
-                                elif block.get("type") == "tool_result":
-                                    tool_call_id = block.get("tool_use_id") or ""
-                                    if not tool_call_id:
-                                        logger.warning("[MINIMAX] tool_result missing tool_use_id")
-                                    result_content = block.get("content", "")
-                                    if not isinstance(result_content, str):
-                                        result_content = json.dumps(result_content, ensure_ascii=False)
-                                    tool_results.append({
-                                        "role": "tool",
-                                        "tool_call_id": tool_call_id,
-                                        "content": result_content
-                                    })
-
-                        for tool_result in tool_results:
-                            converted.append(tool_result)
-
-                        if text_parts:
+                        if text_parts or image_blocks:
                             converted.append({
                                 "role": "user",
-                                "content": "\n".join(text_parts)
+                                "content": tool_user_message_content(text_parts, image_blocks)
                             })
                     else:
                         # Keep as-is for multimodal content (e.g. image_url blocks)

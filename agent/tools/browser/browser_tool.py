@@ -53,6 +53,8 @@ class BrowserTool(BaseTool):
         "get_text, press, evaluate, upload, tabs, new_tab, switch_tab, close_tab.\n\n"
         "Workflow: navigate (auto-includes snapshot with element refs) → click/fill/select by ref → snapshot to verify.\n\n"
         "Use snapshot as the primary way to read pages. Use screenshot + send to show key results to the user. "
+        "A screenshot is attached directly to you when the model supports image input; "
+        "otherwise use the vision tool with its saved path. "
         "For login/CAPTCHA/authorization etc., screenshot and ask the user for help. "
         "A control missing from the snapshot can be clicked by x/y from a screenshot, which is "
         "in the same CSS pixels; check results in the page (snapshot / get_text / evaluate) "
@@ -589,7 +591,7 @@ class BrowserTool(BaseTool):
                 )
                 if full_page:
                     message += f" Then subtract the scroll offset y={shot.get('scrollY', 0):g}."
-                return ToolResult.success(message)
+                return ToolResult.success(message, ext_data={"images": [shot["path"]]})
             message += "; image pixels are CSS pixels."
             if full_page:
                 message += (
@@ -598,7 +600,7 @@ class BrowserTool(BaseTool):
                 )
             else:
                 message += " Click x/y can be read straight off the image."
-        return ToolResult.success(message)
+        return ToolResult.success(message, ext_data={"images": [shot["path"]]})
 
     def _do_wait(self, args: Dict[str, Any]) -> ToolResult:
         selector = args.get("selector")

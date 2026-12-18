@@ -293,6 +293,46 @@ def _extract_text_from_content(content) -> str:
     return ""
 
 
+def split_tool_result_content(content) -> tuple:
+    """Partition a Claude-format user content list that carries tool results.
+
+    Returns ``(text_parts, tool_result_blocks, image_blocks)``. Bot converters
+    that translate tool results to a provider format use this so text next to
+    the tool_result (steering notes) and image blocks returned by a tool (a
+    screenshot attached by the agent) keep their original order.
+    """
+    text_parts = []
+    tool_results = []
+    image_blocks = []
+    if not isinstance(content, list):
+        return text_parts, tool_results, image_blocks
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        btype = block.get("type")
+        if btype == "text":
+            text_parts.append(block.get("text", ""))
+        elif btype == "tool_result":
+            tool_results.append(block)
+        elif btype in ("image_url", "image"):
+            image_blocks.append(block)
+    return text_parts, tool_results, image_blocks
+
+
+def tool_user_message_content(text_parts, image_blocks, joiner: str = "\n"):
+    """Content for the OpenAI-style user message that follows tool results.
+
+    Returns a plain string when there are no images (what bots sent before) or
+    a content-block list with the text (if any) followed by the image blocks.
+    """
+    text = joiner.join(p for p in (text_parts or []) if p)
+    if not image_blocks:
+        return text
+    parts = [{"type": "text", "text": text}] if text else []
+    parts.extend(image_blocks)
+    return parts
+
+
 def compress_turn_to_text_only(turn: Dict) -> Dict:
     """
     Compress a full turn (with tool_use/tool_result chains) into a lightweight

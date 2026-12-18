@@ -104,6 +104,13 @@ def test_screenshot_explains_its_coordinates(tool):
     assert "click y = image y - 300" in full
 
 
+def test_screenshot_hands_its_path_to_the_agent_as_an_image(tool):
+    instance, _ = tool
+    result = instance.execute({"action": "screenshot"})
+
+    assert result.ext_data == {"images": ["/tmp/shot.png"]}
+
+
 def test_screenshot_left_at_device_pixels_says_how_to_convert(tool, monkeypatch):
     instance, stub = tool
     monkeypatch.setattr(stub, "screenshot", lambda *a, **k: {
