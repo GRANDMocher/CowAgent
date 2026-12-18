@@ -77,6 +77,210 @@ def format_delegate_result(
     return f"### {heading}\n\n{body}"
 
 
+# Finished hand-offs are written back to the user-facing conversation as a
+# small record pair (a hidden marker turn + the outcome), so a later turn —
+# especially one spoken by a teammate or after the delegating turn was cut
+# off — still knows who did what. The marker starts with this prefix; the
+# conversation store hides it from the chat UI and the team prompt explains it.
+_DELEGATION_RECORD_MARKER = "[DELEGATION]"
+_DELEGATION_RECORD_FLAG = "delegation_record"
+_DELEGATION_RECORD_MAX_CHARS = 4000
+_TASK_PREVIEW_CHARS = 160
+
+
+def _task_preview(task: str) -> str:
+    """First non-empty line of a delegated task, collapsed and clipped."""
+    for line in (task or "").splitlines():
+        collapsed = " ".join(line.split())
+        if not collapsed:
+            continue
+        if len(collapsed) > _TASK_PREVIEW_CHARS:
+            return collapsed[:_TASK_PREVIEW_CHARS].rstrip() + "…"
+        return collapsed
+    return ""
+
+
+def format_delegation_record(
+    source_name: str,
+    target_name: str,
+    task: str,
+    content: str,
+    status: str = "done",
+    duration_seconds: float = 0.0,
+) -> str:
+    """Readable outcome of a hand-off, stored in the conversation transcript."""
+    from agent.tools.subagent.subagent import _format_duration
+
+    heading = f"{source_name} → {target_name}"
+    if duration_seconds:
+        heading += f" · {_format_duration(duration_seconds)}"
+    if status != "done":
+        heading += f" · {status}"
+    body = (content or "").strip() or "(no output)"
+    if len(body) > _DELEGATION_RECORD_MAX_CHARS:
+        body = body[:_DELEGATION_RECORD_MAX_CHARS].rstrip() + "…"
+    parts = [f"### {heading}"]
+    preview = _task_preview(task)
+    if preview:
+        parts.append(f"Task: {preview}")
+    parts.append(body)
+    return "\n\n".join(parts)
+
+
+def delegation_record_messages(
+    source,
+    target,
+    task: str,
+    content: str,
+    status: str = "done",
+    duration_seconds: float = 0.0,
+) -> list:
+    """The pair of messages stored for one finished hand-off.
+
+    The ``user`` row is a marker, hidden from the chat UI, that keeps the
+    record its own turn (and a turn boundary for delete/regenerate). The
+    ``assistant`` row carries the outcome under the Agent it belongs to — the
+    teammate's own words on success, the delegator's report on failure — so
+    shared-history replay attributes it to the right speaker.
+    """
+    source_id = getattr(source, "id", "") or ""
+    source_name = getattr(source, "name", "") or source_id
+    target_id = getattr(target, "id", "") or ""
+    target_name = getattr(target, "name", "") or target_id
+    author_id = target_id if status == "done" else (source_id or target_id)
+    preview = _task_preview(task)
+    marker = (
+        f"{_DELEGATION_RECORD_MARKER} {source_name}({source_id}) → "
+        f"{target_name}({target_id}) · {status}"
+    )
+    if preview:
+        marker += f" · {preview}"
+    return [
+        {
+            "role": "user",
+            "content": [{"type": "text", "text": marker}],
+            "extras": {_DELEGATION_RECORD_FLAG: True},
+        },
+        {
+            "role": "assistant",
+            "content": [{
+                "type": "text",
+                "text": format_delegation_record(
+                    source_name, target_name, task, content, status, duration_seconds
+                ),
+            }],
+            "extras": {"agent_id": author_id, _DELEGATION_RECORD_FLAG: True},
+        },
+    ]
+
+
+# Records waiting for their conversation's in-flight turn to finish and
+# persist. Writing them straight away would interleave with the turn's own
+# messages (which are only stored at turn boundaries) and split the turn in
+# the transcript; the run flushes once its own messages are stored.
+_pending_records: dict = {}
+_pending_records_lock = threading.Lock()
+
+
+def _conversation_root(context_values: dict, source) -> Tuple[str, str]:
+    """``(session_id, owner id)`` of the user-facing conversation a hand-off belongs to.
+
+    A delegated hop runs in its own private session, but its outcome is about
+    the team conversation that started the chain: that is where a later @mention
+    reads history from. The first hop stamps that conversation's id and owner
+    into ``delegated_project_origin``, which rides down the chain.
+    """
+    root_session = str(
+        context_values.get("delegation_root_session")
+        or context_values.get("session_id")
+        or ""
+    )
+    owner = ""
+    origin = context_values.get("delegated_project_origin")
+    if isinstance(origin, (list, tuple)) and len(origin) >= 2:
+        root_session = str(origin[0] or root_session)
+        owner = str(origin[1] or "")
+    if not owner:
+        owner = str(context_values.get("agent_id") or getattr(source, "id", "") or "")
+    return root_session, owner
+
+
+def remember_delegation_record(
+    context_values: dict,
+    source,
+    target,
+    task: str,
+    status: str = "done",
+    content: str = "",
+    duration_seconds: float = 0.0,
+) -> None:
+    """Queue a finished hand-off's record for the conversation it belongs to."""
+    root_session, owner = _conversation_root(context_values, source)
+    if not root_session or not owner:
+        return
+    messages = delegation_record_messages(
+        source, target, task, content, status, duration_seconds
+    )
+    with _pending_records_lock:
+        _pending_records.setdefault((root_session, owner), []).append(messages)
+
+
+def flush_delegation_records(agent_bridge, session_id: str, owner_agent_id: str) -> int:
+    """Store queued hand-off outcomes once the conversation's turn is persisted.
+
+    Best-effort: a storage failure is logged and never reaches the reply. The
+    session must already exist (``create_if_missing=False``): a conversation
+    deleted mid-run is not resurrected by a record alone.
+    """
+    if not agent_bridge or not session_id or not owner_agent_id:
+        return 0
+    with _pending_records_lock:
+        batches = _pending_records.pop((session_id, owner_agent_id), None)
+    if not batches:
+        return 0
+    try:
+        from config import conf
+
+        if not conf().get("conversation_persistence", True):
+            return 0
+        store = agent_bridge.get_conversation_store(owner_agent_id)
+        messages = [message for batch in batches for message in batch]
+        stored = store.append_messages(
+            session_id, messages, channel_type="", create_if_missing=False, run_id=""
+        )
+        if not stored:
+            return 0
+    except Exception as e:
+        logger.debug(f"[AgentDelegate] Recording delegation outcomes skipped: {e}")
+        return 0
+    # Keep a cached runtime in step too: a solo conversation (teammates removed
+    # later) does not reload its history from the store on the next turn.
+    try:
+        getter = getattr(agent_bridge, "get_cached_agent", None)
+        agent = getter(session_id, agent_id=owner_agent_id) if getter else None
+    except Exception:
+        agent = None
+    if agent is not None and hasattr(agent, "messages") and hasattr(agent, "messages_lock"):
+        try:
+            with agent.messages_lock:
+                agent.messages.extend(
+                    {"role": m["role"], "content": m["content"]} for m in messages
+                )
+        except Exception as e:
+            logger.debug(f"[AgentDelegate] Mirroring delegation outcomes skipped: {e}")
+    logger.info(
+        f"[AgentDelegate] Recorded {len(batches)} delegation outcome(s) "
+        f"in session '{session_id}' ({owner_agent_id})"
+    )
+    return len(batches)
+
+
+def clear_pending_delegation_records() -> None:
+    """Drop queued records (tests only)."""
+    with _pending_records_lock:
+        _pending_records.clear()
+
+
 class _DelegateView:
     """What someone following the run sees of one delegation call.
 
@@ -424,6 +628,28 @@ class AgentDelegateTool(BaseTool):
         except (TypeError, ValueError):
             return None
 
+    def _record_outcome(
+        self,
+        context_values: dict,
+        source,
+        target,
+        task: str,
+        status: str,
+        content: str,
+        duration_seconds: float = 0.0,
+    ) -> None:
+        """Queue the hand-off's outcome for the conversation it belongs to.
+
+        Best-effort: bookkeeping must never change what the hand-off returns.
+        """
+        try:
+            remember_delegation_record(
+                context_values, source, target, task,
+                status=status, content=content, duration_seconds=duration_seconds,
+            )
+        except Exception as exc:
+            logger.debug(f"[AgentDelegate] Could not queue delegation record: {exc}")
+
     @staticmethod
     def _roster_hint(roster: list) -> str:
         """One-line "who you can actually delegate to" for an error message."""
@@ -568,6 +794,7 @@ class AgentDelegateTool(BaseTool):
             return self._delegate_peer(
                 source, peer_target, task, policy, trace, depth,
                 root_session_id, onward_members, view, run_id,
+                context_values,
             )
 
         session_id = self._session_id(source.id, target.id, root_session_id)
@@ -608,14 +835,18 @@ class AgentDelegateTool(BaseTool):
         # the caller waits for the teammate's answer and returns it directly.
         lock = _relay_lock(session_id)
         if not lock.acquire(timeout=policy.timeout_seconds):
+            message = (
+                f"Delegation to '{target.id}' timed out waiting for the target to be free"
+            )
             display = format_delegate_result(
                 source.name, target.name, "timed out waiting for the teammate to be free",
                 status="failed",
             )
-            return ToolResult.fail(
-                f"Delegation to '{target.id}' timed out waiting for the target to be free",
-                display=display,
+            self._record_outcome(
+                context_values, source, target, task, "failed",
+                "timed out waiting for the teammate to be free",
             )
+            return ToolResult.fail(message, display=display)
         started_at = time.monotonic()
         with _local_run_deadline(self.agent_bridge, target.id, request_id,
                                  session_id, policy.timeout_seconds) as timed_out:
@@ -624,8 +855,13 @@ class AgentDelegateTool(BaseTool):
                     prompt, context=delegated_context, on_event=view.relay
                 )
             except Exception as exc:
+                duration = time.monotonic() - started_at
                 display = format_delegate_result(
-                    source.name, target.name, str(exc), status="failed"
+                    source.name, target.name, str(exc), status="failed",
+                    duration_seconds=duration,
+                )
+                self._record_outcome(
+                    context_values, source, target, task, "failed", str(exc), duration
                 )
                 return ToolResult.fail(
                     f"Delegation to '{target.id}' failed: {exc}", display=display
@@ -638,6 +874,9 @@ class AgentDelegateTool(BaseTool):
 
         if timed_out.is_set():
             message = f"Delegation to '{target.id}' exceeded its {policy.timeout_seconds:g}s time budget"
+            self._record_outcome(
+                context_values, source, target, task, "failed", message, duration
+            )
             return ToolResult.fail(message, display=format_delegate_result(
                 source.name, target.name, message, status="failed", duration_seconds=duration,
             ))
@@ -646,12 +885,18 @@ class AgentDelegateTool(BaseTool):
                 source.name, target.name, str(reply.content), status="failed",
                 duration_seconds=duration,
             )
+            self._record_outcome(
+                context_values, source, target, task, "failed", str(reply.content), duration
+            )
             return ToolResult.fail(
                 f"Delegation to '{target.id}' failed: {reply.content}", display=display
             )
         content = delegated_result_text(reply)
         display = format_delegate_result(
             source.name, target.name, content, status="done", duration_seconds=duration,
+        )
+        self._record_outcome(
+            context_values, source, target, task, "done", content, duration
         )
         return ToolResult.success(
             {
@@ -670,7 +915,7 @@ class AgentDelegateTool(BaseTool):
     def _delegate_peer(
         self, source, target, task: str, policy: DelegationPolicy, trace: tuple,
         depth: int, root_session_id: str, onward_members: list,
-        view: "_DelegateView", run_id: str,
+        view: "_DelegateView", run_id: str, context_values: dict = None,
     ) -> ToolResult:
         """Hand the task to a teammate hosted in another process.
 
@@ -708,7 +953,14 @@ class AgentDelegateTool(BaseTool):
         try:
             result = transport.invoke(request, on_event=view.relay)
         except Exception as exc:
-            display = format_delegate_result(source.name, target.name, str(exc), status="failed")
+            duration = time.monotonic() - started_at
+            display = format_delegate_result(
+                source.name, target.name, str(exc), status="failed",
+                duration_seconds=duration,
+            )
+            self._record_outcome(
+                context_values or {}, source, target, task, "failed", str(exc), duration
+            )
             return ToolResult.fail(f"Delegation to '{target.id}' failed: {exc}", display=display)
         finally:
             # Whatever happened, the teammate is done speaking.
@@ -719,11 +971,18 @@ class AgentDelegateTool(BaseTool):
             display = format_delegate_result(
                 source.name, target.name, result.error, status="failed", duration_seconds=duration,
             )
+            self._record_outcome(
+                context_values or {}, source, target, task, "failed",
+                result.error, duration,
+            )
             return ToolResult.fail(
                 f"Delegation to '{target.id}' failed: {result.error}", display=display
             )
         display = format_delegate_result(
             source.name, target.name, result.content, status="done", duration_seconds=duration,
+        )
+        self._record_outcome(
+            context_values or {}, source, target, task, "done", result.content, duration
         )
         payload = {
             "run_id": run_id,

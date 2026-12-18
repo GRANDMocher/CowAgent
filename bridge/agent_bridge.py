@@ -1775,6 +1775,7 @@ class AgentBridge:
         token_key = None
         # Bound before the try so the error paths below can read it even when
         # the failure happened before it was computed.
+        resolved_agent_id = None
         scoped_session_id = None
         steer_inbox = None
         run_id = None
@@ -2197,6 +2198,19 @@ class AgentBridge:
             return Reply(ReplyType.ERROR, f"Agent error: {str(e)}")
 
         finally:
+            # Hand-off outcomes finished during this turn are stored only now,
+            # after the turn's own messages are persisted: writing them from
+            # inside the tool would interleave rows with the still-open turn
+            # and split it in two. Records queued by a nested delegated hop
+            # carry this same conversation key, so they land here too.
+            try:
+                if session_id and resolved_agent_id:
+                    from agent.tools.agent_delegate.agent_delegate import (
+                        flush_delegation_records,
+                    )
+                    flush_delegation_records(self, session_id, resolved_agent_id)
+            except Exception as e:
+                logger.debug(f"[AgentBridge] Delegation record flush skipped: {e}")
             self._end_run(run_store, run_id, run_token, run_status, run_error)
     
     def _schedule_mcp_hot_reload(self, agent):

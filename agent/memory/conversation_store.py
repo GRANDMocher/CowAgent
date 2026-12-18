@@ -314,6 +314,8 @@ def _first_line_preview(text: str, max_chars: int = 60) -> str:
 _SCHEDULED_DISPLAY_MARKERS = ("[SCHEDULED]", "Scheduled task")
 _TASK_DISPLAY_MARKER = "[TASK]"
 _EVOLUTION_DISPLAY_MARKER = "[EVOLUTION]"
+# A finished teammate hand-off recorded in the transcript (see agent_delegate).
+_DELEGATION_DISPLAY_MARKER = "[DELEGATION]"
 # An instruction sent to a run in flight (agent_stream's steering text). The
 # model reads the whole note; the user sees what they wrote, as it streamed.
 _STEERING_DISPLAY_MARKER = "[Steering update for the active task]"
@@ -330,8 +332,10 @@ def _steering_display(text: str) -> Optional[str]:
 def _is_internal_user_marker(text: str) -> bool:
     """True if a user-turn text is an internal injection marker (hide from UI)."""
     t = (text or "").lstrip()
-    return t.startswith(_TASK_DISPLAY_MARKER) or any(
-        t.startswith(m) for m in _SCHEDULED_DISPLAY_MARKERS
+    return (
+        t.startswith(_TASK_DISPLAY_MARKER)
+        or t.startswith(_DELEGATION_DISPLAY_MARKER)
+        or any(t.startswith(m) for m in _SCHEDULED_DISPLAY_MARKERS)
     )
 
 

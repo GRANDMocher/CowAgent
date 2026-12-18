@@ -1122,6 +1122,10 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
             "one is your own. Do not take a teammate's work, or their "
             "promises, for yours.",
             "",
+            "A system record starting with `[DELEGATION]` reports a finished "
+            "hand-off between teammates (who delegated what, and the result). "
+            "It is a record of work already done, not a message from the user.",
+            "",
             "This turn is yours to answer. Answer as yourself, and do NOT "
             "prefix your reply with your own name or id — that label is only "
             "how others' past turns are shown to you.",
@@ -1144,6 +1148,9 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
         "",
         "大家读到的是同一份记录。以「名字(@id)：」开头的是那位同事说过的话，"
         "没有前缀的才是你自己说的。不要把同事做过的事、许下的承诺当成你的。",
+        "",
+        "以 `[DELEGATION]` 开头的系统记录是成员之间已完成委托的回执（谁委托了谁、"
+        "任务与结果），它记录的是已经做完的事，不是用户的发言。",
         "",
         "这一轮由你来回答，以你自己的身份回答即可，回答时不要在开头加自己的名字或 id "
         "前缀（前缀只是用来向你标记其他成员的历史发言）。",

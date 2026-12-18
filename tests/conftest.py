@@ -85,6 +85,20 @@ def web_backend_py():
 
 
 @pytest.fixture(autouse=True)
+def pending_delegation_records_cleared():
+    """Delegation outcomes queue in module state until a run flushes them.
+
+    Tests that drive a tool directly leave records queued; clearing around
+    every test keeps one test's hand-offs out of the next one's transcript.
+    """
+    from agent.tools.agent_delegate import agent_delegate as delegate_module
+
+    delegate_module.clear_pending_delegation_records()
+    yield
+    delegate_module.clear_pending_delegation_records()
+
+
+@pytest.fixture(autouse=True)
 def web_stub_carries_a_request_context():
     """Give the fake ``web`` module a ``ctx``, as the real one has.
 

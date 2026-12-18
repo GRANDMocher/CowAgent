@@ -462,6 +462,8 @@ class ChatService:
         except Exception:
             # Keep the steps finished before the failure.
             writer.step()
+            if persist and session_id:
+                self._flush_delegation_records(session_id, resolved_agent_id)
             # If executor cleared messages (context overflow), sync back
             if len(executor.messages) == 0:
                 with agent.messages_lock:
@@ -543,6 +545,12 @@ class ChatService:
         # can be queried via the HISTORY interface. Steps already stored at
         # turn_end are skipped.
         writer.finish(new_messages)
+
+        # Hand-off outcomes finish inside this turn but are written after its
+        # own messages so the transcript keeps the turn intact and the record
+        # survives a cancelled or abandoned reply.
+        if persist and session_id:
+            self._flush_delegation_records(session_id, resolved_agent_id)
 
         # Store executor reference for files_to_send access
         agent.stream_executor = executor
@@ -892,6 +900,15 @@ class ChatService:
             ).workspace
         except Exception:
             return agent.workspace_dir
+
+    def _flush_delegation_records(self, session_id, agent_id):
+        """Store hand-off outcomes finished during this turn (best-effort)."""
+        try:
+            from agent.tools.agent_delegate.agent_delegate import flush_delegation_records
+
+            flush_delegation_records(self.agent_bridge, session_id, agent_id)
+        except Exception as e:
+            logger.debug(f"[ChatService] Delegation record flush skipped: {e}")
 
     def _attach_context_aware_tools(self, agent, context):
         """Attach the current context to tools that need turn metadata."""
