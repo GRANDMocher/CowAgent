@@ -981,6 +981,8 @@ class AgentInitializer:
         tool_manager = ToolManager()
         tool_manager.load_tools()
 
+        from agent.tools.tool_settings import disabled_tool_names
+        disabled_tools = disabled_tool_names()
         selected_tools = None if tool_selection is None else set(tool_selection)
         tools = []
         file_config = {
@@ -991,6 +993,10 @@ class AgentInitializer:
         
         for tool_name in tool_manager.tool_classes.keys():
             try:
+                # 全局能力页关闭的内置工具不再装配给任何 Agent。
+                if tool_name in disabled_tools:
+                    logger.debug(f"[AgentInitializer] {tool_name} skipped - disabled in capabilities")
+                    continue
                 # Skip tools this Agent's profile has turned off.
                 if selected_tools is not None and tool_name not in selected_tools:
                     continue

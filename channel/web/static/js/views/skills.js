@@ -97,6 +97,74 @@ async function postJson(url, body, method) {
 // Built-in tools
 // ---------------------------------------------------------------------
 
+// Cached tool list so the switch can repaint its card in place.
+let toolsCache = [];
+
+function renderToolCard(tool) {
+    const enabled = tool.enabled !== false;
+    const iconColor = enabled ? 'text-blue-500 dark:text-blue-400' : 'text-slate-300 dark:text-slate-600';
+    const trackClass = enabled ? 'bg-primary-400' : 'bg-slate-200 dark:bg-slate-700';
+    const thumbTranslate = enabled ? 'translate-x-3' : 'translate-x-0.5';
+
+    const card = document.createElement('div');
+    card.className = 'bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-4 flex items-start gap-3';
+    card.dataset.toolName = tool.name;
+    card.innerHTML = `
+        <div class="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+            <i class="fas ${getToolIcon(tool.name)} ${iconColor} text-sm"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+                <span class="flex-1 min-w-0 font-medium text-sm text-slate-700 dark:text-slate-200 font-mono truncate">${escapeHtml(tool.name)}</span>
+                <button type="button" role="switch" data-tool-switch aria-checked="${enabled}"
+                        class="relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none ${trackClass}"
+                        title="${escapeHtml(t(enabled ? 'tool_click_disable' : 'tool_click_enable'))}">
+                    <span class="inline-block h-3 w-3 mt-0.5 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${thumbTranslate}"></span>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 dark:text-slate-500 mt-1 line-clamp-2">${escapeHtml(tool.description || '--')}</p>
+        </div>`;
+    const openSettings = { bash: openBashSettings, browser: openBrowserSettings }[tool.name];
+    if (openSettings) {
+        const title = t(`${tool.name}_settings_title`);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = `${tool.name}-open-settings`;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.className = 'flex-shrink-0 p-1 -my-1 rounded text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-300 transition-colors';
+        button.innerHTML = '<i class="fas fa-gear text-xs"></i>';
+        // Only Windows has a shell to choose; shown once the platform is known.
+        button.hidden = tool.name === 'bash' && bashSettingsState?.platform !== 'windows';
+        button.addEventListener('click', openSettings);
+        card.querySelector('[data-tool-switch]').before(button);
+    }
+    card.querySelector('[data-tool-switch]').addEventListener('click', () => toggleTool(tool.name, enabled));
+    return card;
+}
+
+function toggleTool(name, currentlyEnabled) {
+    const card = document.querySelector(`[data-tool-name="${CSS.escape(name)}"]`);
+    if (card) card.style.opacity = '0.5';
+
+    postJson('/api/tools', { name, enabled: !currentlyEnabled })
+    .then(data => {
+        if (card) card.style.opacity = '1';
+        if (data.status !== 'success') {
+            _wsToast(t('tool_toggle_error'));
+            return;
+        }
+        const enabled = data.enabled !== false;
+        const tool = toolsCache.find(item => item.name === name);
+        if (tool) tool.enabled = enabled;
+        if (card) card.replaceWith(renderToolCard(tool || { name, description: '', enabled }));
+    })
+    .catch(() => {
+        if (card) card.style.opacity = '1';
+        _wsToast(t('tool_toggle_error'));
+    });
+}
+
 function loadToolsSection() {
     if (toolsLoaded) return;
     const emptyEl = document.getElementById('tools-empty');
@@ -112,39 +180,11 @@ function loadToolsSection() {
         const tools = data.tools || [];
         emptyEl.classList.add('hidden');
         if (tools.length === 0) { showEmpty('tools_empty'); return; }
+        toolsCache = tools;
         badge.textContent = tools.length;
         badge.classList.remove('hidden');
         listEl.innerHTML = '';
-        tools.forEach(tool => {
-            const card = document.createElement('div');
-            card.className = 'bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-4 flex items-start gap-3';
-            card.innerHTML = `
-                <div class="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
-                    <i class="fas ${getToolIcon(tool.name)} text-blue-500 dark:text-blue-400 text-sm"></i>
-                </div>
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2">
-                        <span class="flex-1 min-w-0 font-medium text-sm text-slate-700 dark:text-slate-200 font-mono truncate">${escapeHtml(tool.name)}</span>
-                    </div>
-                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1 line-clamp-2">${escapeHtml(tool.description || '--')}</p>
-                </div>`;
-            const openSettings = { bash: openBashSettings, browser: openBrowserSettings }[tool.name];
-            if (openSettings) {
-                const title = t(`${tool.name}_settings_title`);
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.id = `${tool.name}-open-settings`;
-                button.title = title;
-                button.setAttribute('aria-label', title);
-                button.className = 'flex-shrink-0 p-1 -my-1 rounded text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-300 transition-colors';
-                button.innerHTML = '<i class="fas fa-gear text-xs"></i>';
-                // Only Windows has a shell to choose; shown once the platform is known.
-                button.hidden = tool.name === 'bash';
-                button.addEventListener('click', openSettings);
-                card.querySelector('.flex-1 > .flex').appendChild(button);
-            }
-            listEl.appendChild(card);
-        });
+        tools.forEach(tool => listEl.appendChild(renderToolCard(tool)));
         listEl.classList.remove('hidden');
         toolsLoaded = true;
         loadBashEnvironment().catch(() => {});

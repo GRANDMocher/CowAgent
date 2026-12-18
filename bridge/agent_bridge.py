@@ -735,10 +735,14 @@ class AgentBridge:
             from agent.tools import ToolManager
             tool_manager = ToolManager()
             tool_manager.load_tools()
-            
+
+            from agent.tools.tool_settings import disabled_tool_names
+            disabled_tools = disabled_tool_names()
             tools = []
             workspace_dir = kwargs.get("workspace_dir")
             for tool_name in tool_manager.tool_classes.keys():
+                if tool_name in disabled_tools:
+                    continue
                 try:
                     tool = tool_manager.create_tool(tool_name)
                     if tool:

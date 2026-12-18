@@ -860,7 +860,10 @@ function renderAgentToolsPane() {
         const all = agent.tools == null;
         const picked = new Set(all ? [] : agent.tools);
         const list = installedTools || [];
-        const everyChecked = list.length > 0 && list.every(tool => all || picked.has(tool.name));
+        // 全局能力页关闭的工具在智能体这里不可再勾选，置灰展示。
+        const usableList = list.filter(tool => tool.enabled !== false);
+        const everyChecked = usableList.length > 0
+            && usableList.every(tool => all || picked.has(tool.name));
         pane.innerHTML = `
             <div class="flex items-center justify-between gap-3 mb-3">
                 <p class="text-xs text-slate-400">${escapeHtml(t(readonly ? 'agents_readonly_cap' : 'agents_tools_pick'))}</p>
@@ -869,9 +872,12 @@ function renderAgentToolsPane() {
             ${list.length
                 ? list.map(tool => {
                     const name = tool.name;
-                    const checked = all || picked.has(name);
-                    return `<label class="agent-skill-row">
-                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${readonly ? ' disabled' : ''}>
+                    const usable = tool.enabled !== false;
+                    // 已关闭的工具保持未勾选且禁用，不会进入保存的选择列表。
+                    const checked = usable && (all || picked.has(name));
+                    const disabled = readonly || !usable;
+                    return `<label class="agent-skill-row${usable ? '' : ' is-disabled'}"${usable ? '' : ` title="${escapeHtml(t('agents_tool_disabled_hint'))}"`}>
+                        <input type="checkbox" class="agent-tool-item" value="${escapeHtml(name)}" ${checked ? 'checked' : ''}${disabled ? ' disabled' : ''}>
                         <div>
                             <div class="text-sm text-slate-700 dark:text-slate-200 font-mono">${escapeHtml(name)}</div>
                             <div class="text-xs text-slate-400">${escapeHtml(tool.description || '')}</div>

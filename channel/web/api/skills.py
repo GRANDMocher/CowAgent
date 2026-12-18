@@ -29,16 +29,31 @@ from channel.web.core._common import (
 from common.log import logger
 
 
+def _clear_agent_runtimes():
+    """工具在 Agent 初始化时装配，切换开关后丢弃缓存实例让下一条消息生效。"""
+    try:
+        from bridge.bridge import Bridge
+
+        bridge = Bridge.peek()
+        agent_bridge = getattr(bridge, "_agent_bridge", None) if bridge else None
+        if agent_bridge is not None:
+            agent_bridge.clear_all_sessions()
+    except Exception as e:
+        logger.warning(f"[WebChannel] Failed to refresh Agent runtimes after tool change: {e}")
+
+
 class ToolsHandler:
     def GET(self):
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             from agent.tools.tool_manager import ToolManager
+            from agent.tools.tool_settings import disabled_tool_names
             from common import i18n
             tm = ToolManager()
             if not tm.tool_classes:
                 tm.load_tools()
+            disabled = disabled_tool_names()
             tools = []
             lang = i18n.get_language()
             for name, cls in tm.tool_classes.items():
@@ -52,13 +67,53 @@ class ToolsHandler:
                             "Create, query and manage scheduled tasks (reminders, periodic tasks, etc.).\n\n"
                             "⚠️ IMPORTANT: Only use this tool when delayed or periodic execution is needed."
                         )
-                    entry = {"name": name, "description": desc}
+                    entry = {
+                        "name": name,
+                        "description": desc,
+                        "enabled": name not in disabled,
+                    }
                     tools.append(entry)
                 except Exception:
-                    tools.append({"name": name, "description": ""})
+                    tools.append({
+                        "name": name,
+                        "description": "",
+                        "enabled": name not in disabled,
+                    })
             return json.dumps({"status": "success", "tools": tools}, ensure_ascii=False)
         except Exception as e:
             logger.error(f"[WebChannel] Tools API error: {e}")
+            return json.dumps({"status": "error", "message": str(e)})
+
+    def POST(self):
+        """切换某个内置工具的全局启停状态。"""
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            body = json.loads(web.data() or b"{}")
+            name = (body.get("name") or "").strip()
+            if not name:
+                return json.dumps({"status": "error", "message": "name is required"})
+            enabled = body.get("enabled")
+            if not isinstance(enabled, bool):
+                return json.dumps({"status": "error", "message": "enabled must be a boolean"})
+
+            from agent.tools.tool_manager import ToolManager
+            tm = ToolManager()
+            if not tm.tool_classes:
+                tm.load_tools()
+            if name not in tm.tool_classes:
+                return json.dumps({"status": "error", "message": f"unknown tool: {name}"})
+
+            from agent.tools.tool_settings import set_tool_enabled
+            set_tool_enabled(name, enabled)
+            _clear_agent_runtimes()
+            logger.info(f"[WebChannel] Tool '{name}' {'enabled' if enabled else 'disabled'}")
+            return json.dumps(
+                {"status": "success", "name": name, "enabled": enabled},
+                ensure_ascii=False,
+            )
+        except Exception as e:
+            logger.error(f"[WebChannel] Tools POST error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
 

@@ -195,6 +195,11 @@ def models_catalog_file(base=None) -> Path:
     return system_dir(base) / "models.json"
 
 
+def tools_config_file(base=None) -> Path:
+    """Instance-wide on/off switches for the built-in tools."""
+    return system_dir(base) / "tools_config.json"
+
+
 def menu_file(base=None) -> Path:
     """The console menu the user arranged, shared by the web and desktop clients."""
     return system_dir(base) / "menu.json"
