@@ -190,10 +190,76 @@ async function submitNewProject() {
     if (typeof refreshWorkspaceSelector === 'function') refreshWorkspaceSelector();
 }
 
+// =====================================================================
+// 项目列表「新建对话」：先选择智能体，再创建对话
+// =====================================================================
+let _newChatPickState = { projectPath: '', isProject: false, agentId: '' };
+
+// 打开智能体选择弹窗；没有可用智能体时退回原有行为（沿用当前智能体）。
+function openNewChatAgentModal(projectPath, isProject) {
+    const agents = typeof enabledAgents === 'function' ? enabledAgents() : [];
+    if (!agents.length) {
+        newChatInProject(projectPath, isProject);
+        return;
+    }
+    // 默认选中当前智能体，其次默认智能体，最后清单第一个。
+    const preferred = [activeAgentId, defaultAgentId]
+        .find(id => id && agents.some(a => a.id === id)) || agents[0].id;
+    _newChatPickState = {
+        projectPath: projectPath || '',
+        isProject: !!isProject,
+        agentId: preferred,
+    };
+    const projectEl = document.getElementById('new-chat-agent-project');
+    if (projectEl) {
+        projectEl.textContent = isProject
+            ? `「${_npProjectName(projectPath)}」`
+            : `「${t('ws_default_workspace')}」`;
+    }
+    renderNewChatAgentList();
+    document.getElementById('new-chat-agent-modal')?.classList.remove('hidden');
+}
+
+function closeNewChatAgentModal() {
+    document.getElementById('new-chat-agent-modal')?.classList.add('hidden');
+}
+
+function pickNewChatAgent(agentId) {
+    _newChatPickState.agentId = agentId;
+    renderNewChatAgentList();
+}
+
+function renderNewChatAgentList() {
+    const list = document.getElementById('new-chat-agent-list');
+    if (!list) return;
+    const agents = enabledAgents();
+    list.innerHTML = agents.map(agent => {
+        const on = agent.id === _newChatPickState.agentId;
+        return `<button type="button" class="team-chat-row${on ? ' on' : ''}"
+                        onclick="pickNewChatAgent('${escapeHtml(agent.id)}')">
+            ${agentAvatarHTML(agent, 28)}
+            <span class="team-chat-name">${escapeHtml(agent.name)}</span>
+            <span class="team-chat-check"><i class="fas ${on ? 'fa-circle-check' : 'fa-circle'}"></i></span>
+        </button>`;
+    }).join('');
+}
+
+// 确认选择后按所选智能体创建对话，并沿用原有的项目绑定流程。
+function confirmNewChatInProject() {
+    const { projectPath, isProject, agentId } = _newChatPickState;
+    if (!agentId) return;
+    closeNewChatAgentModal();
+    newChatInProject(projectPath, isProject, agentId);
+}
+
 // 在指定项目下新建对话（项目下拉栏右侧的“新建对话”按钮）。
-// 沿用当前智能体，不弹出选择；默认空间只新建对话，不绑定项目。
-async function newChatInProject(projectPath, isProject) {
+// agentId 为空时沿用当前智能体；默认空间只新建对话，不绑定项目。
+async function newChatInProject(projectPath, isProject, agentId) {
     const prevSid = sessionId;
+    if (agentId && agentId !== activeAgentId) {
+        activeAgentId = agentId;
+        localStorage.setItem('cow_active_agent', activeAgentId);
+    }
     newChat(true);
     // 未保存编辑确认被取消时不会切换会话，此时不要改动原会话的项目绑定。
     if (sessionId === prevSid) return;

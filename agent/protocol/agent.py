@@ -335,6 +335,14 @@ class Agent:
             pass
         for base in bases:
             paths += [os.path.join(base, "mcp.json"), os.path.join(base, ".env")]
+        # 其他智能体的记忆区域（memory/ 与 MEMORY.md）列入受保护路径，供工作区
+        # 权限与 shell 沙盒一并保护；权限层对记忆写入还会给出专门的拒绝原因。
+        try:
+            from agent.tools.utils.memory_guard import foreign_memory_paths
+
+            paths += foreign_memory_paths(self.workspace_dir)
+        except Exception:
+            pass
         return paths
 
     def get_skills_prompt(self, skill_filter=None) -> str:

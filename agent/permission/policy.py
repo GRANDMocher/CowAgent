@@ -731,7 +731,17 @@ def _normalize_protected(paths: Optional[Iterable[str]]) -> frozenset:
 
 
 def _is_protected(path: str, protected: frozenset, cwd: Optional[str]) -> bool:
-    return bool(protected) and os.path.normcase(_real(path, cwd)) in protected
+    """目标等于受保护路径或位于其下（目录）时命中。"""
+    if not protected:
+        return False
+    real = os.path.normcase(_real(path, cwd))
+    for guard in protected:
+        if real == guard:
+            return True
+        prefix = guard if guard.endswith(os.sep) else guard + os.sep
+        if real.startswith(prefix):
+            return True
+    return False
 
 
 def _protected_operand(
@@ -764,6 +774,58 @@ def _deny_protected(path: str) -> Decision:
         f"full-access mode. Nothing was written.",
         WORKSPACE_WRITE,
     )
+
+
+def _deny_foreign_memory(path: str, own_workspace: Optional[str] = None) -> Decision:
+    """其他智能体的记忆在任何权限模式下都不允许修改（包括 full-access）。"""
+    from agent.tools.utils.memory_guard import foreign_memory_message
+
+    return Decision(
+        False,
+        f"{foreign_memory_message(path, own_workspace)} Nothing was written.",
+    )
+
+
+def _foreign_memory_paths(own_workspace: Optional[str]) -> frozenset:
+    if not own_workspace:
+        return frozenset()
+    from agent.tools.utils.memory_guard import foreign_memory_paths
+
+    return _normalize_protected(foreign_memory_paths(own_workspace))
+
+
+def _check_foreign_memory(
+    tool_name: str,
+    args: Dict[str, Any],
+    cwd: Optional[str],
+    own_workspace: Optional[str],
+    shell: Optional[str],
+) -> Optional[Decision]:
+    """跨智能体记忆写保护：命中则返回拒绝决定，否则 None。
+
+    write/edit 直接检查目标路径；bash 复用工作区检查里的写入目标解析，
+    只是不做根目录限制（full-access 下仍拦截写入其他智能体记忆的命令）。
+    """
+    if not own_workspace:
+        return None
+    guarded = _foreign_memory_paths(own_workspace)
+    if not guarded:
+        return None
+    if tool_name in _FILE_WRITE_TOOLS:
+        path = str(args.get("path") or "")
+        if path and _is_protected(path, guarded, cwd):
+            return _deny_foreign_memory(path, own_workspace)
+        return None
+    if tool_name == "bash":
+        command = str(args.get("command") or "").strip()
+        if not command:
+            return None
+        decision = _check_workspace_line(
+            command, cwd, None, frozenset(), shell, 0, guarded=guarded,
+        )
+        if not decision.allowed:
+            return decision
+    return None
 
 
 def _roots_hint(roots: Sequence[str]) -> str:
@@ -809,6 +871,7 @@ def check_tool_call(
     shell: Optional[str] = None,
     knowledge_mode: Optional[str] = None,
     knowledge_roots: Optional[Iterable[str]] = None,
+    memory_workspace: Optional[str] = None,
 ) -> Decision:
     """Decide whether ``tool_name`` may run with ``arguments`` under ``mode``.
 
@@ -826,6 +889,8 @@ def check_tool_call(
         knowledge_mode: 独立的知识库权限（knowledge-write / knowledge-read-only /
             knowledge-none）。为 None 时不做知识库专项判断，保持旧行为。
         knowledge_roots: 知识库目录；与 knowledge_mode 一起传入才会生效。
+        memory_workspace: 当前智能体的工作区根目录。传入后，任何权限模式下都
+            拒绝写入其他智能体的记忆区域（memory/ 与 MEMORY.md）。
 
     Returns:
         A :class:`Decision` whose ``reason`` is written for the model: what was
@@ -833,6 +898,13 @@ def check_tool_call(
     """
     tool_name = (tool_name or "").strip()
     args = arguments if isinstance(arguments, dict) else {}
+
+    # 跨智能体记忆写保护：优先于权限模式判断，full-access 也不允许。
+    memory_decision = _check_foreign_memory(
+        tool_name, args, cwd, memory_workspace, shell,
+    )
+    if memory_decision is not None:
+        return memory_decision
 
     # 知识库权限独立于工作区权限：先判断调用目标是否在知识库目录内，
     # 命中就直接按知识库权限放行/拒绝（full-access 也不能绕过知识库不可访问）。
@@ -860,12 +932,17 @@ def check_write_path(
     protected_paths: Optional[Iterable[str]] = None,
     knowledge_mode: Optional[str] = None,
     knowledge_roots: Optional[Iterable[str]] = None,
+    memory_workspace: Optional[str] = None,
 ) -> Decision:
     """Whether code running under ``mode`` may write ``path``.
 
     For tools that run code in-process and so see each write as it happens,
     rather than reading the targets from their arguments up front.
     """
+    if memory_workspace:
+        guarded = _foreign_memory_paths(memory_workspace)
+        if guarded and _is_protected(path, guarded, cwd):
+            return _deny_foreign_memory(path, memory_workspace)
     if knowledge_mode is not None and knowledge_roots:
         if _is_knowledge_path(path, knowledge_roots, cwd):
             return _knowledge_write_decision(knowledge_mode, path)
@@ -1625,9 +1702,15 @@ def _check_bash_workspace_write(
 
 
 def _check_workspace_line(
-    command: str, cwd: Optional[str], roots: Sequence[str], protected: frozenset,
-    shell: Optional[str], depth: int,
+    command: str, cwd: Optional[str], roots: Optional[Sequence[str]], protected: frozenset,
+    shell: Optional[str], depth: int, guarded: frozenset = frozenset(),
 ) -> Decision:
+    """检查命令行中的写入目标。
+
+    ``roots`` 为 None 时不做根目录限制，只检查 ``protected`` 与 ``guarded``
+    （用于 full-access 下仍拦截写入其他智能体记忆的命令）。
+    """
+    confined = roots is not None
     if depth > _MAX_NESTING:
         return _deny("the command nests shells too deeply to be checked.", WORKSPACE_WRITE)
     if _PWSH_ELEVATION_RE.search(command):
@@ -1654,9 +1737,11 @@ def _check_workspace_line(
             # The lexer already resolved string quoting. PowerShell does not
             # expand percent-delimited variables or variables in single quotes.
             real = os.path.realpath(path)
-            if os.path.normcase(real) in protected:
+            if _is_protected(path, guarded, shell_cwd):
+                return _deny_foreign_memory(path)
+            if _is_protected(path, protected, shell_cwd):
                 return _deny_protected(path)
-            if not _resolved_inside_roots(real, roots):
+            if confined and not _resolved_inside_roots(real, roots):
                 if name == "redirect":
                     return _deny(
                         f"the command writes to '{path}', outside the writable area ({_roots_hint(roots)}).",
@@ -1703,9 +1788,11 @@ def _check_workspace_line(
             if None in cwds and not _is_absolute_path(target):
                 return _deny("the command redirects to a path that cannot be checked statically.", WORKSPACE_WRITE)
             for base in cwds:
+                if _is_protected(target, guarded, base):
+                    return _deny_foreign_memory(target)
                 if _is_protected(target, protected, base):
                     return _deny_protected(target)
-                if not _inside_roots(target, roots, base):
+                if confined and not _inside_roots(target, roots, base):
                     return _deny(
                         f"the command writes to '{target}', outside the writable area "
                         f"({_roots_hint(roots)}).",
@@ -1736,7 +1823,9 @@ def _check_workspace_line(
                         WORKSPACE_WRITE,
                     )
                 for base in here:
-                    decision = _check_workspace_line(script or "", base, roots, protected, None, depth + 1)
+                    decision = _check_workspace_line(
+                        script or "", base, roots, protected, None, depth + 1, guarded=guarded,
+                    )
                     if not decision.allowed:
                         return decision
             # A script file or standard input (`curl ... | sh`) is a program the
@@ -1775,20 +1864,25 @@ def _check_workspace_line(
             checked = paths[-1:] if len(paths) > 1 else []
         for base in here:
             base = base or os.getcwd()
+            hit = _protected_operand(name, paths, guarded, base)
+            if hit:
+                return _deny_foreign_memory(hit)
             hit = _protected_operand(name, paths, protected, base)
             if hit:
                 return _deny_protected(hit)
             for path in checked:
                 if not path or path in _NULL_SINKS:
                     continue
-                if not _inside_roots(path, roots, base):
+                if confined and not _inside_roots(path, roots, base):
                     return _deny(
                         f"'{name}' would change '{path}', outside the writable area "
                         f"({_roots_hint(roots)}). Reading it is still allowed.",
                         WORKSPACE_WRITE,
                     )
             for source, real, symbolic in _link_sources(name, rest, base) if links else ():
-                if _resolved_inside_roots(real, roots):
+                if name == "ln" and _is_protected(source, guarded, base):
+                    return _deny_foreign_memory(source)
+                if not confined or _resolved_inside_roots(real, roots):
                     continue
                 if symbolic:
                     # A later command writing through the link resolves it and

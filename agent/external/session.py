@@ -605,7 +605,8 @@ class ExternalSession:
         tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
         verdict = permission.decide(self.mode, tool_call, self.cwd, self._protected,
                                     read_only_tools=self._read_only_tools(),
-                                    extra_roots=self.write_roots)
+                                    extra_roots=self.write_roots,
+                                    memory_workspace=self._memory_root or getattr(self.spec, "workspace", ""))
         option = permission.pick_option(params.get("options"), verdict.allowed)
         title = tool_call.get("title") or tool_call.get("kind") or "action"
         if verdict.allowed and option is not None:

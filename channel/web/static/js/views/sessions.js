@@ -388,7 +388,7 @@ function _renderSessionList() {
             <span class="session-group-count">${count}</span>
             <span class="session-group-actions">${actions}</span>
             <button class="session-group-action session-group-add" title="${escapeHtml(t('tip_new_chat'))}"
-                    onclick="event.stopPropagation(); newChatInProject('${_wsAttr(group.key)}', ${group.isProject ? 'true' : 'false'})">
+                    onclick="event.stopPropagation(); openNewChatAgentModal('${_wsAttr(group.key)}', ${group.isProject ? 'true' : 'false'})">
                 <i class="fas fa-plus"></i>
             </button>`;
         header.addEventListener('click', () => _toggleProjectCollapse(group.key));

@@ -3084,6 +3084,7 @@ class AgentStreamExecutor:
                 shell=shell,
                 knowledge_mode=knowledge_mode,
                 knowledge_roots=knowledge_roots,
+                memory_workspace=getattr(agent, "workspace_dir", None),
             )
             return None if decision.allowed else decision.reason
         except Exception as e:

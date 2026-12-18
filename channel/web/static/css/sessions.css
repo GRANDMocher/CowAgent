@@ -269,6 +269,8 @@
 }
 .team-chat-check { margin-left: auto; color: rgb(var(--cw-slate-300)); font-size: 16px; }
 .team-chat-row.on .team-chat-check { color: rgb(var(--cw-primary-400)); }
+/* 新建对话选择智能体弹窗：提示行里的项目名 */
+.new-chat-agent-project { color: rgb(var(--cw-slate-500)); font-weight: 500; }
 
 /* Session List */
 .session-list {

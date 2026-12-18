@@ -24,6 +24,7 @@ from agent.tools.utils.diff import (
     trim_outer_newlines,
 )
 from agent.tools.utils.file_state import note_write, staleness_warning
+from agent.tools.utils.memory_guard import foreign_memory_hit, foreign_memory_message
 from agent.tools.utils.memory_path import feeds_memory_index
 from agent.tools.utils.syntax_check import review as syntax_review
 
@@ -69,6 +70,10 @@ class Edit(BaseTool):
         path = (args.get("path") or "").strip()
         if not path:
             return ToolResult.fail("Error: path parameter is required")
+        # 执行前拦截：不允许修改其他智能体的记忆区域。
+        guard_error = self._memory_guard_error(path)
+        if guard_error:
+            return ToolResult.fail(guard_error)
         key = os.path.normcase(os.path.realpath(self._resolve_path(path)))
         # Atomic replacement protects file integrity but not two edits made
         # from the same snapshot. Serialize this process's whole edit cycle.
@@ -276,3 +281,19 @@ class Edit(BaseTool):
         if os.path.isabs(path):
             return path
         return os.path.abspath(os.path.join(self.cwd, path))
+
+    def _own_workspace(self) -> str:
+        """当前智能体的工作区根目录，用于区分自己与其他智能体的记忆。"""
+        config = getattr(getattr(self, "memory_manager", None), "config", None)
+        workspace = getattr(config, "workspace_root", None)
+        return str(workspace or self.config.get("workspace_root") or self.cwd or "")
+
+    def _memory_guard_error(self, path: str) -> str:
+        """写入其他智能体记忆时返回拒绝说明，否则返回空字符串。"""
+        own_workspace = self._own_workspace()
+        if not own_workspace:
+            return ""
+        hit = foreign_memory_hit(path, self.cwd, own_workspace)
+        if hit:
+            return f"Error: {foreign_memory_message(path, own_workspace)}"
+        return ""

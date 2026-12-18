@@ -90,6 +90,7 @@ def decide(
     protected_paths: Iterable[str] = (),
     read_only_tools: Iterable[str] = (),
     extra_roots: Iterable[str] = (),
+    memory_workspace: str = "",
 ) -> Verdict:
     """``read_only_tools`` are tool names (as the agent reports them) that only
     read, such as the memory tools CowAgent serves it; they pass like reads.
@@ -115,7 +116,10 @@ def decide(
             return Verdict(False, f"'{kind}' without a file path cannot be checked in mode '{mode}'")
         for path in paths:
             full = path if os.path.isabs(path) else os.path.join(cwd or os.getcwd(), path)
-            decision = check_write_path(mode, full, cwd=cwd, write_roots=roots, protected_paths=protected)
+            decision = check_write_path(
+                mode, full, cwd=cwd, write_roots=roots, protected_paths=protected,
+                memory_workspace=memory_workspace or None,
+            )
             if not decision.allowed:
                 return Verdict(False, decision.reason)
         return Verdict(True)
@@ -130,6 +134,7 @@ def decide(
             mode, "bash", {"command": command},
             cwd=run_cwd or None, write_roots=roots, protected_paths=protected,
             shell="pwsh" if sys.platform == "win32" else None,
+            memory_workspace=memory_workspace or None,
         )
         return Verdict(decision.allowed, "" if decision.allowed else decision.reason)
 

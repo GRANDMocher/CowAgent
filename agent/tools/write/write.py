@@ -16,6 +16,7 @@ from agent.tools.utils.diff import (
     restore_line_endings,
 )
 from agent.tools.utils.file_state import note_write, staleness_warning
+from agent.tools.utils.memory_guard import foreign_memory_hit, foreign_memory_message
 from agent.tools.utils.memory_path import feeds_memory_index
 from agent.tools.utils.syntax_check import review as syntax_review
 from common.utils import expand_path
@@ -155,6 +156,11 @@ class Write(BaseTool):
 
         real = os.path.realpath(absolute)
 
+        # 不允许修改其他智能体的记忆（memory/ 与 MEMORY.md），无论权限模式如何。
+        own_workspace = self._own_workspace()
+        if own_workspace and foreign_memory_hit(real, own_workspace=own_workspace):
+            raise PermissionError(foreign_memory_message(path, own_workspace))
+
         # Always block the credentials file, mirroring the bash tool's guard.
         # The suffix rule also covers non-home .cow/.env files; the shared guard
         # adds symlink resolution and the /proc environ aliases.
@@ -171,3 +177,9 @@ class Write(BaseTool):
                 )
 
         return absolute
+
+    def _own_workspace(self) -> str:
+        """当前智能体的工作区根目录，用于区分自己与其他智能体的记忆。"""
+        config = getattr(getattr(self, "memory_manager", None), "config", None)
+        workspace = getattr(config, "workspace_root", None)
+        return str(workspace or self.config.get("workspace_root") or self.cwd or "")
