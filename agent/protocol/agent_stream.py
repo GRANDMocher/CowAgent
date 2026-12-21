@@ -264,9 +264,17 @@ _IMAGE_ATTACHED = (
     "Use the vision tool only if you need an image that is not attached. "
     "The attached image paths, in order, are: "
 )
+_IMAGE_ATTACHED_NO_VISION = (
+    "If the task requires image analysis, use the images attached to this request directly. "
+    "The attached image paths, in order, are: "
+)
 _TOOL_IMAGE_ATTACHED = (
     "The screenshot image(s) returned by the tool call(s) above are attached to this request. "
     "Inspect them directly; use the vision tool only for an image that is not attached."
+)
+_TOOL_IMAGE_ATTACHED_NO_VISION = (
+    "The screenshot image(s) returned by the tool call(s) above are attached to this request. "
+    "Inspect them directly."
 )
 _TOOL_IMAGE_NOT_ATTACHED = (
     "(The screenshot image(s) referenced above are not attached to this request; "
@@ -3649,46 +3657,91 @@ class AgentStreamExecutor:
         not as a message. The AgentLLMModel will handle this.
         """
         # Don't add system message here - it will be handled separately by the LLM adapter
+        has_vision_tool = "vision" in (self.tools or {})
         images = self._run_image_blocks()
         self._images_in_request = False
         tool_images = self._tool_image_blocks()
-        if "vision" not in (self.tools or {}):
+        # The vision tool is only one way to read an image. Without it, a
+        # vision-capable main model can still receive the image blocks
+        # directly; when neither path can attach anything, leave the history
+        # untouched (no misleading "use the vision tool" note).
+        if not has_vision_tool and not images and not tool_images:
             return self.messages
 
         prepared = []
         for msg in self.messages:
             content = msg.get("content")
             if msg is self.run_user_message and images and isinstance(content, list):
-                note = {"type": "text", "text": _IMAGE_ATTACHED + json.dumps(list(images), ensure_ascii=False)}
+                note_text = _IMAGE_ATTACHED if has_vision_tool else _IMAGE_ATTACHED_NO_VISION
+                note = {"type": "text", "text": note_text + json.dumps(list(images), ensure_ascii=False)}
                 msg = {**msg, "content": content + [note, *images.values()]}
                 self._images_in_request = True
             elif msg.get("role") == "user" and _IMAGE_MARKER_RE.search(_user_text(content)):
                 # A model that answered earlier images directly would otherwise
                 # describe one it no longer (or never) received.
-                if isinstance(content, list):
-                    msg = {**msg, "content": content + [{"type": "text", "text": _IMAGE_NOT_ATTACHED}]}
-                else:
-                    msg = {**msg, "content": f"{content}\n{_IMAGE_NOT_ATTACHED}"}
+                if has_vision_tool:
+                    if isinstance(content, list):
+                        msg = {**msg, "content": content + [{"type": "text", "text": _IMAGE_NOT_ATTACHED}]}
+                    else:
+                        msg = {**msg, "content": f"{content}\n{_IMAGE_NOT_ATTACHED}"}
             else:
                 msg = self._attach_tool_result_images(msg, tool_images)
             prepared.append(msg)
         return prepared
 
     def _vision_on_main_model(self):
-        """The vision tool when the main model analyzes images itself, else None.
+        """The Vision helper when the main model analyzes images itself, else None.
 
         Checked per request because a fallback can switch the model mid-run.
-        Without a vision-capable main model (or when the vision tool is pinned
-        to another model) the vision tool stays the way to read images.
+        When the ``vision`` tool is absent (disabled globally, not selected for
+        this Agent, or omitted from a sub agent template), a probe Vision
+        instance still detects a vision-capable main model so screenshots can
+        be attached directly instead of being sent back through a redundant
+        ``vision`` tool call.
         """
         vision = (self.tools or {}).get("vision")
-        if vision is None or not hasattr(vision, "runs_on_main_model"):
+        if vision is not None:
+            if not hasattr(vision, "runs_on_main_model"):
+                return None
+            vision.model = self.model
+            try:
+                return vision if vision.runs_on_main_model() else None
+            except Exception as e:
+                logger.debug(f"[Agent] Native image input skipped: {e}")
+                return None
+
+        probe = self._vision_probe_for_native_images()
+        if probe is None:
             return None
-        vision.model = self.model
+        probe.model = self.model
         try:
-            return vision if vision.runs_on_main_model() else None
+            return probe if probe.main_model_accepts_images() else None
         except Exception as e:
             logger.debug(f"[Agent] Native image input skipped: {e}")
+            return None
+
+    def _vision_probe_for_native_images(self):
+        """A Vision instance used only for capability checks and image blocks."""
+        try:
+            from agent.tools.vision.vision import Vision
+        except Exception as e:
+            logger.debug(f"[Agent] Vision helper unavailable: {e}")
+            return None
+        cwd = None
+        agent = self.agent
+        if agent is not None:
+            effective_cwd = getattr(agent, "effective_cwd", None)
+            if callable(effective_cwd):
+                try:
+                    cwd = effective_cwd()
+                except Exception:
+                    cwd = None
+            if not cwd:
+                cwd = getattr(agent, "project_dir", None) or getattr(agent, "workspace_dir", None)
+        try:
+            return Vision({"cwd": cwd or os.getcwd()})
+        except Exception as e:
+            logger.debug(f"[Agent] Vision helper init failed: {e}")
             return None
 
     def _run_image_blocks(self) -> Dict[str, Dict[str, Any]]:
@@ -3789,9 +3842,13 @@ class AgentStreamExecutor:
         if not matching:
             return msg
         blocks = [block for tid in matching for block in tool_images.get(tid, [])]
+        has_vision_tool = "vision" in (self.tools or {})
         if blocks:
             self._images_in_request = True
-            extra = [{"type": "text", "text": _TOOL_IMAGE_ATTACHED}, *blocks]
-        else:
+            note = _TOOL_IMAGE_ATTACHED if has_vision_tool else _TOOL_IMAGE_ATTACHED_NO_VISION
+            extra = [{"type": "text", "text": note}, *blocks]
+        elif has_vision_tool:
             extra = [{"type": "text", "text": _TOOL_IMAGE_NOT_ATTACHED}]
+        else:
+            return msg
         return {**msg, "content": content + extra}

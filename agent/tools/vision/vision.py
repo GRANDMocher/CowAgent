@@ -327,10 +327,8 @@ class Vision(BaseTool):
             return model.strip()
         return conf().get("model") or ""
 
-    def runs_on_main_model(self) -> bool:
-        """Whether image analysis resolves to the agent's own main model:
-        vision is on auto (or set to the main model's name) and the main model
-        supports vision. The agent then hands images to it directly."""
+    def main_model_accepts_images(self) -> bool:
+        """Whether the current main model itself can take image input."""
         main_model = self._current_main_model()
         if not main_model or not (self.model and hasattr(self.model, "bot")):
             return False
@@ -338,8 +336,15 @@ class Vision(BaseTool):
             bot = self.model.bot
         except Exception:
             return False
-        if not self._main_bot_supports_vision(bot):
+        return self._main_bot_supports_vision(bot)
+
+    def runs_on_main_model(self) -> bool:
+        """Whether image analysis resolves to the agent's own main model:
+        vision is on auto (or set to the main model's name) and the main model
+        supports vision. The agent then hands images to it directly."""
+        if not self.main_model_accepts_images():
             return False
+        main_model = self._current_main_model()
         user_model = self._resolve_user_vision_model()
         if user_model:
             return user_model.lower() == main_model.lower()
