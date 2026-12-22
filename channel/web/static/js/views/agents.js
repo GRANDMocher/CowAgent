@@ -43,6 +43,13 @@ function agentIsDefaultForOwner(agent) {
     return !!agent && (!!agent.default_for_user || agent.id === defaultAgentId);
 }
 
+// 默认智能体与分身不能复制；其他普通智能体可复制到自己名下。
+function canCopyAgent(agent) {
+    if (!agent) return false;
+    if (agentKind(agent) !== 'agent') return false;
+    return !agentIsDefaultForOwner(agent);
+}
+
 function canUseAgent(agent) {
     if (!agent) return false;
     if (agentBelongsToCurrentUser(agent)) return true;
@@ -556,6 +563,7 @@ function renderAgentDetail() {
     if (!agent || !identity || !profile) return;
     const canModify = canModifyAgent(agent);
     const canUse = canUseAgent(agent);
+    const canCopy = canCopyAgent(agent);
     const isAvatar = agentKind(agent) === 'avatar';
     const isDefault = agent.id === defaultAgentId;
     const external = !!agent.engine;
@@ -616,6 +624,9 @@ function renderAgentDetail() {
                     ? `<button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-primary">${escapeHtml(t('agents_chat'))}</button>`
                     : `<button type="button" class="agent-btn agent-btn-ghost" disabled title="${escapeHtml(t('agents_owner_blocked_tip'))}">${escapeHtml(t('agents_chat'))}</button>
                        <span class="agent-field-hint" style="align-self:center;margin-top:0">${escapeHtml(t('agents_owner_blocked_tip'))}</span>`}
+                ${canCopy
+                    ? `<button type="button" onclick="copyAgentToMine('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost">${escapeHtml(t('agents_copy_agent'))}</button>`
+                    : ''}
             </div>
             <div id="agent-profile-status" class="agent-field-hint mt-3"></div>`;
         paintAgentSavedFlash();
@@ -1833,6 +1844,44 @@ function updateAgentWorkspace(agentId, updates, _retried) {
     });
 }
 
+// 把智能体复制一份到自己名下（ID 由后端生成为 原ID-自己ID，默认智能体与分身不可复制）。
+function copyAgentToMine(agentId, _retried) {
+    const source = findAgent(agentId);
+    if (!source || !canCopyAgent(source)) return;
+    const status = document.getElementById('agent-profile-status');
+    if (status) {
+        status.classList.remove('agent-status-ok');
+        status.textContent = t('agents_copying');
+    }
+    fetch('/api/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'copy',
+            id: agentId,
+            revision: rosterRevision,
+            user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
+        }),
+    }).then(r => r.json()).then(data => {
+        if (data.status !== 'success') {
+            if (data.code === 'stale_roster' && !_retried) {
+                return loadAgentCatalog().then(() => copyAgentToMine(agentId, true));
+            }
+            const raw = data.message || '';
+            if (/already copied|already exists/i.test(raw)) {
+                throw new Error(t('agents_copy_exists'));
+            }
+            throw new Error(data.code === 'stale_roster' ? t('agents_stale') : (raw || t('agents_copy_failed')));
+        }
+        if (data.revision) rosterRevision = data.revision;
+        const newId = data.result && data.result.id;
+        return loadAgentCatalog().then(() => { if (newId) openAgentDetail(newId); });
+    }).catch(err => {
+        const el = document.getElementById('agent-profile-status');
+        if (el) el.textContent = err.message || t('agents_copy_failed');
+    });
+}
+
 function deleteAgent(agentId) {
     const agent = findAgent(agentId);
     if (!agent || !canModifyAgent(agent)) return;
@@ -2230,7 +2279,9 @@ function renderComposerAgentMenu() {
         );
     }
 
-    const candidates = enabledAgents().filter(a => a.id !== activeAgentId && !taken.has(a.id));
+    // 添加会话成员时只列出当前用户自己的智能体/分身，其他人的智能体不在此处邀请。
+    const candidates = enabledAgents().filter(a =>
+        agentBelongsToCurrentUser(a) && a.id !== activeAgentId && !taken.has(a.id));
 
     // A group chat lists everyone in the conversation, host first. The host is
     // the main Agent (owner) and is shown with a "main Agent" badge and no

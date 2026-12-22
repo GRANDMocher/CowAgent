@@ -274,6 +274,10 @@ class AgentsHandler:
                     revision=revision,
                     user_id=user_id,
                 )
+            elif action == "copy":
+                result = service.copy_agent(
+                    body.get("id", ""), revision=revision, user_id=user_id
+                )
             elif action == "update":
                 updates = {
                     "name": body.get("name"),

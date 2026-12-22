@@ -282,6 +282,40 @@ class AgentAdminService:
         )
 
     @staticmethod
+    def _copy_avatar_file(source_id: str, target_id: str) -> bool:
+        """复制已上传的头像文件；来源没有图片时返回 False。"""
+        from common.state_dir import shared_root
+
+        base = shared_root() / "avatars"
+        for suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            src = base / f"{source_id}{suffix}"
+            if not src.is_file():
+                continue
+            try:
+                base.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, base / f"{target_id}{suffix}")
+                return True
+            except OSError as e:
+                logger.warning(
+                    f"[AgentAdmin] Could not copy avatar {src} for '{target_id}': {e}"
+                )
+                return False
+        return False
+
+    @staticmethod
+    def _remove_avatar_files(agent_id: str) -> None:
+        from common.state_dir import shared_root
+
+        base = shared_root() / "avatars"
+        for suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            target = base / f"{agent_id}{suffix}"
+            if target.is_file():
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+
+    @staticmethod
     def _blank_default_workspace(workspace: str) -> None:
         """为默认智能体准备空白工作区：核心文件留空，不套用默认模板。"""
         from agent.prompt.workspace import (
@@ -640,6 +674,11 @@ class AgentAdminService:
             source: Optional[Path] = None
             if clone_from:
                 source_profile = registry.get(clone_from, require_enabled=False)
+                # 默认智能体（各用户的 CowAgent）与数字分身不能复制。
+                if source_profile.default_for_user or clone_from == registry.default_agent_id:
+                    raise AgentAdminError("the default agent cannot be copied")
+                if source_profile.kind != "agent":
+                    raise AgentAdminError("a digital twin cannot be copied")
                 if source_profile.kind != kind:
                     raise AgentAdminError(
                         f"cannot clone a {kind} from '{clone_from}' ({source_profile.kind})"
@@ -651,15 +690,20 @@ class AgentAdminService:
                     )
                 # Whatever the caller leaves unset follows the source. Skills stay
                 # a selection over the shared library, never a forked skills/.
+                if description is None:
+                    description = source_profile.description
                 if skills is None and source_profile.skills is not None:
                     skills = list(source_profile.skills)
                 if tools is None and source_profile.tools is not None:
                     tools = list(source_profile.tools)
                 if knowledge is None and source_profile.knowledge is not None:
                     knowledge = list(source_profile.knowledge)
+                if not engine and source_profile.is_external:
+                    engine = dict(source_profile.engine)
 
             default_files = self._configured_default_files(settings, owner_id, kind)
             created_destination = not destination.exists()
+            avatar_copied = False
             try:
                 if engine:
                     # Only the persona and the user profile: the engine has its
@@ -683,6 +727,12 @@ class AgentAdminService:
                 if skill_mode == "own":
                     self._make_own_skills(destination)
 
+                # 复制来源已上传头像时，把头像文件一并复制到新智能体名下。
+                if source is not None and not avatar:
+                    copied = self._copy_avatar_file(clone_from, agent_id)
+                    if copied:
+                        avatar = "image"
+                        avatar_copied = True
                 profile = AgentProfile(
                     id=agent_id,
                     name=name,
@@ -722,8 +772,58 @@ class AgentAdminService:
             except Exception:
                 if created_destination and destination.exists():
                     shutil.rmtree(destination, ignore_errors=True)
+                if avatar_copied:
+                    self._remove_avatar_files(agent_id)
                 raise
             return self._public(profile)
+
+    @staticmethod
+    def _copy_agent_id(source_id: str, owner_id: str) -> str:
+        """复制智能体的 ID：``<原ID>-<当前用户ID>``，超出长度时截断原 ID。"""
+        suffix = f"-{owner_id}"
+        if len(suffix) >= 64:
+            raise AgentAdminError("user id is too long to build a copy id")
+        base = str(source_id or "")[: 64 - len(suffix)]
+        return f"{base}{suffix}"
+
+    def copy_agent(
+        self, source_id: str, revision: str = None, user_id: str = None
+    ) -> Dict:
+        """把指定智能体复制到当前用户名下；默认智能体与分身不可复制。"""
+        owner_id = str(user_id or "").strip() or DEFAULT_USER_ID
+        with self._lock:
+            settings = self._load()
+            if not user_exists(settings, owner_id):
+                raise AgentAdminError(f"unknown user: {owner_id}")
+            registry = self._registry(settings)
+            source = registry.get(source_id, require_enabled=False)
+            if source.default_for_user or source.id == registry.default_agent_id:
+                raise AgentAdminError("the default agent cannot be copied")
+            if source.kind != "agent":
+                raise AgentAdminError("a digital twin cannot be copied")
+
+            target_id = self._copy_agent_id(source.id, owner_id)
+            # 目标 ID 必须全局唯一；若已在自己名下存在，说明已经复制过。
+            try:
+                existing = registry.get(target_id, require_enabled=False)
+            except KeyError:
+                existing = None
+            if existing is not None:
+                if (existing.user_id or DEFAULT_USER_ID) == owner_id:
+                    raise AgentAdminError(
+                        f"you have already copied agent '{source.id}'; "
+                        "duplicate copies are not allowed"
+                    )
+                raise AgentAdminError(f"agent id '{target_id}' already exists")
+
+            return self.create_agent(
+                agent_id=target_id,
+                name=source.name,
+                clone_from=source.id,
+                kind="agent",
+                revision=revision,
+                user_id=owner_id,
+            )
 
     @staticmethod
     def _engine(raw) -> Dict:
