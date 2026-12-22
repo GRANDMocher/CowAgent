@@ -21,10 +21,10 @@ from common.log import logger
 from common.utils import expand_path
 
 
-CORE_FILES = ("AGENT.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
+CORE_FILES = ("AGENT.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
 # 每个模拟用户都有的默认智能体名称。
 DEFAULT_AGENT_NAME = "CowAgent"
-# A digital twin's persona lives in AVATAR.md and it never has a USER.md.
+# A digital twin's persona lives in AVATAR.md; USER.md 按用户存放在 users/<user_id>/。
 AVATAR_CORE_FILES = ("AVATAR.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
 MAX_CORE_FILE_BYTES = 1024 * 1024
 
@@ -34,7 +34,7 @@ MAX_CORE_FILE_BYTES = 1024 * 1024
 # excluded because copying them would fork credentials, hand one Agent another's
 # conversations, and put the skill library into N places that then drift.
 # The skill selection is carried over by ``create_agent`` instead.
-CLONED_FILES = ("AGENT.md", "USER.md", "RULE.md", "BOOTSTRAP.md")
+CLONED_FILES = ("AGENT.md", "RULE.md", "BOOTSTRAP.md")
 AVATAR_CLONED_FILES = ("AVATAR.md", "RULE.md", "BOOTSTRAP.md")
 
 # The keys this service owns. Anything else in the settings it is handed
@@ -505,43 +505,6 @@ class AgentAdminService:
             logger.warning(f"[AgentAdmin] Could not seed name into {path}: {e}")
 
     @staticmethod
-    def _seed_user_profile(
-        registry: AgentRegistry, destination: Path, *, cloned: bool, kind: str = "agent",
-        default_files: Optional[Mapping[str, str]] = None,
-    ) -> None:
-        """Carry the operator profile (USER.md) into a new Agent.
-
-        USER.md is a fact about the person running the instance, not about the
-        persona, so a fresh Agent should start knowing it rather than blank. If a
-        persona template was cloned it already brought its own USER.md, so this
-        only fills the gap for an Agent created without a template. A user's own
-        default USER.md wins over the default Agent's copy. A digital twin has no
-        USER.md at all: it represents the user rather than serving them.
-        """
-        if kind == "avatar":
-            return
-        target = destination / "USER.md"
-        custom = (default_files or {}).get("USER.md")
-        if isinstance(custom, str) and custom.strip():
-            # The bootstrap wrote the user's custom default already; an external
-            # engine path has not, so fill it here without touching a clone.
-            if not target.is_file():
-                target.write_text(custom, encoding="utf-8")
-            return
-        if cloned and target.is_file():
-            return
-        try:
-            default_ws = registry.get(require_enabled=False).workspace_path
-        except Exception:
-            return
-        src = default_ws / "USER.md"
-        if src.is_file() and src.resolve() != target.resolve():
-            try:
-                shutil.copy2(src, target)
-            except OSError as e:
-                logger.warning(f"[AgentAdmin] Could not seed USER.md into {target}: {e}")
-
-    @staticmethod
     def _make_own_skills(destination: Path) -> None:
         """Give a brand-new Agent its own skill set (opt out of shared).
 
@@ -702,27 +665,27 @@ class AgentAdminService:
                     engine = dict(source_profile.engine)
 
             default_files = self._configured_default_files(settings, owner_id, kind)
+            # 确保该用户的个人档案存在（USER.md 按用户存放在 users/<user_id>/）。
+            if kind != "avatar":
+                try:
+                    from agent.users import ensure_user_profile
+
+                    ensure_user_profile(settings, owner_id)
+                except Exception as e:
+                    logger.warning(f"[AgentAdmin] Could not ensure USER.md for {owner_id}: {e}")
             created_destination = not destination.exists()
             avatar_copied = False
             try:
                 if engine:
-                    # Only the persona and the user profile: the engine has its
-                    # own tools, and its memory is the shared one.
+                    # Only the persona: the engine has its own tools, and its
+                    # memory is the shared one.
                     destination.mkdir(parents=True, exist_ok=True)
                     self._seed_persona(destination, default_files=default_files)
-                    self._seed_user_profile(registry, destination, cloned=False,
-                                            default_files=default_files)
                     self._seed_name(workspace, name)
                 else:
                     self._bootstrap_workspace(workspace, kind, default_files=default_files)
                     if source is not None:
                         self._clone_persona(source, destination, kind)
-                    # USER.md describes the operator, not the persona, so it belongs
-                    # to whoever runs the instance: seed every new Agent with the
-                    # default's copy (unless a chosen template already supplied one),
-                    # so the operator profile carries over rather than starting blank.
-                    self._seed_user_profile(registry, destination, cloned=source is not None,
-                                            kind=kind, default_files=default_files)
                     self._seed_name(workspace, name, kind)
                 if skill_mode == "own":
                     self._make_own_skills(destination)
@@ -1185,7 +1148,6 @@ class AgentAdminService:
         from agent.prompt.workspace import (
             _get_agent_template,
             _get_avatar_template,
-            _get_user_template,
         )
 
         registry = self._registry(self._load())
@@ -1200,14 +1162,6 @@ class AgentAdminService:
             return ""
         if filename == "AGENT.md":
             return _with_name(_get_agent_template(), profile.name)
-        if filename == "USER.md":
-            try:
-                src = registry.get(require_enabled=False).workspace_path / "USER.md"
-                if src.is_file() and src.resolve() != (profile.workspace_path / "USER.md").resolve():
-                    return src.read_text(encoding="utf-8")
-            except Exception:
-                pass
-            return _get_user_template()
         # CowAgent's rules (RULE.md) describe its own workspace and memory
         # upkeep, which an external engine does not do.
         return ""
@@ -1268,7 +1222,8 @@ class AgentAdminService:
         user_id: str = None,
     ) -> Dict:
         """Apply the first-run profile form: roster name and avatar, plus the
-        matching fields of AGENT.md and USER.md. Blank values are left alone.
+        matching fields of AGENT.md and the user's own USER.md. Blank values are
+        left alone.
 
         Filling the Agent's name also ends the conversational onboarding, which
         only runs while that placeholder is still in place.
@@ -1281,37 +1236,52 @@ class AgentAdminService:
                 agent_id, name=name or None, avatar=avatar or None, user_id=user_id
             )
         with self._lock:
-            profile = self._registry(self._load()).get(agent_id, require_enabled=False)
-        # A fresh install writes its files on the first chat; this form comes before it.
-        if not profile.is_external:
-            self._bootstrap_workspace(str(profile.workspace_path))
-        if profile.kind == "avatar":
-            edits = (
-                ("AVATAR.md", (("名字|Name", name), ("性格|Personality", personality))),
-            )
-        else:
-            edits = (
-                ("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),
-                ("USER.md", (("称呼|Preferred name", user_name),)),
-            )
-        written = []
-        for filename, fields in edits:
-            if not any(value for _, value in fields):
-                continue
-            current = self.read_core_file(agent_id, filename)
-            content = current["content"]
-            for labels, value in fields:
-                if value:
-                    content = _with_field(content, labels, value)
-            if content != current["content"]:
-                self.write_core_file(
-                    agent_id,
-                    filename,
-                    content,
-                    current["revision"],
-                    user_id=user_id,
+            settings = self._load()
+            profile = self._registry(settings).get(agent_id, require_enabled=False)
+            # A fresh install writes its files on the first chat; this form comes before it.
+            if not profile.is_external:
+                self._bootstrap_workspace(str(profile.workspace_path))
+            if profile.kind == "avatar":
+                edits = (
+                    ("AVATAR.md", (("名字|Name", name), ("性格|Personality", personality))),
                 )
-                written.append(filename)
+            else:
+                edits = (
+                    ("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),
+                )
+            written = []
+            for filename, fields in edits:
+                if not any(value for _, value in fields):
+                    continue
+                current = self.read_core_file(agent_id, filename)
+                content = current["content"]
+                for labels, value in fields:
+                    if value:
+                        content = _with_field(content, labels, value)
+                if content != current["content"]:
+                    self.write_core_file(
+                        agent_id,
+                        filename,
+                        content,
+                        current["revision"],
+                        user_id=user_id,
+                    )
+                    written.append(filename)
+            # 用户称呼属于用户本人，写入该用户独立的 USER.md。
+            if user_name and profile.kind != "avatar":
+                try:
+                    from agent.users import ensure_user_profile, write_user_profile
+
+                    owner_id = profile.user_id or DEFAULT_USER_ID
+                    path = ensure_user_profile(settings, owner_id)
+                    content = path.read_text(encoding="utf-8")
+                    updated = _with_field(content, "称呼|Preferred name", user_name)
+                    if updated != content:
+                        write_user_profile(settings, owner_id, updated)
+                except Exception as e:
+                    logger.warning(
+                        f"[AgentAdmin] Could not update USER.md for {agent_id}: {e}"
+                    )
         return {"agent_id": agent_id, "written": written}
 
 

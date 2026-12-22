@@ -179,8 +179,15 @@ class AgentInitializer:
             tools, session_id, workspace_root=workspace_root, agent_id=profile.id
         )
         
-        # Load context files
+        # Load context files: 智能体工作区文件 + 该用户个人目录下的 USER.md
         context_files = load_context_files(workspace_root)
+        if profile.kind != "avatar":
+            from agent.prompt.workspace import load_user_context_file
+
+            user_profile = load_user_context_file(profile.user_id)
+            if user_profile is not None:
+                # USER.md 属于用户而非智能体：插在 AGENT.md 之后、RULE.md 之前。
+                context_files.insert(1 if context_files else 0, user_profile)
         
         # Initialize skill manager
         skill_manager = self._initialize_skill_manager(workspace_root, session_id)
@@ -215,7 +222,8 @@ class AgentInitializer:
             workspace_dir=workspace_root,
             skill_manager=skill_manager,
             enable_skills=True,
-            runtime_info=runtime_info  # Pass runtime_info for dynamic time updates
+            runtime_info=runtime_info,  # Pass runtime_info for dynamic time updates
+            user_id=profile.user_id if profile.kind != "avatar" else None,
         )
         
         # Attach memory manager and share LLM model for summarization

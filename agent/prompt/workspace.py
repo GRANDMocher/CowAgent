@@ -21,18 +21,17 @@ DEFAULT_RULE_FILENAME = "RULE.md"
 DEFAULT_MEMORY_FILENAME = "MEMORY.md"
 DEFAULT_BOOTSTRAP_FILENAME = "BOOTSTRAP.md"
 
-# Workspace kinds: a regular Agent has a persona (AGENT.md) and the operator's
-# profile (USER.md); a digital twin (avatar) represents the user themselves and
-# keeps its persona in AVATAR.md, with no USER.md at all.
+# Workspace kinds: a regular Agent has a persona (AGENT.md); a digital twin
+# (avatar) represents the user themselves and keeps its persona in AVATAR.md.
+# USER.md 不再存放在智能体工作区，而是按用户存放在 users/<user_id>/USER.md。
 WORKSPACE_KIND_AGENT = "agent"
 WORKSPACE_KIND_AVATAR = "avatar"
 
-# Files a brand-new Agent / Avatar starts with, in display order. USER.md and
-# BOOTSTRAP.md belong to Agents only; AVATAR.md replaces AGENT.md for twins.
+# Files a brand-new Agent / Avatar starts with, in display order. BOOTSTRAP.md
+# belongs to Agents only; AVATAR.md replaces AGENT.md for twins.
 DEFAULT_FILES_BY_KIND = {
     WORKSPACE_KIND_AGENT: (
         DEFAULT_AGENT_FILENAME,
-        DEFAULT_USER_FILENAME,
         DEFAULT_RULE_FILENAME,
         DEFAULT_MEMORY_FILENAME,
         DEFAULT_BOOTSTRAP_FILENAME,
@@ -56,7 +55,6 @@ def default_file_templates(kind: str = WORKSPACE_KIND_AGENT) -> Dict[str, str]:
         }
     return {
         DEFAULT_AGENT_FILENAME: _get_agent_template(),
-        DEFAULT_USER_FILENAME: _get_user_template(),
         DEFAULT_RULE_FILENAME: _get_rule_template(kind),
         DEFAULT_MEMORY_FILENAME: _get_memory_template(),
         DEFAULT_BOOTSTRAP_FILENAME: _get_bootstrap_template(),
@@ -94,7 +92,6 @@ def workspace_kind(workspace_dir: str) -> str:
 class WorkspaceFiles:
     """Workspace file paths."""
     agent_path: str
-    user_path: str
     rule_path: str
     memory_path: str
     memory_dir: str
@@ -128,7 +125,6 @@ def ensure_workspace(
     os.makedirs(workspace_dir, exist_ok=True)
     
     # Define file paths
-    user_path = os.path.join(workspace_dir, DEFAULT_USER_FILENAME)
     rule_path = os.path.join(workspace_dir, DEFAULT_RULE_FILENAME)
     memory_path = os.path.join(workspace_dir, DEFAULT_MEMORY_FILENAME)  # MEMORY.md at the root
     memory_dir = os.path.join(workspace_dir, "memory")  # daily memory subdirectory
@@ -156,14 +152,12 @@ def ensure_workspace(
     if create_templates:
         defaults = effective_default_files(kind, default_files)
         if is_avatar:
-            # A digital twin's persona lives in AVATAR.md and there is no
-            # USER.md: the twin represents the user rather than an assistant
-            # serving one.
+            # A digital twin's persona lives in AVATAR.md and it represents the
+            # user rather than an assistant serving one.
             _create_template_if_missing(agent_path, defaults[DEFAULT_AVATAR_FILENAME])
             _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
         else:
             _create_template_if_missing(agent_path, defaults[DEFAULT_AGENT_FILENAME])
-            _create_template_if_missing(user_path, defaults[DEFAULT_USER_FILENAME])
             _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
         _create_template_if_missing(memory_path, defaults[DEFAULT_MEMORY_FILENAME])
         if knowledge_enabled:
@@ -190,7 +184,6 @@ def ensure_workspace(
     
     return WorkspaceFiles(
         agent_path=agent_path,
-        user_path=user_path,
         rule_path=rule_path,
         memory_path=memory_path,
         memory_dir=memory_dir,
@@ -226,10 +219,10 @@ def load_context_files(
                 DEFAULT_BOOTSTRAP_FILENAME,
             ]
         else:
-            # Files loaded by default (in priority order)
+            # Files loaded by default (in priority order). USER.md 不在智能体工作区，
+            # 由 load_user_context_file() 从用户个人目录加载。
             files_to_load = [
                 DEFAULT_AGENT_FILENAME,
-                DEFAULT_USER_FILENAME,
                 DEFAULT_RULE_FILENAME,
                 DEFAULT_MEMORY_FILENAME,     # Long-term memory (frozen snapshot)
                 DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
@@ -282,6 +275,29 @@ def load_context_files(
             logger.warning(f"[Workspace] Failed to load {filename}: {e}")
     
     return context_files
+
+
+def load_user_context_file(user_id: Optional[str]) -> Optional[ContextFile]:
+    """Load a user's own ``USER.md`` from ``users/<user_id>/USER.md``.
+
+    用户档案属于人而不是某个智能体，所以从个人目录读取而不是工作区；同一用户
+    名下的所有智能体共享这一份。空白或模板占位符不注入提示词。
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return None
+    try:
+        from agent.users import ensure_user_profile
+        from config import conf
+
+        path = ensure_user_profile(conf(), uid)
+        content = path.read_text(encoding="utf-8").strip()
+    except Exception as e:
+        logger.warning(f"[Workspace] Failed to load USER.md for user '{uid}': {e}")
+        return None
+    if not content or _is_template_placeholder(content):
+        return None
+    return ContextFile(path=str(path), content=content)
 
 
 def _create_template_if_missing(filepath: str, template_content: str):
@@ -360,12 +376,11 @@ def _is_template_placeholder(content: str) -> bool:
 # The name placeholder each template (zh/en) leaves for the first conversation.
 _ONBOARDING_PLACEHOLDERS = {
     DEFAULT_AGENT_FILENAME: ("*(在首次对话时填写", "*(filled during the first conversation"),
-    DEFAULT_USER_FILENAME: ("*(在首次对话时询问", "*(ask during the first conversation"),
 }
 
 
 def _is_onboarding_done(workspace_dir: str) -> bool:
-    """Check if AGENT.md or USER.md has had its name placeholder filled in.
+    """Check if AGENT.md has had its name placeholder filled in.
 
     BOOTSTRAP.md marks onboarding as pending until this holds, and is then
     removed by load_context_files. Looking at the placeholder
@@ -666,23 +681,33 @@ def _get_rule_template(kind: str = WORKSPACE_KIND_AGENT) -> str:
         return base
     if en:
         base = base.replace(
-            "├── AGENT.md          # Your identity and soul\n├── USER.md           # User basics (static)\n",
+            "├── AGENT.md          # Your identity and soul\n",
             "├── AVATAR.md         # Your identity as the user's digital twin\n",
         )
         base = base.replace(
             "1. **Your identity → AGENT.md** (name, role, personality, style)\n"
-            "2. **User static identity → USER.md** (name, preferred name, occupation, contact, birthday)\n",
+            "2. **User static identity → the user's own USER.md** (in their personal directory: name, preferred name, occupation, contact, birthday)\n",
             "1. **Your identity → AVATAR.md** (the person you represent, how they think and speak)\n",
+        )
+        base = base.replace(
+            "├── users/<user_id>/  # Each user's own directory\n"
+            "│   └── USER.md       # That user's basics (static, auto-loaded per user)\n",
+            "",
         )
     else:
         base = base.replace(
-            "├── AGENT.md          # 你的身份和灵魂设定\n├── USER.md           # 用户基本信息（静态）\n",
+            "├── AGENT.md          # 你的身份和灵魂设定\n",
             "├── AVATAR.md         # 你的数字分身设定\n",
         )
         base = base.replace(
             "1. **你的身份设定 → AGENT.md**（名字、角色、性格、风格）\n"
-            "2. **用户静态身份 → USER.md**（姓名、称呼、职业、联系方式、生日）\n",
+            "2. **用户静态身份 → 用户个人目录的 USER.md**（姓名、称呼、职业、联系方式、生日）\n",
             "1. **你的身份设定 → AVATAR.md**（你代表的那个人是谁、如何思考和表达）\n",
+        )
+        base = base.replace(
+            "├── users/<用户ID>/   # 每个用户自己的目录\n"
+            "│   └── USER.md       # 该用户的基本信息（静态，系统按用户自动加载）\n",
+            "",
         )
     return base
 
@@ -696,10 +721,11 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 ```
 ~/cow/
 ├── AGENT.md          # 你的身份和灵魂设定
-├── USER.md           # 用户基本信息（静态）
 ├── RULE.md           # 工作空间规则（本文件）
 ├── MEMORY.md         # 长期记忆索引（会话启动时自动加载）
 │
+├── users/<用户ID>/   # 每个用户自己的目录
+│   └── USER.md       # 该用户的基本信息（静态，系统按用户自动加载）
 ├── memory/           # 每日对话记忆
 │   └── YYYY-MM-DD.md # 当天事件、进展、笔记
 │
@@ -738,7 +764,7 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 当用户分享信息时，根据类型选择存储位置：
 
 1. **你的身份设定 → AGENT.md**（名字、角色、性格、风格）
-2. **用户静态身份 → USER.md**（姓名、称呼、职业、联系方式、生日）
+2. **用户静态身份 → 用户个人目录的 USER.md**（姓名、称呼、职业、联系方式、生日）
 3. **动态记忆 → MEMORY.md**（偏好、决策、目标、教训、待办）
 4. **当天对话 → memory/YYYY-MM-DD.md**（今天聊的内容）
 5. **结构化知识 → knowledge/**（见下方知识系统）
@@ -794,10 +820,11 @@ This folder is your home. Treat it well.
 ```
 ~/cow/
 ├── AGENT.md          # Your identity and soul
-├── USER.md           # User basics (static)
 ├── RULE.md           # Workspace rules (this file)
 ├── MEMORY.md         # Long-term memory index (auto-loaded at session start)
 │
+├── users/<user_id>/  # Each user's own directory
+│   └── USER.md       # That user's basics (static, auto-loaded per user)
 ├── memory/           # Daily conversation memory
 │   └── YYYY-MM-DD.md # Events, progress and notes of the day
 │
@@ -836,7 +863,7 @@ Every session starts fresh; memory files keep your continuity:
 When the user shares info, choose where to store it by type:
 
 1. **Your identity → AGENT.md** (name, role, personality, style)
-2. **User static identity → USER.md** (name, preferred name, occupation, contact, birthday)
+2. **User static identity → the user's own USER.md** (in their personal directory: name, preferred name, occupation, contact, birthday)
 3. **Dynamic memory → MEMORY.md** (preferences, decisions, goals, lessons, to-dos)
 4. **Today's conversation → memory/YYYY-MM-DD.md** (what was discussed today)
 5. **Structured knowledge → knowledge/** (see the knowledge system below)
@@ -947,13 +974,13 @@ _你刚刚启动，这是你的第一次对话。_ ✨
 每当用户提供了名字、称呼、风格等任何初始化信息时，**必须在当轮回复中立即调用 `edit` 工具写入文件**，不能只口头确认。
 
 - `AGENT.md` — 你的名字、角色、性格、交流风格（每收到一条相关信息就立即更新对应字段）
-- `USER.md` — 用户的姓名、称呼、基本信息等
+- 用户个人目录下的 `USER.md` — 用户的姓名、称呼、基本信息等（路径见项目上下文，已自动加载）
 
 ⚠️ 只说"记住了"而不调用 edit 写入 = 没有完成。信息只有写入文件才会被持久保存。
 
 ## 🎉 全部完成后
 
-当 AGENT.md 和 USER.md 的核心字段都已填写后，引导就完成了，此文件会被自动删除。你不再需要引导脚本了——你已经是你了。
+当 AGENT.md 的核心字段和用户档案都已填写后，引导就完成了，此文件会被自动删除。你不再需要引导脚本了——你已经是你了。
 """
 
 
@@ -982,13 +1009,13 @@ Don't interrogate the user — talk naturally:
 Whenever the user provides a name, what to call them, a style, or any onboarding info, you **must call the `edit` tool to write it to a file in the same turn** — don't just acknowledge it verbally.
 
 - `AGENT.md` — your name, role, personality, conversational style (update the relevant field as soon as you receive each piece)
-- `USER.md` — the user's name, how to address them, basic info, etc.
+- `USER.md` in the user's own directory — the user's name, how to address them, basic info, etc. (path shown in Project context, already auto-loaded)
 
 ⚠️ Saying "got it" without calling `edit` = not done. Info is only persisted once it's written to a file.
 
 ## 🎉 Once everything is complete
 
-When the core fields of AGENT.md and USER.md are filled in, onboarding is complete and this file is removed automatically. You no longer need the onboarding script — you're you now.
+When AGENT.md's core fields and the user profile are filled in, onboarding is complete and this file is removed automatically. You no longer need the onboarding script — you're you now.
 """
 
 

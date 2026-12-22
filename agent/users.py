@@ -20,6 +20,8 @@ DEFAULT_USER_ID = "HumanUserMocher"
 DEFAULT_USER_NAME = "Mocher"
 
 FILE_NAME = "users.json"
+USER_PROFILE_FILENAME = "USER.md"
+USERS_DIRNAME = "users"
 _USER_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _lock = threading.RLock()
 
@@ -87,6 +89,140 @@ def user_exists(settings: Mapping[str, Any], user_id: str) -> bool:
     return any(u["id"] == user_id for u in list_users(settings))
 
 
+def normalise_user_id(user_id: Optional[str]) -> str:
+    """把用户 ID 规范成有效值；无效或缺失时回退到默认用户。"""
+    uid = str(user_id or "").strip()
+    return uid if valid_user_id(uid) else DEFAULT_USER_ID
+
+
+def user_data_dir(settings: Mapping[str, Any], user_id: str) -> Path:
+    """某个模拟用户的个人数据目录：``<instance_root>/users/<user_id>``。"""
+    from agent.team import instance_root
+
+    return instance_root(settings) / USERS_DIRNAME / normalise_user_id(user_id)
+
+
+def user_profile_file(settings: Mapping[str, Any], user_id: str) -> Path:
+    """某个模拟用户的 ``USER.md`` 路径（每个用户单独一份）。"""
+    return user_data_dir(settings, user_id) / USER_PROFILE_FILENAME
+
+
+def ensure_user_profile(
+    settings: Mapping[str, Any], user_id: str, content: Optional[str] = None
+) -> Path:
+    """确保用户个人目录下存在 ``USER.md``；缺失时写入模板或指定内容。"""
+    path = user_profile_file(settings, user_id)
+    if path.is_file():
+        return path
+    if content is None:
+        from agent.prompt.workspace import _get_user_template
+
+        content = _get_user_template()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_text_atomic(path, content, newline="")
+    return path
+
+
+def read_user_profile(settings: Mapping[str, Any], user_id: str) -> str:
+    """读取用户个人档案内容；文件不存在或不可读时返回空字符串。"""
+    try:
+        return user_profile_file(settings, user_id).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def write_user_profile(settings: Mapping[str, Any], user_id: str, content: str) -> Path:
+    """写入用户个人档案，保留用户目录结构。"""
+    path = user_profile_file(settings, user_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_text_atomic(path, content, newline="")
+    return path
+
+
+def migrate_user_profiles(settings: Mapping[str, Any]) -> int:
+    """把旧版各智能体工作区中的 ``USER.md`` 迁移到用户个人目录。
+
+    每个用户只保留一份 ``users/<user_id>/USER.md``；同一用户多个智能体工作区
+    里内容一致或为空白/模板的旧文件会被移除。若同一用户存在内容不同的多个
+    旧文件，会保留内容不同的那几份并记录警告，避免静默丢失用户资料。
+
+    Returns: 为新用户目录写入的档案数量（含从旧 WORKSPACE 迁移的）。
+    """
+    from agent import team
+    from agent.prompt.workspace import _get_user_template, _is_template_placeholder
+    from agent.registry import AgentRegistry
+
+    try:
+        resolved = team.resolve(settings)
+        profiles = AgentRegistry.from_config(resolved).list(include_disabled=True)
+    except Exception as e:
+        logger.warning(f"[Users] USER.md migration skipped: cannot read roster: {e}")
+        return 0
+
+    owner_ids: List[str] = [u["id"] for u in list_users(resolved)]
+    for profile in profiles:
+        owner = normalise_user_id(profile.user_id)
+        if owner not in owner_ids:
+            owner_ids.append(owner)
+
+    written = 0
+    for owner in owner_ids:
+        owned = sorted(
+            (p for p in profiles if normalise_user_id(p.user_id) == owner),
+            key=lambda p: (not p.default_for_user, p.id),
+        )
+        candidates = []
+        for profile in owned:
+            legacy = Path(profile.workspace) / USER_PROFILE_FILENAME
+            if not legacy.is_file():
+                continue
+            try:
+                content = legacy.read_text(encoding="utf-8").strip()
+            except OSError as e:
+                logger.debug(f"[Users] Could not read legacy {legacy}: {e}")
+                continue
+            if content and not _is_template_placeholder(content):
+                candidates.append((legacy, content))
+
+        target = user_profile_file(resolved, owner)
+        if not target.is_file():
+            content = candidates[0][1] if candidates else _get_user_template()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(target, content, newline="")
+            written += 1
+            if candidates:
+                logger.info(
+                    f"[Users] Migrated USER.md for {owner} from {candidates[0][0]}"
+                )
+        try:
+            final_content = target.read_text(encoding="utf-8").strip()
+        except OSError:
+            final_content = ""
+
+        # 清理旧版 USER.md：内容已一致（或本来就是空白/模板）的直接移除。
+        for profile in owned:
+            legacy = Path(profile.workspace) / USER_PROFILE_FILENAME
+            if not legacy.is_file():
+                continue
+            try:
+                content = legacy.read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            if content and not _is_template_placeholder(content) and content != final_content:
+                logger.warning(
+                    f"[Users] Kept legacy {legacy} because its content differs from "
+                    f"{target}; review and merge manually"
+                )
+                continue
+            try:
+                legacy.unlink()
+            except OSError as e:
+                logger.debug(f"[Users] Could not remove legacy {legacy}: {e}")
+    if written:
+        logger.info(f"[Users] Prepared {written} per-user USER.md file(s)")
+    return written
+
+
 def default_user_id_for(name: str) -> str:
     """默认用户 ID：HumanUser + 用户名拼音，每个音节首字母大写。
 
@@ -132,6 +268,11 @@ def add_user(settings: Mapping[str, Any], name: str, user_id: str = "") -> Dict[
             path,
             json.dumps({"users": users}, indent=4, ensure_ascii=False) + "\n",
         )
+    # 为每个用户准备独立的 USER.md（位于 users/<user_id>/ 下）。
+    try:
+        ensure_user_profile(settings, uid)
+    except Exception as e:
+        logger.warning(f"[Users] Failed to create USER.md for {uid}: {e}")
     # 新用户自动拥有默认智能体 CowAgent（核心文件空白、不可删除）。
     try:
         from agent.admin import ensure_user_default_agent_for

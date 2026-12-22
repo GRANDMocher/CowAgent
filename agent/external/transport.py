@@ -367,6 +367,9 @@ class ExternalAgentTransport(PeerTransport):
             # lies outside cwd when the conversation works in a project.
             publish = assets.publish_dir(spec)
             extra_roots = [publish] if publish and not _inside(publish, cwd) else []
+            profile_dir = assets.user_profile_dir(spec)
+            if profile_dir and os.path.isdir(profile_dir) and not _inside(profile_dir, cwd):
+                extra_roots.append(profile_dir)
             session = self.pool.acquire(
                 spec, request.root_session_id, mode, cwd,
                 factory=lambda: _new_session(spec, mode, cwd, request.root_session_id, context, extra_roots),

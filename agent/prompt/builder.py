@@ -55,7 +55,7 @@ class PromptBuilder:
             base_persona: 基础人格描述（会被context_files中的AGENT.md覆盖）
             user_identity: 用户身份信息
             tools: 工具列表
-            context_files: 上下文文件列表（AGENT.md, USER.md, RULE.md, BOOTSTRAP.md等）
+            context_files: 上下文文件列表（AGENT.md, RULE.md, BOOTSTRAP.md，以及按用户加载的 USER.md等）
             skill_manager: 技能管理器
             memory_manager: 记忆管理器
             runtime_info: 运行时信息
@@ -105,7 +105,7 @@ def build_agent_system_prompt(
     4. Workspace - working environment description
     4.5 Permissions - what this session may change (omitted for full access)
     5. User identity - user info (optional)
-    6. Project context - AGENT.md, USER.md, RULE.md, MEMORY.md, BOOTSTRAP.md
+    6. Project context - AGENT.md, RULE.md, MEMORY.md, BOOTSTRAP.md (plus the user's own USER.md)
     7. Runtime info - meta info (time, model, etc.)
 
     Args:
@@ -183,7 +183,7 @@ def build_agent_system_prompt(
     if user_identity:
         sections.extend(_build_user_identity_section(user_identity, language))
 
-    # 6. Project context files (AGENT.md, USER.md, RULE.md - define the persona)
+    # 6. Project context files (AGENT.md, RULE.md - define the persona; USER.md is per user)
     if context_files:
         sections.extend(_build_context_files_section(context_files, language))
 
@@ -839,7 +839,7 @@ def _build_workspace_section(
             else:
                 loaded_files = [
                     "- ✅ `AGENT.md`: loaded - your persona and soul; follow it strictly. When your name, personality or style changes, proactively `edit` this file",
-                    "- ✅ `USER.md`: loaded - the user's identity info. When the user changes how they're addressed, their name, etc., `edit` this file",
+                    "- ✅ `USER.md`: loaded - the user's identity info (stored in the user's own folder). When the user changes how they're addressed, their name, etc., `edit` this file",
                     "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
                     "- ✅ `MEMORY.md`: loaded - long-term memory index",
                 ]
@@ -892,7 +892,7 @@ def _build_workspace_section(
             else:
                 loaded_files = [
                     "- ✅ `AGENT.md`: 已加载 - 你的人格和灵魂设定，请严格遵循。当你的名字、性格或交流风格发生变化时，主动用 `edit` 更新此文件",
-                    "- ✅ `USER.md`: 已加载 - 用户的身份信息。当用户修改称呼、姓名等身份信息时，用 `edit` 更新此文件",
+                    "- ✅ `USER.md`: 已加载 - 用户的身份信息（按用户单独存放）。当用户修改称呼、姓名等身份信息时，用 `edit` 更新此文件",
                     "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
                     "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
                 ]
@@ -980,9 +980,9 @@ def _build_project_workspace_section(
     if context_files_loaded:
         if language == "en":
             loaded = (
-                "`AVATAR.md`, `RULE.md`, `MEMORY.md` (from the system directory)."
+                "`AVATAR.md`, `RULE.md`, `MEMORY.md` (paths shown in Project context)."
                 if is_avatar
-                else "`AGENT.md`, `USER.md`, `RULE.md`, `MEMORY.md` (from the system directory)."
+                else "`AGENT.md`, `USER.md`, `RULE.md`, `MEMORY.md` (paths shown in Project context)."
             )
             lines += [
                 f"**Files already auto-loaded** (no need to `read` again): {loaded}",
@@ -995,7 +995,7 @@ def _build_project_workspace_section(
                 else "`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`"
             )
             lines += [
-                f"**已自动加载的文件**（无需再次 `read`）：{loaded}（来自系统目录）。",
+                f"**已自动加载的文件**（无需再次 `read`）：{loaded}（路径见项目上下文）。",
                 "",
             ]
 

@@ -59,10 +59,9 @@ def _normalise_user(user_id: Optional[str]) -> str:
 
 def user_settings_dir(settings: Mapping[str, Any], user_id: str) -> Path:
     """某个模拟用户的个人数据目录：``<instance_root>/users/<user_id>``。"""
-    from agent import team
+    from agent.users import user_data_dir
 
-    uid = _normalise_user(user_id)
-    return team.instance_root(settings) / "users" / uid
+    return user_data_dir(settings, _normalise_user(user_id))
 
 
 def user_config_file(settings: Mapping[str, Any], user_id: str) -> Path:

@@ -78,12 +78,32 @@
 .dark .agents-person { border-color: rgba(255,255,255,.08); }
 .agents-person.is-me { border-color: rgb(var(--cw-primary-400) / .3); }
 .agents-person-head {
-    width: 100%; display: flex; align-items: center; gap: 8px;
-    padding: 7px 8px; text-align: left; background: transparent; cursor: pointer;
+    width: 100%; display: flex; align-items: center; gap: 6px;
+    padding: 7px 8px; background: transparent;
     transition: background .12s ease;
 }
 .agents-person-head:hover { background: rgb(var(--cw-slate-50)); }
 .dark .agents-person-head:hover { background: rgba(255,255,255,.04); }
+.agents-person-toggle {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    padding: 0; border: none; background: transparent; color: inherit;
+    font: inherit; text-align: left; cursor: pointer;
+}
+.agents-person-profile-btn {
+    flex-shrink: 0; height: 22px; padding: 0 7px; border-radius: 6px;
+    border: 1px solid rgb(var(--cw-primary-400) / .28);
+    background: rgb(var(--cw-primary-400) / .08); color: rgb(var(--cw-accent-ink));
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap;
+    cursor: pointer; transition: background .12s ease, border-color .12s ease;
+}
+.agents-person-profile-btn:hover {
+    background: rgb(var(--cw-primary-400) / .18);
+    border-color: rgb(var(--cw-primary-400) / .45);
+}
+.agents-person-profile-btn.active {
+    background: rgb(var(--cw-primary-400)); border-color: transparent; color: #fff;
+}
 .agents-person-caret {
     flex-shrink: 0; font-size: 9px; color: rgb(var(--cw-slate-400));
     transform: rotate(-90deg); transition: transform .15s ease;
@@ -95,6 +115,7 @@
     font-size: 12px; font-weight: 600; color: rgb(var(--cw-primary-500));
     background: rgb(var(--cw-primary-400) / .12);
 }
+.agents-person-avatar-lg { width: 44px; height: 44px; font-size: 18px; }
 .agents-person-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .agents-person-name {
     display: flex; align-items: center; gap: 5px;
@@ -292,6 +313,14 @@
 }
 .agent-detail-tab.active { color: rgb(var(--cw-accent-ink)); border-color: rgb(var(--cw-primary-400)); font-weight: 600; }
 .agent-detail-pane { flex: 1; overflow-y: auto; padding: 16px 20px; }
+/* 右侧面板在「智能体详情」与「人类成员 USER.md」之间切换。 */
+.agent-detail-agent,
+.agent-detail-user-profile {
+    display: flex; flex-direction: column;
+    flex: 1; min-height: 0; min-width: 0;
+}
+.agent-detail-agent.hidden,
+.agent-detail-user-profile.hidden { display: none; }
 /* Sub-tabs inside a detail pane (the capability pane's Skills / Tools split). */
 .agent-cap-tabs {
     display: flex; gap: 4px; margin: -16px -20px 14px; padding: 0 20px;
@@ -410,7 +439,8 @@
 .dark .agent-status-ok { color: #86efac !important; }
 .agent-status-error { color: #dc2626 !important; }
 .dark .agent-status-error { color: #fca5a5 !important; }
-#agent-detail-files button[onclick="saveAgentCoreFile()"][disabled] { opacity: 0.55; cursor: default; }
+#agent-detail-files button[onclick="saveAgentCoreFile()"][disabled],
+#user-profile-save-btn[disabled] { opacity: 0.55; cursor: default; }
 .agent-input {
     width: 100%; height: 40px; padding: 0 12px;
     border-radius: 10px; border: 1px solid rgb(var(--cw-slate-200)); background: rgb(var(--cw-slate-50));

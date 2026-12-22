@@ -138,6 +138,8 @@ class ExternalAgentSpec:
     modes: Dict[str, List[str]] = field(default_factory=dict)
     # Whether it reads CowAgent's memory and knowledge (context and tools).
     share_assets: bool = True
+    # 所属模拟用户；用于加载用户个人目录下的 USER.md。
+    user_id: str = ""
 
     def profile(self) -> dict:
         return {"id": self.id, "name": self.name, "description": self.description}
@@ -208,6 +210,7 @@ def parse_spec(raw) -> Optional[ExternalAgentSpec]:
         mode=str(raw.get("mode") or "").strip(),
         modes={k: list(v) for k, v in (preset.get("modes") or {}).items()},
         share_assets=raw.get("share_assets") is not False,
+        user_id=str(raw.get("user_id") or "").strip(),
     )
 
 
@@ -236,7 +239,7 @@ def spec_from_profile(profile) -> Optional[ExternalAgentSpec]:
         return None
     raw = dict(engine)
     raw.update(id=profile.id, name=profile.name, description=profile.description or "",
-               workspace=profile.workspace)
+               workspace=profile.workspace, user_id=profile.user_id or "")
     key = json.dumps(raw, sort_keys=True, default=str)
     with _spec_cache_lock:
         if key in _spec_cache:

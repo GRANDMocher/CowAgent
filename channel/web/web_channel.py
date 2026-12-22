@@ -98,7 +98,7 @@ from channel.web.api.themes import (  # noqa: F401
 from channel.web.api.update import (  # noqa: F401
     UpdateCheckHandler, UpdateStartHandler, UpdateStatusHandler, VersionHandler,
 )
-from channel.web.api.users import UsersHandler  # noqa: F401
+from channel.web.api.users import UserProfileHandler, UsersHandler  # noqa: F401
 from channel.web.api.workspace import (  # noqa: F401
     ProjectBrowseHandler, ProjectCreateHandler, ProjectManageHandler,
     ProjectOrderHandler, ProjectRegisterHandler, ProjectSelectHandler, ProjectsHandler,
@@ -227,6 +227,7 @@ URLS = (
     '/api/approvals/(\\d+)/decide', 'ApprovalDecideHandler',
     '/api/agents', 'AgentsHandler',
     '/api/users', 'UsersHandler',
+    '/api/users/([^/]+)/profile', 'UserProfileHandler',
     '/api/departments', 'DepartmentsHandler',
     '/api/agents/([^/]+)/avatar', 'AgentAvatarHandler',
     '/api/agents/([^/]+)/files/([^/]+)', 'AgentCoreFileHandler',

@@ -109,7 +109,11 @@ class ConfigHandler:
         if not isinstance(incoming, dict):
             raise ValueError("default file overrides must be an object")
         allowed = DEFAULT_FILES_BY_KIND.get(kind, ())
-        merged = dict(existing) if isinstance(existing, dict) else {}
+        merged = {
+            name: content
+            for name, content in (existing.items() if isinstance(existing, dict) else ())
+            if name in allowed
+        }
         for name, content in incoming.items():
             if name not in allowed:
                 raise ValueError(f"unknown default file: {name}")

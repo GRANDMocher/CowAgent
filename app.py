@@ -671,6 +671,19 @@ def _ensure_user_default_agents():
         logger.warning(f"[App] Could not ensure user default agents: {e}")
 
 
+def _migrate_user_profiles():
+    """将各智能体工作区中的旧 USER.md 迁移到 users/<user_id>/USER.md。"""
+    try:
+        from agent import users
+        from config import conf
+
+        moved = users.migrate_user_profiles(conf())
+        if moved:
+            logger.info(f"[App] Prepared {moved} per-user USER.md file(s)")
+    except Exception as e:
+        logger.warning(f"[App] User profile migration skipped: {e}")
+
+
 def _migrate_conversations():
     """Fold every Agent's conversations into the one global file at startup.
 
@@ -823,6 +836,7 @@ def run():
         _register_pid_file()
         _migrate_team_roster()
         _ensure_user_default_agents()
+        _migrate_user_profiles()
         _migrate_conversations()
         _warn_if_legacy_workspace_data_exists()
         # Signal handlers can only be installed from the main thread; an

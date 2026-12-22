@@ -48,6 +48,19 @@ def memory_manager(workspace: str):
         return manager
 
 
+def user_profile_dir(spec) -> str:
+    """所属用户的个人目录（用于允许外部引擎编辑该用户的 USER.md）。"""
+    try:
+        from agent.users import DEFAULT_USER_ID, user_data_dir
+        from config import conf
+
+        uid = getattr(spec, "user_id", "") or DEFAULT_USER_ID
+        return str(user_data_dir(conf(), uid))
+    except Exception as e:
+        logger.debug(f"[ExternalAgent] user profile dir unavailable: {e}")
+        return ""
+
+
 def _default_workspace() -> str:
     try:
         from agent.registry import get_agent_registry
@@ -140,7 +153,7 @@ def session_context(spec) -> str:
     """What opens a session: the Agent's core files, the shared long-term
     memory and knowledge index when it shares CowAgent's data, the skills
     picked for it, and where its web pages and shared files go."""
-    parts = _core_files(spec.workspace)
+    parts = _core_files(spec)
     root = memory_root(spec)
     if root:
         parts += _shared_memory(root)
@@ -155,22 +168,27 @@ def session_context(spec) -> str:
     return "Context from CowAgent, as of the start of this session:\n\n" + "\n\n".join(parts)
 
 
-def _core_files(workspace: str) -> List[str]:
+def _core_files(spec) -> List[str]:
     from agent.prompt.workspace import (
         DEFAULT_AGENT_FILENAME, DEFAULT_RULE_FILENAME, DEFAULT_USER_FILENAME, load_context_files,
+        load_user_context_file,
     )
 
+    workspace = getattr(spec, "workspace", "")
     if not workspace:
         return []
-    names = [DEFAULT_AGENT_FILENAME, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME]
+    names = [DEFAULT_AGENT_FILENAME, DEFAULT_RULE_FILENAME]
     files = {os.path.basename(f.path): f.content for f in load_context_files(workspace, names)}
-    if DEFAULT_USER_FILENAME not in files:
-        # Created before it had a profile of its own: the operator's.
-        default_ws = _default_workspace()
-        if default_ws:
-            files.update({DEFAULT_USER_FILENAME: f.content
-                          for f in load_context_files(default_ws, [DEFAULT_USER_FILENAME])})
-    return [files[name] for name in names if name in files]
+    uid = getattr(spec, "user_id", "") or ""
+    if not uid:
+        from agent.users import DEFAULT_USER_ID
+
+        uid = DEFAULT_USER_ID
+    profile = load_user_context_file(uid)
+    if profile is not None:
+        files[DEFAULT_USER_FILENAME] = profile.content
+    ordered = [DEFAULT_AGENT_FILENAME, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME]
+    return [files[name] for name in ordered if name in files]
 
 
 def _shared_memory(root: str) -> List[str]:

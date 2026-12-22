@@ -107,7 +107,8 @@ class Agent:
                  tools=None, output_mode="print", max_steps=100, max_context_tokens=None, 
                  context_reserve_tokens=None, memory_manager=None, name: str = None,
                  workspace_dir: str = None, skill_manager=None, enable_skills: bool = True,
-                 runtime_info: dict = None, skip_context_files: bool = False):
+                 runtime_info: dict = None, skip_context_files: bool = False,
+                 user_id: str = None):
         """
         Initialize the Agent with system prompt, model, description.
 
@@ -126,12 +127,13 @@ class Agent:
         :param skill_manager: Optional SkillManager instance (will be created if None and enable_skills=True)
         :param enable_skills: Whether to enable skills support (default: True)
         :param runtime_info: Optional runtime info dict (with _get_current_time callable for dynamic time)
-        :param skip_context_files: Skip AGENT.md / USER.md / RULE.md when building the
-                           system prompt. Sub agents set this: they report to the
-                           agent that spawned them rather than to the user, so the
-                           persona is the parent's job, and inheriting it would
-                           spend context on instructions about a conversation the
-                           sub agent cannot see.
+        :param skip_context_files: Skip AGENT.md / RULE.md (and the user's USER.md)
+                           when building the system prompt. Sub agents set this:
+                           they report to the agent that spawned them rather than
+                           to the user, so the persona is the parent's job, and
+                           inheriting it would spend context on instructions about
+                           a conversation the sub agent cannot see.
+        :param user_id: 该智能体所属的模拟用户 ID；用于加载用户个人目录的 USER.md。
         """
         self.name = name or "Agent"
         self.system_prompt = system_prompt
@@ -165,6 +167,7 @@ class Agent:
         self.enable_skills = enable_skills  # Skills enabled flag
         self.runtime_info = runtime_info  # Runtime info for dynamic time update
         self.skip_context_files = skip_context_files
+        self.user_id = user_id or None
         # Optional extra instructions appended AFTER the rebuilt full system
         # prompt. Used by the self-evolution review agent to add its task brief
         # on top of the full context (tools, workspace, user preferences, time)
@@ -302,6 +305,17 @@ class Agent:
         roots = [self.effective_cwd()]
         if self.workspace_dir:
             roots.append(self.workspace_dir)
+        # USER.md 按用户存放在工作区之外，允许当前智能体更新所属用户的档案。
+        if self.user_id:
+            try:
+                from agent.users import user_data_dir
+                from config import conf
+
+                user_dir = str(user_data_dir(conf(), self.user_id))
+                if user_dir not in roots:
+                    roots.append(user_dir)
+            except Exception:
+                pass
         return roots
 
     def protected_paths(self) -> list:
@@ -365,9 +379,9 @@ class Agent:
         """
         Build the complete system prompt from scratch every time.
 
-        Re-reads AGENT.md / USER.md / RULE.md from disk, refreshes skills,
-        tools, and runtime info so any change takes effect immediately.
-        Falls back to the cached self.system_prompt on error.
+        Re-reads AGENT.md / RULE.md and the user's own USER.md from disk,
+        refreshes skills, tools, and runtime info so any change takes effect
+        immediately. Falls back to the cached self.system_prompt on error.
         """
         try:
             from agent.prompt import load_context_files, PromptBuilder
@@ -378,6 +392,12 @@ class Agent:
             context_files = None
             if self.workspace_dir and not self.skip_context_files:
                 context_files = load_context_files(self.workspace_dir)
+                if self.user_id:
+                    from agent.prompt.workspace import load_user_context_file
+
+                    user_profile = load_user_context_file(self.user_id)
+                    if user_profile is not None:
+                        context_files.insert(1 if context_files else 0, user_profile)
 
             try:
                 from common import i18n

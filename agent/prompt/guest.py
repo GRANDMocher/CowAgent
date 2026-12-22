@@ -1,8 +1,8 @@
 """System prompt for a guest share session.
 
 A separate path from ``build_agent_system_prompt`` rather than a mode inside
-it: the owner's prompt is assembled from the workspace (AGENT.md, USER.md,
-memory, knowledge, the skill library, absolute paths), and none of that may
+it: the owner's prompt is assembled from the workspace (AGENT.md, the user's
+USER.md, memory, knowledge, the skill library, absolute paths), and none of that may
 reach a visitor. Building from an explicit, short list of inputs is what makes
 that checkable.
 

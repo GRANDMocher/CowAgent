@@ -522,6 +522,7 @@ def run_evolution_for_session(
             memory_manager=getattr(agent, "memory_manager", None),
             enable_skills=True,
             runtime_info=getattr(agent, "runtime_info", None),
+            user_id=getattr(agent, "user_id", None),
         )
         # Mark this as a restricted review agent so runtime MCP reconciliation
         # (ToolManager.sync_mcp_into_agent) will NOT silently re-inject MCP tools

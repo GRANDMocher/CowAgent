@@ -11,6 +11,10 @@ let rosterRevision = '';
 let defaultAgentId = localStorage.getItem('cow_default_agent') || 'default';
 let selectedAdminAgentId = '';
 let selectedCoreRevision = '';
+// 右侧面板当前打开的是某个模拟用户的 USER.md（空表示未打开）。
+let selectedUserProfileId = '';
+let selectedUserProfileRevision = '';
+let userProfileViewMode = 'edit';
 let installedSkills = [];
 let installedTools = [];
 let selectedAgentCapTab = 'skills';
@@ -227,7 +231,8 @@ function loadAgentCatalog() {
             }
             renderAgentsGrid();
             if (selectedAdminAgentId) renderAgentDetail();
-            else closeAgentDetail();
+            // 右侧正在看某个人的 USER.md 时保持打开，不要因为清单刷新被关掉。
+            else if (!selectedUserProfileId) closeAgentDetail();
             renderComposerIdentity();
             syncMemoryAgentSelection();
             renderMemoryAgentSelect();
@@ -341,17 +346,24 @@ function renderDepartmentPersonHTML(person, meId) {
             <span class="agents-person-info-label">${escapeHtml(t(labelKey))}</span>
             <span class="agents-person-info-value">${valueHtml}</span>
         </div>`;
+    const profileActive = selectedUserProfileId === user.id;
     return `<section class="agents-person${isMe ? ' is-me' : ''}${expanded ? ' expanded' : ''}" data-person-id="${escapeHtml(user.id)}">
-        <button type="button" class="agents-person-head" onclick="toggleDepartmentPerson('${escapeHtml(user.id)}')"
-                aria-expanded="${expanded ? 'true' : 'false'}">
-            <i class="fas fa-chevron-down agents-person-caret"></i>
-            <span class="agents-person-avatar">${initial ? escapeHtml(initial) : '<i class="fas fa-user"></i>'}</span>
-            <span class="agents-person-main">
-                <span class="agents-person-name">${escapeHtml(user.name || user.id)}${isMe ? `<span class="agents-me-badge">${escapeHtml(t('departments_me'))}</span>` : ''}</span>
-                <span class="agents-person-sub">${escapeHtml(deptText)}</span>
-            </span>
-            <span class="agents-person-count">${total}</span>
-        </button>
+        <div class="agents-person-head">
+            <button type="button" class="agents-person-toggle" onclick="toggleDepartmentPerson('${escapeHtml(user.id)}')"
+                    aria-expanded="${expanded ? 'true' : 'false'}">
+                <i class="fas fa-chevron-down agents-person-caret"></i>
+                <span class="agents-person-avatar">${initial ? escapeHtml(initial) : '<i class="fas fa-user"></i>'}</span>
+                <span class="agents-person-main">
+                    <span class="agents-person-name">${escapeHtml(user.name || user.id)}${isMe ? `<span class="agents-me-badge">${escapeHtml(t('departments_me'))}</span>` : ''}</span>
+                    <span class="agents-person-sub">${escapeHtml(deptText)}</span>
+                </span>
+                <span class="agents-person-count">${total}</span>
+            </button>
+            <button type="button" class="agents-person-profile-btn${profileActive ? ' active' : ''}"
+                    onclick="openUserProfile('${escapeHtml(user.id)}')"
+                    data-tooltip="${escapeHtml(t('agents_user_profile_edit'))}" data-tip-float
+                    aria-label="${escapeHtml(t('agents_user_profile_edit'))}">USER.md</button>
+        </div>
         <div class="agents-person-body">
             <div class="agents-person-info">
                 ${infoRow('agents_person_name', escapeHtml(user.name || user.id))}
@@ -398,6 +410,9 @@ function openAgentDetail(agentId) {
         setDepartmentPersonExpanded(ownerId, true);
     }
     selectedAdminAgentId = agentId;
+    selectedUserProfileId = '';
+    selectedUserProfileRevision = '';
+    _setAgentDetailMode('agent');
     document.getElementById('agent-detail')?.classList.remove('hidden');
     renderAgentsGrid();
     renderAgentDetail();
@@ -422,6 +437,8 @@ function openAgentDetail(agentId) {
 
 function closeAgentDetail() {
     selectedAdminAgentId = '';
+    selectedUserProfileId = '';
+    selectedUserProfileRevision = '';
     const detail = document.getElementById('agent-detail');
     if (detail) {
         detail.classList.add('hidden');
@@ -1609,7 +1626,9 @@ document.addEventListener('click', (e) => {
 function refreshAgentViewForCurrentUser() {
     const apply = () => {
         const visible = visibleAgentCatalog();
-        if (selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) {
+        const profileGone = selectedUserProfileId
+            && !departmentPeople().some(person => person.user.id === selectedUserProfileId);
+        if ((selectedAdminAgentId && !visible.some(a => a.id === selectedAdminAgentId)) || profileGone) {
             closeAgentDetail();
         } else {
             renderAgentsGrid();
@@ -1938,11 +1957,11 @@ function _performAgentDelete(agentId, _retried) {
     });
 }
 
-// The four core files an Agent can be edited through. BOOTSTRAP.md exists on
-// disk for internal use but isn't meant for hand-editing, so it's left out of
-// the picker entirely. Each option carries a short hint (rendered on the
-// right of the dropdown row) so the raw filename isn't the only clue to what
-// it holds.
+// The core files an Agent can be edited through. BOOTSTRAP.md exists on disk
+// for internal use but isn't meant for hand-editing, so it's left out of the
+// picker entirely. USER.md 按用户存放在 users/<user_id>/，不再是智能体核心文件。
+// Each option carries a short hint (rendered on the right of the dropdown row)
+// so the raw filename isn't the only clue to what it holds.
 function defaultAgentCoreFile() {
     const agent = findAgent(selectedAdminAgentId);
     return agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md';
@@ -1951,14 +1970,12 @@ function defaultAgentCoreFile() {
 function _agentCoreFileOptions() {
     const agent = findAgent(selectedAdminAgentId);
     const isAvatar = agentKind(agent) === 'avatar';
-    // A twin's persona is AVATAR.md and it has no USER.md file at all.
     const options = isAvatar ? [
         { value: 'AVATAR.md', label: 'AVATAR.md', hint: t('agents_core_file_avatar') },
         { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
         { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
     ] : [
         { value: 'AGENT.md', label: 'AGENT.md', hint: t('agents_core_file_agent') },
-        { value: 'USER.md', label: 'USER.md', hint: t('agents_core_file_user') },
         { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
         { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
     ];
@@ -2035,16 +2052,16 @@ function loadAgentCoreFile() {
 // so it gets caught by that same sweep — it must toggle `opacity-0` itself
 // too, or a stray earlier sweep leaves it permanently invisible no matter
 // what innerHTML is painted into it afterwards.
-function _paintCoreFileStatus(kind, text) {
-    const status = document.getElementById('agent-editor-status');
+function _paintEditorStatus(statusId, kind, text) {
+    const status = document.getElementById(statusId);
     if (!status) return;
-    clearTimeout(_paintCoreFileStatus._t);
+    clearTimeout(status._paintTimer);
     status.classList.remove('agent-status-ok', 'agent-status-error');
     if (kind === 'ok') {
         status.innerHTML = `<i class="fas fa-check mr-1"></i>${escapeHtml(text)}`;
         status.classList.add('agent-status-ok');
         status.classList.remove('opacity-0');
-        _paintCoreFileStatus._t = setTimeout(() => {
+        status._paintTimer = setTimeout(() => {
             status.textContent = '';
             status.classList.remove('agent-status-ok');
             status.classList.add('opacity-0');
@@ -2057,6 +2074,14 @@ function _paintCoreFileStatus(kind, text) {
         status.textContent = text || '';
         if (text) status.classList.remove('opacity-0');
     }
+}
+
+function _paintCoreFileStatus(kind, text) {
+    _paintEditorStatus('agent-editor-status', kind, text);
+}
+
+function _paintUserProfileStatus(kind, text) {
+    _paintEditorStatus('user-profile-status', kind, text);
 }
 
 function saveAgentCoreFile() {
@@ -2081,6 +2106,131 @@ function saveAgentCoreFile() {
         _paintCoreFileStatus('ok', t('agents_saved'));
     }).catch(err => {
         _paintCoreFileStatus('error', err.message);
+    }).finally(() => {
+        if (btn) btn.disabled = false;
+    });
+}
+
+// =====================================================================
+// 用户个人档案 USER.md（users/<user_id>/USER.md）
+// =====================================================================
+
+/** 切换右侧面板：'agent' 显示智能体详情，'user' 显示 USER.md。 */
+function _setAgentDetailMode(mode) {
+    const showUser = mode === 'user';
+    document.getElementById('agent-detail-agent')?.classList.toggle('hidden', showUser);
+    document.getElementById('agent-detail-user-profile')?.classList.toggle('hidden', !showUser);
+}
+
+function _userProfileTarget(userId) {
+    const id = String(userId || '').trim();
+    if (!id) return null;
+    const user = typeof userById === 'function' ? userById(id) : null;
+    return user || { id, name: id };
+}
+
+function renderUserProfileIdentity(user) {
+    const identity = document.getElementById('agent-user-profile-identity');
+    if (!identity) return;
+    const name = user.name || user.id;
+    const initial = typeof avatarInitial === 'function' ? avatarInitial(name) : '';
+    identity.innerHTML = `
+        <span class="agents-person-avatar agents-person-avatar-lg">${initial ? escapeHtml(initial) : '<i class="fas fa-user"></i>'}</span>
+        <div class="min-w-0">
+            <div class="text-lg font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}</div>
+            <div class="flex items-center gap-1 text-xs text-slate-400 min-w-0">
+                <span class="font-mono truncate">ID: ${escapeHtml(user.id)} · USER.md</span>
+            </div>
+        </div>`;
+}
+
+function setUserProfileViewMode(mode) {
+    userProfileViewMode = mode === 'preview' ? 'preview' : 'edit';
+    document.querySelectorAll('#agent-user-profile-mode .agent-seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === userProfileViewMode);
+    });
+    const editor = document.getElementById('user-profile-editor');
+    const preview = document.getElementById('user-profile-preview');
+    if (!editor || !preview) return;
+    if (userProfileViewMode === 'preview') {
+        preview.innerHTML = renderMarkdown(editor.value || '');
+        if (typeof applyHighlighting === 'function') applyHighlighting(preview);
+        editor.classList.add('hidden');
+        preview.classList.remove('hidden');
+    } else {
+        preview.classList.add('hidden');
+        editor.classList.remove('hidden');
+    }
+}
+
+function loadUserProfile(userId) {
+    _paintUserProfileStatus('pending', '…');
+    fetch(`/api/users/${encodeURIComponent(userId)}/profile`)
+        .then(r => r.json()).then(data => {
+            if (data.status !== 'success') {
+                throw new Error(data.message || t('agents_user_profile_load_failed'));
+            }
+            // 响应回来前用户可能已切到别人的档案，丢弃过期结果。
+            if (selectedUserProfileId !== userId) return;
+            selectedUserProfileRevision = data.revision || '';
+            const editor = document.getElementById('user-profile-editor');
+            if (editor) editor.value = data.content || '';
+            const label = document.getElementById('user-profile-label');
+            if (label) {
+                label.textContent = `${data.user_id || userId} / ${data.filename || 'USER.md'}`;
+            }
+            _paintUserProfileStatus('pending', '');
+            if (userProfileViewMode === 'preview') setUserProfileViewMode('preview');
+        }).catch(err => {
+            if (selectedUserProfileId === userId) {
+                _paintUserProfileStatus('error', err.message || t('agents_user_profile_load_failed'));
+            }
+        });
+}
+
+function openUserProfile(userId) {
+    const user = _userProfileTarget(userId);
+    const detail = document.getElementById('agent-detail');
+    if (!user || !detail) return;
+    selectedAdminAgentId = '';
+    selectedUserProfileId = user.id;
+    selectedUserProfileRevision = '';
+    _setAgentDetailMode('user');
+    renderUserProfileIdentity(user);
+    setUserProfileViewMode('edit');
+    const editor = document.getElementById('user-profile-editor');
+    if (editor) editor.value = '';
+    const label = document.getElementById('user-profile-label');
+    if (label) label.textContent = `${user.id} / USER.md`;
+    detail.classList.remove('hidden');
+    renderAgentsGrid();
+    loadUserProfile(user.id);
+}
+
+function saveUserProfile() {
+    if (!selectedUserProfileId) return;
+    const userId = selectedUserProfileId;
+    const editor = document.getElementById('user-profile-editor');
+    const btn = document.getElementById('user-profile-save-btn');
+    _paintUserProfileStatus('pending', '…');
+    if (btn) btn.disabled = true;
+    fetch(`/api/users/${encodeURIComponent(userId)}/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            content: editor ? editor.value : '',
+            revision: selectedUserProfileRevision,
+        }),
+    }).then(async r => ({ ok: r.ok, data: await r.json() })).then(({ ok, data }) => {
+        if (!ok || data.status !== 'success') throw new Error(data.message || t('agents_save_failed'));
+        if (selectedUserProfileId !== userId) return;
+        selectedUserProfileRevision = data.revision || '';
+        _paintUserProfileStatus('ok', t('agents_saved'));
+        if (userProfileViewMode === 'preview') setUserProfileViewMode('preview');
+    }).catch(err => {
+        if (selectedUserProfileId === userId) {
+            _paintUserProfileStatus('error', err.message || t('agents_save_failed'));
+        }
     }).finally(() => {
         if (btn) btn.disabled = false;
     });

@@ -17,7 +17,7 @@ import stat
 from pathlib import Path
 from typing import Iterator, List, Optional, Set, Tuple
 
-PERSONA_FILES = ("AGENT.md", "AVATAR.md", "USER.md", "RULE.md", "MEMORY.md")
+PERSONA_FILES = ("AGENT.md", "AVATAR.md", "RULE.md", "MEMORY.md")
 TREE_DIRS = ("memory", "knowledge", "skills")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 
