@@ -61,6 +61,13 @@ class UsersHandler:
                 name=body.get("name", ""),
                 user_id=body.get("id", ""),
             )
+            # 新用户已由 add_user 自动创建默认智能体，刷新运行时使其立即可用。
+            try:
+                from channel.web.api.agents import _agent_admin_service, _reload_agent_runtime
+
+                _reload_agent_runtime(_agent_admin_service())
+            except Exception as e:
+                logger.warning(f"[WebChannel] Failed to reload agents after adding user: {e}")
             return json.dumps(
                 {
                     "status": "success",

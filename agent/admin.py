@@ -9,18 +9,21 @@ import re
 import shutil
 import tempfile
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional
 
 from agent import team
 from agent.external.spec import keep_masked_env, masked_engine, normalise_engine
 from agent.registry import AgentProfile, AgentRegistry
-from agent.users import DEFAULT_USER_ID, user_exists
+from agent.users import DEFAULT_USER_ID, list_users, user_exists
 from common.log import logger
 from common.utils import expand_path
 
 
 CORE_FILES = ("AGENT.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
+# 每个模拟用户都有的默认智能体名称。
+DEFAULT_AGENT_NAME = "CowAgent"
 # A digital twin's persona lives in AVATAR.md and it never has a USER.md.
 AVATAR_CORE_FILES = ("AVATAR.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
 MAX_CORE_FILE_BYTES = 1024 * 1024
@@ -277,6 +280,150 @@ class AgentAdminService:
         state_dir.scheduler_file(base=workspace).parent.mkdir(
             parents=True, exist_ok=True
         )
+
+    @staticmethod
+    def _blank_default_workspace(workspace: str) -> None:
+        """为默认智能体准备空白工作区：核心文件留空，不套用默认模板。"""
+        from agent.prompt.workspace import (
+            DEFAULT_FILES_BY_KIND,
+            WORKSPACE_KIND_AGENT,
+            ensure_workspace,
+        )
+        from common import state_dir
+
+        root = Path(workspace)
+        root.mkdir(parents=True, exist_ok=True)
+        for filename in DEFAULT_FILES_BY_KIND[WORKSPACE_KIND_AGENT]:
+            # BOOTSTRAP.md 是首次对话的引导模板，默认智能体不需要它。
+            if filename == "BOOTSTRAP.md":
+                continue
+            target = root / filename
+            if not target.exists():
+                target.write_text("", encoding="utf-8")
+        # 核心文件已存在，ensure_workspace 不会覆盖它们，只补齐目录结构。
+        ensure_workspace(workspace, create_templates=True, kind=WORKSPACE_KIND_AGENT)
+        state_dir.scheduler_file(base=workspace).parent.mkdir(
+            parents=True, exist_ok=True
+        )
+
+    @staticmethod
+    def _user_default_profile(
+        registry: AgentRegistry, owner_id: str
+    ) -> Optional[AgentProfile]:
+        """找出某用户的默认智能体：带有标记，或就是实例默认智能体。"""
+        for profile in registry.list(include_disabled=True):
+            owner = profile.user_id or DEFAULT_USER_ID
+            if owner != owner_id:
+                continue
+            if profile.default_for_user or profile.id == registry.default_agent_id:
+                return profile
+        return None
+
+    @staticmethod
+    def _user_default_agent_id(owner_id: str, taken: set) -> str:
+        """生成未占用的默认智能体 ID；默认用户沿用内置的 ``default``。"""
+        base = "default" if owner_id == DEFAULT_USER_ID else f"default-{owner_id}"
+        candidate = base[:64]
+        if candidate not in taken:
+            return candidate
+        for index in range(2, 1000):
+            suffix = f"-{index}"
+            candidate = base[:64 - len(suffix)] + suffix
+            if candidate not in taken:
+                return candidate
+        raise AgentAdminError("cannot allocate an id for the default agent")
+
+    def ensure_user_default_agent(
+        self, user_id: str, revision: str = None
+    ) -> Optional[Dict]:
+        """确保某用户拥有默认智能体 CowAgent；缺失时自动创建。
+
+        默认智能体核心文件为空白、不套用默认模板；已有默认智能体则只补标记。
+        返回该智能体的公开信息；用户不存在时返回 None。
+        """
+        owner_id = str(user_id or "").strip()
+        if not owner_id:
+            return None
+        with self._lock:
+            settings = self._load()
+            if not user_exists(settings, owner_id):
+                return None
+            registry = self._registry(settings)
+            existing = self._user_default_profile(registry, owner_id)
+            if existing is not None:
+                if not existing.default_for_user:
+                    updated = replace(existing, default_for_user=True)
+                    registry.upsert(updated)
+                    self._commit(
+                        {
+                            "agents": [item.to_dict() for item in registry.list()],
+                            "default_agent_id": registry.default_agent_id,
+                        },
+                        revision,
+                    )
+                    return self._public(updated)
+                return self._public(existing)
+
+            taken = {profile.id for profile in registry.list(include_disabled=True)}
+            agent_id = self._user_default_agent_id(owner_id, taken)
+            sanctioned = self._instance_root(settings) / "agents" / agent_id
+            workspace = str(sanctioned)
+            destination = Path(workspace)
+            if destination.exists() and any(destination.iterdir()):
+                raise AgentAdminError(
+                    f"workspace for default agent is not empty: {workspace}"
+                )
+            created_destination = not destination.exists()
+            try:
+                self._blank_default_workspace(workspace)
+                profile = AgentProfile(
+                    id=agent_id,
+                    name=DEFAULT_AGENT_NAME,
+                    workspace=workspace,
+                    default_for_user=True,
+                    user_id=owner_id,
+                )
+                registry.upsert(profile)
+                profiles = self._explicit_profiles(settings, self._registry(settings))
+                profiles.append(profile.to_dict())
+                candidate = dict(settings)
+                candidate["agents"] = profiles
+                candidate["default_agent_id"] = registry.default_agent_id
+                self._registry(candidate)
+                self._commit(
+                    {
+                        "agents": profiles,
+                        "default_agent_id": registry.default_agent_id,
+                    },
+                    revision,
+                )
+            except Exception:
+                if created_destination and destination.exists():
+                    shutil.rmtree(destination, ignore_errors=True)
+                raise
+            return self._public(profile)
+
+    def ensure_all_user_default_agents(self) -> List[Dict]:
+        """为每个模拟用户补齐默认智能体；返回本次新建的条目。"""
+        settings = self._load()
+        created: List[Dict] = []
+        for user in list_users(settings):
+            uid = str(user.get("id") or "").strip()
+            if not uid:
+                continue
+            try:
+                with self._lock:
+                    existed = self._user_default_profile(
+                        self._registry(self._load()), uid
+                    ) is not None
+                result = self.ensure_user_default_agent(uid)
+                if not existed and result:
+                    created.append(result)
+            except Exception as e:
+                logger.warning(
+                    f"[AgentAdmin] Could not ensure default agent for '{uid}': {e}"
+                )
+        return created
 
     @staticmethod
     def _seed_persona(
@@ -556,6 +703,7 @@ class AgentAdminService:
                     engine=engine,
                     kind=kind,
                     user_id=owner_id,
+                    default_for_user=False,
                 )
                 registry.upsert(profile)
                 profiles = self._explicit_profiles(settings, self._registry(settings))
@@ -730,6 +878,7 @@ class AgentAdminService:
                 tools=new_tools,
                 kind=current.kind,
                 user_id=current.user_id,
+                default_for_user=current.default_for_user,
             )
             if to_builtin:
                 # What CowAgent keeps there and an engine did not: its own
@@ -780,7 +929,7 @@ class AgentAdminService:
             registry = self._registry(settings)
             profile = registry.get(agent_id, require_enabled=False)
             self._check_owner(profile, user_id)
-            if agent_id == registry.default_agent_id:
+            if agent_id == registry.default_agent_id or profile.default_for_user:
                 raise AgentAdminError("the default agent cannot be deleted")
 
             profiles = [
@@ -1075,3 +1224,15 @@ def get_agent_admin_service() -> "AgentAdminService":
     from config import get_data_root
 
     return AgentAdminService(os.path.join(get_data_root(), "config.json"))
+
+
+def ensure_user_default_agent_for(
+    settings: Mapping, user_id: str
+) -> Optional[Dict]:
+    """按给定的配置映射为用户补齐默认智能体（供添加用户时调用）。"""
+    from config import get_data_root
+
+    service = AgentAdminService(
+        os.path.join(get_data_root(), "config.json"), settings=settings
+    )
+    return service.ensure_user_default_agent(user_id)

@@ -222,10 +222,18 @@ class AgentsHandler:
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
+            service = _agent_admin_service()
+            try:
+                # 每个模拟用户都应有默认智能体 CowAgent，旧数据在这里补齐。
+                created = service.ensure_all_user_default_agents()
+                if created:
+                    _reload_agent_runtime(service)
+            except Exception as e:
+                logger.warning(f"[WebChannel] Default agent backfill failed: {e}")
             return json.dumps(
                 {
                     "status": "success",
-                    **_annotate_avatar_revs(_agent_admin_service().snapshot()),
+                    **_annotate_avatar_revs(service.snapshot()),
                     "engines": True,
                 },
                 ensure_ascii=False,

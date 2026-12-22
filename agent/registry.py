@@ -61,6 +61,9 @@ class AgentProfile:
     #: 归属的模拟用户 ID（见 ``agent/users.py``）；旧配置没有该字段时
     #: 默认属于 Mocher。
     user_id: str = DEFAULT_USER_ID
+    #: 是否为该用户的默认智能体（CowAgent）：每个模拟用户各有一个，
+    #: 核心文件空白、不可删除。
+    default_for_user: bool = False
 
     @property
     def workspace_path(self) -> Path:
@@ -96,6 +99,8 @@ class AgentProfile:
         if self.kind != "agent":
             data["kind"] = self.kind
         data["user_id"] = self.user_id
+        if self.default_for_user:
+            data["default_for_user"] = True
         return data
 
 
@@ -207,6 +212,12 @@ def _profile_from_mapping(
             f"agent '{agent_id}' user_id must be a valid user id"
         )
 
+    default_for_user = raw.get("default_for_user", False)
+    if not isinstance(default_for_user, bool):
+        raise AgentRegistryError(
+            f"agent '{agent_id}' default_for_user must be a boolean"
+        )
+
     return AgentProfile(
         id=agent_id,
         name=name.strip(),
@@ -222,6 +233,7 @@ def _profile_from_mapping(
         tools=_asset_selection(raw, agent_id, "tools"),
         kind=kind,
         user_id=user_id.strip(),
+        default_for_user=default_for_user,
     )
 
 

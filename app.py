@@ -656,6 +656,21 @@ def _migrate_team_roster():
         logger.warning(f"[App] Could not add legacy channels to the roster: {e}")
 
 
+def _ensure_user_default_agents():
+    """为每个模拟用户补齐默认智能体 CowAgent（核心文件空白、不可删除）。"""
+    try:
+        from agent.admin import get_agent_admin_service
+
+        created = get_agent_admin_service().ensure_all_user_default_agents()
+        if created:
+            logger.info(
+                f"[App] Created default agent for user(s): "
+                f"{[a.get('user_id') for a in created]}"
+            )
+    except Exception as e:
+        logger.warning(f"[App] Could not ensure user default agents: {e}")
+
+
 def _migrate_conversations():
     """Fold every Agent's conversations into the one global file at startup.
 
@@ -807,6 +822,7 @@ def run():
         load_config()
         _register_pid_file()
         _migrate_team_roster()
+        _ensure_user_default_agents()
         _migrate_conversations()
         _warn_if_legacy_workspace_data_exists()
         # Signal handlers can only be installed from the main thread; an

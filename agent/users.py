@@ -132,4 +132,11 @@ def add_user(settings: Mapping[str, Any], name: str, user_id: str = "") -> Dict[
             path,
             json.dumps({"users": users}, indent=4, ensure_ascii=False) + "\n",
         )
-        return user
+    # 新用户自动拥有默认智能体 CowAgent（核心文件空白、不可删除）。
+    try:
+        from agent.admin import ensure_user_default_agent_for
+
+        ensure_user_default_agent_for(settings, uid)
+    except Exception as e:
+        logger.warning(f"[Users] Failed to create default agent for {uid}: {e}")
+    return user

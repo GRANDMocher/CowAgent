@@ -38,6 +38,11 @@ function canModifyAgent(agent) {
     return agentBelongsToCurrentUser(agent);
 }
 
+// 每个模拟用户自带一个默认智能体 CowAgent（不可删除）；实例默认智能体也视为默认。
+function agentIsDefaultForOwner(agent) {
+    return !!agent && (!!agent.default_for_user || agent.id === defaultAgentId);
+}
+
 function canUseAgent(agent) {
     if (!agent) return false;
     if (agentBelongsToCurrentUser(agent)) return true;
@@ -137,10 +142,9 @@ function agentAvatarHTML(agent, size) {
         const v = avatarVersions[agent.id] || agent.avatar_rev || rosterRevision || agent.id;
         return `<img class="${cls}" src="/api/agents/${encodeURIComponent(agent.id)}/avatar?v=${encodeURIComponent(v)}" alt="">`;
     }
-    // The default (first) Agent falls back to the product logo when it has no
-    // uploaded picture, so the instance's own Agent wears the CowAgent face.
-    // Added Agents keep the initial-disc fallback so a team stays distinguishable.
-    if (agent && agent.id && agent.id === defaultAgentId) {
+    // 默认智能体（含每个模拟用户自己的 CowAgent）没有上传图片时统一使用产品
+    // 徽标，与其他智能体的首字母圆盘区分开。
+    if (agentIsDefaultForOwner(agent)) {
         return `<img class="${cls}" src="/assets/logo.jpg" alt="">`;
     }
     const initial = avatarInitial(agent && (agent.name || agent.id));
@@ -287,7 +291,7 @@ function agentRosterCardHTML(agent) {
     const own = agentBelongsToCurrentUser(agent);
     // 状态徽标固定在右上角，和其他卡片保持同样高度。
     let corner = '';
-    if (agent.id === defaultAgentId) {
+    if (agentIsDefaultForOwner(agent)) {
         corner = `<span class="agent-card-badge agent-chip-on">${escapeHtml(t('agents_default'))}</span>`;
     } else if (!agent.enabled) {
         corner = `<span class="agent-card-badge">${escapeHtml(t('agents_archived'))}</span>`;
@@ -663,7 +667,7 @@ function renderAgentDetail() {
         <div class="agent-detail-actions">
             <button type="button" onclick="saveAgentProfile()" class="agent-btn agent-btn-primary">${escapeHtml(t('save'))}</button>
             <button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost">${escapeHtml(t('agents_chat'))}</button>
-            ${isDefault ? '' : `<button type="button" onclick="deleteAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-danger agent-detail-delete">${escapeHtml(t('agents_delete'))}</button>`}
+            ${isDefault || agent.default_for_user ? '' : `<button type="button" onclick="deleteAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-danger agent-detail-delete">${escapeHtml(t('agents_delete'))}</button>`}
         </div>
         <div id="agent-profile-status" class="agent-field-hint mt-3"></div>`;
 
@@ -1832,7 +1836,7 @@ function updateAgentWorkspace(agentId, updates, _retried) {
 function deleteAgent(agentId) {
     const agent = findAgent(agentId);
     if (!agent || !canModifyAgent(agent)) return;
-    if (agentId === defaultAgentId) return; // the default Agent is the instance
+    if (agentIsDefaultForOwner(agent)) return; // 默认智能体不可删除
     const isAvatar = agentKind(agent) === 'avatar';
     showConfirmDialog({
         title: t(isAvatar ? 'agents_avatar_delete_title' : 'agents_delete_title'),
