@@ -584,6 +584,8 @@
 }
 .agent-btn-primary { background: rgb(var(--cw-primary-400)); color: #fff; }
 .agent-btn-primary:hover { background: #3aa85d; }
+.agent-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.agent-btn-primary:disabled:hover { background: rgb(var(--cw-primary-400)); }
 .agent-btn-ghost { border: 1px solid rgb(var(--cw-slate-200)); color: rgb(var(--cw-slate-600)); background: #fff; }
 .agent-btn-ghost:hover { border-color: rgb(var(--cw-slate-400)); }
 .dark .agent-btn-ghost { background: transparent; border-color: rgba(255,255,255,.12); color: rgb(var(--cw-slate-300)); }

@@ -1002,6 +1002,7 @@ class AgentBridge:
     def _speak_on_peer(
         self, query: str, session_id: str, host_agent_id: str, peer,
         channel_type: str = "", show_output_limit_notice: bool = False, on_event=None,
+        creator_user_id: str = "",
     ) -> Reply:
         """Let a teammate elsewhere answer this turn, as itself.
 
@@ -1081,7 +1082,8 @@ class AgentBridge:
 
                 content += output_limit_notice()
         self._persist_messages(
-            session_id, self._attribute_to_speaker(turn, peer.id), channel_type, owner.id
+            session_id, self._attribute_to_speaker(turn, peer.id), channel_type, owner.id,
+            creator_user_id=creator_user_id,
         )
         reply = Reply(ReplyType.TEXT, content)
         reply.output_truncated = result.output_truncated
@@ -1800,12 +1802,14 @@ class AgentBridge:
             # answers over the transport instead of here, and the turn is
             # recorded in this conversation either way.
             addressed = (context.get("speaker_agent_id") if context else "") or ""
+            creator_user_id = (context.get("creator_user_id") or "") if context else ""
             remote_speaker = self._peer_speaker(addressed, resolved_agent_id)
             if remote_speaker is not None:
                 reply = self._speak_on_peer(
                     query, session_id, resolved_agent_id, remote_speaker,
                     channel_type=channel_type, show_output_limit_notice=show_output_limit_notice,
                     on_event=context.get("on_event") if context else None,
+                    creator_user_id=creator_user_id,
                 )
                 if channel_type == "web":
                     context["output_truncated"] = getattr(reply, "output_truncated", False)
@@ -1822,6 +1826,7 @@ class AgentBridge:
                         query, session_id, resolved_agent_id, owner_engine,
                         channel_type=(context.get("channel_type") or "") if context else "",
                         on_event=context.get("on_event") if context else None,
+                        creator_user_id=creator_user_id,
                     )
             # With multiple Agents (and especially several bound channel
             # instances) it isn't obvious from the logs which Agent a message
@@ -2007,6 +2012,7 @@ class AgentBridge:
                         channel_type,
                         resolved_agent_id,
                         create_if_missing=not pre_persisted,
+                        creator_user_id=creator_user_id,
                     )
                     if persisted is False:
                         raise RuntimeError("conversation write failed; step remains pending")
@@ -2359,7 +2365,12 @@ class AgentBridge:
             display = context.get("display") if context else None
             if display:
                 user_msg["extras"] = {"display": display}
-            return store.append_messages(session_id, [user_msg], channel_type=channel_type)
+            # 仅在新建会话行时写入创建者；已有会话保持原记录。
+            creator_user_id = (context.get("creator_user_id") or "") if context else ""
+            return store.append_messages(
+                session_id, [user_msg], channel_type=channel_type,
+                creator_user_id=creator_user_id,
+            )
         except Exception as e:
             logger.warning(
                 f"[AgentBridge] Failed to pre-persist user message for session={session_id}: {e}"
@@ -2380,6 +2391,7 @@ class AgentBridge:
         channel_type: str = "",
         agent_id: str = None,
         create_if_missing: bool = True,
+        creator_user_id: str = "",
     ) -> bool:
         """
         Persist new messages to the conversation store after each agent run.
@@ -2425,7 +2437,8 @@ class AgentBridge:
             store = self.get_conversation_store(agent_id)
             stored = store.append_messages(
                 session_id, messages_to_store, channel_type=channel_type,
-                create_if_missing=create_if_missing
+                create_if_missing=create_if_missing,
+                creator_user_id=creator_user_id,
             )
             if stored:
                 from agent.protocol.artifact import index_message_artifacts

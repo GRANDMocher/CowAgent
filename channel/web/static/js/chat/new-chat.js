@@ -195,16 +195,20 @@ async function submitNewProject() {
 // =====================================================================
 let _newChatPickState = { projectPath: '', isProject: false, agentId: '' };
 
-// 打开智能体选择弹窗；没有可用智能体时退回原有行为（沿用当前智能体）。
-function openNewChatAgentModal(projectPath, isProject) {
+// 项目列表「新建对话」只允许选择当前模拟用户自己的启用智能体。
+function newChatOwnAgents() {
     const agents = typeof enabledAgents === 'function' ? enabledAgents() : [];
-    if (!agents.length) {
-        newChatInProject(projectPath, isProject);
-        return;
-    }
-    // 默认选中当前智能体，其次默认智能体，最后清单第一个。
-    const preferred = [activeAgentId, defaultAgentId]
-        .find(id => id && agents.some(a => a.id === id)) || agents[0].id;
+    if (typeof agentBelongsToCurrentUser !== 'function') return agents;
+    return agents.filter(agentBelongsToCurrentUser);
+}
+
+// 打开智能体选择弹窗；没有自己的智能体时展示空状态并禁用开始。
+function openNewChatAgentModal(projectPath, isProject) {
+    const agents = newChatOwnAgents();
+    // 默认选中当前智能体，其次当前用户的默认智能体，最后清单第一个。
+    const ownDefault = agents.find(a => typeof agentIsDefaultForOwner === 'function' && agentIsDefaultForOwner(a));
+    const preferred = [activeAgentId, ownDefault && ownDefault.id, defaultAgentId]
+        .find(id => id && agents.some(a => a.id === id)) || (agents[0] && agents[0].id) || '';
     _newChatPickState = {
         projectPath: projectPath || '',
         isProject: !!isProject,
@@ -217,6 +221,8 @@ function openNewChatAgentModal(projectPath, isProject) {
             : `「${t('ws_default_workspace')}」`;
     }
     renderNewChatAgentList();
+    const startBtn = document.getElementById('new-chat-agent-start');
+    if (startBtn) startBtn.disabled = !agents.length;
     document.getElementById('new-chat-agent-modal')?.classList.remove('hidden');
 }
 
@@ -232,7 +238,11 @@ function pickNewChatAgent(agentId) {
 function renderNewChatAgentList() {
     const list = document.getElementById('new-chat-agent-list');
     if (!list) return;
-    const agents = enabledAgents();
+    const agents = newChatOwnAgents();
+    if (!agents.length) {
+        list.innerHTML = `<div class="session-empty">${escapeHtml(t('new_chat_no_own_agent'))}</div>`;
+        return;
+    }
     list.innerHTML = agents.map(agent => {
         const on = agent.id === _newChatPickState.agentId;
         return `<button type="button" class="team-chat-row${on ? ' on' : ''}"
@@ -342,6 +352,19 @@ function startTeamChat() {
     // The fresh session exists client-side; invite the guests onto it so the
     // very first message already goes to a group.
     setTeamMembers(guests).then(() => renderComposerIdentity());
+}
+
+// 新对话创建后立即落库一条空会话记录，保证未发任何消息时
+// 切换界面或刷新页面也能保留在项目列表中。
+function _createSessionRecord(sid) {
+    if (!sid) return Promise.resolve(null);
+    return fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sid }),
+        // 页面在请求完成前刷新时也继续提交，确保空会话被保存。
+        keepalive: true,
+    }).then(r => r.json()).catch(() => null);
 }
 
 function newChat(optimistic = true, inherit = true) {
@@ -461,15 +484,15 @@ function newChat(optimistic = true, inherit = true) {
         _showSessionOverlay();
         _persistPanelState();
     }
-    // Only prepend an optimistic "new chat" item when this is a real new-chat
-    // action. When called after deleting the current session, skip it: the
-    // fresh session has no backend record yet, so inserting it would leave an
-    // empty, undeletable item in the list (deleting it just spawns another).
+    // Persist the empty session first, then refresh the list so the new row
+    // comes from the backend and survives a reload. An optimistic item still
+    // covers the brief interval before the request settles.
     const newSid = sessionId;
+    const ready = _createSessionRecord(newSid);
     if (optimistic) {
-        loadSessionList(() => _addOptimisticSessionItem(newSid));
+        ready.finally(() => loadSessionList(() => _addOptimisticSessionItem(newSid)));
     } else {
-        loadSessionList();
+        ready.finally(() => loadSessionList());
     }
 }
 

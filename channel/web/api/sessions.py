@@ -30,6 +30,7 @@ from channel.web.core._common import (
     _build_artifact_payload,
     _get_workspace_root,
     _request_agent_id,
+    _request_user_id,
     _require_auth,
     _rewrite_relative_media,
     _roster_from_members,
@@ -40,6 +41,23 @@ from common import const
 from common.log import logger
 from config import conf
 from models import model_catalog
+
+
+def _current_user_id() -> str:
+    """当前模拟用户 ID；未携带请求头时与智能体归属一致回落到默认用户。"""
+    from agent.users import DEFAULT_USER_ID
+
+    return _request_user_id() or DEFAULT_USER_ID
+
+
+def _can_manage_session(store, session_id: str) -> bool:
+    """只有对话创建者可以删除/重命名/置顶；会话不存在时交由原流程处理。"""
+    creator = store.get_session_creator(session_id)
+    if creator is None:
+        return True
+    from agent.users import DEFAULT_USER_ID
+
+    return (creator or DEFAULT_USER_ID) == _current_user_id()
 
 
 def _paths_written_by_step(step: dict) -> list:
@@ -316,7 +334,9 @@ def _as_epoch(value) -> int:
     return 0
 
 
-def _list_sessions_across_agents(page: int, page_size: int, space: str = "") -> dict:
+def _list_sessions_across_agents(
+    page: int, page_size: int, space: str = "", user_id: Optional[str] = None
+) -> dict:
     """One page of every Agent's conversations, merged.
 
     Sessions are stored one database per Agent, so "all conversations" is a
@@ -350,7 +370,9 @@ def _list_sessions_across_agents(page: int, page_size: int, space: str = "") -> 
             agent_births = store.list_session_births(channel_type="web")
             # A single space can draw its page from anywhere in the list.
             rows = max(1, len(agent_births)) if space else take
-            chunk = store.list_sessions(channel_type="web", page=1, page_size=rows)
+            chunk = store.list_sessions(
+                channel_type="web", page=1, page_size=rows, user_id=user_id
+            )
             project_map = project_store.get_project_map(profile.id)
         except Exception as e:
             # One unreadable workspace must not blank out the whole list; the
@@ -434,8 +456,9 @@ class SessionsHandler:
             # One project space only: its key is the project path, or the
             # default-space sentinel for the Agent's own workspace.
             space = (params.space or '').strip()
+            user_id = _current_user_id()
             if (params.scope or '').strip() == 'all':
-                result = _list_sessions_across_agents(page, page_size, space)
+                result = _list_sessions_across_agents(page, page_size, space, user_id)
                 return json.dumps({"status": "success", **result}, ensure_ascii=False)
 
             agent_id = _request_agent_id(params)
@@ -445,7 +468,9 @@ class SessionsHandler:
                 _get_workspace_root(agent_id=agent_id)
             )
             if space:
-                everything = store.list_sessions(channel_type="web", page=1, page_size=10 ** 9)
+                everything = store.list_sessions(
+                    channel_type="web", page=1, page_size=10 ** 9, user_id=user_id
+                )
                 _annotate_sessions_with_projects(store, everything, agent_id)
                 result = {**everything, **_page_of_space(everything["sessions"], space, page, page_size)}
             else:
@@ -453,6 +478,7 @@ class SessionsHandler:
                     channel_type="web",
                     page=page,
                     page_size=page_size,
+                    user_id=user_id,
                 )
                 _annotate_sessions_with_projects(store, result, agent_id)
             badge = _agent_badge(
@@ -463,6 +489,32 @@ class SessionsHandler:
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except Exception as e:
             logger.error(f"[WebChannel] Sessions API error: {e}")
+            return json.dumps({"status": "error", "message": str(e)})
+
+    def POST(self):
+        """创建一条空会话记录：新对话即使未发消息也要保留在列表中。"""
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            params = web.input(agent_id='')
+            body = json.loads(web.data() or b"{}")
+            session_id = str(body.get("session_id") or "").strip()
+            if not session_id:
+                return json.dumps({"status": "error", "message": "session_id required"})
+            agent_id = _request_agent_id(body) or _request_agent_id(params)
+            from agent.memory import get_conversation_store
+            store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
+            created = store.create_session(
+                session_id,
+                channel_type="web",
+                creator_user_id=_current_user_id(),
+            )
+            return json.dumps(
+                {"status": "success", "session_id": session_id, "created": created},
+                ensure_ascii=False,
+            )
+        except Exception as e:
+            logger.error(f"[WebChannel] Session create error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
 
@@ -476,6 +528,15 @@ class SessionDetailHandler:
                 return json.dumps({"status": "error", "message": "session_id required"})
             params = web.input(agent_id='')
             agent_id = _request_agent_id(params)
+
+            from agent.memory import get_conversation_store
+            store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
+            if not _can_manage_session(store, session_id):
+                return json.dumps({
+                    "status": "error",
+                    "code": "creator_only",
+                    "message": "only the conversation creator can delete this conversation",
+                })
 
             # Stop any in-flight run first: a reply that lands after the delete
             # would otherwise keep burning tokens for a session nobody can see.
@@ -496,8 +557,6 @@ class SessionDetailHandler:
             sessions = SessionService()
             teammates = sessions.team_members(session_id, agent_id)
 
-            from agent.memory import get_conversation_store
-            store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
             store.clear_session(session_id)
 
             # Drop the session's side stores too. Left behind, a stale project
@@ -555,15 +614,22 @@ class SessionDetailHandler:
 
             from agent.memory import get_conversation_store
             store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
+            if not _can_manage_session(store, session_id):
+                return json.dumps({
+                    "status": "error",
+                    "code": "creator_only",
+                    "message": "only the conversation creator can modify this conversation",
+                })
 
             found = True
             if title:
                 found = store.rename_session(session_id, title)
             if pinned is not None:
-                found = store.set_pinned(session_id, bool(pinned)) and found
+                found = store.set_pinned(
+                    session_id, bool(pinned), user_id=_current_user_id()
+                ) and found
             if not found:
-                # A session only gets a row once its first message is stored, so
-                # this is also what a pin on a brand-new empty chat looks like.
+                # 会话不存在（例如旧客户端在创建空会话接口之前的会话）。
                 return json.dumps({"status": "error", "message": "session not found"})
             return json.dumps({"status": "success"})
         except Exception as e:
@@ -927,7 +993,16 @@ class SessionTitleHandler:
 
             from agent.memory import get_conversation_store
             store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
-            existed = store.upsert_title(session_id, title, channel_type="web")
+            if not _can_manage_session(store, session_id):
+                return json.dumps({
+                    "status": "error",
+                    "code": "creator_only",
+                    "message": "only the conversation creator can rename this conversation",
+                })
+            existed = store.upsert_title(
+                session_id, title, channel_type="web",
+                creator_user_id=_current_user_id(),
+            )
             logger.info(f"[WebChannel] Session title set: sid={session_id}, title='{title}', existed={existed}")
 
             return json.dumps({"status": "success", "title": title}, ensure_ascii=False)

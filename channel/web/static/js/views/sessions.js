@@ -138,6 +138,7 @@ function _addOptimisticSessionItem(sid) {
         title: t('new_chat'),
         last_active: Math.floor(Date.now() / 1000),
         pinned: 0,
+        creator_user_id: typeof currentUserId === 'function' ? currentUserId() : '',
         participants: roster.length ? roster : undefined,
         // The fresh session inherits the workspace the selector currently shows.
         project: freshProject,
@@ -514,6 +515,25 @@ function deleteProject(path, name) {
     );
 }
 
+// 对话创建者展示名：优先昵称，找不到用户时退回用户 ID。
+function _sessionCreatorName(userId) {
+    if (!userId) return '';
+    const user = typeof userById === 'function' ? userById(userId) : null;
+    return (user && user.name) || userId;
+}
+
+// 对话创建者 ID；旧数据未记录时与智能体归属一致按默认用户处理。
+function _sessionCreatorId(s) {
+    return (s && s.creator_user_id)
+        || (typeof DEFAULT_USER_ID !== 'undefined' ? DEFAULT_USER_ID : '');
+}
+
+// 只有对话创建者本人可以删除/重命名/置顶该对话。
+function _sessionOwnedByCurrentUser(s) {
+    if (typeof currentUserId !== 'function') return true;
+    return _sessionCreatorId(s) === currentUserId();
+}
+
 function _sessionItemEl(s, indent) {
     const item = document.createElement('div');
     const ownerId = (s.agent && s.agent.id) || '';
@@ -524,6 +544,11 @@ function _sessionItemEl(s, indent) {
     if (ownerId) item.dataset.agentId = ownerId;
 
     const title = s.title || t('untitled_session');
+    const creatorName = _sessionCreatorName(s.creator_user_id);
+    const creatorLine = creatorName
+        ? `<span class="session-creator">${escapeHtml(t('session_creator').replace('{name}', creatorName))}</span>`
+        : '';
+    const canManage = _sessionOwnedByCurrentUser(s);
     const sid = _wsAttr(s.session_id);
     const owner = ownerId ? _wsAttr(ownerId) : '';
     // Faces mark a conversation that has several Agents in it, the way a group
@@ -539,10 +564,7 @@ function _sessionItemEl(s, indent) {
             + (overflow > 0 ? `<span class="session-face-more">+${overflow}</span>` : '')
             + `</span>`
         : `<i class="fas ${s.pinned ? 'fa-thumbtack' : 'fa-message'} session-icon"></i>`;
-    item.innerHTML = `
-        ${face}
-        <span class="session-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
-        <span class="session-status"></span>
+    const manageButtons = canManage ? `
         <button class="session-pin" onclick="event.stopPropagation(); toggleSessionPin('${sid}', '${owner}')"
                 title="${escapeHtml(t(s.pinned ? 'unpin_session' : 'pin_session'))}">
             <i class="fas fa-thumbtack"></i>
@@ -552,7 +574,15 @@ function _sessionItemEl(s, indent) {
         </button>
         <button class="session-delete" onclick="event.stopPropagation(); deleteSession('${sid}', '${owner}')" title="Delete">
             <i class="fas fa-trash-can"></i>
-        </button>
+        </button>` : '';
+    item.innerHTML = `
+        ${face}
+        <span class="session-main">
+            <span class="session-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+            ${creatorLine}
+        </span>
+        <span class="session-status"></span>
+        ${manageButtons}
     `;
     item.addEventListener('click', () => switchSession(s.session_id, ownerId || undefined));
     applySessionStatus(item);
@@ -575,6 +605,7 @@ function _sortSessionItems() {
 function toggleSessionPin(sid, agentId) {
     const entry = _sessionItems.find(s => s.session_id === sid && (!agentId || (s.agent && s.agent.id) === agentId));
     if (!entry) return;
+    if (!_sessionOwnedByCurrentUser(entry)) { _wsToast(t('session_creator_only')); return; }
     const pinned = !entry.pinned;
 
     // Move it optimistically: the reorder is the whole point of the click, and
@@ -595,9 +626,9 @@ function toggleSessionPin(sid, agentId) {
         .then(r => r.json())
         .then(data => {
             if (data.status === 'success') return;
-            // Most often an empty brand-new chat: it has no row to pin until the
-            // first message is stored.
-            _wsToast(data.message || t('session_settings_failed'));
+            _wsToast(data.code === 'creator_only'
+                ? t('session_creator_only')
+                : (data.message || t('session_settings_failed')));
             entry.pinned = pinned ? 0 : 1;
             _sortSessionItems();
             _renderSessionList();
@@ -796,6 +827,11 @@ function switchSession(newSessionId, agentId) {
 function renameSession(sid) {
     const item = document.querySelector(`.session-item[data-session-id="${sid}"]`);
     if (!item) return;
+    const cachedOwner = _sessionItems.find(s => s.session_id === sid);
+    if (cachedOwner && !_sessionOwnedByCurrentUser(cachedOwner)) {
+        _wsToast(t('session_creator_only'));
+        return;
+    }
     const titleEl = item.querySelector('.session-title');
     if (!titleEl || item.querySelector('.session-title-input')) return;
 
@@ -858,7 +894,11 @@ function renameSession(sid) {
         })
             .then(r => r.json())
             .then(data => {
-                if (data.status !== 'success') revert();
+                if (data.status === 'success') return;
+                _wsToast(data.code === 'creator_only'
+                    ? t('session_creator_only')
+                    : (data.message || t('session_settings_failed')));
+                revert();
             })
             .catch(revert);
     };
@@ -871,6 +911,12 @@ function renameSession(sid) {
 }
 
 function deleteSession(sid, agentId) {
+    const entry = _sessionItems.find(s => s.session_id === sid
+        && (!agentId || (s.agent && s.agent.id) === agentId));
+    if (entry && !_sessionOwnedByCurrentUser(entry)) {
+        _wsToast(t('session_creator_only'));
+        return;
+    }
     showConfirmModal(t('delete_session_title'), t('delete_session_confirm'), () => {
         const owner = agentId || activeAgentId;
         const deletingCurrent = sid === sessionId && (!owner || owner === activeAgentId);
@@ -879,7 +925,12 @@ function deleteSession(sid, agentId) {
         fetch(`/api/sessions/${encodeURIComponent(sid)}?agent_id=${encodeURIComponent(owner || '')}`, { method: 'DELETE' })
             .then(r => r.json())
             .then(data => {
-                if (data.status !== 'success') return;
+                if (data.status !== 'success') {
+                    _wsToast(data.code === 'creator_only'
+                        ? t('session_creator_only')
+                        : (data.message || t('session_settings_failed')));
+                    return;
+                }
                 if (!deletingCurrent) {
                     loadSessionList();
                 } else if (next) {

@@ -32,7 +32,7 @@ from channel.web.core._common import (
     _desktop_token_matches, _first_value, _get_upload_dir, _get_workspace_root,
     IMAGE_EXTENSIONS, _is_loopback_request, _is_password_enabled,
     _is_within_directory, _log_bind_failure, MAX_LOCAL_IMPORT_BYTES,
-    _multipart_lists, _read_uploaded_file_bytes,
+    _multipart_lists, _read_uploaded_file_bytes, _request_user_id,
     _resolve_upload_path, _rewrite_relative_media, _sanitize_upload_id,
     _scoped_agent_id, SERVING, _session_roster, SSEStreamState,
     _steer_reply_text, VIDEO_EXTENSIONS, WebMessage,
@@ -1180,6 +1180,9 @@ class WebChannel(ChatChannel):
             context["receiver"] = session_id
             context["request_id"] = request_id
             context["agent_id"] = resolved_agent_id
+            # 当前模拟用户：会话首次落库时记为对话创建者，供项目列表展示。
+            from agent.users import DEFAULT_USER_ID
+            context["creator_user_id"] = _request_user_id() or DEFAULT_USER_ID
             # Addressing a teammate hands them the turn. The conversation still
             # belongs to `resolved_agent_id`, so this only changes who answers.
             # The composer already knows who it wrote; parsing the text is the

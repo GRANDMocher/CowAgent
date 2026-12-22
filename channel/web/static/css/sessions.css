@@ -468,17 +468,32 @@
 }
 .dark .session-icon { color: #525252; }
 .session-item.active .session-icon { color: rgb(var(--cw-primary-400)); }
-.session-title {
+/* Title + creator stack. The trailing gap keeps the text clear of the status
+   dot at rest and collapses on hover when the action buttons take that space. */
+.session-main {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-right: 20px;
+}
+.session-item:hover .session-main { padding-right: 0; }
+.session-title {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    /* Breathing room at rest so the title doesn't run flush to the edge; the
-       gap collapses on hover when the action buttons take that space. */
-    padding-right: 20px;
 }
-.session-item:hover .session-title { padding-right: 0; }
+.session-creator {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    color: #9ca3af;
+}
+.dark .session-creator { color: #737373; }
 /* Trailing status (running / finished unseen / unsent draft). Sits in the
    title's resting right gap and gives way to the action buttons on hover. */
 .session-status {
@@ -593,7 +608,9 @@
 /* Inline title editor */
 .session-title-input {
     flex: 1;
+    width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     font-size: 13px;
     font-family: inherit;
     color: #111827;

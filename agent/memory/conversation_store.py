@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     msg_count         INTEGER NOT NULL DEFAULT 0,
     pinned            INTEGER NOT NULL DEFAULT 0,
     context_usage     TEXT    NOT NULL DEFAULT '',
+    -- 发起该对话的模拟用户 ID（Web 端记录），旧数据为空。
+    creator_user_id   TEXT    NOT NULL DEFAULT '',
     PRIMARY KEY (agent_id, session_id)
 );
 
@@ -69,6 +71,18 @@ CREATE TABLE IF NOT EXISTS messages (
     extras       TEXT    NOT NULL DEFAULT '',
     UNIQUE (agent_id, session_id, seq)
 );
+
+-- 每个模拟用户自己的会话置顶：置顶仅对设置它的用户生效，不影响其他用户。
+CREATE TABLE IF NOT EXISTS session_pins (
+    agent_id   TEXT    NOT NULL DEFAULT '',
+    session_id TEXT    NOT NULL,
+    user_id    TEXT    NOT NULL DEFAULT '',
+    pinned_at  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (agent_id, session_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_pins_user
+    ON session_pins (user_id, agent_id);
 """
 
 # Indexes live apart from table creation because on a pre-global database the
@@ -197,6 +211,11 @@ ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
 # Context-usage snapshot from the session's last run, shown when no live Agent exists.
 _MIGRATION_ADD_CONTEXT_USAGE = """
 ALTER TABLE sessions ADD COLUMN context_usage TEXT NOT NULL DEFAULT '';
+"""
+
+# 对话创建者（模拟用户 ID），用于在项目列表中标识每个对话的发起人。
+_MIGRATION_ADD_CREATOR_USER_ID = """
+ALTER TABLE sessions ADD COLUMN creator_user_id TEXT NOT NULL DEFAULT '';
 """
 
 # Generic JSON sidecar for per-message attachments (TTS audio URL, future use).
@@ -853,6 +872,7 @@ class ConversationStore:
         channel_type: str = "",
         create_if_missing: bool = True,
         run_id: Optional[str] = None,
+        creator_user_id: str = "",
     ) -> bool:
         """
         Append new messages to a session's history.
@@ -912,10 +932,11 @@ class ConversationStore:
                     conn.execute(
                         """
                         INSERT OR IGNORE INTO sessions
-                            (agent_id, session_id, channel_type, created_at, last_active, msg_count)
-                        VALUES (?, ?, ?, ?, ?, 0)
+                            (agent_id, session_id, channel_type, created_at, last_active,
+                             msg_count, creator_user_id)
+                        VALUES (?, ?, ?, ?, ?, 0, ?)
                         """,
-                        (aid, session_id, channel_type, now, now),
+                        (aid, session_id, channel_type, now, now, creator_user_id or ""),
                     )
                     conn.execute(
                         "UPDATE sessions SET last_active = ? WHERE agent_id = ? AND session_id = ?",
@@ -1098,11 +1119,64 @@ class ConversationStore:
                         (aid, session_id),
                     )
                     conn.execute(
+                        "DELETE FROM session_pins WHERE agent_id = ? AND session_id = ?",
+                        (aid, session_id),
+                    )
+                    conn.execute(
                         "DELETE FROM sessions WHERE agent_id = ? AND session_id = ?",
                         (aid, session_id),
                     )
             finally:
                 conn.close()
+
+    def create_session(
+        self,
+        session_id: str,
+        channel_type: str = "",
+        title: str = "",
+        creator_user_id: str = "",
+    ) -> bool:
+        """Ensure a session row exists without storing a message.
+
+        A new chat is recorded the moment it is opened, so an empty
+        conversation survives a refresh instead of vanishing until its first
+        message. Returns True when this call created the row.
+        """
+        if not session_id:
+            return False
+        now = int(time.time())
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    cur = conn.execute(
+                        """
+                        INSERT OR IGNORE INTO sessions
+                            (agent_id, session_id, channel_type, title, created_at, last_active,
+                             msg_count, creator_user_id)
+                        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                        """,
+                        (self._agent_id, session_id, channel_type, title, now, now,
+                         creator_user_id or ""),
+                    )
+                    return cur.rowcount > 0
+            finally:
+                conn.close()
+
+    def get_session_creator(self, session_id: str) -> Optional[str]:
+        """The creator stamped on a session; None when the session does not exist."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT creator_user_id FROM sessions WHERE agent_id = ? AND session_id = ?",
+                    (self._agent_id, session_id),
+                ).fetchone()
+            finally:
+                conn.close()
+        if row is None:
+            return None
+        return row[0] or ""
 
     def delete_message_pair(self, session_id: str, user_seq: int, delete_user: bool = True, cascade: bool = False) -> int:
         """Delete a user message and/or its corresponding assistant reply.
@@ -2047,6 +2121,7 @@ class ConversationStore:
         channel_type: Optional[str] = None,
         page: int = 1,
         page_size: int = 50,
+        user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         List sessions with pinned ones first, then last_active DESC, with an
@@ -2056,13 +2131,17 @@ class ConversationStore:
         the rows on the same page, so a pin still reaches the top of the list
         when the conversation is old enough to sit several pages down.
 
+        With ``user_id`` the pinned flag is that user's own pin (from
+        ``session_pins``), so a pin never leaks to another simulated user.
+        Without it the legacy shared ``sessions.pinned`` column is used.
+
         ``page`` and ``page_size`` are only bounded below: the cross-Agent
         listing asks each store for ``page * page_size`` rows at once.
 
         Returns:
             {
                 "sessions": [{session_id, title, created_at, last_active,
-                              msg_count, pinned}, ...],
+                              msg_count, pinned, creator_user_id}, ...],
                 "total": int,
                 "page": int,
                 "page_size": int,
@@ -2070,24 +2149,38 @@ class ConversationStore:
             }
         """
         page, page_size = page_window(page, page_size, 50, cap=None)
+        personal = user_id is not None
         with self._lock:
             conn = self._connect()
             try:
                 aid = self._agent_id
+                if personal:
+                    pin_join = (
+                        "LEFT JOIN session_pins p ON p.agent_id = s.agent_id"
+                        " AND p.session_id = s.session_id AND p.user_id = ?"
+                    )
+                    pin_expr = "CASE WHEN p.session_id IS NOT NULL THEN 1 ELSE 0 END"
+                    pin_params: List[Any] = [user_id]
+                else:
+                    pin_join = ""
+                    pin_expr = "s.pinned"
+                    pin_params = []
                 if channel_type:
                     total = conn.execute(
                         "SELECT COUNT(*) FROM sessions WHERE agent_id = ? AND channel_type = ?",
                         (aid, channel_type),
                     ).fetchone()[0]
                     rows = conn.execute(
-                        """
-                        SELECT session_id, title, created_at, last_active, msg_count, pinned
-                        FROM sessions
-                        WHERE agent_id = ? AND channel_type = ?
-                        ORDER BY pinned DESC, last_active DESC
+                        f"""
+                        SELECT s.session_id, s.title, s.created_at, s.last_active,
+                               s.msg_count, {pin_expr}, s.creator_user_id
+                        FROM sessions s
+                        {pin_join}
+                        WHERE s.agent_id = ? AND s.channel_type = ?
+                        ORDER BY {pin_expr} DESC, s.last_active DESC
                         LIMIT ? OFFSET ?
                         """,
-                        (aid, channel_type, page_size, (page - 1) * page_size),
+                        (*pin_params, aid, channel_type, page_size, (page - 1) * page_size),
                     ).fetchall()
                 else:
                     total = conn.execute(
@@ -2095,14 +2188,16 @@ class ConversationStore:
                         (aid,),
                     ).fetchone()[0]
                     rows = conn.execute(
-                        """
-                        SELECT session_id, title, created_at, last_active, msg_count, pinned
-                        FROM sessions
-                        WHERE agent_id = ?
-                        ORDER BY pinned DESC, last_active DESC
+                        f"""
+                        SELECT s.session_id, s.title, s.created_at, s.last_active,
+                               s.msg_count, {pin_expr}, s.creator_user_id
+                        FROM sessions s
+                        {pin_join}
+                        WHERE s.agent_id = ?
+                        ORDER BY {pin_expr} DESC, s.last_active DESC
                         LIMIT ? OFFSET ?
                         """,
-                        (aid, page_size, (page - 1) * page_size),
+                        (*pin_params, aid, page_size, (page - 1) * page_size),
                     ).fetchall()
             finally:
                 conn.close()
@@ -2115,6 +2210,7 @@ class ConversationStore:
                 "last_active": r[3],
                 "msg_count": r[4],
                 "pinned": bool(r[5]),
+                "creator_user_id": r[6] or "",
             }
             for r in rows
         ]
@@ -2140,7 +2236,13 @@ class ConversationStore:
             finally:
                 conn.close()
 
-    def upsert_title(self, session_id: str, title: str, channel_type: str = "") -> bool:
+    def upsert_title(
+        self,
+        session_id: str,
+        title: str,
+        channel_type: str = "",
+        creator_user_id: str = "",
+    ) -> bool:
         """Set a session's title, creating its record first when missing.
 
         A client may title a brand-new chat before the agent has persisted its
@@ -2157,10 +2259,11 @@ class ConversationStore:
                     inserted = conn.execute(
                         """
                         INSERT OR IGNORE INTO sessions
-                            (agent_id, session_id, channel_type, title, created_at, last_active, msg_count)
-                        VALUES (?, ?, ?, ?, ?, ?, 0)
+                            (agent_id, session_id, channel_type, title, created_at, last_active,
+                             msg_count, creator_user_id)
+                        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
                         """,
-                        (aid, session_id, channel_type, title, now, now),
+                        (aid, session_id, channel_type, title, now, now, creator_user_id or ""),
                     ).rowcount
                     if inserted:
                         return False
@@ -2172,17 +2275,46 @@ class ConversationStore:
             finally:
                 conn.close()
 
-    def set_pinned(self, session_id: str, pinned: bool) -> bool:
-        """Pin or unpin a session. Returns True if the session existed."""
+    def set_pinned(
+        self, session_id: str, pinned: bool, user_id: Optional[str] = None
+    ) -> bool:
+        """Pin or unpin a session for one user. Returns True if the session existed.
+
+        With ``user_id`` the pin is personal: it lives in ``session_pins`` so
+        another user's view of the same conversation is unaffected. Without it
+        the legacy global ``sessions.pinned`` flag is written.
+        """
         with self._lock:
             conn = self._connect()
             try:
                 with conn:
-                    cur = conn.execute(
-                        "UPDATE sessions SET pinned = ? WHERE agent_id = ? AND session_id = ?",
-                        (1 if pinned else 0, self._agent_id, session_id),
-                    )
-                    return cur.rowcount > 0
+                    exists = conn.execute(
+                        "SELECT 1 FROM sessions WHERE agent_id = ? AND session_id = ?",
+                        (self._agent_id, session_id),
+                    ).fetchone()
+                    if not exists:
+                        return False
+                    if user_id is None:
+                        conn.execute(
+                            "UPDATE sessions SET pinned = ? WHERE agent_id = ? AND session_id = ?",
+                            (1 if pinned else 0, self._agent_id, session_id),
+                        )
+                    elif pinned:
+                        conn.execute(
+                            """
+                            INSERT OR REPLACE INTO session_pins
+                                (agent_id, session_id, user_id, pinned_at)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                            (self._agent_id, session_id, user_id, int(time.time())),
+                        )
+                    else:
+                        conn.execute(
+                            "DELETE FROM session_pins "
+                            "WHERE agent_id = ? AND session_id = ? AND user_id = ?",
+                            (self._agent_id, session_id, user_id),
+                        )
+                    return True
             finally:
                 conn.close()
 
@@ -2539,6 +2671,7 @@ class ConversationStore:
             conn.executescript(_DDL)
             conn.commit()
             self._migrate(conn)
+            self._migrate_legacy_pins(conn)
             # Runs are auxiliary. Their setup is isolated so a legacy table, a
             # half-applied upgrade or any other surprise degrades run tracking
             # instead of taking conversation history offline.
@@ -2547,6 +2680,39 @@ class ConversationStore:
         finally:
             conn.close()
         self._schema_identity = self._db_identity()
+
+    @staticmethod
+    def _migrate_legacy_pins(conn: sqlite3.Connection) -> None:
+        """Move pre-per-user ``sessions.pinned`` flags into ``session_pins``.
+
+        Pins used to be one flag shared by every viewer. They now belong to one
+        user, so an old flag is attributed to the session's creator (or the
+        default user on legacy rows) and cleared from the shared column so it
+        is not re-applied after its owner unpins.
+        """
+        try:
+            rows = conn.execute(
+                "SELECT agent_id, session_id, creator_user_id FROM sessions WHERE pinned = 1"
+            ).fetchall()
+            if not rows:
+                return
+            from agent.users import DEFAULT_USER_ID
+
+            now = int(time.time())
+            with conn:
+                for agent_id, session_id, creator in rows:
+                    owner = (creator or "").strip() or DEFAULT_USER_ID
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO session_pins
+                            (agent_id, session_id, user_id, pinned_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (agent_id or "", session_id, owner, now),
+                    )
+                conn.execute("UPDATE sessions SET pinned = 0 WHERE pinned = 1")
+        except Exception as e:
+            logger.warning(f"[ConversationStore] Legacy pin migration skipped: {e}")
 
     def _init_artifacts(self, conn: sqlite3.Connection) -> None:
         """Create the artifacts index without ever risking the core schema."""
@@ -2721,6 +2887,13 @@ class ConversationStore:
                 logger.info("[ConversationStore] Migrated: added context_usage column")
             except Exception as e:
                 logger.warning(f"[ConversationStore] Migration (context_usage) failed: {e}")
+        if "creator_user_id" not in cols:
+            try:
+                conn.execute(_MIGRATION_ADD_CREATOR_USER_ID)
+                conn.commit()
+                logger.info("[ConversationStore] Migrated: added creator_user_id column")
+            except Exception as e:
+                logger.warning(f"[ConversationStore] Migration (creator_user_id) failed: {e}")
 
         msg_cols = {
             row[1]
@@ -2808,13 +2981,16 @@ class ConversationStore:
                     msg_count         INTEGER NOT NULL DEFAULT 0,
                     pinned            INTEGER NOT NULL DEFAULT 0,
                     context_usage     TEXT    NOT NULL DEFAULT '',
+                    creator_user_id   TEXT    NOT NULL DEFAULT '',
                     PRIMARY KEY (agent_id, session_id)
                 );
                 INSERT INTO sessions_new
                     (agent_id, session_id, channel_type, title, context_start_seq,
-                     created_at, last_active, msg_count, pinned, context_usage)
+                     created_at, last_active, msg_count, pinned, context_usage,
+                     creator_user_id)
                 SELECT agent_id, session_id, channel_type, title, context_start_seq,
-                       created_at, last_active, msg_count, pinned, context_usage
+                       created_at, last_active, msg_count, pinned, context_usage,
+                       creator_user_id
                 FROM sessions;
                 DROP TABLE sessions;
                 ALTER TABLE sessions_new RENAME TO sessions;
@@ -3262,13 +3438,18 @@ def _merge_one_agent(conn: sqlite3.Connection, src_path: str, agent_id: str) -> 
                 context_usage = (
                     "context_usage" if "context_usage" in session_cols else "''"
                 )
+                creator_user_id = (
+                    "creator_user_id" if "creator_user_id" in session_cols else "''"
+                )
                 conn.execute(
                     f"""
                     INSERT OR IGNORE INTO sessions
                         (agent_id, session_id, channel_type, title, context_start_seq,
-                         created_at, last_active, msg_count, pinned, context_usage)
+                         created_at, last_active, msg_count, pinned, context_usage,
+                         creator_user_id)
                     SELECT ?, session_id, {optional_session_cols},
-                           created_at, last_active, msg_count, {pinned}, {context_usage}
+                           created_at, last_active, msg_count, {pinned}, {context_usage},
+                           {creator_user_id}
                     FROM src.sessions
                     """,
                     (agent_id,),

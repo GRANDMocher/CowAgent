@@ -9,10 +9,8 @@ let memoryPage = 1;
 const memoryPageSize = 10;
 
 function switchMemoryTab(tab) {
-    // 记忆页只剩「记忆文件」一个标签，旧链接传入的未知标签统一回落到它。
+    // 记忆页只剩「记忆文件」一个分页且已去掉标签按钮，旧链接/路由传参统一忽略。
     tab = 'files';
-    document.querySelectorAll('.memory-tab').forEach(el => el.classList.remove('active'));
-    document.getElementById('memory-tab-' + tab).classList.add('active');
     loadMemoryView(1);
     routeNoteTab('memory', tab);
 }
