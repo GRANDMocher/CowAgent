@@ -169,9 +169,8 @@ class Agent:
         self.skip_context_files = skip_context_files
         self.user_id = user_id or None
         # Optional extra instructions appended AFTER the rebuilt full system
-        # prompt. Used by the self-evolution review agent to add its task brief
-        # on top of the full context (tools, workspace, user preferences, time)
-        # so it both follows the user's preferences and knows its evolution job.
+        # prompt. Used by a sub agent to add its task brief on top of the full
+        # context (tools, workspace, user preferences, time).
         self.extra_system_suffix = None
         
         # Initialize skill manager

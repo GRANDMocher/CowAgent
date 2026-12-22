@@ -168,9 +168,6 @@ ALLOW = Decision(True)
 # Tools whose only job is to change a file at a path we can read from the args.
 _FILE_WRITE_TOOLS = frozenset({"write", "edit"})
 
-# Tools that change state the user can see outside this conversation.
-_MUTATING_TOOLS = frozenset({"evolution_undo"})
-
 # Tools where only some sub-actions mutate: (argument name, mutating values).
 _ACTION_TOOLS: Dict[str, Tuple[str, frozenset]] = {
     # Clicking, typing, pressing keys, uploading and running scripts act on the
@@ -185,7 +182,7 @@ _ACTION_TOOLS: Dict[str, Tuple[str, frozenset]] = {
 _KNOWN_TOOLS = frozenset({
     "read", "ls", "search_files", "memory_search", "memory_get", "web_search",
     "web_fetch", "vision", "send", "subagent", "bash", "write", "edit",
-    "browser", "scheduler", "env_config", "evolution_undo", "time",
+    "browser", "scheduler", "env_config", "time",
 })
 
 # MCP tools arrive with names we have never seen. Rather than guess "safe", read
@@ -1082,9 +1079,6 @@ def _check_read_only(tool_name: str, args: Dict[str, Any], shell: Optional[str])
             + ". Nothing was written.",
             READ_ONLY,
         )
-
-    if tool_name in _MUTATING_TOOLS:
-        return _deny(f"{tool_name} changes state, which this session cannot do.", READ_ONLY)
 
     if tool_name in _ACTION_TOOLS:
         arg_name, mutating = _ACTION_TOOLS[tool_name]

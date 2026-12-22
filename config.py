@@ -411,11 +411,7 @@ available_setting = {
     "reasoning_effort": "high",  # Provider-native reasoning depth; allowed values depend on the active provider/model
     "reasoning_effort_by_model": {},  # Per-model effort intent: {"<provider>:<model>": "<value>"}; overrides the global key per model
     "knowledge": True,  # whether to enable the knowledge base feature
-    # Self-evolution: review idle conversations to learn memory/skills. Flat keys.
-    "self_evolution_enabled": True,         # switch to enable/disable self-evolution
-    "self_evolution_idle_minutes": 10,      # idle time before a session is reviewed
-    "self_evolution_min_turns": 6,          # min user turns (or context pressure) to trigger
-    # Deep Dream: nightly memory distillation into MEMORY.md + dream diary.
+    # Deep Dream: nightly memory distillation into MEMORY.md.
     "deep_dream_enabled": True,             # scheduled deep dream switch; manual /memory dream is unaffected
     "skill": {},  # Per-skill runtime config; nested keys flatten to SKILL_<NAME>_<KEY> env vars at startup
     # Registry that installs by bare name, skill search and skill list --remote

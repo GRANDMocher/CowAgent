@@ -14,8 +14,8 @@ from pathlib import Path
 def _default_workspace():
     """
     Resolve the workspace of the routed Agent. Deferring to state_dir keeps
-    every consumer of get_default_memory_config() - ConversationStore, the
-    evolution executor, the evolution-undo tool - on the right workspace
+    every consumer of get_default_memory_config() - ConversationStore,
+    MemoryService, MemoryManager - on the right workspace
     without each entrypoint having to prime the singleton.
     """
     from common.state_dir import state_root_str
@@ -87,9 +87,8 @@ class MemoryConfig:
 
 # One config per workspace, not one per process: several Agents share this
 # module, and the consumers that read it take no config= argument
-# (ConversationStore, the evolution executor, the evolution-undo tool,
-# MemoryManager()). A single slot means whichever Agent initialized last
-# decides where every other Agent's memory is written.
+# (ConversationStore, MemoryService, MemoryManager()). A single slot means
+# whichever Agent initialized last decides where every other Agent's memory is written.
 _memory_configs: Dict[str, MemoryConfig] = {}
 _pinned_memory_config: Optional[MemoryConfig] = None
 _memory_config_lock = threading.RLock()

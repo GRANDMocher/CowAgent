@@ -94,10 +94,9 @@ function _syncMemoryDeleteButton() {
         !doc || !doc.deletable || memoryEditor.isEditing());
 }
 
-function openMemoryFile(filename, category) {
-    category = category || 'memory';
+function openMemoryFile(filename) {
     const agent = viewingMemoryAgentId();
-    fetch(`/api/memory/content?filename=${encodeURIComponent(filename)}&category=${category}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
+    fetch(`/api/memory/content?filename=${encodeURIComponent(filename)}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
         if (data.status !== 'success') return;
         document.getElementById('memory-panel-list').classList.add('hidden');
         document.getElementById('memory-panel-viewer').classList.remove('hidden');
@@ -106,12 +105,11 @@ function openMemoryFile(filename, category) {
             // Snapshot the Agent the file was read from: read/write must stay
             // on it even if the chat's active Agent differs.
             agentId: agent || '',
-            // Only daily memory files may be deleted; MEMORY.md and the
-            // evolution/dream tabs stay read-only here.
-            deletable: category === 'memory' && filename !== 'MEMORY.md',
+            // Only daily memory files may be deleted; MEMORY.md stays read-only here.
+            deletable: filename !== 'MEMORY.md',
             // The memory API reports where the file sits under the workspace
             // root; the editor addresses it there rather than rebuilding the
-            // path from filename plus category.
+            // path from the filename.
             relPath: data.rel_path || filename,
             content: data.content || '',
         });

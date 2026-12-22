@@ -303,10 +303,6 @@ def sync_tools_into_agent(agent) -> None:
     host = _active()
     if host is None or agent is None or not hasattr(agent, "tools"):
         return
-    if getattr(agent, "_evolution_restricted", False) or getattr(
-        getattr(agent, "agent", None), "_evolution_restricted", False
-    ):
-        return
     try:
         tools = agent.tools
         if isinstance(tools, dict):

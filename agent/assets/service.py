@@ -676,7 +676,7 @@ def renamed() -> None:
 
 
 def hold() -> bool:
-    """Before the system rewrites assets on its own (dreaming, evolving).
+    """Before the system rewrites assets on its own (dreaming).
     Only a running service records, so callers never set history up."""
     service = _service
     if service is None:

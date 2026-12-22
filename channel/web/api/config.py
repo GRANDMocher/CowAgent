@@ -60,7 +60,7 @@ class ConfigHandler:
         "cowagent_api_key",
         "custom_providers",
         "agent_max_context_tokens", "agent_max_context_turns", "agent_max_steps",
-        "enable_thinking", "reasoning_effort", "reasoning_effort_by_model", "self_evolution_enabled", "web_password",
+        "enable_thinking", "reasoning_effort", "reasoning_effort_by_model", "web_password",
         "agent_permission_mode",
         "agent_default_files", "avatar_default_files",
         "skill_hub_url", "skill_hub_api_key",
@@ -133,7 +133,6 @@ class ConfigHandler:
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             from agent.subagent import SubagentSettings
-            from agent.evolution.config import get_evolution_config
 
             local_config = conf()
             use_agent = local_config.get("agent", True)
@@ -225,9 +224,6 @@ class ConfigHandler:
                 "enable_thinking": bool(local_config.get("enable_thinking", False)),
                 "reasoning_effort": local_config.get("reasoning_effort", "high"),
                 "reasoning_effort_by_model": local_config.get("reasoning_effort_by_model", {}),
-                # Read through the feature's own loader so the default it
-                # applies to an absent setting is the one shown here.
-                "self_evolution_enabled": get_evolution_config().enabled,
                 "subagent_enabled": SubagentSettings.from_config().enabled,
                 # Tells the console this instance has the task board.
                 "task_enabled": True,
@@ -286,7 +282,7 @@ class ConfigHandler:
                     continue
                 if key in ("agent_max_context_tokens", "agent_max_context_turns", "agent_max_steps"):
                     value = int(value)
-                if key in ("use_linkai", "enable_thinking", "self_evolution_enabled"):
+                if key in ("use_linkai", "enable_thinking"):
                     value = bool(value)
                 # Never persist an unknown mode: every later read would silently
                 # fall back and the UI would show a setting that does nothing.

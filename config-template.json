@@ -51,6 +51,5 @@
   "enable_thinking": false,
   "reasoning_effort": "high",
   "knowledge": true,
-  "self_evolution_enabled": true,
   "mcp_tool_retrieval_enabled": false
 }

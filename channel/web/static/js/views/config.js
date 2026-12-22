@@ -270,7 +270,6 @@ function initConfigView(data) {
     }
     syncReasoningEffortOptions();
     document.getElementById('cfg-subagent').checked = data.subagent_enabled !== false;
-    document.getElementById('cfg-self-evolution').checked = data.self_evolution_enabled === true;
     // Background tasks are switched in the config file; /config only says
     // whether they are on.
     if (typeof setTaskFeatureEnabled === 'function') {
@@ -750,7 +749,6 @@ function saveAgentConfig() {
         agent_max_steps: parseInt(document.getElementById('cfg-max-steps').value) || 100,
         enable_thinking: document.getElementById('cfg-enable-thinking').checked,
         subagent_enabled: document.getElementById('cfg-subagent').checked,
-        self_evolution_enabled: document.getElementById('cfg-self-evolution').checked,
     };
 
     const btn = document.getElementById('cfg-agent-save');

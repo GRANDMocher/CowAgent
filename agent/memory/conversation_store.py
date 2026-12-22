@@ -308,12 +308,11 @@ def _first_line_preview(text: str, max_chars: int = 60) -> str:
 
 
 # Internal markers written into the session for the agent's own bookkeeping
-# (scheduler injection / self-evolution undo). They must stay in the stored
-# content (the LLM reads them, e.g. to find a backup_id for undo) but should
+# (scheduler injection). They must stay in the stored
+# content (the LLM reads them) but should
 # never be shown verbatim to the user in the chat history UI.
 _SCHEDULED_DISPLAY_MARKERS = ("[SCHEDULED]", "Scheduled task")
 _TASK_DISPLAY_MARKER = "[TASK]"
-_EVOLUTION_DISPLAY_MARKER = "[EVOLUTION]"
 # A finished teammate hand-off recorded in the transcript (see agent_delegate).
 _DELEGATION_DISPLAY_MARKER = "[DELEGATION]"
 # An instruction sent to a run in flight (agent_stream's steering text). The
@@ -339,11 +338,6 @@ def _is_internal_user_marker(text: str) -> bool:
     )
 
 
-def _is_evolution_text(text: str) -> bool:
-    """True if assistant text is a self-evolution summary (before cleaning)."""
-    return (text or "").lstrip().startswith(_EVOLUTION_DISPLAY_MARKER)
-
-
 def _message_plain_text(raw_content: Any) -> str:
     """Human-readable text of a stored message, whose content is a JSON string.
 
@@ -362,29 +356,6 @@ def _message_is_scheduled_marker(raw_content: Any) -> bool:
     that precedes a scheduled task's delivered assistant reply."""
     t = _message_plain_text(raw_content).lstrip()
     return any(t.startswith(m) for m in _SCHEDULED_DISPLAY_MARKERS)
-
-
-def _clean_display_text(text: str) -> str:
-    """Strip internal markers from assistant text for user-facing display.
-
-    Removes a leading ``[EVOLUTION]`` tag and a trailing ``(backup_id: ...)``
-    undo hint. The raw stored message is untouched, so undo + LLM context still
-    work; only the rendered chat bubble is cleaned.
-    """
-    if not text:
-        return text
-    cleaned = text
-    stripped = cleaned.lstrip()
-    if stripped.startswith(_EVOLUTION_DISPLAY_MARKER):
-        cleaned = stripped[len(_EVOLUTION_DISPLAY_MARKER):].lstrip()
-    # Drop a trailing backup_id undo hint line, e.g.
-    #   "(backup_id: 20260607-...; to undo, restore this backup)"
-    cleaned = re.sub(
-        r"\n*\(backup_id:[^\)]*\)\s*$",
-        "",
-        cleaned,
-    ).rstrip()
-    return cleaned
 
 
 def _extract_tool_calls(content: Any) -> List[Dict[str, Any]]:
@@ -537,8 +508,8 @@ def _group_into_display_turns(
         if user_row:
             content, created_at, u_extras, user_seq, _u_run = user_row
             text = _extract_display_text(content)
-            # Hide internal injection markers (scheduler / self-evolution) so the
-            # user never sees a synthetic "[SCHEDULED] self-evolution" bubble;
+            # Hide internal injection markers (scheduler) so the
+            # user never sees a synthetic "[SCHEDULED]" bubble;
             # the assistant reply that follows is still rendered.
             if text and not _is_internal_user_marker(text):
                 turn = {"role": "user", "content": text, "created_at": created_at}
@@ -604,18 +575,6 @@ def _group_into_display_turns(
                 step["result"] = tr.get("result", "")
                 step["is_error"] = tr.get("is_error", False)
 
-        # Detect a self-evolution bubble BEFORE cleaning the marker away, so the
-        # UI can flag it even though the visible text stays clean.
-        is_evolution = _is_evolution_text(final_text)
-
-        # Clean internal markers from the user-facing assistant text. Applies to
-        # both the final content and the mirrored content step so the rendered
-        # bubble shows clean text while the stored message keeps the markers.
-        final_text = _clean_display_text(final_text)
-        for step in steps:
-            if step.get("type") == "content":
-                step["content"] = _clean_display_text(step.get("content", ""))
-
         run_id = group_runs[group_index]
         run_state = None
         if (unfinished_runs and last_group_of_run.get(run_id) == group_index
@@ -633,8 +592,6 @@ def _group_into_display_turns(
                 turn["run_state"] = run_state
             if run_id:
                 turn["run_id"] = run_id
-            if is_evolution:
-                turn["kind"] = "evolution"
             if merged_extras:
                 turn["extras"] = merged_extras
                 usage = merged_extras.get("usage")
@@ -2063,7 +2020,7 @@ class ConversationStore:
             except Exception:
                 content = raw_content
             # Only real user turns: skip tool_result carriers and the internal
-            # scheduler / self-evolution injection markers.
+            # scheduler injection markers.
             if not _is_visible_user_message(content):
                 continue
             text = _extract_display_text(content)

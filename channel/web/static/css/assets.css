@@ -78,8 +78,7 @@
 .dark .assets-item-icon.is-merge { color: #93c5fd; background: rgb(59 130 246 / 0.16); }
 .assets-item-icon.is-revert,
 .assets-item-icon.is-restore { color: #d97706; background: rgb(245 158 11 / 0.14); }
-.assets-item-icon.is-resolve,
-.assets-item-icon.is-evolve { color: #059669; background: rgb(16 185 129 / 0.12); }
+.assets-item-icon.is-resolve { color: #059669; background: rgb(16 185 129 / 0.12); }
 .assets-item-icon.is-dream { color: #6366f1; background: rgb(99 102 241 / 0.12); }
 
 /* Each device's line beside the list (views/assets.js _assetsGraph). */

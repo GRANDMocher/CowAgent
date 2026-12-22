@@ -430,13 +430,6 @@ function localizeCancelMarker(text) {
         .replace(/_\(Cancelled\)_/g, '_(已中止)_');
 }
 
-// Normalize an evolution bubble's text into a stable dedupe key. The live push
-// and the persisted history copy carry the same cleaned summary, so comparing
-// on whitespace-collapsed content reliably matches them.
-function evolutionContentKey(text) {
-    return (text || '').replace(/\s+/g, ' ').trim();
-}
-
 // Per-reply provider usage, shown on hover so it stays out of the way. The
 // composer donut answers current-window usage; this answers "what did this
 // reply cost?" even after a reload.
@@ -599,23 +592,6 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
         taskLinkHtml = msgTaskLinkHtml(taskHeading.taskId, true);
     }
 
-    // Self-evolution bubbles get a small badge so the user can feel the agent
-    // learned something on its own (text itself stays clean). History replay
-    // carries msg.kind; live pushes are identified by the evolution_ request id.
-    const isEvolution = (msg && msg.kind === 'evolution')
-        || (typeof requestId === 'string' && requestId.startsWith('evolution_'));
-    // Tag evolution bubbles with a content key so a later history reload can
-    // detect that the persisted copy of this exact bubble is already on screen
-    // (the live push uses a random `evolution_` request_id, so a request-id
-    // dedupe alone can't match it against the history-loaded copy).
-    if (isEvolution) el.dataset.evolutionKey = evolutionContentKey(displayContent);
-    const evolutionBadge = isEvolution
-        ? `<div class="flex items-center gap-1 mb-1.5 text-xs text-slate-400 dark:text-slate-500">
-                <i class="fas fa-seedling text-[11px]"></i>
-                <span>${t('evolution_badge')}</span>
-           </div>`
-        : '';
-
     // The reply's face is whichever Agent spoke: its uploaded image, or the
     // product logo by default. A shared conversation also labels the bubble,
     // since consecutive bubbles can come from different Agents; a solo chat
@@ -638,7 +614,6 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
         <div class="min-w-0 flex-1 max-w-[85%]">
             ${speakerName}
             <div class="bg-panel border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 text-sm leading-relaxed msg-content text-slate-700 dark:text-slate-200">
-                ${evolutionBadge}
                 ${taskLinkHtml}
                 ${stepsHtml ? `<div class="agent-steps">${stepsHtml}</div>` : ''}
                 <div class="answer-content">${renderMarkdown(displayContent)}</div>
@@ -978,21 +953,6 @@ function loadHistory(page, untilSeq) {
                     divider.className = 'context-divider';
                     divider.innerHTML = `<span>${t('context_cleared')}</span>`;
                     fragment.appendChild(divider);
-                }
-
-                // Skip a persisted self-evolution bubble whose live push copy is
-                // already on screen. The push uses a random `evolution_` request
-                // id that history can't carry, so dedupe on the content key set
-                // by createBotMessageEl. Without this the same learning shows as
-                // two identical bubbles after a reload.
-                if (msg.role === 'assistant' && msg.kind === 'evolution') {
-                    const key = evolutionContentKey(msg.content || '');
-                    if (key && (
-                        messagesDiv.querySelector(`[data-evolution-key="${CSS.escape(key)}"]`)
-                        || fragment.querySelector(`[data-evolution-key="${CSS.escape(key)}"]`)
-                    )) {
-                        return;
-                    }
                 }
 
                 const ts = new Date(msg.created_at * 1000);

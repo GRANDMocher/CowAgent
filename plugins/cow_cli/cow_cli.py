@@ -778,9 +778,6 @@ class CowCliPlugin(Plugin):
         "agent_max_steps",
         "knowledge",
         "enable_thinking",
-        "self_evolution_enabled",
-        "self_evolution_idle_minutes",
-        "self_evolution_min_turns",
     }
 
     _CONFIG_READABLE = _CONFIG_WRITABLE | {"channel_type"}
@@ -1598,7 +1595,7 @@ class CowCliPlugin(Plugin):
             try:
                 result = flush_mgr.deep_dream(lookback_days=days, force=True)
                 if result:
-                    self._notify(e_context, self._build_dream_result(flush_mgr, is_web))
+                    self._notify(e_context, self._build_dream_result(is_web))
                 else:
                     self._notify(e_context, _t("💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理", "💤 Memory distillation skipped — no new memories to process"))
             except Exception as e:
@@ -1616,7 +1613,7 @@ class CowCliPlugin(Plugin):
         try:
             result = flush_mgr.deep_dream(lookback_days=days, force=True)
             if result:
-                return self._build_dream_result(flush_mgr, is_web=True)
+                return self._build_dream_result(is_web=True)
             return _t("💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理", "💤 Memory distillation skipped — no new memories to process")
         except Exception as e:
             logger.warning(f"[CowCli] /memory dream sync failed: {e}")
@@ -1896,25 +1893,12 @@ class CowCliPlugin(Plugin):
         return "\n".join(out)
 
     @staticmethod
-    def _build_dream_result(flush_mgr, is_web: bool) -> str:
-        """Build dream completion message with diary content."""
-        from common.timezone import now_in_timezone
+    def _build_dream_result(is_web: bool) -> str:
+        """Build the memory distillation completion message."""
         lines = [_t("✅ 记忆蒸馏完成", "✅ Memory distillation complete")]
 
-        # Read today's dream diary
-        today = now_in_timezone().strftime("%Y-%m-%d")
-        diary_file = flush_mgr.memory_dir / "dreams" / f"{today}.md"
-        if diary_file.exists():
-            diary = diary_file.read_text(encoding="utf-8").strip()
-            # Strip the "# Dream Diary: ..." header line
-            diary_lines = diary.split("\n")
-            if diary_lines and diary_lines[0].startswith("# "):
-                diary = "\n".join(diary_lines[1:]).strip()
-            if diary:
-                lines.append(f"\n{diary}")
-
         if is_web:
-            lines.append(_t("\n[MEMORY.md](/memory/MEMORY.md) | [梦境日记](/memory/dreams)", "\n[MEMORY.md](/memory/MEMORY.md) | [Dream Diary](/memory/dreams)"))
+            lines.append(_t("\n[MEMORY.md](/memory/MEMORY.md)", "\n[MEMORY.md](/memory/MEMORY.md)"))
         else:
             lines.append(_t("\nMEMORY.md 已更新", "\nMEMORY.md updated"))
 

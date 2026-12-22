@@ -1016,14 +1016,6 @@ class AgentInitializer:
                         logger.debug("[AgentInitializer] WebSearch skipped - no search provider configured")
                         continue
 
-                # Skip evolution_undo when self-evolution is disabled: with no
-                # evolution there is nothing to roll back, so the tool is dead weight.
-                if tool_name == "evolution_undo":
-                    from agent.evolution.config import get_evolution_config
-                    if not get_evolution_config().enabled:
-                        logger.debug("[AgentInitializer] evolution_undo skipped - self-evolution disabled")
-                        continue
-
                 if tool_name == "agent_delegate":
                     delegation = conf().get("agent_delegation", {})
                     enabled = delegation is not False and (

@@ -37,9 +37,7 @@ class MemoryHandler:
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             from agent.memory.service import MemoryService
-            params = web.input(
-                page='1', page_size='20', category='memory', agent_id=''
-            )
+            params = web.input(page='1', page_size='20', agent_id='')
             agent_id = _require_owned_agent(params)
             workspace_root = _get_workspace_root(agent_id=agent_id)
             service = MemoryService(workspace_root)
@@ -50,7 +48,6 @@ class MemoryHandler:
             # message instead of the first page.
             result = service.list_files(
                 page=params.page, page_size=params.page_size,
-                category=params.category,
             )
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except PermissionError as e:
@@ -66,13 +63,13 @@ class MemoryContentHandler:
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
             from agent.memory.service import MemoryService
-            params = web.input(filename='', category='memory', agent_id='')
+            params = web.input(filename='', agent_id='')
             if not params.filename:
                 return json.dumps({"status": "error", "message": "filename required"})
             agent_id = _require_owned_agent(params)
             workspace_root = _get_workspace_root(agent_id=agent_id)
             service = MemoryService(workspace_root)
-            result = service.get_content(params.filename, category=params.category)
+            result = service.get_content(params.filename)
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except ValueError:
             return json.dumps({"status": "error", "message": "invalid filename"})

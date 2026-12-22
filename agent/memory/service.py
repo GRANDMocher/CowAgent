@@ -33,27 +33,15 @@ class MemoryService:
     # ------------------------------------------------------------------
     # list — paginated file metadata
     # ------------------------------------------------------------------
-    def list_files(self, page: int = 1, page_size: int = 20, category: str = "memory") -> dict:
+    def list_files(self, page: int = 1, page_size: int = 20) -> dict:
         """
-        List memory, dream, or evolution files with metadata (without content).
-
-        Args:
-            category: ``"memory"`` (default) — MEMORY.md + daily files;
-                      ``"dream"``     — dream diary files from memory/dreams/;
-                      ``"evolution"`` — self-evolution logs from memory/evolution/
-                                        merged with the nightly dream diaries, so
-                                        one tab shows everything the agent learned.
+        List memory files (MEMORY.md + daily files) with metadata (without content).
 
         ``page`` and ``page_size`` are clamped by ``page_window``.
         """
         page, page_size = page_window(page, page_size, 20)
 
-        if category == "evolution":
-            files = self._list_evolution_files()
-        elif category == "dream":
-            files = self._list_dream_files()
-        else:
-            files = self._list_memory_files()
+        files = self._list_memory_files()
 
         total = len(files)
         start = (page - 1) * page_size
@@ -86,56 +74,18 @@ class MemoryService:
 
         return files
 
-    def _list_dream_files(self) -> List[dict]:
-        """memory/dreams/*.md (newest first)."""
-        files: List[dict] = []
-        dreams_dir = os.path.join(self.memory_dir, "dreams")
-
-        if os.path.isdir(dreams_dir):
-            entries = []
-            for name in os.listdir(dreams_dir):
-                full = os.path.join(dreams_dir, name)
-                if os.path.isfile(full) and name.endswith(".md"):
-                    entries.append((name, full))
-            entries.sort(key=lambda x: x[0], reverse=True)
-            for name, full in entries:
-                files.append(self._file_info(full, name, "dream"))
-
-        return files
-
-    def _list_evolution_files(self) -> List[dict]:
-        """Self-evolution logs (memory/evolution/*.md) merged with the nightly
-        dream diaries (memory/dreams/*.md), newest first.
-
-        Both are surfaced under the unified "Self-Evolution" tab. A file's
-        ``type`` records its origin so the reader can resolve the right dir.
-        """
-        files: List[dict] = []
-        for sub, ftype in (("evolution", "evolution"), ("dreams", "dream")):
-            sub_dir = os.path.join(self.memory_dir, sub)
-            if not os.path.isdir(sub_dir):
-                continue
-            for name in os.listdir(sub_dir):
-                full = os.path.join(sub_dir, name)
-                if os.path.isfile(full) and name.endswith(".md"):
-                    files.append(self._file_info(full, name, ftype))
-        # Sort newest first by filename (date-named); ties favor evolution.
-        files.sort(key=lambda f: (f["filename"], f["type"] == "evolution"), reverse=True)
-        return files
-
     # ------------------------------------------------------------------
     # content — read a single file
     # ------------------------------------------------------------------
-    def get_content(self, filename: str, category: str = "memory") -> dict:
+    def get_content(self, filename: str) -> dict:
         """
-        Read the full content of a memory or dream file.
+        Read the full content of a memory file.
 
         :param filename: File name, e.g. ``MEMORY.md``, ``2026-02-20.md``
-        :param category: ``"memory"``, ``"dream"`` or ``"evolution"``
         :return: dict with ``filename``, ``rel_path`` and ``content``
         :raises FileNotFoundError: if the file does not exist
         """
-        path = self._resolve_path(filename, category)
+        path = self._resolve_path(filename)
         if not os.path.isfile(path):
             raise FileNotFoundError(f"Memory file not found: {filename}")
 
@@ -146,7 +96,7 @@ class MemoryService:
             "filename": filename,
             # Where this file sits under the workspace root. A caller that wants
             # to edit it can then address it through the workspace file API
-            # instead of re-deriving the layout from filename plus category.
+            # instead of re-deriving the layout from the filename.
             "rel_path": self._to_rel(path),
             "content": content,
         }
@@ -160,7 +110,7 @@ class MemoryService:
 
         Only top-level ``*.md`` files are accepted: ``MEMORY.md`` is the
         long-term memory and is never deletable here, and sub-directories
-        (``dreams/``, ``evolution/``, ``shared/``) are outside this action.
+        are outside this action.
 
         :raises ValueError: invalid filename, or MEMORY.md was requested
         :raises FileNotFoundError: if the file does not exist
@@ -175,7 +125,7 @@ class MemoryService:
             or not name.endswith(".md")
         ):
             raise ValueError("invalid filename")
-        path = self._resolve_path(name, "memory")
+        path = self._resolve_path(name)
         if not os.path.isfile(path):
             raise FileNotFoundError(f"Memory file not found: {name}")
         os.remove(path)
@@ -189,7 +139,7 @@ class MemoryService:
         Dispatch a memory management action.
 
         :param action: ``list`` or ``content``
-        :param payload: action-specific payload (supports ``category``: ``"memory"`` | ``"dream"`` | ``"evolution"``)
+        :param payload: action-specific payload
         :return: protocol-compatible response dict
         """
         payload = payload or {}
@@ -197,7 +147,6 @@ class MemoryService:
             if action == "list":
                 page = payload.get("page", 1)
                 page_size = payload.get("page_size", 20)
-                category = payload.get("category", "memory")
                 # They may arrive as strings; a non-numeric value is a 400.
                 try:
                     page = int(page)
@@ -209,15 +158,14 @@ class MemoryService:
                         "message": "page and page_size must be integers",
                         "payload": None,
                     }
-                result_payload = self.list_files(page=page, page_size=page_size, category=category)
+                result_payload = self.list_files(page=page, page_size=page_size)
                 return {"action": action, "code": 200, "message": "success", "payload": result_payload}
 
             elif action == "content":
                 filename = payload.get("filename")
                 if not filename:
                     return {"action": action, "code": 400, "message": "filename is required", "payload": None}
-                category = payload.get("category", "memory")
-                result_payload = self.get_content(filename, category=category)
+                result_payload = self.get_content(filename)
                 return {"action": action, "code": 200, "message": "success", "payload": result_payload}
 
             else:
@@ -234,23 +182,17 @@ class MemoryService:
     # ------------------------------------------------------------------
     # internal helpers
     # ------------------------------------------------------------------
-    def _resolve_path(self, filename: str, category: str = "memory") -> str:
+    def _resolve_path(self, filename: str) -> str:
         """
         Safely resolve a filename to its absolute path within the allowed directory.
 
         - ``MEMORY.md`` → ``{workspace_root}/MEMORY.md``
-        - ``2026-02-20.md`` (memory) → ``{workspace_root}/memory/2026-02-20.md``
-        - ``2026-02-20.md`` (dream) → ``{workspace_root}/memory/dreams/2026-02-20.md``
-        - ``2026-02-20.md`` (evolution) → ``{workspace_root}/memory/evolution/2026-02-20.md``
+        - ``2026-02-20.md`` → ``{workspace_root}/memory/2026-02-20.md``
 
         Raises ValueError if the resolved path escapes the allowed directory.
         """
         if filename == "MEMORY.md":
             base_dir = self.workspace_root
-        elif category == "dream":
-            base_dir = os.path.join(self.memory_dir, "dreams")
-        elif category == "evolution":
-            base_dir = os.path.join(self.memory_dir, "evolution")
         else:
             base_dir = self.memory_dir
 

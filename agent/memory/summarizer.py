@@ -6,7 +6,7 @@ Handles memory persistence when conversation context is trimmed or overflows:
 - Writes to daily memory files (lazy creation)
 - Deduplicates trim flushes to avoid repeated writes
 - Runs summarization asynchronously to avoid blocking normal replies
-- Deep Dream: periodically distills daily memories → refined MEMORY.md + dream diary
+- Deep Dream: periodically distills daily memories → refined MEMORY.md
 """
 
 import re
@@ -52,7 +52,7 @@ SUMMARIZE_USER_PROMPT_EN = """Summarize the daily record of the following conver
 {conversation}"""
 
 # ---------------------------------------------------------------------------
-# Deep Dream prompts — distill daily memories → MEMORY.md + dream diary
+# Deep Dream prompts — distill daily memories → MEMORY.md
 # ---------------------------------------------------------------------------
 
 DREAM_SYSTEM_PROMPT_ZH = """你是一个记忆整理助手，负责定期整理用户的长期记忆。
@@ -67,8 +67,6 @@ MEMORY.md 会注入每次对话的系统提示词中，因此必须保持精炼�
 
 ## 任务
 
-### Part 1: 更新后的长期记忆（[MEMORY]）
-
 在现有记忆基础上进行整理和提炼，输出完整的更新后内容：
 - **合并提炼**：将含义相近的多条合并为一条高密度表述，而非简单罗列
 - **新增萃取**：从今日日记中提取值得永久记住的新信息（偏好、决策、人物、规则、经验）
@@ -79,25 +77,9 @@ MEMORY.md 会注入每次对话的系统提示词中，因此必须保持精炼�
 - 可用 "## 标题" 对相关条目分组，使结构更清晰
 - 每条尽量一句话概括；长期有效的规则、偏好、决策和人物信息要保留，一次性的进度和细节可以删
 
-### Part 2: 梦境日记（[DREAM]）
-
-用简洁的叙事风格写一篇短日记，记录这次整理的发现，保持格式美观易读：
-- 发现了哪些重复或矛盾
-- 从日记中提取了什么新洞察
-- 做了哪些清理和优化
-- 整体感受和观察
-
 ## 输出格式（严格遵守）
 
-```
-[MEMORY]
-- 记忆条目1
-- 记忆条目2
-...
-
-[DREAM]
-梦境日记内容...
-```"""
+只输出更新后的 MEMORY.md 正文，不要输出解释、代码块标记或其他章节。"""
 
 DREAM_SYSTEM_PROMPT_EN = """You are a memory-curation assistant that periodically organizes the user's long-term memory.
 
@@ -111,8 +93,6 @@ MEMORY.md is injected into the system prompt of every conversation, so it must s
 
 ## Tasks
 
-### Part 1: Updated long-term memory ([MEMORY])
-
 Organize and distill on top of the existing memory, and output the complete updated content:
 - **Merge & distill**: combine semantically similar items into one dense statement rather than listing them
 - **Extract new**: pull memory-worthy new info from today's diary (preferences, decisions, people, rules, lessons)
@@ -123,25 +103,9 @@ Organize and distill on top of the existing memory, and output the complete upda
 - You may group related items under "## headings" for clarity
 - Keep each item to about one sentence; keep lasting rules, preferences, decisions and facts about people, and drop one-off progress and details
 
-### Part 2: Dream diary ([DREAM])
-
-Write a short diary in a concise narrative style recording what this curation found, keep it clean and readable:
-- Which duplicates or conflicts were found
-- What new insights were extracted from the diary
-- What cleanup and optimization was done
-- Overall feelings and observations
-
 ## Output format (follow strictly)
 
-```
-[MEMORY]
-- memory item 1
-- memory item 2
-...
-
-[DREAM]
-dream diary content...
-```"""
+Output only the updated MEMORY.md body, with no explanation, code fences or other sections."""
 
 DREAM_USER_PROMPT_ZH = """## 当前长期记忆（MEMORY.md）
 
@@ -540,7 +504,7 @@ class MemoryFlushManager:
 
     def deep_dream(self, user_id: Optional[str] = None, lookback_days: int = 1, force: bool = False) -> bool:
         """
-        Distill recent daily memories into MEMORY.md and generate a dream diary.
+        Distill recent daily memories into MEMORY.md.
 
         Args:
             lookback_days: How many days of daily files to read (default 1 for scheduled, 3 for manual)
@@ -570,7 +534,7 @@ class MemoryFlushManager:
         logger.info(f"[DeepDream] Starting memory distillation (lookback={lookback_days} days)")
 
         # Anchor the entire distillation run to a single calendar day so a run
-        # crossing local midnight keeps daily reads, dedup key, and diary date aligned.
+        # crossing local midnight keeps daily reads and dedup key aligned.
         now = now_in_timezone()
         today_str = now.strftime("%Y-%m-%d")
 
@@ -657,11 +621,11 @@ class MemoryFlushManager:
         if not raw.strip():
             return False
 
-        # Parse [MEMORY] and [DREAM] sections
-        new_memory, dream_diary = self._parse_dream_output(raw)
+        # Parse the updated MEMORY.md body from the model output.
+        new_memory = self._parse_dream_output(raw)
 
         if not new_memory:
-            logger.warning("[DeepDream] No [MEMORY] section in LLM output, skipping overwrite")
+            logger.warning("[DeepDream] No memory content in LLM output, skipping overwrite")
             return False
 
         from agent.assets import service as assets
@@ -682,13 +646,6 @@ class MemoryFlushManager:
             except Exception as e:
                 logger.warning(f"[DeepDream] Failed to write MEMORY.md: {e}")
                 return False
-
-            # Write dream diary
-            if dream_diary:
-                try:
-                    self._write_dream_diary(dream_diary, user_id, today=today_str)
-                except Exception as e:
-                    logger.warning(f"[DeepDream] Failed to write dream diary: {e}")
         finally:
             if recording:
                 assets.release("dream")
@@ -743,39 +700,21 @@ class MemoryFlushManager:
         return "\n\n".join(parts), has_content
 
     @staticmethod
-    def _parse_dream_output(raw: str) -> tuple:
-        """Parse LLM output into (new_memory, dream_diary)."""
-        raw = raw.strip().replace("```", "")
-        new_memory = ""
-        dream_diary = ""
+    def _parse_dream_output(raw: str) -> str:
+        """Parse LLM output into the updated MEMORY.md content.
 
+        Accepts plain markdown as well as a legacy ``[MEMORY]`` marker from an
+        older prompt, so a model that still emits the marker does not write it
+        into the file. Any legacy ``[DREAM]`` section is dropped.
+        """
+        raw = raw.strip().replace("```", "")
         if "[MEMORY]" in raw:
             start = raw.index("[MEMORY]") + len("[MEMORY]")
             end = raw.index("[DREAM]") if "[DREAM]" in raw else len(raw)
-            new_memory = raw[start:end].strip()
-
-        if "[DREAM]" in raw:
-            start = raw.index("[DREAM]") + len("[DREAM]")
-            dream_diary = raw[start:].strip()
-
-        return new_memory, dream_diary
-
-    def _write_dream_diary(
-        self,
-        content: str,
-        user_id: Optional[str] = None,
-        today: Optional[str] = None,
-    ):
-        """Write dream diary to memory/dreams/YYYY-MM-DD.md."""
-        dreams_dir = self.memory_dir / "dreams"
-        if user_id:
-            dreams_dir = self.memory_dir / "users" / user_id / "dreams"
-        dreams_dir.mkdir(parents=True, exist_ok=True)
-
-        today = today or now_in_timezone().strftime("%Y-%m-%d")
-        diary_file = dreams_dir / f"{today}.md"
-        write_text_atomic(diary_file, f"# Dream Diary: {today}\n\n{content}\n")
-        logger.info(f"[DeepDream] Wrote dream diary to {diary_file}")
+            raw = raw[start:end].strip()
+        elif "[DREAM]" in raw:
+            raw = raw[:raw.index("[DREAM]")].strip()
+        return raw
 
     # ---- Internal helpers ----
     

@@ -6,27 +6,24 @@
 // Memory View
 // =====================================================================
 let memoryPage = 1;
-let memoryCategory = 'memory';   // 'memory' | 'evolution'
 const memoryPageSize = 10;
 
 function switchMemoryTab(tab) {
+    // 记忆页只剩「记忆文件」一个标签，旧链接传入的未知标签统一回落到它。
+    tab = 'files';
     document.querySelectorAll('.memory-tab').forEach(el => el.classList.remove('active'));
     document.getElementById('memory-tab-' + tab).classList.add('active');
-    // The "dreams" tab now surfaces self-evolution logs (merged with dream diaries).
-    memoryCategory = tab === 'dreams' ? 'evolution' : 'memory';
     loadMemoryView(1);
     routeNoteTab('memory', tab);
 }
 
-function _memoryEmptyState(title, useBrainIcon) {
+function _memoryEmptyState(title) {
     const emptyEl = document.getElementById('memory-empty');
     const listEl = document.getElementById('memory-list');
     if (!emptyEl || !listEl) return;
     const emptyIcon = emptyEl.querySelector('i');
     const emptyTitle = emptyEl.querySelector('p');
-    emptyIcon.className = useBrainIcon
-        ? 'fas fa-brain text-purple-400 text-xl'
-        : 'fas fa-seedling text-emerald-400 text-xl';
+    emptyIcon.className = 'fas fa-brain text-purple-400 text-xl';
     emptyTitle.textContent = title;
     emptyEl.classList.remove('hidden');
     listEl.classList.add('hidden');
@@ -48,11 +45,11 @@ function loadMemoryView(page) {
     memoryPage = page;
     const agent = viewingMemoryAgentId();
     if (!agent) {
-        _memoryEmptyState(t('memory_no_own_agent'), true);
+        _memoryEmptyState(t('memory_no_own_agent'));
         document.getElementById('memory-pagination').innerHTML = '';
         return;
     }
-    fetch(`/api/memory?page=${page}&page_size=${memoryPageSize}&category=${memoryCategory}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
+    fetch(`/api/memory?page=${page}&page_size=${memoryPageSize}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
         if (data.status !== 'success') return;
         const emptyEl = document.getElementById('memory-empty');
         const listEl = document.getElementById('memory-list');
@@ -67,11 +64,7 @@ function loadMemoryView(page) {
         }
 
         if (total === 0) {
-            if (memoryCategory === 'evolution') {
-                _memoryEmptyState(currentLang === 'zh' ? '暂无进化记录' : 'No evolution records yet', false);
-            } else {
-                _memoryEmptyState(currentLang === 'zh' ? '暂无记忆文件' : 'No memory files', true);
-            }
+            _memoryEmptyState(currentLang === 'zh' ? '暂无记忆文件' : 'No memory files');
             return;
         }
         emptyEl.classList.add('hidden');
@@ -82,17 +75,10 @@ function loadMemoryView(page) {
         files.forEach(f => {
             const tr = document.createElement('tr');
             tr.className = 'border-b border-slate-100 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer transition-colors';
-            // In the merged evolution tab, resolve each file by its own origin
-            // (evolution logs vs dream diaries live in different dirs).
-            const fileCategory = (f.type === 'dream' || f.type === 'evolution') ? f.type : memoryCategory;
-            tr.onclick = () => openMemoryFile(f.filename, fileCategory);
+            tr.onclick = () => openMemoryFile(f.filename);
             let typeLabel;
             if (f.type === 'global') {
                 typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400">Global</span>';
-            } else if (f.type === 'evolution') {
-                typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400">Evolution</span>';
-            } else if (f.type === 'dream') {
-                typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400">Dream</span>';
             } else {
                 typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">Daily</span>';
             }

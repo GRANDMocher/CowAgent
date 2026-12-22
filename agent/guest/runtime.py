@@ -2,8 +2,8 @@
 
 Deliberately not routed through ``AgentBridge.agent_reply``. That path serves
 the owner: it resolves the owner's Agent, restores the owner's transcript,
-writes to the owner's conversation store, wires the scheduler, delegation and
-self-evolution, and builds the prompt from the owner's workspace. A visitor
+writes to the owner's conversation store, wires the scheduler and delegation,
+and builds the prompt from the owner's workspace. A visitor
 needs none of it, and every one of those is a way to leak or to poison. The
 guest path builds its own Agent from explicit inputs, keeps its transcript in
 the guest share store, and shares only the model adapter with the owner.

@@ -17,8 +17,8 @@ from common.log import logger
 # Denied to every sub agent regardless of template.
 #
 # Each of these reaches outside the delegated task: `send`, `scheduler` and
-# `task` act on the user's channel and tasks in the parent's name, and `env_config` and
-# `evolution_undo` mutate the Agent itself. The `subagent` tool itself is denied
+# `task` act on the user's channel and tasks in the parent's name, and `env_config`
+# mutates the Agent itself. The `subagent` tool itself is denied
 # so that a template granting "all tools" cannot recurse; the depth limit
 # governs the nesting that is actually allowed.
 #
@@ -32,7 +32,6 @@ BLOCKED_TOOLS = frozenset(
         "scheduler",
         "task",
         "env_config",
-        "evolution_undo",
     }
 )
 

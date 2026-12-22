@@ -52,7 +52,7 @@ for (const path in ROUTE_ALIASES) ROUTE_VIEWS[path] = ROUTE_ALIASES[path];
 const ROUTE_TABS = {
     config:    ['basic', 'models', 'files', 'devices'],
     skills:    ['skills', 'mcp', 'tools'],
-    memory:    ['files', 'dreams'],
+    memory:    ['files'],
     tasks:     ['board', 'tasks', 'records'],
     knowledge: ['docs', 'graph'],
     channels:  ['channels', 'users', 'settings'],
@@ -78,27 +78,6 @@ function routeDefaultTab(view) {
     return ROUTE_DEFAULT_TABS[view];
 }
 
-// URL segment for a tab whose element id reads as an internal name. The path
-// should say what the UI says, and the "dreams" tab is labelled Self-Evolution
-// everywhere the user can see it. Only the segment differs -- the element id,
-// the switcher argument and ROUTE_TABS above all stay as they are.
-const ROUTE_TAB_PATHS = {
-    memory: { dreams: 'evolution' },
-};
-
-function _tabPath(view, tab) {
-    return (ROUTE_TAB_PATHS[view] || {})[tab] || tab;
-}
-
-function _tabId(view, segment) {
-    const aliases = ROUTE_TAB_PATHS[view] || {};
-    for (const tab in aliases) if (aliases[tab] === segment) return tab;
-    // Unaliased segments are the tab id itself. An alias's own id also lands
-    // here, so a hand-written /memory/dreams still opens the tab and is
-    // rewritten to /memory/evolution by the settle at the end of routeApply.
-    return segment;
-}
-
 // The tab showing in the current view, '' for a view that has none. Tracked so
 // a navigation the unsaved-edit guard refuses can put the address bar back
 // exactly where it was.
@@ -113,7 +92,7 @@ function _routePath(view, tab) {
     if (ROUTE_ITEM_VIEWS[view]) return '/' + ROUTE_ITEM_VIEWS[view] + '/' + encodeURIComponent(tab || '');
     const path = ROUTE_PATHS[view] || '';
     if (!path || !tab || tab === routeDefaultTab(view)) return '/' + path;
-    return '/' + path + '/' + _tabPath(view, tab);
+    return '/' + path + '/' + tab;
 }
 
 function _routeParse(pathname) {
@@ -132,7 +111,7 @@ function _routeParse(pathname) {
     // chat rather than leaving the console on whatever happens to be on screen.
     if (!view || !VIEW_META[view]) return { view: 'chat', tab: '' };
     const allowed = ROUTE_TABS[view] || [];
-    const tab = _tabId(view, parts[1]);
+    const tab = parts[1] || '';
     // An unknown tab is dropped, not passed on: the tab switchers index into
     // the DOM by name and would throw on one that does not exist.
     return { view: view, tab: allowed.indexOf(tab) === -1 ? '' : tab };
@@ -209,10 +188,10 @@ function routeApply() {
     // Settle the address bar on whatever ended up on screen. Usually it
     // already says that and this writes nothing. It earns its keep in the two
     // cases where the path and the page disagree: a path the router does not
-    // write itself (/settings/bogus lands on the default tab, /memory/dreams
-    // normalises to /memory/evolution) is rewritten to its canonical form; and
-    // a navigation the unsaved-edit guard refused leaves the page where it
-    // was, so the address bar -- which Back has already moved -- goes back too.
+    // write itself (/settings/bogus lands on the default tab) is rewritten to
+    // its canonical form; and a navigation the unsaved-edit guard refused
+    // leaves the page where it was, so the address bar -- which Back has
+    // already moved -- goes back too.
     _routeWrite(currentView, routeTab, true);
 }
 

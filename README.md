@@ -1,6 +1,6 @@
 # CowAgent（二次开发分支）
 
-CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。它能够自主规划并执行任务，调用内置工具、技能与 MCP，通过长期记忆、知识库和自进化持续了解你，并支持多模型、多渠道、多智能体协作。
+CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。它能够自主规划并执行任务，调用内置工具、技能与 MCP，通过长期记忆和知识库持续了解你，并支持多模型、多渠道、多智能体协作。
 
 > **Fork 说明**
 >
@@ -17,9 +17,9 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 - **全局知识库与独立权限**：知识库为所有智能体与用户共用的全局资源；每个会话可独立设置知识库权限（`knowledge-write` / `knowledge-read-only` / `knowledge-none`），与工作区权限互不影响，并对知识读取、写入与记忆检索生效。
 - **能力管理**：内置工具支持全局启停（团队管理 → 能力 → 工具），智能体可在此基础上二次勾选；保留技能安装、上传、表单创建以及 MCP 服务管理。
 - **工具增强**：新增 `desktop` 工具（枚举当前工作区程序窗口、按窗口区域截图，不做全屏截图），并改进浏览器/桌面截图与 `agent_delegate` 团队委派。
-- **记忆系统**：保留三层记忆（上下文 → 天级 → 核心）与 Deep Dream；强化多智能体场景下的记忆边界与委派上下文处理。
+- **记忆系统**：保留三层记忆（上下文 → 天级 → 核心）与 Deep Dream；移除梦境日记与自主进化功能；强化多智能体场景下的记忆边界与委派上下文处理。
 - **任务中心**：整合后台任务看板与审批、定时任务（周/列表视图）及执行记录。
-- 其余上游能力（多模型、多渠道、MCP、自进化、权限模式、主题、设备配对与备份恢复等）继续保留。
+- 其余上游能力（多模型、多渠道、MCP、权限模式、主题、设备配对与备份恢复等）继续保留。
 
 ## 功能概览
 
@@ -34,7 +34,7 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 | 项目 | 对话 | 与智能体或团队对话；左侧面板管理项目与会话；支持项目工作区、`@` 文件引用、会话级权限设置、上下文用量等 |
 | 项目 | 任务 | 后台任务看板与审批、定时任务（周/列表视图）、执行记录 |
 | 个人管理 | 配置 | 基础配置、模型配置（多厂商与自定义 OpenAI 兼容接口）、文件配置（默认初始文件）、设备管理 |
-| 个人管理 | 记忆 | 查看与编辑记忆文件、自主进化（Deep Dream 等）内容 |
+| 个人管理 | 记忆 | 查看与编辑记忆文件 |
 | 个人管理 | 集成 | 聊天通道接入与管理、用户、访问地址/项目目录/Chat API/网页分享/Guest 页面等设置 |
 | 团队管理 | 能力 | 技能、MCP、内置工具的管理与启停 |
 | 团队管理 | 知识 | 全局知识库：文档树、关系图谱、导入与编辑、改动历史 |
@@ -49,12 +49,12 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 
 ### 记忆与知识
 
-- **长期记忆**：上下文 → 天级记忆 → `MEMORY.md` 三层结构，配合 Deep Dream 蒸馏与关键词/向量混合检索；「个人管理 → 记忆」可浏览记忆与自主进化记录。
+- **长期记忆**：上下文 → 天级记忆 → `MEMORY.md` 三层结构，配合 Deep Dream 蒸馏与关键词/向量混合检索；「个人管理 → 记忆」可浏览与编辑记忆文件。
 - **知识库**：以 Markdown Wiki 形式整理结构化知识，支持分类、文档编辑/导入、文档关系图谱与版本历史；知识库全局共享，但可在会话级设置访问权限。
 
 ### 工具与技能
 
-内置工具包括文件读写与检索（`read`/`write`/`edit`/`ls`/`search_files`）、终端（`bash`）、发送（`send`）、联网（`web_fetch`/`web_search`）、视觉（`vision`）、浏览器（`browser`）、桌面窗口（`desktop`）、记忆（`memory_get`/`memory_search`）、定时任务（`scheduler`）、任务与审批（`task`/`request_approval`）、子智能体与团队委派（`subagent`/`agent_delegate`）、环境变量（`env_config`）、时间（`time`）、自进化撤销（`evolution_undo`）等，并支持 MCP 接入。
+内置工具包括文件读写与检索（`read`/`write`/`edit`/`ls`/`search_files`）、终端（`bash`）、发送（`send`）、联网（`web_fetch`/`web_search`）、视觉（`vision`）、浏览器（`browser`）、桌面窗口（`desktop`）、记忆（`memory_get`/`memory_search`）、定时任务（`scheduler`）、任务与审批（`task`/`request_approval`）、子智能体与团队委派（`subagent`/`agent_delegate`）、环境变量（`env_config`）、时间（`time`）等，并支持 MCP 接入。
 
 技能可从技能市场、GitHub 等来源安装，也可上传或通过表单/对话创建；在「团队管理 → 能力」中统一管理，并可对单个智能体勾选可用技能与工具。
 
@@ -146,7 +146,6 @@ python app.py
 | `project_workspace_root` | 新建项目的默认根目录，默认 `<shared_root>/projects` |
 | `agent_permission_mode` | 默认工作区权限：`read-only` / `workspace-write` / `full-access` |
 | `knowledge` | 是否启用知识库 |
-| `self_evolution_enabled` | 是否启用自主进化 |
 | `subagent` | 子智能体配置（`enabled`、`max_concurrent`） |
 | `external_api_enabled` / `external_api_token` | 是否开放 Chat API 及其访问令牌 |
 | `agent_default_files` / `avatar_default_files` | 按用户保存的智能体/分身默认初始文件 |

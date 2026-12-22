@@ -133,15 +133,11 @@ app = makeApp('/scheduler/tasks');
 app.routeApply();
 check('default tab: spelt out, it is normalised away', app.path(), '/scheduler');
 
-// a tab whose element id is an internal name is routed under its UI name
+// a retired memory tab is dropped and falls back to the memory files tab
 app = makeApp('/memory/evolution');
 app.routeApply();
-check('aliased tab: opens the dreams tab', app.log.tabs, ['memory/dreams']);
-check('aliased tab: path kept', app.path(), '/memory/evolution');
-app = makeApp('/memory/dreams');
-app.routeApply();
-check('aliased tab: the element id still opens it', app.log.tabs, ['memory/dreams']);
-check('aliased tab: and is rewritten to the UI name', app.path(), '/memory/evolution');
+check('retired tab: falls back to the default tab', app.log.tabs, ['memory/files']);
+check('retired tab: address bar corrected', app.path(), '/memory');
 
 // a trailing slash is the same route
 app = makeApp('/settings/models/');

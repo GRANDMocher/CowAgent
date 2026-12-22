@@ -34,8 +34,6 @@ from models.openai_compatible_bot import OpenAICompatibleBot
 DEFAULT_SESSION_IDLE_HOURS = 0
 # The idle sweep runs on the request path at most this often.
 _RUNTIME_SWEEP_INTERVAL_SECONDS = 300
-# Slack added to the self-evolution idle window: its trigger scans once a minute.
-_EVOLUTION_SCAN_MARGIN_SECONDS = 120
 
 
 def add_openai_compatible_support(bot_instance):
@@ -694,13 +692,6 @@ class AgentBridge:
             self.scheduler_initialized = bool(self.scheduler_agent_ids)
         except Exception as e:
             logger.warning(f"[AgentBridge] Eager scheduler init failed: {e}")
-
-        # Start the self-evolution idle trigger (idempotent, daemon thread).
-        try:
-            from agent.evolution.trigger import start_evolution_trigger
-            start_evolution_trigger(self)
-        except Exception as e:
-            logger.warning(f"[AgentBridge] Evolution trigger init failed: {e}")
 
         try:
             from agent.task.runner import ensure_runner
@@ -1362,9 +1353,7 @@ class AgentBridge:
     def _runtime_idle_ttl_seconds() -> float:
         """How long a session runtime may sit unused before it is evicted.
 
-        0 disables eviction. The value is never below the self-evolution idle
-        window (plus one scan of its trigger), because that review reads the
-        live runtime and must get to see a session before it goes away.
+        0 disables eviction.
         """
         raw = conf().get("agent_session_idle_hours", DEFAULT_SESSION_IDLE_HOURS)
         try:
@@ -1373,21 +1362,10 @@ class AgentBridge:
             hours = DEFAULT_SESSION_IDLE_HOURS
         if hours <= 0:
             return 0.0
-        ttl = hours * 3600
-        try:
-            from agent.evolution.config import get_evolution_config
-
-            evolution = get_evolution_config()
-            if evolution.enabled:
-                ttl = max(ttl, evolution.idle_seconds + _EVOLUTION_SCAN_MARGIN_SECONDS)
-        except Exception as e:
-            logger.debug(f"[AgentBridge] evolution config unavailable for idle TTL: {e}")
-        return ttl
+        return hours * 3600
 
     def _runtime_is_busy(self, agent_id: str, session_id: str, agent) -> bool:
         """Whether the runtime may still be in use by a run."""
-        if getattr(agent, "_evo_run_active", False):
-            return True
         try:
             scoped = self._cancel_key(
                 agent_id, session_id, self.agent_registry.default_agent_id
@@ -2044,15 +2022,6 @@ class AgentBridge:
                     context["output_truncated"] = bool(event.get("data", {}).get("output_truncated"))
                 event_handler.handle_event(event)
 
-            # Mark this session as mid-run so the self-evolution idle scan does
-            # not fire concurrently when a single turn runs longer than
-            # idle_minutes.
-            try:
-                from agent.evolution.trigger import mark_run_active
-                mark_run_active(agent, True)
-            except Exception:
-                pass
-
             try:
                 if scoped_session_id:
                     steer_inbox = get_steer_registry().register(scoped_session_id)
@@ -2077,13 +2046,6 @@ class AgentBridge:
                     writer.step()
                 raise
             finally:
-                # Clear the mid-run flag so idle scans can review this session.
-                try:
-                    from agent.evolution.trigger import mark_run_active
-                    mark_run_active(agent, False)
-                except Exception:
-                    pass
-
                 # Restore original tools
                 if excluded_tools:
                     agent.tools = original_tools
@@ -2117,27 +2079,6 @@ class AgentBridge:
 
             self.remember_context_usage(agent, session_id, resolved_agent_id)
             
-            # Record this user turn for the self-evolution idle trigger. Skip
-            # scheduler-injected / scheduled-task sessions so internal runs do
-            # not count as user activity.
-            if session_id and not session_id.startswith("scheduler_") and not (
-                context and (
-                    context.get("is_scheduled_task")
-                    or context.get("is_delegated_task")
-                    or context.get("is_task")
-                )
-            ):
-                try:
-                    from agent.evolution.trigger import note_user_turn
-                    ch = (context.get("channel_type") or "") if context else ""
-                    rcv = (context.get("receiver") or "") if context else ""
-                    is_group = bool(context.get("isgroup")) if context else False
-                    # Only enable proactive push for single chats (group push is
-                    # noisy); group sessions still evolve, just without notify.
-                    note_user_turn(agent, channel_type=ch, receiver=(rcv if not is_group else ""))
-                except Exception:
-                    pass
-
             # Post-message hot-reload: detect edits to ~/cow/mcp.json and
             # sync any new/removed MCP tools into the live agent in the
             # background. Off the critical path so user latency is unaffected;

@@ -17,8 +17,6 @@ from agent.tools.current_time.current_time import TimeTool
 from agent.tools.memory.memory_search import MemorySearchTool
 from agent.tools.memory.memory_get import MemoryGetTool
 
-# Import self-evolution tools
-from agent.tools.evolution_undo.evolution_undo import EvolutionUndoTool
 from agent.tools.agent_delegate.agent_delegate import AgentDelegateTool
 
 # Import sub agent tools
@@ -159,7 +157,6 @@ __all__ = [
     'SearchFiles',
     'MemorySearchTool',
     'MemoryGetTool',
-    'EvolutionUndoTool',
     'SubagentTool',
     'TaskTool',
     'RequestApprovalTool',

@@ -51,7 +51,6 @@ services:
       AGENT_MAX_CONTEXT_TOKENS: 200000
       AGENT_MAX_CONTEXT_TURNS: 30
       AGENT_MAX_STEPS: 100
-      SELF_EVOLUTION_ENABLED: 'True'
       # Writable data root (config.json, run.log, credentials) — kept separate
       # from the workspace so it survives image upgrades / container recreation.
       COW_DATA_DIR: '/home/agent/.cow'

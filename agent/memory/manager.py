@@ -5,6 +5,7 @@ Provides high-level interface for memory operations
 """
 
 import os
+import shutil
 import time
 from typing import List, Optional, Dict, Any, Sequence, Tuple
 from pathlib import Path
@@ -25,11 +26,15 @@ from agent.memory.summarizer import MemoryFlushManager, create_memory_files_if_n
 _TEMPORAL_DECAY_FLOOR = 0.7
 # Reciprocal-rank fusion constant (the usual value from the RRF literature).
 _RRF_K = 60
-# Daily diary files: memory/YYYY-MM-DD.md, the per-user
-# memory/users/<id>/YYYY-MM-DD.md and memory/dreams/YYYY-MM-DD.md.
+# Daily diary files: memory/YYYY-MM-DD.md and the per-user
+# memory/users/<id>/YYYY-MM-DD.md.
 _DIARY_DATE_RE = re.compile(
-    r'^memory/(?:users/[^/]+/|dreams/)?(\d{4})-(\d{2})-(\d{2})\.md$'
+    r'^memory/(?:users/[^/]+/)?(\d{4})-(\d{2})-(\d{2})\.md$'
 )
+# Memory subdirectories used by removed features (dream diary and
+# self-evolution). Deleted once per workspace init so stale files cannot
+# linger or be re-indexed by sync().
+_RETIRED_MEMORY_DIRS = ("dreams", "evolution", ".evolution_backups")
 # Candidates fetched per channel when a date range is set, so a narrow range
 # still finds its files after out-of-range diaries are dropped.
 _DATE_RANGE_CANDIDATES = 200
@@ -53,6 +58,49 @@ def _real(path: Path) -> Path:
         return Path(os.path.realpath(path))
     except OSError:
         return Path(path)
+
+
+def _purge_retired_memory_dirs(workspace_dir: Path) -> None:
+    """Remove storage directories of retired features from a workspace.
+
+    Only the exact retired directory names under ``<workspace>/memory`` (and
+    under ``memory/users/<id>`` for the per-user copies) are touched. Symlinks
+    and paths that resolve outside the memory directory are skipped.
+    """
+    from common.log import logger
+
+    memory_dir = Path(workspace_dir) / "memory"
+    if not memory_dir.is_dir():
+        return
+
+    targets = [memory_dir / name for name in _RETIRED_MEMORY_DIRS]
+    users_dir = memory_dir / "users"
+    if users_dir.is_dir():
+        try:
+            for user_dir in users_dir.iterdir():
+                if user_dir.is_dir():
+                    targets.extend(
+                        user_dir / name
+                        for name in _RETIRED_MEMORY_DIRS
+                        if name != ".evolution_backups"
+                    )
+        except OSError:
+            pass
+
+    root = os.path.realpath(memory_dir)
+    for target in targets:
+        try:
+            if target.is_symlink() or not target.is_dir():
+                continue
+            real = os.path.realpath(target)
+            if os.path.commonpath([root, real]) != root:
+                continue
+            shutil.rmtree(target)
+            logger.info(f"[MemoryManager] Removed retired memory directory: {target}")
+        except (OSError, ValueError) as e:
+            logger.warning(
+                f"[MemoryManager] Could not remove retired memory directory {target}: {e}"
+            )
 
 
 def _index_rel_path(file_path: Path, roots: Sequence[Tuple[Path, str]]) -> Optional[str]:
@@ -155,11 +203,13 @@ class MemoryManager:
     
     def _init_workspace(self):
         """Initialize workspace directories"""
+        workspace_dir = self.config.get_workspace()
+        _purge_retired_memory_dirs(workspace_dir)
+
         memory_dir = self.config.get_memory_dir()
         memory_dir.mkdir(parents=True, exist_ok=True)
         
         # Create default memory files
-        workspace_dir = self.config.get_workspace()
         create_memory_files_if_needed(workspace_dir)
     
     async def search(
@@ -440,11 +490,9 @@ class MemoryManager:
                 rel_parts = file_path.relative_to(workspace_dir).parts
                 if any(part.startswith('.') for part in rel_parts):
                     continue
-                # Dream diaries are narrative reflections produced by Deep
-                # Dream; their factual content has already been distilled
-                # into MEMORY.md. Indexing them adds noisy near-duplicates
-                # that crowd out the authoritative entry in retrieval.
-                if "dreams" in rel_parts:
+                # Leftover files from retired features stay out of the index
+                # even if the directory could not be removed during init.
+                if any(part in _RETIRED_MEMORY_DIRS for part in rel_parts):
                     continue
                 if "daily" in rel_parts:
                     if "users" in rel_parts or len(rel_parts) > 3:
@@ -801,8 +849,8 @@ class MemoryManager:
         # paths produced on Windows checkouts.
         normalized = path.replace("\\", "/")
 
-        # Decay applies only to daily diary files: memory/YYYY-MM-DD.md, the
-        # per-user memory/users/<id>/YYYY-MM-DD.md and memory/dreams/YYYY-MM-DD.md.
+        # Decay applies only to daily diary files: memory/YYYY-MM-DD.md and the
+        # per-user memory/users/<id>/YYYY-MM-DD.md.
         # Dated knowledge pages (knowledge/analysis/foo-2026-09-02.md) are
         # event time anchors rather than perishable content, so they stay
         # evergreen and are never decayed.

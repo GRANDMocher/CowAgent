@@ -28,7 +28,7 @@ const SYNC_MAX_NODES = 6;
 const ASSETS_BTN = 'px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/5';
 const ASSETS_KIND_ICONS = {
     edit: 'fa-pen', merge: 'fa-code-merge', revert: 'fa-rotate-left', restore: 'fa-clock-rotate-left', resolve: 'fa-check',
-    dream: 'fa-moon', evolve: 'fa-seedling',
+    dream: 'fa-moon',
 };
 
 function _assetsPost(url, body) {

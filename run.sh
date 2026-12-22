@@ -947,9 +947,6 @@ base = {
     # New installs write only inside the workspace; existing users (no key)
     # keep the code default (full-access).
     'agent_permission_mode': 'workspace-write',
-    # New installs opt into self-evolution; existing users (no key) keep the
-    # code default (off) so an upgrade never silently changes their behavior.
-    'self_evolution_enabled': True,
 }
 channel_map = {
     'feishu': {'feishu_app_id': 'FEISHU_APP_ID', 'feishu_app_secret': 'FEISHU_APP_SECRET'},

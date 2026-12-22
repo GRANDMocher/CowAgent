@@ -821,8 +821,6 @@ function New-ConfigFile {
         agent_max_steps           = 100
         # New installs write only inside the workspace (matches run.sh).
         agent_permission_mode     = "workspace-write"
-        # New installs opt into self-evolution (matches run.sh).
-        self_evolution_enabled    = $true
     }
 
     # Set the API key into the right field (skipped models leave it empty).

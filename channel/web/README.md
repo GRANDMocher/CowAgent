@@ -223,14 +223,6 @@ URL table in `web_channel.py` points these paths at the same shell and the
 frontend router opens the view; the two tables have to agree, and
 `tests/test_web_console_routing.py` compares them.
 
-The same holds for tabs, see `ROUTE_TAB_PATHS`: the memory view's
-self-evolution tab has the element id `dreams`, but its URL segment is
-`evolution` -- a path should name the concept the user sees, not the internal
-code name. The alias only affects the URL; the element id,
-`switchMemoryTab('dreams')` and `ROUTE_TABS` all stay as they are. A
-hand-written `/memory/dreams` still opens the tab and is normalised to
-`/memory/evolution`.
-
 The scheduled-tasks view has the internal id `tasks` but the URL `/scheduler`,
 because the backend already calls this area scheduler (`/api/scheduler/...`)
 and the word "tasks" is needed elsewhere; `/tasks` is left free for it.

@@ -412,11 +412,6 @@ class CloudClient(LinkAIClient):
             if key in available_setting and config.get(key) is not None:
                 local_config[key] = config.get(key)
 
-        # Self-evolution switch: normalize remote value (bool / "Y"/"N" / "true")
-        # to a real bool so the evolution config parser reads it correctly.
-        if config.get("self_evolution_enabled") is not None:
-            local_config["self_evolution_enabled"] = self._to_bool(config.get("self_evolution_enabled"))
-
         # Voice settings
         reply_voice_mode = config.get("reply_voice_mode")
         if reply_voice_mode:
@@ -2044,10 +2039,6 @@ def _build_config():
         "agent_max_context_turns": local_conf.get("agent_max_context_turns"),
         "agent_max_context_tokens": local_conf.get("agent_max_context_tokens"),
         "agent_max_steps": local_conf.get("agent_max_steps"),
-        # Self-evolution switch reported so the console can reflect state
-        "self_evolution_enabled": "Y" if local_conf.get("self_evolution_enabled") else "N",
-        "self_evolution_idle_minutes": local_conf.get("self_evolution_idle_minutes"),
-        "self_evolution_min_turns": local_conf.get("self_evolution_min_turns"),
         "channelType": local_conf.get("channel_type"),
     }
 

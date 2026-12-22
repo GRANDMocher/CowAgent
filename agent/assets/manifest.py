@@ -21,7 +21,7 @@ PERSONA_FILES = ("AGENT.md", "AVATAR.md", "RULE.md", "MEMORY.md")
 TREE_DIRS = ("memory", "knowledge", "skills")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 
-_SKIP_DIRS = {"long-term", "node_modules", "__pycache__", ".evolution_backups", ".git", ".venv", "venv"}
+_SKIP_DIRS = {"long-term", "node_modules", "__pycache__", ".git", ".venv", "venv"}
 _SKIP_FILES = {".DS_Store", "skills_config.json"}
 _SKIP_SUFFIXES = (".pyc", ".tmp", ".swp", ".lock")
 _AGENT_ID = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
