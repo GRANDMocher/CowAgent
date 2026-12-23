@@ -43,10 +43,20 @@ class Bash(BaseTool):
     MAX_TIMEOUT = 600
 
     name: str = "bash"
-    description: str = f"""Execute a {'command' if _IS_WIN else 'bash command'} in the current working directory. Returns stdout and stderr. Output is truncated to last {DEFAULT_MAX_LINES} lines or {DEFAULT_MAX_BYTES // 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. To wait for something and then act on it, use the task tool (or the scheduler for checks repeated over a long period), not a detached shell loop.
-{'''
+    description: str = f"""Execute a {
+        "command" if _IS_WIN else "bash command"
+    } in the current working directory. Returns stdout and stderr. Output is truncated to last {
+        DEFAULT_MAX_LINES
+    } lines or {
+        DEFAULT_MAX_BYTES // 1024
+    }KB (whichever is hit first). If truncated, full output is saved to a temp file. To wait for something and then act on it, use the task tool (or the scheduler for checks repeated over a long period), not a detached shell loop.
+{
+        '''
 PLATFORM: Windows (cmd.exe), not Bash, WSL, PowerShell, or Windows Terminal. Use cmd.exe syntax: double quotes (single quotes are literal), `>nul 2>&1` instead of `/dev/null`, `&&` instead of `;`, and `findstr /I "pattern"` without grep-style `-i`/`-e` flags. Do not invoke `bash script.sh` or use Unix-only commands such as grep, head, tail, sed, or awk. Use the search_files tool for file/content search and Python for portable scripting.
-''' if _IS_WIN else ''}
+'''
+        if _IS_WIN
+        else ""
+    }
 ENVIRONMENT: All API keys from env_config are auto-injected. Use $VAR_NAME directly.
 
 SAFETY:
@@ -58,26 +68,23 @@ SAFETY:
         "properties": {
             "command": {
                 "type": "string",
-                "description": "Bash command to execute. Omit when reading from or killing a background command."
+                "description": "Bash command to execute. Omit when reading from or killing a background command.",
             },
             "timeout": {
                 "type": "integer",
-                "description": f"Seconds to wait, default {DEFAULT_TIMEOUT}, max {MAX_TIMEOUT}. The call returns as soon as the command finishes, so a high value never costs waiting time - set it generously for installs and local builds instead of risking a timeout."
+                "description": f"Seconds to wait, default {DEFAULT_TIMEOUT}, max {MAX_TIMEOUT}. The call returns as soon as the command finishes, so a high value never costs waiting time - set it generously for installs and local builds instead of risking a timeout.",
             },
             "run_in_background": {
                 "type": "boolean",
-                "description": "Start the command and return immediately with a bash_id instead of waiting. Use this ONLY for a long-lived process that is meant to keep running, such as a server. It does not report back on its own. A command that is only slow should use a larger timeout rather than set this parameter, so its output comes back in the same call. No need to add '&' yourself. Background jobs keep running after the task ends unless you kill them."
+                "description": "Start the command and return immediately with a bash_id instead of waiting. Use this ONLY for a long-lived process that is meant to keep running, such as a server. It does not report back on its own. A command that is only slow should use a larger timeout rather than set this parameter, so its output comes back in the same call. No need to add '&' yourself. Background jobs keep running after the task ends unless you kill them.",
             },
             "bash_id": {
                 "type": "string",
-                "description": "Read whatever a background command has printed since you last looked. Pass this instead of command."
+                "description": "Read whatever a background command has printed since you last looked. Pass this instead of command.",
             },
-            "kill": {
-                "type": "boolean",
-                "description": "With bash_id, stop that background command."
-            }
+            "kill": {"type": "boolean", "description": "With bash_id, stop that background command."},
         },
-        "required": []
+        "required": [],
     }
 
     def __init__(self, config: dict = None):
@@ -93,9 +100,7 @@ SAFETY:
         # re-rendered when the working directory changes (e.g. opening a project).
         self.windows_shell = self.config.get("windows_shell", "cmd")
         if self.windows_shell not in ("cmd", "pwsh"):
-            logger.warning(
-                "Invalid windows_shell %r; falling back to cmd", self.windows_shell
-            )
+            logger.warning("Invalid windows_shell %r; falling back to cmd", self.windows_shell)
             self.windows_shell = "cmd"
             self.config["windows_shell"] = "cmd"
         self._shell_changed = False
@@ -133,7 +138,7 @@ SAFETY:
             platform = (
                 "PLATFORM: Windows (cmd.exe), not Bash, WSL, PowerShell, or Windows Terminal. "
                 "Use cmd.exe syntax: double quotes (single quotes are literal), `>nul 2>&1` "
-                "instead of `/dev/null`, `&&` instead of `;`, and `findstr /I \"pattern\"` "
+                'instead of `/dev/null`, `&&` instead of `;`, and `findstr /I "pattern"` '
                 "without grep-style `-i`/`-e` flags. Do not invoke `bash script.sh` or use "
                 "Unix-only commands such as grep, head, tail, sed, or awk. Use the "
                 "search_files tool for file/content search and Python for portable scripting.\n"
@@ -141,16 +146,15 @@ SAFETY:
 
         if re.search(r"PLATFORM: Windows.*?\n", self._description_template):
             self._description_template = re.sub(
-                r"PLATFORM: Windows.*?\n", lambda _match: platform,
+                r"PLATFORM: Windows.*?\n",
+                lambda _match: platform,
                 self._description_template,
             )
         else:
             self._description_template = self._description_template.replace(
                 "ENVIRONMENT:", platform + "ENVIRONMENT:", 1
             )
-        self._description_template = self._description_template.replace(
-            "Execute a bash command", "Execute a command"
-        )
+        self._description_template = self._description_template.replace("Execute a bash command", "Execute a command")
 
     def runtime_shell_notice(self):
         """Return a notice for PowerShell or a shell change, not default CMD."""
@@ -161,20 +165,27 @@ SAFETY:
         if self.windows_shell == "cmd" and not changed:
             return ""
         if self.windows_shell == "pwsh":
-            notice = ("CURRENT COMMAND ENVIRONMENT: bash executes PowerShell 7 (pwsh). "
-                      "Use $env:NAME for environment variables, never %NAME%.")
+            notice = (
+                "CURRENT COMMAND ENVIRONMENT: bash executes PowerShell 7 (pwsh). "
+                "Use $env:NAME for environment variables, never %NAME%."
+            )
             if changed:
-                notice += (" Earlier CMD commands in this conversation belong to an old setting; "
-                           "generate all new commands using PowerShell syntax.")
+                notice += (
+                    " Earlier CMD commands in this conversation belong to an old setting; "
+                    "generate all new commands using PowerShell syntax."
+                )
             return notice
-        return ("CURRENT COMMAND ENVIRONMENT: bash executes Windows cmd.exe. "
-                "Use %NAME% for environment variables, never $env:NAME. "
-                "Earlier PowerShell commands in this conversation belong to an old setting; "
-                "generate all new commands using CMD syntax.")
+        return (
+            "CURRENT COMMAND ENVIRONMENT: bash executes Windows cmd.exe. "
+            "Use %NAME% for environment variables, never $env:NAME. "
+            "Earlier PowerShell commands in this conversation belong to an old setting; "
+            "generate all new commands using CMD syntax."
+        )
 
     def refresh_runtime_config(self):
         """Refresh at schema construction, so syntax and execution change together."""
         from config import conf
+
         selected = conf().get("tools", {}).get("bash", {}).get("windows_shell", "cmd")
         if selected not in ("cmd", "pwsh"):
             selected = "cmd"
@@ -213,7 +224,7 @@ SAFETY:
     def execute(self, args: Dict[str, Any]) -> ToolResult:
         """
         Execute a bash command
-        
+
         :param args: Dictionary containing the command and optional timeout
         :return: Command output or error
         """
@@ -242,9 +253,7 @@ SAFETY:
             )
 
         # Security check: Prevent direct access to the credential file and device directories
-        if re.search(r'\.cow[/\\](\.env|device)', command) or any(
-            p and p in command for p in credential_paths()
-        ):
+        if re.search(r"\.cow[/\\](\.env|device)", command) or any(p and p in command for p in credential_paths()):
             return ToolResult.fail(DENIED_MESSAGE)
 
         # Optional safety check - only warn about extremely dangerous commands
@@ -252,7 +261,8 @@ SAFETY:
             warning = self._get_safety_warning(command)
             if warning:
                 return ToolResult.fail(
-                    f"Safety Warning: {warning}\n\nIf you believe this command is safe and necessary, please ask the user for confirmation first, explaining what the command does and why it's needed.")
+                    f"Safety Warning: {warning}\n\nIf you believe this command is safe and necessary, please ask the user for confirmation first, explaining what the command does and why it's needed."
+                )
 
         try:
             # Prepare environment with .env file variables
@@ -272,6 +282,7 @@ SAFETY:
             if os.path.exists(env_file):
                 try:
                     from dotenv import dotenv_values
+
                     dotenv_vars = {key: value for key, value in dotenv_values(env_file).items() if value is not None}
                     env.update(dotenv_vars)
                     logger.debug(f"[Bash] Loaded {len(dotenv_vars)} variables from {env_file}")
@@ -281,11 +292,11 @@ SAFETY:
                     logger.debug(f"[Bash] Failed to load .env: {e}")
 
             # getuid() only exists on Unix-like systems
-            if hasattr(os, 'getuid'):
+            if hasattr(os, "getuid"):
                 logger.debug(f"[Bash] Process UID: {os.getuid()}")
             else:
                 logger.debug(f"[Bash] Process User: {os.environ.get('USERNAME', os.environ.get('USER', 'unknown'))}")
-            
+
             # Temp script written for long `python -c` commands (Windows only),
             # cleaned up after execution.
             temp_script_path = None
@@ -296,9 +307,10 @@ SAFETY:
                 env["PYTHONIOENCODING"] = "utf-8"
                 if self.windows_shell == "pwsh":
                     from agent.tools.bash.shell import prepare_pwsh
+
                     # Convert only known injected shorthand, not PowerShell locals.
                     for name in sorted(dotenv_vars, key=len, reverse=True):
-                        command = re.sub(r'\$' + re.escape(name) + r'\b', lambda m, n=name: '$env:' + n, command)
+                        command = re.sub(r"\$" + re.escape(name) + r"\b", lambda m, n=name: "$env:" + n, command)
                     user_command = command
                     command, temp_script_path = prepare_pwsh(command)
                 else:
@@ -307,7 +319,9 @@ SAFETY:
                 # cmd.exe stops at the first line feed and at ~8191 chars, so
                 # multi-line or long `python -c "..."` code is silently cut off.
                 # Spill the inline code into a temp .py file instead.
-                if self.windows_shell == "cmd" and (len(command) > self._WIN_CMD_SAFE_LEN or "\n" in command or "\r" in command):
+                if self.windows_shell == "cmd" and (
+                    len(command) > self._WIN_CMD_SAFE_LEN or "\n" in command or "\r" in command
+                ):
                     command, temp_script_path = self._rewrite_python_c(command)
                 if self.windows_shell == "cmd" and command and not command.strip().lower().startswith("chcp"):
                     command = f"chcp 65001 >nul 2>&1 & {command}"
@@ -328,14 +342,16 @@ SAFETY:
                         except OSError:
                             pass
                     raise
-                return ToolResult.success({
-                    "output": (
-                        f"Started in background (bash_id: {job_id}). "
-                        f"Read its output with bash(bash_id=\"{job_id}\"), "
-                        f"stop it with bash(bash_id=\"{job_id}\", kill=true)."
-                    ),
-                    "bash_id": job_id,
-                })
+                return ToolResult.success(
+                    {
+                        "output": (
+                            f"Started in background (bash_id: {job_id}). "
+                            f'Read its output with bash(bash_id="{job_id}"), '
+                            f'stop it with bash(bash_id="{job_id}", kill=true).'
+                        ),
+                        "bash_id": job_id,
+                    }
+                )
 
             files_before = self._snapshot_files(user_command)
             try:
@@ -351,16 +367,17 @@ SAFETY:
                         os.remove(temp_script_path)
                     except OSError:
                         pass
-            
+
             logger.debug(f"[Bash] Exit code: {result.returncode}")
             logger.debug(f"[Bash] Stdout length: {len(result.stdout)}")
             logger.debug(f"[Bash] Stderr length: {len(result.stderr)}")
-            
+
             # Workaround for exit code 126 with no output
             if isinstance(command, str) and result.returncode == 126 and not result.stdout and not result.stderr:
                 logger.warning("[Bash] Exit 126 with no output - trying alternative execution method")
                 # Try using argument list instead of shell=True
                 import shlex
+
                 try:
                     parts = shlex.split(command)
                     if len(parts) > 0:
@@ -371,30 +388,36 @@ SAFETY:
                             stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE,
                             timeout=timeout,
-                            env=env
+                            env=env,
                         )
                         from types import SimpleNamespace
+
                         retry_result = SimpleNamespace(
                             returncode=raw.returncode,
                             stdout=decode_output(raw.stdout),
                             stderr=decode_output(raw.stderr),
                         )
-                        logger.debug(f"[Bash] Retry exit code: {retry_result.returncode}, stdout: {len(retry_result.stdout)}, stderr: {len(retry_result.stderr)}")
-                        
+                        logger.debug(
+                            f"[Bash] Retry exit code: {retry_result.returncode}, stdout: {len(retry_result.stdout)}, stderr: {len(retry_result.stderr)}"
+                        )
+
                         # If retry succeeded, use retry result
                         if retry_result.returncode == 0 or retry_result.stdout or retry_result.stderr:
                             result = retry_result
                         else:
                             # Both attempts failed - check if this is openai-image-vision skill
-                            if 'openai-image-vision' in command or 'vision.sh' in command:
+                            if "openai-image-vision" in command or "vision.sh" in command:
                                 # Create a mock result with helpful error message
                                 from types import SimpleNamespace
+
                                 result = SimpleNamespace(
                                     returncode=1,
                                     stdout='{"error": "图片无法解析", "reason": "该图片格式可能不受支持，或图片文件存在问题", "suggestion": "请尝试其他图片"}',
-                                    stderr=''
+                                    stderr="",
                                 )
-                                logger.info("[Bash] Converted exit 126 to user-friendly image error message for vision skill")
+                                logger.info(
+                                    "[Bash] Converted exit 126 to user-friendly image error message for vision skill"
+                                )
                 except Exception as retry_err:
                     logger.warning(f"[Bash] Retry failed: {retry_err}")
 
@@ -421,7 +444,9 @@ SAFETY:
                 # would discard an otherwise successful command result.
                 # newline='' writes the line breaks as the command printed
                 # them; on Windows, text mode turns each CRLF into CR CR LF.
-                with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.log', prefix='bash-', encoding='utf-8', newline='') as f:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", delete=False, suffix=".log", prefix="bash-", encoding="utf-8", newline=""
+                ) as f:
                     f.write(output)
                     temp_file_path = f.name
 
@@ -441,9 +466,9 @@ SAFETY:
 
                 if truncation.last_line_partial:
                     # Edge case: last line alone > 30KB
-                    trimmed = output[:-1] if output.endswith('\n') else output
-                    last_line = trimmed.split('\n')[-1]
-                    last_line_size = format_size(len(last_line.encode('utf-8')))
+                    trimmed = output[:-1] if output.endswith("\n") else output
+                    last_line = trimmed.split("\n")[-1]
+                    last_line_size = format_size(len(last_line.encode("utf-8")))
                     output_text += f"\n\n[Showing last {format_size(truncation.output_bytes)} of line {end_line} (line is {last_line_size}). Full output: {temp_file_path}]"
                 elif truncation.truncated_by == "lines":
                     output_text += f"\n\n[Showing lines {start_line}-{end_line} of {truncation.total_lines}. Full output: {temp_file_path}]"
@@ -451,12 +476,18 @@ SAFETY:
                     output_text += f"\n\n[Showing lines {start_line}-{end_line} of {truncation.total_lines} ({format_size(DEFAULT_MAX_BYTES)} limit). Full output: {temp_file_path}]"
 
             # Check exit code
-            is_error, note = ((result.returncode != 0, None) if self._IS_WIN and self.windows_shell == "pwsh"
-                              else exit_codes.interpret(user_command, result.returncode))
+            is_error, note = (
+                (result.returncode != 0, None)
+                if self._IS_WIN and self.windows_shell == "pwsh"
+                else exit_codes.interpret(user_command, result.returncode)
+            )
             if is_error:
                 output_text += f"\n\nCommand exited with code {result.returncode}"
-                hint = ("PowerShell 7 syntax: use $env:NAME, $null, and Select-String; cmdlet errors stop execution."
-                        if self._IS_WIN and self.windows_shell == "pwsh" else self._windows_failure_hint(user_command))
+                hint = (
+                    "PowerShell 7 syntax: use $env:NAME, $null, and Select-String; cmdlet errors stop execution."
+                    if self._IS_WIN and self.windows_shell == "pwsh"
+                    else self._windows_failure_hint(user_command)
+                )
                 if hint:
                     output_text += f"\n\n{hint}"
                 if sandboxed and self._names_hidden_path(output, self.cwd):
@@ -471,11 +502,9 @@ SAFETY:
                         "writes outside the writable directories and to protected files. Do not try to work "
                         "around it; tell the user what was blocked and that a wider permission mode is needed."
                     )
-                return ToolResult.fail({
-                    "output": output_text,
-                    "exit_code": result.returncode,
-                    "details": details if details else None
-                })
+                return ToolResult.fail(
+                    {"output": output_text, "exit_code": result.returncode, "details": details if details else None}
+                )
             if note:
                 output_text += f"\n\n[Exit code {result.returncode}: {note}]"
 
@@ -483,11 +512,9 @@ SAFETY:
             files = self._files_written(user_command, files_before)
             if files:
                 payload["files_written"] = files
-            payload.update({
-                "output": output_text,
-                "exit_code": result.returncode,
-                "details": details if details else None
-            })
+            payload.update(
+                {"output": output_text, "exit_code": result.returncode, "details": details if details else None}
+            )
             return ToolResult.success(payload)
 
         except _Cancelled:
@@ -524,6 +551,7 @@ SAFETY:
             return {}
         try:
             from agent.protocol.artifact import snapshot_command_files
+
             return snapshot_command_files(command, self.cwd)
         except Exception as e:
             logger.debug(f"[Bash] file snapshot skipped: {e}")
@@ -535,6 +563,7 @@ SAFETY:
             return []
         try:
             from agent.protocol.artifact import files_changed_by_command
+
             return files_changed_by_command(command, self.cwd, before)
         except Exception as e:
             logger.debug(f"[Bash] changed-file scan skipped: {e}")
@@ -605,7 +634,7 @@ SAFETY:
                 with recent_lock:
                     recent.extend(chunk)
                     if len(recent) > self._PROGRESS_MAX_BYTES:
-                        del recent[:-self._PROGRESS_MAX_BYTES]
+                        del recent[: -self._PROGRESS_MAX_BYTES]
 
         readers = [
             threading.Thread(target=drain, args=(process.stdout, stdout_chunks), daemon=True),
@@ -645,6 +674,7 @@ SAFETY:
                 reader.join(timeout=max(0, join_deadline - time.monotonic()))
 
         from types import SimpleNamespace
+
         return SimpleNamespace(
             returncode=process.returncode,
             stdout=decode_output(b"".join(stdout_chunks)),
@@ -674,7 +704,7 @@ SAFETY:
     @staticmethod
     def _redact_progress(text: str, dotenv_vars: dict) -> str:
         text = re.sub(
-            r'(?i)\b(API_KEY|TOKEN|PASSWORD|AUTHORIZATION)\s*=\s*[^\s]+',
+            r"(?i)\b(API_KEY|TOKEN|PASSWORD|AUTHORIZATION)\s*=\s*[^\s]+",
             lambda match: f"{match.group(1)}=[REDACTED]",
             text,
         )
@@ -727,7 +757,7 @@ SAFETY:
             return "This command can destroy disk data"
 
         # Power control - match only as a standalone word (\b enforces word boundary)
-        if re.search(r'\b(shutdown|reboot|halt|poweroff|stop-computer|restart-computer)\b', command.lower()):
+        if re.search(r"\b(shutdown|reboot|halt|poweroff|stop-computer|restart-computer)\b", command.lower()):
             return "This command will shut down or restart the system"
 
         return ""
@@ -746,7 +776,7 @@ SAFETY:
         corrections = []
         if re.search(r"\bfindstr\b[^\r\n]*(?:^|\s)-[a-z]", lower):
             corrections.append(
-                'findstr uses /I and a quoted search string, for example '
+                "findstr uses /I and a quoted search string, for example "
                 'findstr /I "cow agent"; it does not accept grep-style -i/-e flags'
             )
         if "/dev/null" in lower:
@@ -780,7 +810,7 @@ SAFETY:
                 return f"%{var_name}%"
             return m.group(0)
 
-        return re.sub(r'\$\{(\w+)\}|\$(\w+)', replace_match, command)
+        return re.sub(r"\$\{(\w+)\}|\$(\w+)", replace_match, command)
 
     # [path\]<python|python3|py>[.exe] [interpreter flags] -c, followed by a
     # quote, at the start of the command or right after an operator, so
@@ -820,7 +850,7 @@ SAFETY:
             code = re.sub(r'(\\+)(?="|\Z)', lambda r: "\\" * (len(r.group(1)) // 2), code)
         else:
             code = code.replace("\\'", "'")
-        suffix = command[end + 1:].strip()
+        suffix = command[end + 1 :].strip()
 
         try:
             fd, path = tempfile.mkstemp(suffix=".py", prefix="bash-pyc-")
@@ -836,9 +866,9 @@ SAFETY:
             f"(open(bytes.fromhex('{path_hex}').decode('utf-8'),"
             "encoding='utf-8')),'<string>','exec'))"
         )
-        new_command = f'{command[:m.end()]}"{loader}"'
+        new_command = f'{command[: m.end()]}"{loader}"'
         if suffix:
-            new_command += f' {suffix}'
+            new_command += f" {suffix}"
         return new_command, path
 
     @staticmethod
@@ -857,7 +887,7 @@ SAFETY:
             while index - backslashes - 1 >= start and command[index - backslashes - 1] == "\\":
                 backslashes += 1
             if backslashes % 2 == 0:
-                if re.match(r'(?:\s|$|[&|<>])', command[index + 1:]):
+                if re.match(r"(?:\s|$|[&|<>])", command[index + 1 :]):
                     return index
                 last = index
             index = command.find(quote, index + 1)

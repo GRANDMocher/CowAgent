@@ -110,8 +110,11 @@ def _failure(spec, status: str, message: str, agent_info) -> dict:
     detail = {"status": status, "message": message, "agent": agent_info}
     if (status == NEEDS_LOGIN or code in (401, 403)) and spec.preset:
         preset = get_preset(spec.preset)
-        detail.update(login=preset.get("login", ""), env_keys=list(preset.get("env_keys") or []),
-                      sign_in=preset.get("sign_in", ""))
+        detail.update(
+            login=preset.get("login", ""),
+            env_keys=list(preset.get("env_keys") or []),
+            sign_in=preset.get("sign_in", ""),
+        )
     return detail
 
 
@@ -158,8 +161,7 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
             "seconds": round(time.monotonic() - started, 1),
         }
     except Stopped:
-        return {"status": ERROR, "message": f"no answer within {int(PROBE_TIMEOUT)}s",
-                "agent": session.agent_info}
+        return {"status": ERROR, "message": f"no answer within {int(PROBE_TIMEOUT)}s", "agent": session.agent_info}
     except AcpError as e:
         status = NEEDS_LOGIN if e.code == AUTH_REQUIRED or "not signed in" in str(e) else ERROR
         return _failure(spec, status, str(e), session.agent_info)
@@ -181,8 +183,12 @@ def install(preset_name: str) -> dict:
         return {"status": ERROR, "message": f"'{argv[0]}' was not found; install Node.js first"}
     try:
         proc = subprocess.run(
-            [exe, *argv[1:]], capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
-            stdin=subprocess.DEVNULL, env=dict(os.environ),
+            [exe, *argv[1:]],
+            capture_output=True,
+            text=True,
+            timeout=INSTALL_TIMEOUT,
+            stdin=subprocess.DEVNULL,
+            env=dict(os.environ),
         )
     except subprocess.TimeoutExpired:
         return {"status": ERROR, "message": f"install did not finish within {int(INSTALL_TIMEOUT)}s"}
@@ -198,6 +204,7 @@ def install(preset_name: str) -> dict:
 # Jobs
 # ---------------------------------------------------------------------------
 
+
 def _prune(now: float) -> None:
     for job_id in [k for k, j in _jobs.items() if j.get("finished") and now - j["finished"] > _JOB_TTL]:
         _jobs.pop(job_id, None)
@@ -212,8 +219,15 @@ def start(kind: str, key: str, work) -> dict:
         for job in _jobs.values():
             if job["kind"] == kind and job["key"] == key and job["state"] == "running":
                 return dict(job)
-        job = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key,
-               "state": "running", "started": now, "finished": 0, "result": None}
+        job = {
+            "id": uuid.uuid4().hex[:12],
+            "kind": kind,
+            "key": key,
+            "state": "running",
+            "started": now,
+            "finished": 0,
+            "result": None,
+        }
         _jobs[job["id"]] = job
 
     def run():

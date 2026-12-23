@@ -70,9 +70,7 @@ class PyttsVoice(Voice):
                         logger.error(
                             f"[Pytts] textToVoice timed out after {_SYNTHESIS_TIMEOUT_S}s waiting for {wavFileName}"
                         )
-                        return Reply(
-                            ReplyType.ERROR, "抱歉，语音合成超时了，请稍后再试吧~"
-                        )
+                        return Reply(ReplyType.ERROR, "抱歉，语音合成超时了，请稍后再试吧~")
                     time.sleep(_SYNTHESIS_POLL_S)
 
             return Reply(ReplyType.VOICE, wavFile)

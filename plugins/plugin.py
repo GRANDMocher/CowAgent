@@ -40,7 +40,7 @@ class Plugin:
                 write_json_atomic(plugin_config_path, config)
 
         except Exception as e:
-            logger.warn("save plugin config failed: {}".format(e))
+            logger.warning("save plugin config failed: {}".format(e))
 
     def get_help_text(self, **kwargs):
         return "暂无帮助信息"

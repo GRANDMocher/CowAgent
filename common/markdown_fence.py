@@ -17,7 +17,7 @@ def _scan(text: str):
             for j in range(i + 1, len(lines)):
                 closing = lines[j].strip()
                 if closing == fence_run[0] * len(closing) and len(closing) >= len(fence_run):
-                    yield match.group(2), lines[i:j + 1]
+                    yield match.group(2), lines[i : j + 1]
                     i = j + 1
                     break
             else:

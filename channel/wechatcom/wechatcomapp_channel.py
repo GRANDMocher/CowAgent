@@ -20,7 +20,13 @@ from common.log import logger
 from common.media_download import MAX_FILE_BYTES, MAX_IMAGE_BYTES, download_bytes, download_to_file, remove_download
 from common.singleton import singleton
 from common import state_dir
-from common.utils import compress_imgfile, fsize, split_string_by_utf8_length, convert_webp_to_png, remove_markdown_symbol
+from common.utils import (
+    compress_imgfile,
+    fsize,
+    split_string_by_utf8_length,
+    convert_webp_to_png,
+    remove_markdown_symbol,
+)
 from config import conf
 from voice.audio_convert import any_to_amr, split_audio
 
@@ -77,7 +83,7 @@ class WechatComAppChannel(ChatChannel):
         logger.info("[wechatcom] ✅ WeCom app channel started successfully")
         logger.info("[wechatcom] 📡 Listening on http://0.0.0.0:{}/wxcomapp/".format(port))
         logger.info("[wechatcom] 🤖 Ready to receive messages")
-        
+
         # Build WSGI app with middleware (same as runsimple but without print)
         func = web.httpserver.StaticMiddleware(app.wsgifunc())
         func = web.httpserver.LogMiddleware(func)
@@ -125,18 +131,17 @@ class WechatComAppChannel(ChatChannel):
                 except Exception as e:
                     rejected += 1
                     reason = str(e)
-                    logger.error(
-                        "[wechatcom] failed to send text part {}/{}: {}".format(i + 1, len(texts), e))
+                    logger.error("[wechatcom] failed to send text part {}/{}: {}".format(i + 1, len(texts), e))
                 if i != len(texts) - 1:
                     time.sleep(0.5)  # 休眠0.5秒，防止发送过快乱序
             if rejected == len(texts):
                 raise RuntimeError(
-                    "[wechatcom] all {} text part(s) rejected for {}: {}".format(
-                        len(texts), receiver, reason))
+                    "[wechatcom] all {} text part(s) rejected for {}: {}".format(len(texts), receiver, reason)
+                )
             if rejected:
                 logger.error(
-                    "[wechatcom] {}/{} text part(s) rejected for {}: {}".format(
-                        rejected, len(texts), receiver, reason))
+                    "[wechatcom] {}/{} text part(s) rejected for {}: {}".format(rejected, len(texts), receiver, reason)
+                )
             logger.info("[wechatcom] Do send text to {}: {}".format(receiver, reply_text))
         elif reply.type == ReplyType.VOICE:
             owned = []
@@ -148,7 +153,11 @@ class WechatComAppChannel(ChatChannel):
                 any_to_amr(file_path, amr_file)
                 duration, files = split_audio(amr_file, 60 * 1000)
                 if len(files) > 1:
-                    logger.info("[wechatcom] voice too long {}s > 60s , split into {} parts".format(duration / 1000.0, len(files)))
+                    logger.info(
+                        "[wechatcom] voice too long {}s > 60s , split into {} parts".format(
+                            duration / 1000.0, len(files)
+                        )
+                    )
                 owned += files
                 for path in files:
                     with open(path, "rb") as f:
@@ -183,9 +192,14 @@ class WechatComAppChannel(ChatChannel):
                     image_storage = io.BytesIO(image_file.read())
             else:
                 try:
-                    image_storage = io.BytesIO(download_bytes(
-                        img_url, MAX_IMAGE_BYTES, timeout=60, max_seconds=_MAX_REMOTE_IMAGE_SECONDS,
-                    ))
+                    image_storage = io.BytesIO(
+                        download_bytes(
+                            img_url,
+                            MAX_IMAGE_BYTES,
+                            timeout=60,
+                            max_seconds=_MAX_REMOTE_IMAGE_SECONDS,
+                        )
+                    )
                 except Exception as e:
                     # The exception text can carry the full (possibly signed) URL.
                     logger.error(f"[wechatcom] image download failed: {type(e).__name__}")
@@ -268,11 +282,10 @@ class WechatComAppChannel(ChatChannel):
         path, downloaded = self._resolve_media_path(reply.content)
         if not path:
             self.client.message.send_text(
-                self.agent_id, receiver,
-                _t("[文件发送失败：找不到文件]", "[File send failed: file not found]"))
+                self.agent_id, receiver, _t("[文件发送失败：找不到文件]", "[File send failed: file not found]")
+            )
             return
-        is_video = (reply.type in (ReplyType.VIDEO, ReplyType.VIDEO_URL)
-                    or getattr(reply, "file_type", "") == "video")
+        is_video = reply.type in (ReplyType.VIDEO, ReplyType.VIDEO_URL) or getattr(reply, "file_type", "") == "video"
         media_type = "video" if is_video else "file"
         # The bridge stamps the document's real name on the reply; a cloud
         # URL's last segment is a random hash and would rename the user's file.

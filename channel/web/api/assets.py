@@ -93,11 +93,13 @@ class AssetsSyncHandler:
             if action == "host":
                 service.prepare_hub()
             elif action == "join":
-                service.join(link=str(data.get("link") or ""), url=str(data.get("url") or ""),
-                             code=str(data.get("code") or ""))
+                service.join(
+                    link=str(data.get("link") or ""), url=str(data.get("url") or ""), code=str(data.get("code") or "")
+                )
             elif action == "git":
-                service.use_git(str(data.get("url") or ""), str(data.get("username") or ""),
-                                str(data.get("token") or ""))
+                service.use_git(
+                    str(data.get("url") or ""), str(data.get("username") or ""), str(data.get("token") or "")
+                )
             elif action == "leave":
                 service.leave()
             elif action == "now":
@@ -221,6 +223,7 @@ class AssetsCompareHandler:
 
 
 # ---------------------------------------------------------------- devices syncing here
+
 
 def _sync_device():
     """The sync-scoped device this request authenticates as, or None."""

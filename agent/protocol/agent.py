@@ -4,6 +4,11 @@ import re
 import time
 import threading
 
+from agent.protocol.models import LLMModel
+from agent.protocol.agent_stream import AgentStreamExecutor
+from agent.protocol.message_utils import merge_run_history
+from agent.protocol.result import AgentAction, AgentActionType, ToolResult
+from agent.tools.base_tool import BaseTool, ToolStage, is_tool_available
 from common.log import logger
 
 
@@ -17,7 +22,7 @@ def _first_version(model_name: str):
 
     :return: the first version number as a float, or None when absent.
     """
-    m = re.search(r'(\d+(?:\.\d+)?)', model_name or "")
+    m = re.search(r"(\d+(?:\.\d+)?)", model_name or "")
     if not m:
         return None
     try:
@@ -40,26 +45,32 @@ _MODEL_SPECS = {
     # deepseek V4+: 1M context, 384K max output; legacy chat/reasoner: 64K.
     # full_cap_names lists version-less flagship names that should also get the
     # large window even though they carry no numeric version (e.g. deepseek-flash).
-    "deepseek": {"version_min": 4.0, "window": 1000000, "max_output": 384000,
-                 "fallback_window": 64000, "full_cap_names": ("deepseek-flash",)},
+    "deepseek": {
+        "version_min": 4.0,
+        "window": 1000000,
+        "max_output": 384000,
+        "fallback_window": 64000,
+        "full_cap_names": ("deepseek-flash",),
+    },
     # gemini: 1M context, 64K max output.
     "gemini": {"window": 1000000, "max_output": 64000},
     # claude 5+: 1M context, 128K max output; claude 4 and earlier: 200K / 64K.
-    "claude": {"version_min": 5.0, "window": 1000000, "max_output": 128000,
-               "fallback_window": 200000, "fallback_max_output": 64000},
+    "claude": {
+        "version_min": 5.0,
+        "window": 1000000,
+        "max_output": 128000,
+        "fallback_window": 200000,
+        "fallback_max_output": 64000,
+    },
     # GLM: only 5.3-flash ships a 1M window; older glm-5.x stays at 200K.
-    "glm": {"prefix": "glm-5.3-flash", "window": 1000000, "max_output": None,
-            "fallback_window": 200000},
+    "glm": {"prefix": "glm-5.3-flash", "window": 1000000, "max_output": None, "fallback_window": 200000},
     # Qwen: only 3.8-flash ships a 1M window; keep others conservative.
-    "qwen": {"prefix": "qwen3.8-flash", "window": 1000000, "max_output": None,
-             "fallback_window": 128000},
+    "qwen": {"prefix": "qwen3.8-flash", "window": 1000000, "max_output": None, "fallback_window": 128000},
     "minimax-m4": {"window": 1000000, "max_output": 262144},
     # MiniMax-M3.1-Flash: 1M context, 512K max output.
-    "minimax": {"prefix": "minimax-m3.1-flash", "window": 1000000, "max_output": 524288,
-                "fallback_window": 128000},
+    "minimax": {"prefix": "minimax-m3.1-flash", "window": 1000000, "max_output": 524288, "fallback_window": 128000},
     # Kimi K3 / K3.1 Pro / Highspeed: 1M context, 128K default max output.
-    "kimi": {"prefix": "kimi-k3", "window": 1048576, "max_output": 131072,
-             "fallback_window": 128000},
+    "kimi": {"prefix": "kimi-k3", "window": 1048576, "max_output": 131072, "fallback_window": 128000},
 }
 
 
@@ -95,20 +106,28 @@ def resolve_family_spec(model_name: str):
             return spec.get("fallback_window", 128000), spec.get("fallback_max_output")
         return spec["window"], spec.get("max_output")
     return None, None
-from agent.protocol.models import LLMModel
-from agent.protocol.agent_stream import AgentStreamExecutor
-from agent.protocol.message_utils import merge_run_history
-from agent.protocol.result import AgentAction, AgentActionType, ToolResult
-from agent.tools.base_tool import BaseTool, ToolStage, is_tool_available
 
 
 class Agent:
-    def __init__(self, system_prompt: str, description: str = "AI Agent", model: LLMModel = None,
-                 tools=None, output_mode="print", max_steps=100, max_context_tokens=None, 
-                 context_reserve_tokens=None, memory_manager=None, name: str = None,
-                 workspace_dir: str = None, skill_manager=None, enable_skills: bool = True,
-                 runtime_info: dict = None, skip_context_files: bool = False,
-                 user_id: str = None):
+    def __init__(
+        self,
+        system_prompt: str,
+        description: str = "AI Agent",
+        model: LLMModel = None,
+        tools=None,
+        output_mode="print",
+        max_steps=100,
+        max_context_tokens=None,
+        context_reserve_tokens=None,
+        memory_manager=None,
+        name: str = None,
+        workspace_dir: str = None,
+        skill_manager=None,
+        enable_skills: bool = True,
+        runtime_info: dict = None,
+        skip_context_files: bool = False,
+        user_id: str = None,
+    ):
         """
         Initialize the Agent with system prompt, model, description.
 
@@ -116,7 +135,7 @@ class Agent:
         :param description: A description of the agent.
         :param model: An instance of LLMModel to be used by the agent.
         :param tools: Optional list of tools for the agent to use.
-        :param output_mode: Control how execution progress is displayed: 
+        :param output_mode: Control how execution progress is displayed:
                            "print" for console output or "logger" for using logger
         :param max_steps: Maximum number of steps the agent can take (default: 100)
         :param max_context_tokens: Maximum tokens to keep in context (default: None, auto-calculated based on model)
@@ -172,7 +191,7 @@ class Agent:
         # prompt. Used by a sub agent to add its task brief on top of the full
         # context (tools, workspace, user preferences, time).
         self.extra_system_suffix = None
-        
+
         # Initialize skill manager
         self.skill_manager = None
         if enable_skills:
@@ -182,11 +201,12 @@ class Agent:
                 # Auto-create skill manager
                 try:
                     from agent.skills import build_skill_manager
+
                     self.skill_manager = build_skill_manager(workspace_dir=workspace_dir)
                     logger.debug(f"Initialized SkillManager with {len(self.skill_manager.skills)} skills")
                 except Exception as e:
                     logger.warning(f"Failed to initialize SkillManager: {e}")
-        
+
         if tools:
             for tool in tools:
                 self.add_tool(tool)
@@ -223,9 +243,7 @@ class Agent:
         # Normalize: an empty or workspace-equal value means "no project".
         if project_dir:
             project_dir = os.path.realpath(os.path.expanduser(project_dir))
-            if self.workspace_dir and project_dir == os.path.realpath(
-                os.path.expanduser(self.workspace_dir)
-            ):
+            if self.workspace_dir and project_dir == os.path.realpath(os.path.expanduser(self.workspace_dir)):
                 project_dir = None
         else:
             project_dir = None
@@ -327,6 +345,7 @@ class Agent:
         paths = []
         try:
             from config import get_data_root
+
             paths.append(os.path.join(get_data_root(), "config.json"))
         except Exception:
             pass
@@ -342,6 +361,7 @@ class Agent:
         try:
             from common.state_dir import shared_root
             from agent.workspace import project_store, session_prefs
+
             bases.add(str(shared_root()))
             paths += [session_prefs._store_file(), project_store._store_file()]
         except Exception:
@@ -361,19 +381,19 @@ class Agent:
     def get_skills_prompt(self, skill_filter=None) -> str:
         """
         Get the skills prompt to append to system prompt.
-        
+
         :param skill_filter: Optional list of skill names to include
         :return: Formatted skills prompt or empty string
         """
         if not self.skill_manager:
             return ""
-        
+
         try:
             return self.skill_manager.build_skills_prompt(skill_filter=skill_filter)
         except Exception as e:
             logger.warning(f"Failed to build skills prompt: {e}")
             return ""
-    
+
     def get_full_system_prompt(self, skill_filter=None) -> str:
         """
         Build the complete system prompt from scratch every time.
@@ -400,6 +420,7 @@ class Agent:
 
             try:
                 from common import i18n
+
                 lang = i18n.get_language()
             except Exception:
                 lang = "zh"
@@ -430,11 +451,11 @@ class Agent:
         if self.skill_manager:
             self.skill_manager.refresh_skills()
             logger.info(f"Refreshed skills: {len(self.skill_manager.skills)} skills loaded")
-    
+
     def list_skills(self):
         """
         List all loaded skills.
-        
+
         :return: List of skill entries or empty list
         """
         if not self.skill_manager:
@@ -458,17 +479,17 @@ class Agent:
         """
         catalog_window = None
         catalog_output = None
-        if self.model is not None and hasattr(self.model, 'catalog_model_meta'):
+        if self.model is not None and hasattr(self.model, "catalog_model_meta"):
             try:
                 meta = self.model.catalog_model_meta() or {}
-                catalog_window = meta.get('context_window')
-                catalog_output = meta.get('max_output_tokens')
+                catalog_window = meta.get("context_window")
+                catalog_output = meta.get("max_output_tokens")
             except Exception:
                 pass
 
         window = None
         max_output = None
-        if self.model and hasattr(self.model, 'model'):
+        if self.model and hasattr(self.model, "model"):
             window, max_output = resolve_family_spec(self.model.model)
 
         # Catalog values override the family table (the user knows their model).
@@ -521,7 +542,7 @@ class Agent:
         """
         Get the number of tokens to reserve for new requests.
         This prevents context overflow by keeping a buffer.
-        
+
         :return: Number of tokens to reserve
         """
         if self.context_reserve_tokens is not None:
@@ -542,7 +563,7 @@ class Agent:
         :param message: Message dict with 'role' and 'content'
         :return: Estimated token count
         """
-        content = message.get('content', '')
+        content = message.get("content", "")
         if isinstance(content, str):
             return max(1, self._estimate_text_tokens(content))
         elif isinstance(content, list):
@@ -550,23 +571,24 @@ class Agent:
             for part in content:
                 if not isinstance(part, dict):
                     continue
-                block_type = part.get('type', '')
-                if block_type == 'text':
-                    total_tokens += self._estimate_text_tokens(part.get('text', ''))
-                elif block_type == 'image':
+                block_type = part.get("type", "")
+                if block_type == "text":
+                    total_tokens += self._estimate_text_tokens(part.get("text", ""))
+                elif block_type == "image":
                     total_tokens += 1200
-                elif block_type == 'tool_use':
+                elif block_type == "tool_use":
                     # tool_use has id + name + input (JSON-encoded)
                     total_tokens += 50  # overhead for structure
-                    input_data = part.get('input', {})
+                    input_data = part.get("input", {})
                     if isinstance(input_data, dict):
                         import json
+
                         input_str = json.dumps(input_data, ensure_ascii=False)
                         total_tokens += self._estimate_text_tokens(input_str)
-                elif block_type == 'tool_result':
+                elif block_type == "tool_result":
                     # tool_result has tool_use_id + content
                     total_tokens += 30  # overhead for structure
-                    result_content = part.get('content', '')
+                    result_content = part.get("content", "")
                     if isinstance(result_content, str):
                         total_tokens += self._estimate_text_tokens(result_content)
                 else:
@@ -648,10 +670,7 @@ class Agent:
 
             schema = build_tools_schema([t for t in self.tools if is_tool_available(t)])
             # Guard the estimator's floor of 1 so "no tools" charts as nothing.
-            tools_tokens = (
-                self._estimate_text_tokens(json.dumps(schema, ensure_ascii=False))
-                if schema else 0
-            )
+            tools_tokens = self._estimate_text_tokens(json.dumps(schema, ensure_ascii=False)) if schema else 0
         except Exception as e:
             logger.debug(f"[Agent] Tool schema estimate skipped: {e}")
             tools_tokens = 0
@@ -720,7 +739,9 @@ class Agent:
             used = estimated_used
             estimated = True
             system_slice, tools_slice, history_slice = (
-                system_tokens, tools_tokens, history_tokens,
+                system_tokens,
+                tools_tokens,
+                history_tokens,
             )
 
         return {
@@ -787,7 +808,7 @@ class Agent:
                 output=result.result,
                 status=result.status,
                 error_message=str(result.result) if result.status == "error" else None,
-                execution_time=execution_time
+                execution_time=execution_time,
             )
 
             # Log result
@@ -798,11 +819,12 @@ class Agent:
                 # Print failure in print mode
                 self.output(f"\n🛠️ {tool.name}: {json.dumps({'status': 'error', 'message': str(result.result)})}")
 
-    def capture_tool_use(self, tool_name, input_params, output, status, thought=None, error_message=None,
-                         execution_time=0.0):
+    def capture_tool_use(
+        self, tool_name, input_params, output, status, thought=None, error_message=None, execution_time=0.0
+    ):
         """
         Capture a tool use action.
-        
+
         :param thought: thought content
         :param tool_name: Name of the tool used
         :param input_params: Parameters passed to the tool
@@ -817,25 +839,33 @@ class Agent:
             output=output,
             status=status,
             error_message=error_message,
-            execution_time=execution_time
+            execution_time=execution_time,
         )
 
         action = AgentAction(
-            agent_id=self.id if hasattr(self, 'id') else str(id(self)),
+            agent_id=self.id if hasattr(self, "id") else str(id(self)),
             agent_name=self.name,
             action_type=AgentActionType.TOOL_USE,
             tool_result=tool_result,
-            thought=thought
+            thought=thought,
         )
 
         self.captured_actions.append(action)
 
         return action
 
-    def run_stream(self, user_message: str, on_event=None, clear_history: bool = False,
-                   skill_filter=None, cancel_event=None, steer_inbox=None,
-                   allow_empty_response: bool = False, on_executor=None,
-                   show_output_limit_notice: bool = False) -> str:
+    def run_stream(
+        self,
+        user_message: str,
+        on_event=None,
+        clear_history: bool = False,
+        skill_filter=None,
+        cancel_event=None,
+        steer_inbox=None,
+        allow_empty_response: bool = False,
+        on_executor=None,
+        show_output_limit_notice: bool = False,
+    ) -> str:
         """
         Execute single agent task with streaming (based on tool-call)
 
@@ -902,8 +932,9 @@ class Agent:
 
         # Get max_context_turns from config
         from config import conf
+
         max_context_turns = conf().get("agent_max_context_turns", 30)
-        
+
         # Create stream executor with copied message history
         executor = AgentStreamExecutor(
             agent=self,
@@ -962,14 +993,8 @@ class Agent:
                     content = msg.get("content", [])
                     is_user_query = False
                     if isinstance(content, list):
-                        has_text = any(
-                            isinstance(b, dict) and b.get("type") == "text"
-                            for b in content
-                        )
-                        has_tool_result = any(
-                            isinstance(b, dict) and b.get("type") == "tool_result"
-                            for b in content
-                        )
+                        has_text = any(isinstance(b, dict) and b.get("type") == "text" for b in content)
+                        has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                         is_user_query = has_text and not has_tool_result
                     elif isinstance(content, str):
                         is_user_query = True
@@ -981,7 +1006,7 @@ class Agent:
                 self._last_run_new_messages = list(executor.messages[original_length:])
             # Keep messages appended to self.messages while the run was busy.
             self.messages = merge_run_history(base_messages, self.messages, executor.messages)
-        
+
         # Store executor reference for agent_bridge to access files_to_send
         self.stream_executor = executor
 
@@ -1101,18 +1126,21 @@ class Agent:
 
             target_block = find_first_user_text_block(kept_turns)
             if target_block is not None:
-                target_block["text"] = build_compaction_summary_text(
-                    summary, turn_count, target_block.get("text", "")
-                )
+                target_block["text"] = build_compaction_summary_text(summary, turn_count, target_block.get("text", ""))
             else:
                 # Fallback: no injectable target, prepend a standalone note.
-                new_messages.insert(0, {
-                    "role": "user",
-                    "content": [{
-                        "type": "text",
-                        "text": build_compaction_summary_text(summary, turn_count, ""),
-                    }],
-                })
+                new_messages.insert(
+                    0,
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": build_compaction_summary_text(summary, turn_count, ""),
+                            }
+                        ],
+                    },
+                )
 
             new_messages.extend(arrived)
             self.messages = new_messages
@@ -1123,10 +1151,7 @@ class Agent:
         # freshly compacted history until the next real turn reports usage.
         self.last_usage = None
 
-        logger.info(
-            f"[Agent] Manual compact: {turn_count} turns summarized, "
-            f"{before} -> {after} messages"
-        )
+        logger.info(f"[Agent] Manual compact: {turn_count} turns summarized, {before} -> {after} messages")
         return {
             "ok": True,
             "reason": "compacted",

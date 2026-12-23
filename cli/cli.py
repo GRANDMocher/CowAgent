@@ -40,13 +40,12 @@ Tip: Memory index management lives in chat — send /memory status or
 
 
 class CowCLI(click.Group):
-
     def format_help(self, ctx, formatter):
         formatter.write(HELP_TEXT.strip())
         formatter.write("\n")
 
     def parse_args(self, ctx, args):
-        if args and args[0] == 'help':
+        if args and args[0] == "help":
             click.echo(HELP_TEXT.strip())
             ctx.exit(0)
         return super().parse_args(ctx, args)
@@ -66,7 +65,7 @@ def version():
     click.echo(f"cow {__version__}")
 
 
-@main.command(name='help')
+@main.command(name="help")
 @click.pass_context
 def help_cmd(ctx):
     """Show this message."""
@@ -91,5 +90,5 @@ main.add_command(restore_command)
 main.add_command(install_browser)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -76,7 +76,7 @@ class WeixinMessage(ChatMessage):
                         ref_body = ref_mi.get("text_item", {}).get("text", "")
                     if ref_title or ref_body:
                         parts = [p for p in [ref_title, ref_body] if p]
-                        self.quoted_content = ' | '.join(parts)
+                        self.quoted_content = " | ".join(parts)
                         ref_text = f"[引用: {self.quoted_content}]\n"
                     # If ref is a media item, treat it as the media to download
                     if ref_mi.get("type") in (ITEM_IMAGE, ITEM_VIDEO, ITEM_FILE):
@@ -137,6 +137,7 @@ class WeixinMessage(ChatMessage):
             def _download():
                 path = self._download_media(item, ITEM_VIDEO, cdn_base_url, save_path)
                 self.content = path or ""
+
             self._prepare_fn = _download
 
         elif media_type == ITEM_FILE:
@@ -146,6 +147,7 @@ class WeixinMessage(ChatMessage):
             def _download():
                 path = self._download_media(item, ITEM_FILE, cdn_base_url)
                 self.content = path or ""
+
             self._prepare_fn = _download
 
         elif media_type == ITEM_VOICE:
@@ -156,6 +158,7 @@ class WeixinMessage(ChatMessage):
             def _download():
                 path = self._download_media(item, ITEM_VOICE, cdn_base_url, save_path)
                 self.content = path or ""
+
             self._prepare_fn = _download
 
     def _file_save_path(self, item: dict) -> str:
@@ -169,7 +172,7 @@ class WeixinMessage(ChatMessage):
                 stem, ext = os.path.splitext(name)
                 if len(ext.encode("utf-8")) > budget:
                     stem, ext = name, ""
-                stem = stem.encode("utf-8")[:budget - len(ext.encode("utf-8"))].decode("utf-8", errors="ignore")
+                stem = stem.encode("utf-8")[: budget - len(ext.encode("utf-8"))].decode("utf-8", errors="ignore")
                 name = stem + ext
             self._file_download_path = os.path.join(_get_tmp_dir(), prefix + name)
         return self._file_download_path

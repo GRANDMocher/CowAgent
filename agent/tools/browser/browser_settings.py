@@ -32,6 +32,7 @@ def defaults() -> Dict[str, int]:
 def live_config() -> Dict[str, Any]:
     try:
         from config import conf
+
         return (conf().get("tools") or {}).get("browser") or {}
     except Exception:
         return {}

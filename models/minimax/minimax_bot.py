@@ -68,7 +68,9 @@ class MinimaxBot(Bot):
             if thinking is not None:
                 payload["thinking"] = {"type": "adaptive"}
             if model == const.MINIMAX_M4.lower() and effort is None:
-                effort = resolve_reasoning_effort(const.MiniMax, model, conf().get("reasoning_effort_by_model", {}), None)
+                effort = resolve_reasoning_effort(
+                    const.MiniMax, model, conf().get("reasoning_effort_by_model", {}), None
+                )
             if effort in MINIMAX_EFFORT_VALUES:
                 payload["reasoning_effort"] = effort
         elif model == const.MINIMAX_M3.lower() and thinking is not None:
@@ -137,10 +139,7 @@ class MinimaxBot(Bot):
                 args = self.args
 
             # Build request
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}"
-            }
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
 
             request_body = {
                 "model": args.get("model", self.args["model"]),
@@ -207,6 +206,7 @@ class MinimaxBot(Bot):
         except Exception as e:
             logger.error(f"[MINIMAX] reply_text error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             need_retry = retry_count < 2
             result = {"completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
@@ -216,9 +216,7 @@ class MinimaxBot(Bot):
             else:
                 return result
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image with a native MiniMax multimodal model."""
         try:
             vision_model = str(model or self.args.get("model") or const.MINIMAX_M3).strip()
@@ -230,21 +228,22 @@ class MinimaxBot(Bot):
             payload = {
                 "model": vision_model,
                 "max_tokens": max_tokens,
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": question},
-                        {"type": "image_url", "image_url": {"url": image_url}},
-                    ],
-                }],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ],
+                    }
+                ],
             }
             self._apply_reasoning(payload)
             headers = {
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
             }
-            resp = requests.post(f"{self.api_base}/chat/completions",
-                                 headers=headers, json=payload, timeout=180)
+            resp = requests.post(f"{self.api_base}/chat/completions", headers=headers, json=payload, timeout=180)
             if resp.status_code != 200:
                 return {"error": True, "message": f"HTTP {resp.status_code}: {resp.text[:300]}"}
             data = resp.json()
@@ -321,7 +320,9 @@ class MinimaxBot(Bot):
             request_body["reasoning_split"] = True
             self._apply_reasoning(request_body, kwargs.get("thinking"), kwargs.get("reasoning_effort"))
 
-            logger.debug(f"[MINIMAX] API call: model={model}, tools={len(converted_tools) if converted_tools else 0}, stream={stream}")
+            logger.debug(
+                f"[MINIMAX] API call: model={model}, tools={len(converted_tools) if converted_tools else 0}, stream={stream}"
+            )
 
             if stream:
                 return self._handle_stream_response(request_body)
@@ -332,10 +333,12 @@ class MinimaxBot(Bot):
             error_msg = str(e)
             logger.error(f"[MINIMAX] call_with_tools error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
-            
+
             def error_generator():
                 yield {"error": True, "message": error_msg, "status_code": 500}
+
             return error_generator()
 
     def _convert_messages_to_openai_format(self, messages):
@@ -359,15 +362,20 @@ class MinimaxBot(Bot):
             content = msg.get("content")
 
             if role in ("system", "tool") or (role == "assistant" and not isinstance(content, list)):
-                allowed = ("role", "content", "tool_calls", "tool_call_id", "name",
-                           "reasoning_content", "reasoning_details")
+                allowed = (
+                    "role",
+                    "content",
+                    "tool_calls",
+                    "tool_call_id",
+                    "name",
+                    "reasoning_content",
+                    "reasoning_details",
+                )
                 converted.append({key: msg[key] for key in allowed if key in msg})
             elif role == "user":
                 # Handle user message
                 if isinstance(content, list):
-                    has_tool_result = any(
-                        isinstance(b, dict) and b.get("type") == "tool_result" for b in content
-                    )
+                    has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                     if has_tool_result:
                         text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
                         for block in tool_result_blocks:
@@ -377,26 +385,18 @@ class MinimaxBot(Bot):
                             result_content = block.get("content", "")
                             if not isinstance(result_content, str):
                                 result_content = json.dumps(result_content, ensure_ascii=False)
-                            converted.append({
-                                "role": "tool",
-                                "tool_call_id": tool_call_id,
-                                "content": result_content
-                            })
+                            converted.append({"role": "tool", "tool_call_id": tool_call_id, "content": result_content})
 
                         if text_parts or image_blocks:
-                            converted.append({
-                                "role": "user",
-                                "content": tool_user_message_content(text_parts, image_blocks)
-                            })
+                            converted.append(
+                                {"role": "user", "content": tool_user_message_content(text_parts, image_blocks)}
+                            )
                     else:
                         # Keep as-is for multimodal content (e.g. image_url blocks)
                         converted.append(msg)
                 else:
                     # Simple text content
-                    converted.append({
-                        "role": "user",
-                        "content": str(content)
-                    })
+                    converted.append({"role": "user", "content": str(content)})
 
             elif role == "assistant":
                 # Handle assistant message
@@ -416,14 +416,16 @@ class MinimaxBot(Bot):
                                 thinking_parts.append(block.get("thinking", ""))
                             elif block.get("type") == "tool_use":
                                 # Convert to OpenAI tool_calls format
-                                tool_calls.append({
-                                    "id": block.get("id"),
-                                    "type": "function",
-                                    "function": {
-                                        "name": block.get("name"),
-                                        "arguments": json.dumps(block.get("input", {}))
+                                tool_calls.append(
+                                    {
+                                        "id": block.get("id"),
+                                        "type": "function",
+                                        "function": {
+                                            "name": block.get("name"),
+                                            "arguments": json.dumps(block.get("input", {})),
+                                        },
                                     }
-                                })
+                                )
 
                     if thinking_parts:
                         openai_msg["reasoning_content"] = "".join(thinking_parts)
@@ -473,24 +475,23 @@ class MinimaxBot(Bot):
         converted = []
 
         for tool in tools:
-            converted.append({
-                "type": "function",
-                "function": {
-                    "name": tool.get("name"),
-                    "description": tool.get("description"),
-                    "parameters": tool.get("input_schema", {})
+            converted.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.get("name"),
+                        "description": tool.get("description"),
+                        "parameters": tool.get("input_schema", {}),
+                    },
                 }
-            })
+            )
 
         return converted
 
     def _handle_sync_response(self, request_body):
         """Handle synchronous API response"""
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}"
-            }
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
 
             # Remove stream from body for sync request
             request_body.pop("stream", None)
@@ -509,42 +510,37 @@ class MinimaxBot(Bot):
             finish_reason = result["choices"][0]["finish_reason"]
 
             # Build response in Claude-like format
-            response_data = {
-                "role": "assistant",
-                "content": []
-            }
+            response_data = {"role": "assistant", "content": []}
 
             if message.get("reasoning_content"):
-                response_data["content"].append({
-                    "type": "thinking",
-                    "thinking": message["reasoning_content"],
-                })
+                response_data["content"].append(
+                    {
+                        "type": "thinking",
+                        "thinking": message["reasoning_content"],
+                    }
+                )
 
             # Retain compatibility with older reasoning_details responses.
             elif "reasoning_details" in message:
                 for reasoning in message["reasoning_details"]:
                     if "text" in reasoning:
-                        response_data["content"].append({
-                            "type": "thinking",
-                            "thinking": reasoning["text"]
-                        })
+                        response_data["content"].append({"type": "thinking", "thinking": reasoning["text"]})
 
             # Add text content if present
             if message.get("content"):
-                response_data["content"].append({
-                    "type": "text",
-                    "text": message["content"]
-                })
+                response_data["content"].append({"type": "text", "text": message["content"]})
 
             # Add tool calls if present
             if message.get("tool_calls"):
                 for tool_call in message["tool_calls"]:
-                    response_data["content"].append({
-                        "type": "tool_use",
-                        "id": tool_call["id"],
-                        "name": tool_call["function"]["name"],
-                        "input": json.loads(tool_call["function"]["arguments"])
-                    })
+                    response_data["content"].append(
+                        {
+                            "type": "tool_use",
+                            "id": tool_call["id"],
+                            "name": tool_call["function"]["name"],
+                            "input": json.loads(tool_call["function"]["arguments"]),
+                        }
+                    )
 
             # Set stop_reason
             if finish_reason == "tool_calls":
@@ -562,6 +558,7 @@ class MinimaxBot(Bot):
         except Exception as e:
             logger.error(f"[MINIMAX] sync response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
 
@@ -573,10 +570,7 @@ class MinimaxBot(Bot):
         """
         response = None
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}"
-            }
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
 
             url = f"{self.api_base}/chat/completions"
             response = requests.post(url, headers=headers, json=request_body, stream=True, timeout=60)
@@ -600,12 +594,11 @@ class MinimaxBot(Bot):
                 if not line:
                     continue
 
-                line = line.decode('utf-8')
+                line = line.decode("utf-8")
                 if line.startswith(":"):
                     if time.monotonic() - last_data_at > STREAM_KEEPALIVE_MAX_SECONDS:
                         logger.error(
-                            f"[MINIMAX] Stream timeout: only keep-alive received for "
-                            f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
+                            f"[MINIMAX] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s"
                         )
                         yield {
                             "error": True,
@@ -618,11 +611,11 @@ class MinimaxBot(Bot):
                     continue
                 last_data_at = time.monotonic()
 
-                if not line.startswith('data: '):
+                if not line.startswith("data: "):
                     continue
 
                 data_str = line[6:]  # Remove 'data: ' prefix
-                if data_str.strip() == '[DONE]':
+                if data_str.strip() == "[DONE]":
                     break
 
                 try:
@@ -638,13 +631,13 @@ class MinimaxBot(Bot):
                     error_msg = error_data.get("message", "Unknown error")
                     error_type = error_data.get("type", "")
                     http_code = error_data.get("http_code", "")
-                    
+
                     logger.error(f"[MINIMAX] API error: {error_msg} (type: {error_type}, code: {http_code})")
-                    
+
                     yield {
                         "error": True,
                         "message": error_msg,
-                        "status_code": int(http_code) if str(http_code).isdigit() else 500
+                        "status_code": int(http_code) if str(http_code).isdigit() else 500,
                     }
                     return
 
@@ -660,10 +653,17 @@ class MinimaxBot(Bot):
                 delta = choice.get("delta", {})
 
                 if delta.get("reasoning_content"):
-                    yield {"choices": [{"index": 0, "delta": {
-                        "role": "assistant",
-                        "reasoning_content": delta["reasoning_content"],
-                    }}]}
+                    yield {
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "role": "assistant",
+                                    "reasoning_content": delta["reasoning_content"],
+                                },
+                            }
+                        ]
+                    }
 
                 # Retain compatibility with older reasoning_details responses.
                 elif "reasoning_details" in delta:
@@ -680,13 +680,9 @@ class MinimaxBot(Bot):
                             current_reasoning[reasoning_index]["text"] += reasoning_text
 
                             yield {
-                                "choices": [{
-                                    "index": 0,
-                                    "delta": {
-                                        "role": "assistant",
-                                        "reasoning_content": reasoning_text
-                                    }
-                                }]
+                                "choices": [
+                                    {"index": 0, "delta": {"role": "assistant", "reasoning_content": reasoning_text}}
+                                ]
                             }
 
                 # Handle text content
@@ -702,15 +698,7 @@ class MinimaxBot(Bot):
                             break
 
                     # Yield OpenAI-format delta (for agent_stream.py compatibility)
-                    yield {
-                        "choices": [{
-                            "index": 0,
-                            "delta": {
-                                "role": "assistant",
-                                "content": delta["content"]
-                            }
-                        }]
-                    }
+                    yield {"choices": [{"index": 0, "delta": {"role": "assistant", "content": delta["content"]}}]}
 
                 # Handle tool calls
                 if "tool_calls" in delta:
@@ -722,22 +710,15 @@ class MinimaxBot(Bot):
                                 "id": tool_call_chunk.get("id", ""),
                                 "type": "tool_use",
                                 "name": tool_call_chunk.get("function", {}).get("name", ""),
-                                "input": ""
+                                "input": "",
                             }
-                        
+
                         # Accumulate tool call arguments
                         if "function" in tool_call_chunk and "arguments" in tool_call_chunk["function"]:
                             current_tool_calls[index]["input"] += tool_call_chunk["function"]["arguments"]
 
                         # Yield OpenAI-format tool call delta
-                        yield {
-                            "choices": [{
-                                "index": 0,
-                                "delta": {
-                                    "tool_calls": [tool_call_chunk]
-                                }
-                            }]
-                        }
+                        yield {"choices": [{"index": 0, "delta": {"tool_calls": [tool_call_chunk]}}]}
 
                 # Handle finish_reason
                 if choice.get("finish_reason"):
@@ -748,18 +729,12 @@ class MinimaxBot(Bot):
                 logger.debug("[MINIMAX] ===== Complete Reasoning Details =====")
                 for i, reasoning in enumerate(current_reasoning):
                     reasoning_text = reasoning.get("text", "")
-                    logger.debug(f"[MINIMAX] Reasoning {i+1} (length={len(reasoning_text)}):")
+                    logger.debug(f"[MINIMAX] Reasoning {i + 1} (length={len(reasoning_text)}):")
                     logger.debug(f"[MINIMAX] {reasoning_text}")
                 logger.debug("[MINIMAX] ===== End Reasoning Details =====")
 
             # Yield final chunk with finish_reason (+ usage when reported)
-            final_chunk = {
-                "choices": [{
-                    "index": 0,
-                    "delta": {},
-                    "finish_reason": finish_reason
-                }]
-            }
+            final_chunk = {"choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}]}
             if stream_usage is not None:
                 final_chunk["usage"] = stream_usage
             yield final_chunk
@@ -770,6 +745,7 @@ class MinimaxBot(Bot):
         except Exception as e:
             logger.error(f"[MINIMAX] stream response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
 

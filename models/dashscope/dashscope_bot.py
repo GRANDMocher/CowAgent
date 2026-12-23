@@ -20,7 +20,6 @@ from dashscope import MultiModalConversation
 from http import HTTPStatus
 
 
-
 # Legacy model name mapping for older dashscope SDK constants.
 # New models don't need to be added here — they use their name string directly.
 dashscope_models = {
@@ -156,26 +155,16 @@ class DashscopeBot(Bot):
             model = dashscope_models.get(self.model_name, self.model_name)
             if self._is_multimodal_model(self.model_name):
                 mm_messages = self._prepare_messages_for_multimodal(session.messages)
-                response = MultiModalConversation.call(
-                    model=model,
-                    messages=mm_messages,
-                    result_format="message"
-                )
+                response = MultiModalConversation.call(model=model, messages=mm_messages, result_format="message")
             else:
-                response = self.client.call(
-                    model,
-                    messages=session.messages,
-                    result_format="message"
-                )
+                response = self.client.call(model, messages=session.messages, result_format="message")
             if response.status_code == HTTPStatus.OK:
                 resp_dict = self._response_to_dict(response)
                 choice = resp_dict["output"]["choices"][0]
                 content = choice.get("message", {}).get("content", "")
                 # Multimodal models may return content as a list of blocks
                 if isinstance(content, list):
-                    content = "".join(
-                        item.get("text", "") for item in content if isinstance(item, dict)
-                    )
+                    content = "".join(item.get("text", "") for item in content if isinstance(item, dict))
                 usage = resp_dict.get("usage", {})
                 return {
                     "total_tokens": usage.get("total_tokens", 0),
@@ -183,10 +172,10 @@ class DashscopeBot(Bot):
                     "content": content,
                 }
             else:
-                logger.error('Request id: %s, Status code: %s, error code: %s, error message: %s' % (
-                    response.request_id, response.status_code,
-                    response.code, response.message
-                ))
+                logger.error(
+                    "Request id: %s, Status code: %s, error code: %s, error message: %s"
+                    % (response.request_id, response.status_code, response.code, response.message)
+                )
                 result = {"completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
                 need_retry = retry_count < 2
                 result = {"completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
@@ -203,9 +192,7 @@ class DashscopeBot(Bot):
             else:
                 return result
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image using DashScope MultiModalConversation API."""
         try:
             dashscope.api_key = self.api_key
@@ -213,13 +200,15 @@ class DashscopeBot(Bot):
             vision_model = model or "qwen-vl-max"
 
             # DashScope multimodal format: {"image": url} + {"text": question}
-            messages = [{
-                "role": "user",
-                "content": [
-                    {"image": image_url},
-                    {"text": question},
-                ],
-            }]
+            messages = [
+                {
+                    "role": "user",
+                    "content": [
+                        {"image": image_url},
+                        {"text": question},
+                    ],
+                }
+            ]
 
             response = MultiModalConversation.call(
                 model=vision_model,
@@ -237,9 +226,7 @@ class DashscopeBot(Bot):
             choice = resp_dict["output"]["choices"][0]
             content = choice.get("message", {}).get("content", "")
             if isinstance(content, list):
-                content = "".join(
-                    item.get("text", "") for item in content if isinstance(item, dict)
-                )
+                content = "".join(item.get("text", "") for item in content if isinstance(item, dict))
             usage = resp_dict.get("usage", {})
             return {
                 "model": vision_model,
@@ -253,60 +240,60 @@ class DashscopeBot(Bot):
     def call_with_tools(self, messages, tools=None, stream=False, **kwargs):
         """
         Call DashScope API with tool support for agent integration
-        
+
         This method handles:
         1. Format conversion (Claude format → DashScope format)
         2. System prompt injection
         3. API calling with DashScope SDK
         4. Thinking mode support (enable_thinking for Qwen3)
-        
+
         Args:
             messages: List of messages (may be in Claude format from agent)
             tools: List of tool definitions (may be in Claude format from agent)
             stream: Whether to use streaming
             **kwargs: Additional parameters (max_tokens, temperature, system, etc.)
-            
+
         Returns:
             Formatted response or generator for streaming
         """
         try:
             # Convert messages from Claude format to DashScope format
             messages = self._convert_messages_to_dashscope_format(messages)
-            
+
             # Convert tools from Claude format to DashScope format
             if tools:
                 tools = self._convert_tools_to_dashscope_format(tools)
-            
+
             # Handle system prompt
-            system_prompt = kwargs.get('system')
+            system_prompt = kwargs.get("system")
             if system_prompt:
                 # Add system message at the beginning if not already present
-                if not messages or messages[0].get('role') != 'system':
+                if not messages or messages[0].get("role") != "system":
                     messages = [{"role": "system", "content": system_prompt}] + messages
                 else:
                     # Replace existing system message
                     messages[0] = {"role": "system", "content": system_prompt}
-            
+
             # Build request parameters
             model_name = kwargs.get("model", self.model_name)
-            
+
             parameters = {
                 "result_format": "message",  # Required for tool calling
                 "temperature": kwargs.get("temperature", conf().get("temperature", 0.85)),
                 "top_p": kwargs.get("top_p", conf().get("top_p", 0.8)),
             }
-            
+
             # Add max_tokens if specified
             if kwargs.get("max_tokens"):
                 parameters["max_tokens"] = kwargs["max_tokens"]
-            
+
             # Add tools if provided
             if tools:
                 parameters["tools"] = tools
                 # Add tool_choice if specified
                 if kwargs.get("tool_choice"):
                     parameters["tool_choice"] = kwargs["tool_choice"]
-            
+
             # Add thinking parameters for DashScope thinking-capable models.
             model_lower = model_name.lower()
             # qwen3.8-max / qwen3.8-flash (and their -preview snapshots) are
@@ -339,36 +326,30 @@ class DashscopeBot(Bot):
                         parameters["incremental_output"] = True
                 else:
                     parameters["enable_thinking"] = False
-            
+
             # Always use incremental_output for streaming (for better token-by-token streaming)
             # This is especially important for tool calling to avoid incomplete responses
             if stream:
                 parameters["incremental_output"] = True
-            
+
             # Make API call with DashScope SDK
             if stream:
                 return self._handle_stream_response(model_name, messages, parameters)
             else:
                 return self._handle_sync_response(model_name, messages, parameters)
-                
+
         except Exception as e:
             error_msg = str(e)
             logger.error(f"[DASHSCOPE] call_with_tools error: {error_msg}")
             if stream:
+
                 def error_generator():
-                    yield {
-                        "error": True,
-                        "message": error_msg,
-                        "status_code": 500
-                    }
+                    yield {"error": True, "message": error_msg, "status_code": 500}
+
                 return error_generator()
             else:
-                return {
-                    "error": True,
-                    "message": error_msg,
-                    "status_code": 500
-                }
-    
+                return {"error": True, "message": error_msg, "status_code": 500}
+
     def _handle_sync_response(self, model_name, messages, parameters):
         """Handle synchronous DashScope API response"""
         try:
@@ -379,17 +360,9 @@ class DashscopeBot(Bot):
 
             if self._is_multimodal_model(model_name):
                 messages = self._prepare_messages_for_multimodal(messages)
-                response = MultiModalConversation.call(
-                    model=model,
-                    messages=messages,
-                    **parameters
-                )
+                response = MultiModalConversation.call(model=model, messages=messages, **parameters)
             else:
-                response = dashscope.Generation.call(
-                    model=model,
-                    messages=messages,
-                    **parameters
-                )
+                response = dashscope.Generation.call(model=model, messages=messages, **parameters)
 
             if response.status_code == HTTPStatus.OK:
                 # Convert response to dict to avoid DashScope object KeyError issues
@@ -399,44 +372,34 @@ class DashscopeBot(Bot):
                 content = message.get("content", "")
                 # Multimodal models may return content as a list of blocks
                 if isinstance(content, list):
-                    content = "".join(
-                        item.get("text", "") for item in content if isinstance(item, dict)
-                    )
+                    content = "".join(item.get("text", "") for item in content if isinstance(item, dict))
                 usage = resp_dict.get("usage", {})
                 return {
                     "id": resp_dict.get("request_id"),
                     "object": "chat.completion",
                     "created": 0,
                     "model": model_name,
-                    "choices": [{
-                        "index": 0,
-                        "message": {
-                            "role": message.get("role", "assistant"),
-                            "content": content,
-                            "tool_calls": self._convert_tool_calls_to_openai_format(
-                                message.get("tool_calls")
-                            )
-                        },
-                        "finish_reason": choice.get("finish_reason")
-                    }],
-                    "usage": _openai_usage(usage)
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": message.get("role", "assistant"),
+                                "content": content,
+                                "tool_calls": self._convert_tool_calls_to_openai_format(message.get("tool_calls")),
+                            },
+                            "finish_reason": choice.get("finish_reason"),
+                        }
+                    ],
+                    "usage": _openai_usage(usage),
                 }
             else:
                 logger.error(f"[DASHSCOPE] API error: {response.code} - {response.message}")
-                return {
-                    "error": True,
-                    "message": response.message,
-                    "status_code": response.status_code
-                }
+                return {"error": True, "message": response.message, "status_code": response.status_code}
 
         except Exception as e:
             logger.error(f"[DASHSCOPE] sync response error: {e}")
-            return {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
-    
+            return {"error": True, "message": str(e), "status_code": 500}
+
     def _handle_stream_response(self, model_name, messages, parameters):
         """Handle streaming DashScope API response"""
         try:
@@ -447,20 +410,10 @@ class DashscopeBot(Bot):
 
             if self._is_multimodal_model(model_name):
                 messages = self._prepare_messages_for_multimodal(messages)
-                responses = MultiModalConversation.call(
-                    model=model,
-                    messages=messages,
-                    stream=True,
-                    **parameters
-                )
+                responses = MultiModalConversation.call(model=model, messages=messages, stream=True, **parameters)
             else:
-                responses = dashscope.Generation.call(
-                    model=model,
-                    messages=messages,
-                    stream=True,
-                    **parameters
-                )
-            
+                responses = dashscope.Generation.call(model=model, messages=messages, stream=True, **parameters)
+
             # Stream chunks to caller, converting to OpenAI format
             for response in responses:
                 # Convert to dict first to avoid DashScope proxy object KeyError
@@ -471,11 +424,7 @@ class DashscopeBot(Bot):
                     err_code = resp_dict.get("code", "")
                     err_msg = resp_dict.get("message", "Unknown error")
                     logger.error(f"[DASHSCOPE] Stream error: {err_code} - {err_msg}")
-                    yield {
-                        "error": True,
-                        "message": err_msg,
-                        "status_code": status_code
-                    }
+                    yield {"error": True, "message": err_msg, "status_code": status_code}
                     continue
 
                 choices = resp_dict.get("output", {}).get("choices", [])
@@ -492,11 +441,7 @@ class DashscopeBot(Bot):
                     "object": "chat.completion.chunk",
                     "created": 0,
                     "model": model_name,
-                    "choices": [{
-                        "index": 0,
-                        "delta": {},
-                        "finish_reason": finish_reason
-                    }]
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
                 }
 
                 # Add role
@@ -512,16 +457,16 @@ class DashscopeBot(Bot):
                 # Add content (multimodal models may return list of blocks)
                 content = message.get("content")
                 if isinstance(content, list):
-                    content = "".join(
-                        item.get("text", "") for item in content if isinstance(item, dict)
-                    )
+                    content = "".join(item.get("text", "") for item in content if isinstance(item, dict))
                 if content:
                     openai_chunk["choices"][0]["delta"]["content"] = content
 
                 # Add tool_calls
                 tool_calls = message.get("tool_calls")
                 if tool_calls:
-                    openai_chunk["choices"][0]["delta"]["tool_calls"] = self._convert_tool_calls_to_openai_format(tool_calls)
+                    openai_chunk["choices"][0]["delta"]["tool_calls"] = self._convert_tool_calls_to_openai_format(
+                        tool_calls
+                    )
 
                 # Attach token usage (DashScope reports it, cumulative, per
                 # chunk) mapped to the OpenAI shape so the agent can show a real
@@ -534,12 +479,8 @@ class DashscopeBot(Bot):
 
         except Exception as e:
             logger.error(f"[DASHSCOPE] stream response error: {e}", exc_info=True)
-            yield {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
-    
+            yield {"error": True, "message": str(e), "status_code": 500}
+
     @staticmethod
     def _response_to_dict(response) -> dict:
         """
@@ -592,31 +533,33 @@ class DashscopeBot(Bot):
     def _convert_tools_to_dashscope_format(self, tools):
         """
         Convert tools from Claude format to DashScope format
-        
+
         Claude format: {name, description, input_schema}
         DashScope format: {type: "function", function: {name, description, parameters}}
         """
         if not tools:
             return None
-        
+
         dashscope_tools = []
         for tool in tools:
             # Check if already in DashScope/OpenAI format
-            if 'type' in tool and tool['type'] == 'function':
+            if "type" in tool and tool["type"] == "function":
                 dashscope_tools.append(tool)
             else:
                 # Convert from Claude format
-                dashscope_tools.append({
-                    "type": "function",
-                    "function": {
-                        "name": tool.get("name"),
-                        "description": tool.get("description"),
-                        "parameters": tool.get("input_schema", {})
+                dashscope_tools.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": tool.get("name"),
+                            "description": tool.get("description"),
+                            "parameters": tool.get("input_schema", {}),
+                        },
                     }
-                })
-        
+                )
+
         return dashscope_tools
-    
+
     @staticmethod
     def _prepare_messages_for_multimodal(messages: list) -> list:
         """
@@ -651,24 +594,24 @@ class DashscopeBot(Bot):
     def _convert_messages_to_dashscope_format(self, messages):
         """
         Convert messages from Claude format to DashScope format
-        
+
         Claude uses content blocks with types like 'tool_use', 'tool_result'
         DashScope uses 'tool_calls' in assistant messages and 'tool' role for results
         """
         if not messages:
             return []
-        
+
         dashscope_messages = []
-        
+
         for msg in messages:
             role = msg.get("role")
             content = msg.get("content")
-            
+
             # Handle string content (already in correct format)
             if isinstance(content, str):
                 dashscope_messages.append(msg)
                 continue
-            
+
             # Handle list content (Claude format with content blocks)
             if isinstance(content, list):
                 # Check if this is a tool result message (user role with tool_result blocks)
@@ -676,11 +619,13 @@ class DashscopeBot(Bot):
                     # Convert each tool_result block to a separate tool message
                     text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
                     for block in tool_result_blocks:
-                        dashscope_messages.append({
-                            "role": "tool",
-                            "content": block.get("content", ""),
-                            "tool_call_id": block.get("tool_use_id")  # DashScope uses 'tool_call_id'
-                        })
+                        dashscope_messages.append(
+                            {
+                                "role": "tool",
+                                "content": block.get("content", ""),
+                                "tool_call_id": block.get("tool_use_id"),  # DashScope uses 'tool_call_id'
+                            }
+                        )
                     # Text/images next to tool results (e.g. a steering message
                     # sent while tools ran, or a screenshot) follow them as a
                     # user message; DashScope expects image parts as {"image": url}.
@@ -688,40 +633,43 @@ class DashscopeBot(Bot):
                         if image_blocks:
                             converted_images = [
                                 {"image": (b.get("image_url") or {}).get("url", "")}
-                                if isinstance(b, dict) and b.get("type") == "image_url" else b
+                                if isinstance(b, dict) and b.get("type") == "image_url"
+                                else b
                                 for b in image_blocks
                             ]
-                            dashscope_messages.append({
-                                "role": "user",
-                                "content": tool_user_message_content(text_parts, converted_images),
-                            })
+                            dashscope_messages.append(
+                                {
+                                    "role": "user",
+                                    "content": tool_user_message_content(text_parts, converted_images),
+                                }
+                            )
                         else:
                             dashscope_messages.append({"role": "user", "content": "\n".join(text_parts)})
-                
+
                 # Check if this is an assistant message with tool_use blocks
                 elif role == "assistant":
                     # Separate text content and tool_use blocks
                     text_parts = []
                     tool_calls = []
-                    
+
                     for block in content:
                         if block.get("type") == "text":
                             text_parts.append(block.get("text", ""))
                         elif block.get("type") == "tool_use":
-                            tool_calls.append({
-                                "id": block.get("id"),
-                                "type": "function",
-                                "function": {
-                                    "name": block.get("name"),
-                                    "arguments": json.dumps(block.get("input", {}))
+                            tool_calls.append(
+                                {
+                                    "id": block.get("id"),
+                                    "type": "function",
+                                    "function": {
+                                        "name": block.get("name"),
+                                        "arguments": json.dumps(block.get("input", {})),
+                                    },
                                 }
-                            })
-                    
+                            )
+
                     # Build DashScope format assistant message
-                    dashscope_msg = {
-                        "role": "assistant"
-                    }
-                    
+                    dashscope_msg = {"role": "assistant"}
+
                     # Add content only if there is actual text
                     # DashScope API: when tool_calls exist, content should be None or omitted if empty
                     if text_parts:
@@ -730,30 +678,36 @@ class DashscopeBot(Bot):
                         # If no tool_calls and no text, set empty string (rare case)
                         dashscope_msg["content"] = ""
                     # If there are tool_calls but no text, don't set content field at all
-                    
+
                     if tool_calls:
                         dashscope_msg["tool_calls"] = tool_calls
-                    
+
                     dashscope_messages.append(dashscope_msg)
                 else:
                     # Other list content, keep as is; OpenAI image blocks become
                     # the {"image": url} parts MultiModalConversation expects.
-                    dashscope_messages.append({**msg, "content": [
-                        {"image": (block.get("image_url") or {}).get("url", "")}
-                        if isinstance(block, dict) and block.get("type") == "image_url" else block
-                        for block in content
-                    ]})
+                    dashscope_messages.append(
+                        {
+                            **msg,
+                            "content": [
+                                {"image": (block.get("image_url") or {}).get("url", "")}
+                                if isinstance(block, dict) and block.get("type") == "image_url"
+                                else block
+                                for block in content
+                            ],
+                        }
+                    )
             else:
                 # Other formats, keep as is
                 dashscope_messages.append(msg)
-        
+
         return dashscope_messages
-    
+
     def _convert_tool_calls_to_openai_format(self, tool_calls):
         """Convert DashScope tool_calls to OpenAI format"""
         if not tool_calls:
             return None
-        
+
         openai_tool_calls = []
         for tool_call in tool_calls:
             # DashScope format is already similar to OpenAI
@@ -761,13 +715,12 @@ class DashscopeBot(Bot):
                 openai_tool_calls.append(tool_call)
             else:
                 # Handle object format
-                openai_tool_calls.append({
-                    "id": getattr(tool_call, 'id', None),
-                    "type": "function",
-                    "function": {
-                        "name": tool_call.function.name,
-                        "arguments": tool_call.function.arguments
+                openai_tool_calls.append(
+                    {
+                        "id": getattr(tool_call, "id", None),
+                        "type": "function",
+                        "function": {"name": tool_call.function.name, "arguments": tool_call.function.arguments},
                     }
-                })
-        
+                )
+
         return openai_tool_calls

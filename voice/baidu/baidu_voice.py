@@ -1,6 +1,7 @@
 """
 baidu voice service with thread-safe token caching
 """
+
 import json
 import os
 import time
@@ -28,6 +29,7 @@ try:
 except ImportError as e:
     logger.debug("import voice.audio_convert failed: {}".format(e))
 
+
 class BaiduVoice(Voice):
     def __init__(self):
         try:
@@ -48,21 +50,21 @@ class BaiduVoice(Voice):
             self.dev_id = conf().get("baidu_dev_pid")
 
             self.lang = bconf["lang"]
-            self.ctp  = bconf["ctp"]
-            self.spd  = bconf["spd"]
-            self.pit  = bconf["pit"]
-            self.vol  = bconf["vol"]
-            self.per  = bconf["per"]
+            self.ctp = bconf["ctp"]
+            self.spd = bconf["spd"]
+            self.pit = bconf["pit"]
+            self.vol = bconf["vol"]
+            self.per = bconf["per"]
 
             # 百度 SDK 客户端（短文本合成 & 语音识别）
             self.client = AipSpeech(self.app_id, self.api_key, self.secret_key)
 
             # access_token 缓存与锁
-            self._access_token    = None
+            self._access_token = None
             self._token_expire_ts = 0
-            self._token_lock      = threading.Lock()
+            self._token_lock = threading.Lock()
         except Exception as e:
-            logger.warn("BaiduVoice init failed: %s, ignore" % e)
+            logger.warning("BaiduVoice init failed: %s, ignore" % e)
 
     def _get_access_token(self):
         # 多线程安全获取 token
@@ -72,15 +74,15 @@ class BaiduVoice(Voice):
                 return self._access_token
             url = "https://aip.baidubce.com/oauth/2.0/token"
             params = {
-                "grant_type":    "client_credentials",
-                "client_id":     self.api_key,
+                "grant_type": "client_credentials",
+                "client_id": self.api_key,
                 "client_secret": self.secret_key,
             }
             resp = requests.post(url, params=params, timeout=REQUEST_TIMEOUT).json()
             token = resp.get("access_token")
             expires_in = resp.get("expires_in", 2592000)
             if token:
-                self._access_token    = token
+                self._access_token = token
                 self._token_expire_ts = now + expires_in - 60  # 提前 1 分钟过期
                 return token
             else:
@@ -108,19 +110,17 @@ class BaiduVoice(Voice):
         # 创建合成任务
         create_url = f"https://aip.baidubce.com/rpc/2.0/tts/v1/create?access_token={token}"
         payload = {
-            "text":            text,
-            "format":          "mp3-16k",
-            "voice":           0,
-            "lang":            self.lang,
-            "speed":           self.spd,
-            "pitch":           self.pit,
-            "volume":          self.vol,
+            "text": text,
+            "format": "mp3-16k",
+            "voice": 0,
+            "lang": self.lang,
+            "speed": self.spd,
+            "pitch": self.pit,
+            "volume": self.vol,
             "enable_subtitle": 0,
         }
         headers = {"Content-Type": "application/json"}
-        create_resp = requests.post(
-            create_url, headers=headers, json=payload, timeout=REQUEST_TIMEOUT
-        ).json()
+        create_resp = requests.post(create_url, headers=headers, json=payload, timeout=REQUEST_TIMEOUT).json()
         task_id = create_resp.get("task_id")
         if not task_id:
             logger.error("[Baidu] 长文本合成创建任务失败: %s", create_resp)
@@ -132,7 +132,9 @@ class BaiduVoice(Voice):
         for _ in range(100):
             time.sleep(3)
             resp = requests.post(
-                query_url, headers=headers, json={"task_ids":[task_id]},
+                query_url,
+                headers=headers,
+                json={"task_ids": [task_id]},
                 timeout=REQUEST_TIMEOUT,
             )
             result = resp.json()
@@ -174,8 +176,7 @@ class BaiduVoice(Voice):
             if gbk_len <= 1024:
                 # 短文本走 SDK 合成
                 result = self.client.synthesis(
-                    text, self.lang, self.ctp,
-                    {"spd":self.spd, "pit":self.pit, "vol":self.vol, "per":self.per}
+                    text, self.lang, self.ctp, {"spd": self.spd, "pit": self.pit, "vol": self.vol, "per": self.per}
                 )
                 if not isinstance(result, dict):
                     fn = TmpDir().path() + f"reply-{uuid.uuid4().hex}.mp3"
@@ -192,4 +193,3 @@ class BaiduVoice(Voice):
         except Exception as e:
             logger.error("BaiduVoice textToVoice exception: %s", e)
             return Reply(ReplyType.ERROR, f"合成异常：{e}")
-

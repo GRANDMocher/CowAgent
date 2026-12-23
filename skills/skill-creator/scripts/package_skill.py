@@ -11,7 +11,6 @@ Example:
 """
 
 import sys
-import os
 import zipfile
 from pathlib import Path
 
@@ -19,7 +18,7 @@ from pathlib import Path
 script_dir = Path(__file__).parent
 sys.path.insert(0, str(script_dir))
 
-from quick_validate import validate_skill
+from quick_validate import validate_skill  # noqa: E402 - sibling script loaded from script_dir
 
 
 def package_skill(skill_path, output_dir=None):
@@ -71,9 +70,9 @@ def package_skill(skill_path, output_dir=None):
 
     # Create the .skill file (zip format)
     try:
-        with zipfile.ZipFile(skill_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
+        with zipfile.ZipFile(skill_filename, "w", zipfile.ZIP_DEFLATED) as zipf:
             # Walk through the skill directory
-            for file_path in skill_path.rglob('*'):
+            for file_path in skill_path.rglob("*"):
                 if file_path.is_file():
                     # Calculate the relative path within the zip
                     arcname = file_path.relative_to(skill_path.parent)

@@ -147,8 +147,9 @@ def cors_origin(environ: dict) -> str:
 
 
 def _is_preflight(environ: dict) -> bool:
-    return ((environ.get("REQUEST_METHOD") or "").upper() == "OPTIONS"
-            and bool(environ.get("HTTP_ACCESS_CONTROL_REQUEST_METHOD")))
+    return (environ.get("REQUEST_METHOD") or "").upper() == "OPTIONS" and bool(
+        environ.get("HTTP_ACCESS_CONTROL_REQUEST_METHOD")
+    )
 
 
 def _bearer_device_ok(environ: dict) -> bool:
@@ -165,14 +166,17 @@ def _bearer_device_ok(environ: dict) -> bool:
     return device is not None and not device.get("origin")
 
 
-def refusal(environ: dict, policy: GuardPolicy, desktop_token_ok: bool = False,
-            cors_ok: bool = False, bearer_ok: bool = False) -> Optional[str]:
+def refusal(
+    environ: dict, policy: GuardPolicy, desktop_token_ok: bool = False, cors_ok: bool = False, bearer_ok: bool = False
+) -> Optional[str]:
     """Why the request must be turned away, or None to let it through."""
     if policy.allowed_hosts and not policy.password_set and not policy.behind_auth_proxy:
         name = _host_name(environ.get("HTTP_HOST", ""))
         if not _is_local_name(name) and name not in policy.allowed_hosts:
-            return (f"Host '{name}' is not allowed while no web_password is set. "
-                    f"Set web_password, or add it to web_allowed_hosts.")
+            return (
+                f"Host '{name}' is not allowed while no web_password is set. "
+                f"Set web_password, or add it to web_allowed_hosts."
+            )
 
     if (environ.get("REQUEST_METHOD") or "GET").upper() in _SAFE_METHODS:
         return None
@@ -264,6 +268,7 @@ def guard_requests(app):
             start_response("204 No Content", _preflight_headers(environ, allowed_origin))
             return [b""]
         if reason is None and allowed_origin:
+
             def start_with_cors(status, headers, exc_info=None):
                 headers = list(headers) + [
                     ("Access-Control-Allow-Origin", allowed_origin),
@@ -271,6 +276,7 @@ def guard_requests(app):
                     ("Vary", "Origin"),
                 ]
                 return start_response(status, headers, exc_info) if exc_info else start_response(status, headers)
+
             return app(environ, start_with_cors)
         if reason is None:
             return app(environ, start_response)
@@ -284,10 +290,13 @@ def guard_requests(app):
         else:
             body = json.dumps({"status": "error", "message": reason}).encode("utf-8")
             content_type = "application/json; charset=utf-8"
-        start_response("403 Forbidden", [
-            ("Content-Type", content_type),
-            ("Content-Length", str(len(body))),
-        ])
+        start_response(
+            "403 Forbidden",
+            [
+                ("Content-Type", content_type),
+                ("Content-Length", str(len(body))),
+            ],
+        )
         return [body]
 
     return wrapped

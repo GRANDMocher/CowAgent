@@ -16,6 +16,7 @@ Docs:
 - https://api-docs.deepseek.com/zh-cn/guides/asr
 - https://api-docs.deepseek.com/zh-cn/guides/tts
 """
+
 import datetime
 import os
 import random
@@ -53,7 +54,9 @@ def _failure(status: int, zh: str, en: str) -> str:
     # Name what the user can fix: a wrong key or an empty balance reads as
     # "try again later" otherwise.
     if status in (401, 403):
-        return _t("DeepSeek API Key 无效，请在模型配置中检查", "Invalid DeepSeek API key, please check the model settings")
+        return _t(
+            "DeepSeek API Key 无效，请在模型配置中检查", "Invalid DeepSeek API key, please check the model settings"
+        )
     if status == 402:
         return _t("DeepSeek 账户余额不足", "Insufficient DeepSeek account balance")
     if status == 429:
@@ -66,7 +69,9 @@ def _missing_key() -> str:
 
 
 def _unreachable() -> str:
-    return _t("无法连接 DeepSeek 语音服务，请检查网络", "Can't reach the DeepSeek speech service, please check the network")
+    return _t(
+        "无法连接 DeepSeek 语音服务，请检查网络", "Can't reach the DeepSeek speech service, please check the network"
+    )
 
 
 def _api_base() -> str:
@@ -83,11 +88,7 @@ def _is_accepted_wav(path: str) -> bool:
         if os.path.getsize(path) > MAX_ASR_BYTES:
             return False
         with wave.open(path, "rb") as w:
-            return (
-                w.getsampwidth() == 2
-                and w.getcomptype() == "NONE"
-                and w.getframerate() in ASR_WAV_RATES
-            )
+            return w.getsampwidth() == 2 and w.getcomptype() == "NONE" and w.getframerate() in ASR_WAV_RATES
     except Exception:
         return False
 
@@ -190,8 +191,7 @@ class DeepSeekVoice(Voice):
                 )
             if response.status_code != 200:
                 logger.error(
-                    f"[DeepSeekVoice] voiceToText failed: status={response.status_code} "
-                    f"body={response.text[:500]}"
+                    f"[DeepSeekVoice] voiceToText failed: status={response.status_code} body={response.text[:500]}"
                 )
                 return Reply(ReplyType.ERROR, _failure(response.status_code, ASR_FAILED_MSG, ASR_FAILED_MSG_EN))
 
@@ -199,19 +199,22 @@ class DeepSeekVoice(Voice):
             text = data.get("text") if isinstance(data, dict) else None
             if not isinstance(text, str) or not text.strip():
                 logger.warning(f"[DeepSeekVoice] voiceToText empty text: {data}")
-                return Reply(ReplyType.ERROR, _t("没有识别到说话内容，请再说一次", "No speech detected, please try again"))
+                return Reply(
+                    ReplyType.ERROR, _t("没有识别到说话内容，请再说一次", "No speech detected, please try again")
+                )
 
             text = text.strip()
-            logger.info(
-                f"[DeepSeekVoice] voiceToText text={text} duration_ms={data.get('duration_ms')}"
-            )
+            logger.info(f"[DeepSeekVoice] voiceToText text={text} duration_ms={data.get('duration_ms')}")
             return Reply(ReplyType.TEXT, text)
         except _ConvertError as e:
             logger.error(f"[DeepSeekVoice] voiceToText can't convert {voice_file}: {e}")
-            return Reply(ReplyType.ERROR, _t(
-                "无法转换该录音格式，请安装 ffmpeg 后重试",
-                "Can't convert this recording, please install ffmpeg and try again",
-            ))
+            return Reply(
+                ReplyType.ERROR,
+                _t(
+                    "无法转换该录音格式，请安装 ffmpeg 后重试",
+                    "Can't convert this recording, please install ffmpeg and try again",
+                ),
+            )
         except requests.RequestException as e:
             logger.error(f"[DeepSeekVoice] voiceToText request failed: {e}")
             return Reply(ReplyType.ERROR, _unreachable())
@@ -255,8 +258,10 @@ class DeepSeekVoice(Voice):
                 return Reply(ReplyType.ERROR, _failure(response.status_code, TTS_FAILED_MSG, TTS_FAILED_MSG_EN))
 
             file_name = (
-                TmpDir().path() + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-                + str(random.randint(0, 1000)) + ".wav"
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + ".wav"
             )
             # A synthesis failure after streaming started cuts the connection;
             # save_response raises then and never leaves a truncated file behind.
@@ -271,9 +276,7 @@ class DeepSeekVoice(Voice):
                 return Reply(ReplyType.ERROR, _t(TTS_FAILED_MSG, TTS_FAILED_MSG_EN))
             _fix_streamed_wav_header(file_name)
 
-            logger.info(
-                f"[DeepSeekVoice] textToVoice voice={voice_id} file={file_name} bytes={result.size}"
-            )
+            logger.info(f"[DeepSeekVoice] textToVoice voice={voice_id} file={file_name} bytes={result.size}")
             return Reply(ReplyType.VOICE, file_name)
         except requests.RequestException as e:
             logger.error(f"[DeepSeekVoice] textToVoice request failed: {e}")

@@ -76,8 +76,9 @@ def _copy_exclusive(staged, path) -> None:
             raise
 
 
-def write_json_atomic(path, data, indent: int = 4, ensure_ascii: bool = False) -> None:
-    _replace(path, lambda f: json.dump(data, f, indent=indent, ensure_ascii=ensure_ascii))
+def write_json_atomic(path, data, indent: int = 4, ensure_ascii: bool = False, *, private: bool = False) -> None:
+    """Use owner-only staging for settings, preserving existing permissions on replacement."""
+    _replace(path, lambda f: json.dump(data, f, indent=indent, ensure_ascii=ensure_ascii), private=private)
 
 
 def write_bytes_atomic(path, data: bytes) -> None:
@@ -85,7 +86,7 @@ def write_bytes_atomic(path, data: bytes) -> None:
     _replace(path, lambda f: f.write(data), binary=True)
 
 
-def _replace(path, write, encoding: str = "utf-8", newline=None, binary: bool = False) -> None:
+def _replace(path, write, encoding: str = "utf-8", newline=None, binary: bool = False, private: bool = False) -> None:
     # Resolve symlinks so the link keeps pointing at the updated file instead
     # of being swapped for a regular one.
     target = os.path.realpath(os.fspath(path))
@@ -104,10 +105,11 @@ def _replace(path, write, encoding: str = "utf-8", newline=None, binary: bool = 
             mode = stat.S_IMODE(target_stat.st_mode)
         # encoding/newline are text-mode options; in binary mode both are None.
         f = open(
-            tmp_path, "wb" if binary else "w",
+            tmp_path,
+            "wb" if binary else "w",
             encoding=None if binary else encoding,
             newline=None if binary else newline,
-            opener=lambda name, flags: os.open(name, flags | os.O_EXCL, mode),
+            opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600 if private else mode),
         )
     except OSError as e:
         if not _can_write_in_place(e, target):
@@ -117,9 +119,9 @@ def _replace(path, write, encoding: str = "utf-8", newline=None, binary: bool = 
             write(buffer)
             _write_bytes_in_place(target, buffer.getvalue(), e)
         else:
-            buffer = io.StringIO()
-            write(buffer)
-            _write_in_place(target, buffer.getvalue(), encoding, e, newline)
+            text_buffer = io.StringIO()
+            write(text_buffer)
+            _write_in_place(target, text_buffer.getvalue(), encoding, e, newline)
         return
     try:
         with f:
@@ -132,16 +134,10 @@ def _replace(path, write, encoding: str = "utf-8", newline=None, binary: bool = 
         except OSError as e:
             if not _can_write_in_place(e, target):
                 raise
-            # Copy what is already on disk, byte-exact in binary mode,
-            # line endings included in text mode.
-            if binary:
-                with open(tmp_path, "rb") as src:
-                    data = src.read()
-                _write_bytes_in_place(target, data, e)
-            else:
-                with open(tmp_path, "r", encoding=encoding, newline="") as src:
-                    text = src.read()
-                _write_in_place(target, text, encoding, e, "")
+            # The staged bytes already have the requested encoding and line endings.
+            with open(tmp_path, "rb") as src:
+                data = src.read()
+            _write_bytes_in_place(target, data, e)
             _remove_quietly(tmp_path)
     except BaseException:
         _remove_quietly(tmp_path)
@@ -155,8 +151,6 @@ def _can_write_in_place(error: OSError, target: str) -> bool:
 
 
 def _write_in_place(target: str, text: str, encoding: str, cause: OSError, newline=None) -> None:
-    from common.log import logger
-
     # Encode and translate newlines before opening the existing file with
     # truncation. StringIO alone cannot catch an invalid character/encoding.
     buffer = io.BytesIO()
@@ -164,11 +158,7 @@ def _write_in_place(target: str, text: str, encoding: str, cause: OSError, newli
         staged.write(text)
         staged.flush()
         encoded = buffer.getvalue()
-    logger.warning(f"[AtomicWrite] Cannot replace {target} ({cause}), writing in place")
-    with open(target, "wb") as f:
-        f.write(encoded)
-        f.flush()
-        os.fsync(f.fileno())
+    _write_bytes_in_place(target, encoded, cause)
 
 
 def _write_bytes_in_place(target: str, data: bytes, cause: OSError) -> None:

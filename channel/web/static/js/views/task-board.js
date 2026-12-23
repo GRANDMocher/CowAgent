@@ -3,11 +3,6 @@
    list. These are classic scripts sharing one global scope; see
    channel/web/README.md before changing the load order. */
 
-// Whether the instance has the board; one too old for it answers 404. Cached
-// so a reload can draw the board tab before the first summary arrives;
-// approvals.js keeps it current.
-var taskFeatureEnabled = localStorage.getItem('cow_task_enabled') !== '0';
-
 const BOARD_LANES = [
     { key: 'queued',  statuses: ['queued'],              label: 'board_lane_queued',  dot: 'dot-queued' },
     { key: 'running', statuses: ['running', 'stopping'], label: 'board_lane_running', dot: 'dot-running' },

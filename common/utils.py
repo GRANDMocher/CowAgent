@@ -3,12 +3,13 @@ import io
 import os
 import re
 import sys
-from typing import Optional
+from typing import List, Optional, Set
 from urllib.parse import urlparse
 from common.log import logger
 from common.markdown_fence import transform_outside_fences
 from common.moved_paths import rebase_moved_path
 from common.deployment import is_desktop
+
 
 def fsize(file):
     if isinstance(file, io.BytesIO):
@@ -29,6 +30,7 @@ def compress_imgfile(file, max_size):
     if fsize(file) <= max_size:
         return file
     from PIL import Image, ImageOps
+
     file.seek(0)
     img = Image.open(file)
     rgb_image = ImageOps.exif_transpose(img).convert("RGB")
@@ -70,11 +72,12 @@ def get_path_suffix(path):
     # Local filenames may legitimately contain URL query/fragment characters.
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", path):
         path = urlparse(path).path
-    return os.path.splitext(path)[-1].lstrip('.')
+    return os.path.splitext(path)[-1].lstrip(".")
 
 
 def convert_webp_to_png(webp_image):
     from PIL import Image
+
     try:
         webp_image.seek(0)
         img = Image.open(webp_image).convert("RGBA")
@@ -92,6 +95,16 @@ def convert_webp_to_png(webp_image):
 _BOLD_TOKEN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\*\*|\n")
 
 
+def message_text(content) -> str:
+    """Extract plain text from a message content field (str or list of blocks)."""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        return "\n".join(p for p in parts if isinstance(p, str) and p).strip()
+    return ""
+
+
 def remove_markdown_symbol(text: str):
     # 移除markdown格式，目前先移除**
     # Code blocks and inline code keep their **, as in {**a, **b} or **kwargs.
@@ -105,7 +118,9 @@ def _remove_bold(text: str) -> str:
     # closes it only after one, so the operator in "2 ** 10" is not taken for
     # bold, and a closing ** pairs with the nearest opening ** before it. Pairs
     # are only looked for within one line.
-    paired, stars, openers = set(), [], []  # stars: each ** of the line
+    paired: Set[int] = set()
+    stars: List[int] = []  # Positions of ** on the current line.
+    openers: List[int] = []
     for token in _BOLD_TOKEN.finditer(text):
         start = token.start()
         if token.group(1):  # inline code
@@ -137,7 +152,7 @@ def _pair_after_colon(text: str, stars: list, paired: set) -> None:
     # Models also write "**Note: **text", with the space inside the bold. So
     # once a line is paired, a ** left over after a colon and spaces or tabs
     # closes the nearest leftover ** before it that can open.
-    openers = []
+    openers: List[int] = []
     for start in stars:
         if start in paired:
             continue
@@ -153,39 +168,40 @@ def _pair_after_colon(text: str, stars: list, paired: set) -> None:
 def expand_path(path: str) -> str:
     """
     Expand user path with proper Windows support.
-    
+
     On Windows, os.path.expanduser('~') may not work properly in some shells (like PowerShell).
     This function provides a more robust path expansion.
-    
+
     Args:
         path: Path string that may contain ~
-        
+
     Returns:
         Expanded absolute path
     """
     if not path:
         return path
-    
+
     # Try standard expansion first
     expanded = os.path.expanduser(path)
-    
+
     # If expansion didn't work (path still starts with ~), use HOME or USERPROFILE
-    if expanded.startswith('~'):
+    if expanded.startswith("~"):
         import platform
-        if platform.system() == 'Windows':
+
+        if platform.system() == "Windows":
             # On Windows, try USERPROFILE first, then HOME
-            home = os.environ.get('USERPROFILE') or os.environ.get('HOME')
+            home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
         else:
             # On Unix-like systems, use HOME
-            home = os.environ.get('HOME')
-        
+            home = os.environ.get("HOME")
+
         if home:
             # Replace ~ with home directory
-            if path == '~':
+            if path == "~":
                 expanded = home
-            elif path.startswith('~/') or path.startswith('~\\'):
+            elif path.startswith("~/") or path.startswith("~\\"):
                 expanded = os.path.join(home, path[2:])
-    
+
     return rebase_moved_path(expanded)
 
 
@@ -207,6 +223,7 @@ def is_cloud_deployment() -> bool:
         return True
     try:
         from config import conf
+
         if conf().get("cloud_deployment_id"):
             return True
     except Exception:
@@ -259,11 +276,7 @@ def memory_headroom_mb():
     limit = _read_int_file("/sys/fs/cgroup/memory.max")
     if limit is not None:
         stats = _read_stat_file("/sys/fs/cgroup/memory.stat")
-        used = (
-            stats.get("anon", 0)
-            + stats.get("unevictable", 0)
-            + stats.get("slab_unreclaimable", 0)
-        )
+        used = stats.get("anon", 0) + stats.get("unevictable", 0) + stats.get("slab_unreclaimable", 0)
     else:
         # Legacy hierarchy (cgroup v1).
         limit = _read_int_file("/sys/fs/cgroup/memory/memory.limit_in_bytes")
@@ -298,6 +311,7 @@ def _deployment_id() -> str:
         return dep
     try:
         from config import conf
+
         return conf().get("cloud_deployment_id", "") or ""
     except Exception:
         return ""
@@ -360,11 +374,7 @@ def current_agent_run_id() -> Optional[str]:
     """
     from common.runtime_identity import current_identity
 
-    return (
-        current_identity().run_id
-        or (os.environ.get("COW_AGENT_RUN_ID") or "").strip()
-        or None
-    )
+    return current_identity().run_id or (os.environ.get("COW_AGENT_RUN_ID") or "").strip() or None
 
 
 def apply_client_source(headers: dict) -> dict:
@@ -396,6 +406,7 @@ def get_cloud_headers(api_key: str) -> dict:
     }
     try:
         from linkai import LinkAIClient
+
         client_id = LinkAIClient.fetch_client_id()
         if client_id:
             headers["X-Client-Id"] = client_id
@@ -431,10 +442,7 @@ def tail_lines(path, limit, end_offset=None):
             newlines += block.count(b"\n")
             blocks.append(block)
         data = b"".join(reversed(blocks))
-    return [
-        line.decode("utf-8", errors="replace")
-        for line in data.splitlines(keepends=True)[-limit:]
-    ]
+    return [line.decode("utf-8", errors="replace") for line in data.splitlines(keepends=True)[-limit:]]
 
 
 # requests quotes the full URL, query included, in the exceptions it raises.

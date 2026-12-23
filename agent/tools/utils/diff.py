@@ -11,49 +11,49 @@ from typing import Optional, Tuple
 def strip_bom(text: str) -> Tuple[str, str]:
     """
     Remove BOM (Byte Order Mark)
-    
+
     :param text: Original text
     :return: (BOM, text after removing BOM)
     """
-    if text.startswith('\ufeff'):
-        return '\ufeff', text[1:]
-    return '', text
+    if text.startswith("\ufeff"):
+        return "\ufeff", text[1:]
+    return "", text
 
 
 def detect_line_ending(text: str) -> str:
     """
     Detect line ending type
-    
+
     :param text: Text content
     :return: Line ending type ('\r\n', '\r' or '\n')
     """
-    if '\r\n' in text:
-        return '\r\n'
-    if '\r' in text and '\n' not in text:
-        return '\r'
-    return '\n'
+    if "\r\n" in text:
+        return "\r\n"
+    if "\r" in text and "\n" not in text:
+        return "\r"
+    return "\n"
 
 
 def normalize_to_lf(text: str) -> str:
     """
     Normalize all line endings to LF (\n)
-    
+
     :param text: Original text
     :return: Normalized text
     """
-    return text.replace('\r\n', '\n').replace('\r', '\n')
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def restore_line_endings(text: str, original_ending: str) -> str:
     """
     Restore original line endings
-    
+
     :param text: LF normalized text
     :param original_ending: Original line ending
     :return: Text with restored line endings
     """
-    if original_ending in ('\r\n', '\r'):
-        return text.replace('\n', original_ending)
+    if original_ending in ("\r\n", "\r"):
+        return text.replace("\n", original_ending)
     return text
 
 
@@ -61,16 +61,16 @@ def normalize_for_fuzzy_match(text: str) -> str:
     """
     Normalize text for fuzzy matching
     Remove excess whitespace but preserve basic structure
-    
+
     :param text: Original text
     :return: Normalized text
     """
     # Compress multiple spaces to one
-    text = re.sub(r'[ \t]+', ' ', text)
+    text = re.sub(r"[ \t]+", " ", text)
     # Remove trailing spaces
-    text = re.sub(r' +\n', '\n', text)
+    text = re.sub(r" +\n", "\n", text)
     # Remove leading spaces (but preserve indentation structure, only remove excess)
-    lines = text.split('\n')
+    lines = text.split("\n")
     normalized_lines = []
     for line in lines:
         # Preserve indentation but normalize to multiples of single spaces
@@ -78,18 +78,24 @@ def normalize_for_fuzzy_match(text: str) -> str:
         if stripped:
             indent_count = len(line) - len(stripped)
             # Normalize indentation (convert tabs to spaces)
-            normalized_indent = ' ' * indent_count
+            normalized_indent = " " * indent_count
             normalized_lines.append(normalized_indent + stripped)
         else:
-            normalized_lines.append('')
-    return '\n'.join(normalized_lines)
+            normalized_lines.append("")
+    return "\n".join(normalized_lines)
 
 
 class FuzzyMatchResult:
     """Fuzzy match result"""
 
-    def __init__(self, found: bool, index: int = -1, match_length: int = 0,
-                 content_for_replacement: str = "", exact: bool = False):
+    def __init__(
+        self,
+        found: bool,
+        index: int = -1,
+        match_length: int = 0,
+        content_for_replacement: str = "",
+        exact: bool = False,
+    ):
         self.found = found
         self.index = index
         self.match_length = match_length
@@ -108,29 +114,29 @@ def _build_fuzzy_pattern(old_text: str) -> Optional[str]:
     match (:func:`fuzzy_find_text`) and *counting* occurrences
     (:func:`count_matches`) always use the exact same rules.
     """
-    stripped = old_text.strip('\n')
+    stripped = old_text.strip("\n")
     if not stripped.strip():
         return None
 
-    source_lines = stripped.split('\n')
+    source_lines = stripped.split("\n")
     line_patterns = []
     for i, line in enumerate(source_lines):
         tokens = line.split()
         if not tokens:
-            line_patterns.append(r'[ \t]*')
+            line_patterns.append(r"[ \t]*")
             continue
         # Tolerate any run of blanks between tokens.
-        core = r'[ \t]+'.join(re.escape(tok) for tok in tokens)
+        core = r"[ \t]+".join(re.escape(tok) for tok in tokens)
         # First-line leading whitespace is folded into the match only when
         # old_text itself was indented here; otherwise it stays OUTSIDE the
         # match so a no-indent old_text preserves (does not swallow and drop)
         # the file's existing indentation -- mirroring an exact substring
         # match. Inner lines always tolerate indentation: it sits inside the
         # matched region and is re-supplied by new_text.
-        if i > 0 or line[:1] in (' ', '\t'):
-            core = r'[ \t]*' + core
-        line_patterns.append(core + r'[ \t]*')
-    return '\n'.join(line_patterns)
+        if i > 0 or line[:1] in (" ", "\t"):
+            core = r"[ \t]*" + core
+        line_patterns.append(core + r"[ \t]*")
+    return "\n".join(line_patterns)
 
 
 def find_match_spans(content: str, old_text: str) -> Tuple[list, bool]:
@@ -208,13 +214,13 @@ def trim_outer_newlines(old_text: str, new_text: str, content: str, start: int, 
     the match starts or ends partway through a line, because the file has no
     newline there to stand in for ``new_text``'s.
     """
-    old_lead = len(old_text) - len(old_text.lstrip('\n'))
-    old_trail = len(old_text) - len(old_text.rstrip('\n'))
-    new_lead = len(new_text) - len(new_text.lstrip('\n'))
-    new_trail = len(new_text) - len(new_text.rstrip('\n'))
-    lead = min(old_lead, new_lead) if content[start - 1:start] in ('', '\n') else 0
-    trail = min(old_trail, new_trail) if content[end:end + 1] in ('', '\n') else 0
-    return new_text[lead:max(lead, len(new_text) - trail)]
+    old_lead = len(old_text) - len(old_text.lstrip("\n"))
+    old_trail = len(old_text) - len(old_text.rstrip("\n"))
+    new_lead = len(new_text) - len(new_text.lstrip("\n"))
+    new_trail = len(new_text) - len(new_text.rstrip("\n"))
+    lead = min(old_lead, new_lead) if content[start - 1 : start] in ("", "\n") else 0
+    trail = min(old_trail, new_trail) if content[end : end + 1] in ("", "\n") else 0
+    return new_text[lead : max(lead, len(new_text) - trail)]
 
 
 def reindent_replacement(matched_text: str, old_text: str, new_text: str) -> str:
@@ -231,29 +237,29 @@ def reindent_replacement(matched_text: str, old_text: str, new_text: str) -> str
     line so the block's internal structure is preserved.
     """
     # Match the outer-newline trimming performed by _build_fuzzy_pattern.
-    old_first = old_text.strip('\n').split('\n', 1)[0]
-    old_indent = old_first[:len(old_first) - len(old_first.lstrip())]
+    old_first = old_text.strip("\n").split("\n", 1)[0]
+    old_indent = old_first[: len(old_first) - len(old_first.lstrip())]
     if not old_indent:
         # An unindented old_text never swallows the file's indentation, so
         # there is nothing to restore.
         return new_text
 
-    file_first = matched_text.split('\n', 1)[0]
-    file_indent = file_first[:len(file_first) - len(file_first.lstrip())]
+    file_first = matched_text.split("\n", 1)[0]
+    file_indent = file_first[: len(file_first) - len(file_first.lstrip())]
     if file_indent == old_indent:
         return new_text
 
     out = []
-    for line in new_text.split('\n'):
+    for line in new_text.split("\n"):
         if line.strip() and line.startswith(old_indent):
-            out.append(file_indent + line[len(old_indent):])
+            out.append(file_indent + line[len(old_indent) :])
         else:
             out.append(line)
-    return '\n'.join(out)
+    return "\n".join(out)
 
 
 # A `12|` gutter, as emitted by the read tool.
-_LINE_NUMBER_PREFIX_RE = re.compile(r'^[ \t]*\d+\|')
+_LINE_NUMBER_PREFIX_RE = re.compile(r"^[ \t]*\d+\|")
 
 
 def looks_like_line_numbered_block(text: str) -> bool:
@@ -277,7 +283,7 @@ def looks_like_line_numbered_block(text: str) -> bool:
 
     numbered = []
     for line in lines:
-        prefix, sep, _rest = line.lstrip().partition('|')
+        prefix, sep, _rest = line.lstrip().partition("|")
         if sep and prefix.isdigit():
             numbered.append(int(prefix))
 
@@ -294,50 +300,38 @@ def strip_line_number_prefixes(text: str) -> Optional[str]:
     only use this as a fallback after normal matching failed - that way content
     which genuinely contains ``12|`` is never corrupted.
     """
-    lines = text.split('\n')
+    lines = text.split("\n")
     numbered = [line for line in lines if line.strip()]
-    if not numbered or not all(_LINE_NUMBER_PREFIX_RE.match(l) for l in numbered):
+    if not numbered or not all(_LINE_NUMBER_PREFIX_RE.match(line) for line in numbered):
         return None
-    stripped = '\n'.join(
-        _LINE_NUMBER_PREFIX_RE.sub('', line, count=1) if line.strip() else line
-        for line in lines
-    )
+    stripped = "\n".join(_LINE_NUMBER_PREFIX_RE.sub("", line, count=1) if line.strip() else line for line in lines)
     return stripped if stripped != text else None
 
 
 def generate_diff_string(old_content: str, new_content: str) -> dict:
     """
     Generate unified diff string
-    
+
     :param old_content: Old content
     :param new_content: New content
     :return: Dictionary containing diff and first changed line number
     """
-    old_lines = old_content.split('\n')
-    new_lines = new_content.split('\n')
-    
+    old_lines = old_content.split("\n")
+    new_lines = new_content.split("\n")
+
     # Generate unified diff
-    diff_lines = list(difflib.unified_diff(
-        old_lines,
-        new_lines,
-        lineterm='',
-        fromfile='original',
-        tofile='modified'
-    ))
-    
+    diff_lines = list(difflib.unified_diff(old_lines, new_lines, lineterm="", fromfile="original", tofile="modified"))
+
     # Find first changed line number
     first_changed_line = None
     for line in diff_lines:
-        if line.startswith('@@'):
+        if line.startswith("@@"):
             # Parse @@ -1,3 +1,3 @@ format
-            match = re.search(r'@@ -\d+,?\d* \+(\d+)', line)
+            match = re.search(r"@@ -\d+,?\d* \+(\d+)", line)
             if match:
                 first_changed_line = int(match.group(1))
                 break
-    
-    diff_string = '\n'.join(diff_lines)
-    
-    return {
-        'diff': diff_string,
-        'first_changed_line': first_changed_line
-    }
+
+    diff_string = "\n".join(diff_lines)
+
+    return {"diff": diff_string, "first_changed_line": first_changed_line}

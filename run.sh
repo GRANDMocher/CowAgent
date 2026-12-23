@@ -420,7 +420,7 @@ clone_project() {
 
     if ! command -v git &> /dev/null; then
         echo -e "${YELLOW}⚠️  Git not available. Trying wget/curl...${NC}"
-        local zip_url="https://gitee.com/zhayujie/CowAgent/repository/archive/master.zip"
+        local zip_url="https://github.com/GRANDMocher/CowAgent/archive/refs/heads/master.zip"
         if command -v wget &> /dev/null; then
             wget "$zip_url" -O CowAgent.zip
         elif command -v curl &> /dev/null; then
@@ -449,34 +449,9 @@ clone_project() {
         [ -n "$_extracted" ] && [ -d "$_extracted" ] && mv "$_extracted" CowAgent
         rm -f CowAgent.zip
     else
-        local clone_ok=false
-        # Detect and temporarily disable invalid git proxy settings
-        local _git_proxy_unset=false
-        local _http_proxy=$(git config --global http.proxy 2>/dev/null)
-        local _https_proxy=$(git config --global https.proxy 2>/dev/null)
-        if [ -n "$_http_proxy" ] && ! curl -s --connect-timeout 3 --max-time 5 --proxy "$_http_proxy" https://github.com > /dev/null 2>&1; then
-            echo -e "${YELLOW}⚠️  Invalid git proxy detected: $_http_proxy, temporarily disabling...${NC}"
-            git config --global --unset http.proxy
-            [ -n "$_https_proxy" ] && git config --global --unset https.proxy
-            _git_proxy_unset=true
-        fi
-        # Test GitHub connectivity before attempting clone
-        if curl -sI --connect-timeout 5 --max-time 10 https://github.com > /dev/null 2>&1; then
-            echo -e "${YELLOW}🌐 GitHub is reachable, cloning from GitHub...${NC}"
-            _timeout 60 git clone --depth 10 --progress https://github.com/zhayujie/CowAgent.git && clone_ok=true
-        fi
-        if [ "$clone_ok" = false ]; then
-            echo -e "${YELLOW}⚠️  GitHub clone failed or timed out, switching to Gitee mirror...${NC}"
-            _timeout 30 git clone --depth 10 --progress https://gitee.com/zhayujie/CowAgent.git && clone_ok=true
-        fi
-        if [ "$clone_ok" = false ]; then
-            echo -e "${RED}❌ Project clone failed. Please check network connection.${NC}"
-            if git config --global http.proxy &> /dev/null || git config --global https.proxy &> /dev/null || [ -n "$http_proxy" ] || [ -n "$https_proxy" ] || [ -n "$HTTP_PROXY" ] || [ -n "$HTTPS_PROXY" ]; then
-                echo -e "${YELLOW}💡 Detected proxy settings. If proxy is misconfigured, try removing it with:${NC}"
-                echo -e "${YELLOW}   git config --global --unset http.proxy${NC}"
-                echo -e "${YELLOW}   git config --global --unset https.proxy${NC}"
-                echo -e "${YELLOW}   unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY${NC}"
-            fi
+        # Respect the user's Git proxy and never change global Git settings.
+        if ! _timeout 60 git clone --depth 10 --progress https://github.com/GRANDMocher/CowAgent.git; then
+            echo -e "${RED}❌ Project clone failed. Please check the network and Git proxy settings.${NC}"
             exit 1
         fi
     fi
@@ -1268,20 +1243,11 @@ cmd_update() {
     cd "${BASE_DIR}"
     
     # Pull latest code first (service still running)
-    local pull_ok=false
-    if [ -d .git ]; then
+    if [ -e .git ]; then
         echo -e "${GREEN}🔄 $(t "正在拉取最新代码" "Pulling latest code")...${NC}"
-        if git pull; then
-            pull_ok=true
-        else
-            echo -e "${YELLOW}⚠️  $(t "git pull 失败，尝试 Gitee 镜像" "git pull failed, trying Gitee mirror")...${NC}"
-            git remote set-url origin https://gitee.com/zhayujie/CowAgent.git
-            if git pull; then
-                pull_ok=true
-            else
-                echo -e "${RED}❌ $(t "拉取代码失败，更新已中止" "Failed to pull code. Update aborted").${NC}"
-                exit 1
-            fi
+        if ! git pull; then
+            echo -e "${RED}❌ $(t "拉取代码失败，更新已中止" "Failed to pull code. Update aborted").${NC}"
+            exit 1
         fi
     else
         echo -e "${YELLOW}⚠️  $(t "非 git 仓库，跳过代码更新" "Not a git repository, skipping code update")${NC}"

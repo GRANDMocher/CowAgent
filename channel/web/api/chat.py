@@ -46,7 +46,7 @@ class ToolConfirmHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
         except (TypeError, ValueError):
@@ -64,7 +64,7 @@ class ToolConfirmHandler:
 class StreamHandler:
     def GET(self):
         _require_auth()
-        params = web.input(request_id='', after_seq='')
+        params = web.input(request_id="", after_seq="")
         request_id = params.request_id
         if not request_id:
             raise web.badrequest()
@@ -74,11 +74,11 @@ class StreamHandler:
         # standard Last-Event-ID request header.
         after_seq = _parse_sse_cursor(
             params.after_seq,
-            web.ctx.env.get('HTTP_LAST_EVENT_ID', '0'),
+            web.ctx.env.get("HTTP_LAST_EVENT_ID", "0"),
         )
 
-        web.header('Content-Type', 'text/event-stream; charset=utf-8')
-        web.header('Cache-Control', 'no-cache')
-        web.header('X-Accel-Buffering', 'no')
+        web.header("Content-Type", "text/event-stream; charset=utf-8")
+        web.header("Cache-Control", "no-cache")
+        web.header("X-Accel-Buffering", "no")
 
         return WebChannel().stream_response(request_id, after_seq)

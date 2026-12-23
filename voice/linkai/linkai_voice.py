@@ -1,5 +1,6 @@
 """LinkAI voice: Whisper ASR + multi-vendor TTS (OpenAI / Doubao / Baidu)
 proxied via https://docs.link-ai.tech/platform/api/voice-speech."""
+
 import datetime
 import os
 import random
@@ -98,13 +99,16 @@ class LinkAIVoice(Voice):
                 logger.error(f"[LinkVoice] textToVoice error, status_code={res.status_code}, msg={msg}")
                 res.close()
                 return Reply(ReplyType.ERROR, "抱歉，语音合成失败")
-            tmp_file_name = TmpDir().path() + datetime.datetime.now().strftime('%Y%m%d%H%M%S') + str(random.randint(0, 1000)) + ".mp3"
+            tmp_file_name = (
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + ".mp3"
+            )
             try:
                 save_response(res, tmp_file_name, MAX_FILE_BYTES)
             except MediaTooLargeError:
-                logger.error(
-                    f"[LinkVoice] textToVoice audio too large: over {MAX_FILE_BYTES} bytes"
-                )
+                logger.error(f"[LinkVoice] textToVoice audio too large: over {MAX_FILE_BYTES} bytes")
                 return Reply(ReplyType.ERROR, "抱歉，语音合成失败")
             logger.info(f"[LinkVoice] textToVoice success, input={text}, voice_id={data.get('voice')}")
             return Reply(ReplyType.VOICE, tmp_file_name)

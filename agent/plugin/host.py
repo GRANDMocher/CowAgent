@@ -74,20 +74,39 @@ class PluginRecord:
 
 def _state_file() -> Path:
     from common.state_dir import system_dir
+
     return system_dir() / "plugins.json"
 
 
 def user_plugins_dir() -> Path:
     from common.state_dir import system_dir
+
     return system_dir() / "plugins"
 
 
 # Answered by the bundled command plugin; used until that module is loaded.
-_BUILTIN_COMMANDS = frozenset({
-    "help", "version", "status", "logs", "start", "stop", "restart", "cancel",
-    "skill", "context", "config", "tasks", "knowledge", "memory", "compact",
-    "clear", "install-browser", "steer",
-})
+_BUILTIN_COMMANDS = frozenset(
+    {
+        "help",
+        "version",
+        "status",
+        "logs",
+        "start",
+        "stop",
+        "restart",
+        "cancel",
+        "skill",
+        "context",
+        "config",
+        "tasks",
+        "knowledge",
+        "memory",
+        "compact",
+        "clear",
+        "install-browser",
+        "steer",
+    }
+)
 
 
 def _reserved_commands() -> frozenset:
@@ -103,8 +122,9 @@ def _reserved_commands() -> frozenset:
 
 
 class PluginHost:
-    def __init__(self, builtin_dir: Optional[Path] = None, user_dir: Optional[Path] = None,
-                 state_file: Optional[Path] = None):
+    def __init__(
+        self, builtin_dir: Optional[Path] = None, user_dir: Optional[Path] = None, state_file: Optional[Path] = None
+    ):
         self._builtin_dir = builtin_dir
         self._user_dir = user_dir
         self._state_path = state_file
@@ -149,6 +169,7 @@ class PluginHost:
             data = self._read_state()
             mutate(data["plugins"])
             from common.atomic_write import write_text_atomic
+
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(self.state_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
@@ -227,7 +248,9 @@ class PluginHost:
         # each other relatively.
         if init_file.is_file():
             pkg_spec = importlib.util.spec_from_file_location(
-                pkg_name, init_file, submodule_search_locations=[str(rec.dir)],
+                pkg_name,
+                init_file,
+                submodule_search_locations=[str(rec.dir)],
             )
             package = importlib.util.module_from_spec(pkg_spec)
             sys.modules[pkg_name] = package
@@ -269,9 +292,7 @@ class PluginHost:
             if plugin_id in self._scopes:
                 self._revoke(plugin_id)
 
-            ctx = PluginContext(
-                rec.manifest, rec.dir, self.user_dir / ".data" / plugin_id, self._config_for(rec)
-            )
+            ctx = PluginContext(rec.manifest, rec.dir, self.user_dir / ".data" / plugin_id, self._config_for(rec))
             try:
                 module = self._import(rec)
                 apply = getattr(module, "apply", None)
@@ -326,6 +347,7 @@ class PluginHost:
         self._rebuild()
         if scope.engines:
             from agent.external import spec
+
             spec.clear_cache()
 
     def _run_unload(self, plugin_id: str, scope: Scope):
@@ -339,6 +361,7 @@ class PluginHost:
         builtin_tools = set()
         try:
             from agent.tools import ToolManager
+
             builtin_tools = set(ToolManager().tool_classes)
         except Exception:
             pass
@@ -346,6 +369,7 @@ class PluginHost:
             # Names the permission policy trusts by name, e.g. memory tools
             # that are not in the tool registry.
             from agent.permission.policy import _KNOWN_TOOLS
+
             builtin_tools |= set(_KNOWN_TOOLS)
         except Exception:
             pass
@@ -370,6 +394,7 @@ class PluginHost:
             raise PluginError(f"tool {sorted(clash)} is a built-in tool")
         from agent.external.spec import PRESETS
         from agent.subagent.templates import BUILTIN_TEMPLATES
+
         clash = set(scope.subagents) & {t.name for t in BUILTIN_TEMPLATES}
         if clash:
             raise PluginError(f"sub agent {sorted(clash)} is a built-in type")
@@ -423,11 +448,13 @@ class PluginHost:
         """Let long-lived consumers pick up MCP servers and engines that came or went."""
         if scope.engines:
             from agent.external import spec
+
             spec.clear_cache()
         if not scope.mcp_servers:
             return
         try:
             from agent.tools import ToolManager
+
             for tm in ToolManager.instances():
                 tm.refresh_mcp_if_changed()
         except Exception as e:
@@ -464,7 +491,9 @@ class PluginHost:
             elif source.startswith(("http://", "https://", "git@")) or source.endswith(".git"):
                 proc = subprocess.run(
                     ["git", "clone", "--depth", "1", source, str(staging)],
-                    capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
+                    capture_output=True,
+                    text=True,
+                    timeout=INSTALL_TIMEOUT,
                 )
                 if proc.returncode != 0:
                     return False, f"git clone failed: {(proc.stderr or proc.stdout).strip()[-300:]}"
@@ -553,8 +582,9 @@ class PluginHost:
                 reason=f"switched off after {rec.failures} consecutive failures, last: {reason}",
             )
 
-    def run_hooks(self, event: str, fields: dict, mutable: Tuple[str, ...] = (),
-                  channel_type: Optional[str] = None) -> dict:
+    def run_hooks(
+        self, event: str, fields: dict, mutable: Tuple[str, ...] = (), channel_type: Optional[str] = None
+    ) -> dict:
         """Run every hook on ``event``. Modify hooks run in order, each on its
         own copy of the fields; observe hooks get a snapshot in the background."""
         for hook in self.hooks.get(event, ()):
@@ -590,27 +620,29 @@ class PluginHost:
         rows = []
         for plugin_id, rec in sorted(self.records.items()):
             scope = self._scopes.get(plugin_id) or Scope()
-            rows.append({
-                "id": plugin_id,
-                "name": rec.manifest.title,
-                "version": rec.manifest.version,
-                "description": rec.manifest.description,
-                "builtin": rec.builtin,
-                "enabled": rec.enabled,
-                "error": rec.error,
-                "permissions": list(rec.manifest.permissions),
-                "provides": {
-                    "tools": sorted(scope.tools),
-                    "commands": sorted(scope.commands),
-                    "hooks": sorted({h.event for h in scope.hooks}),
-                    "skills": len(scope.skill_dirs),
-                    "mcp": [s.get("name") for s in scope.mcp_servers],
-                    "channels": sorted(scope.channels),
-                    "providers": sorted(scope.providers),
-                    "agents": sorted({*scope.subagents, *scope.engines}),
-                    "devices": sorted(scope.devices),
-                },
-            })
+            rows.append(
+                {
+                    "id": plugin_id,
+                    "name": rec.manifest.title,
+                    "version": rec.manifest.version,
+                    "description": rec.manifest.description,
+                    "builtin": rec.builtin,
+                    "enabled": rec.enabled,
+                    "error": rec.error,
+                    "permissions": list(rec.manifest.permissions),
+                    "provides": {
+                        "tools": sorted(scope.tools),
+                        "commands": sorted(scope.commands),
+                        "hooks": sorted({h.event for h in scope.hooks}),
+                        "skills": len(scope.skill_dirs),
+                        "mcp": [s.get("name") for s in scope.mcp_servers],
+                        "channels": sorted(scope.channels),
+                        "providers": sorted(scope.providers),
+                        "agents": sorted({*scope.subagents, *scope.engines}),
+                        "devices": sorted(scope.devices),
+                    },
+                }
+            )
         return rows
 
 

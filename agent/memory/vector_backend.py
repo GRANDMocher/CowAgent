@@ -77,10 +77,7 @@ class SQLiteVectorBackend(VectorBackend):
     def upsert(self, records: Sequence[VectorRecord]) -> None:
         self.connection.executemany(
             "UPDATE chunks SET embedding = ? WHERE id = ?",
-            [
-                (self._encode_embedding(record.embedding), record.id)
-                for record in records
-            ],
+            [(self._encode_embedding(record.embedding), record.id) for record in records],
         )
 
     def delete(
@@ -139,8 +136,7 @@ class SQLiteVectorBackend(VectorBackend):
                 from common.log import logger
 
                 logger.warning(
-                    "[SQLiteVectorBackend] Skipping chunk %s: "
-                    "embedding dim %d != query dim %d",
+                    "[SQLiteVectorBackend] Skipping chunk %s: embedding dim %d != query dim %d",
                     row["id"],
                     len(vector),
                     expected_dim,
@@ -157,11 +153,7 @@ class SQLiteVectorBackend(VectorBackend):
             count = min(limit, len(valid_rows))
             top_indices = np.argpartition(scores, -count)[-count:]
             top_indices = top_indices[np.argsort(scores[top_indices])[::-1]]
-            return [
-                self._match(valid_rows[index], float(scores[index]))
-                for index in top_indices
-                if scores[index] > 0
-            ]
+            return [self._match(valid_rows[index], float(scores[index])) for index in top_indices if scores[index] > 0]
 
         query_norm = math.sqrt(sum(value * value for value in query_embedding)) or 1e-10
         scored = []
@@ -194,9 +186,7 @@ class SQLiteVectorBackend(VectorBackend):
             if not scopes:
                 clauses.append("0")
             else:
-                clauses.append(
-                    "scope IN ({})".format(",".join("?" for _ in scopes))
-                )
+                clauses.append("scope IN ({})".format(",".join("?" for _ in scopes)))
                 params.extend(scopes)
 
         user_id = metadata_filter.get("user_id")
@@ -205,9 +195,7 @@ class SQLiteVectorBackend(VectorBackend):
             params.append(user_id)
 
         for key, value in metadata_filter.items():
-            if key == "scopes" or (
-                key == "user_id" and shared_visible_to_user
-            ) or value is None:
+            if key == "scopes" or (key == "user_id" and shared_visible_to_user) or value is None:
                 continue
             if key not in cls._FILTER_COLUMNS:
                 raise ValueError("Unsupported vector metadata filter: {}".format(key))

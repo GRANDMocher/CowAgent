@@ -24,9 +24,7 @@ def detect_index_dim(storage) -> Optional[int]:
     """Return the dim of the first stored embedding, or None if the index
     has no embeddings. Used by /memory status."""
     try:
-        row = storage.conn.execute(
-            "SELECT embedding FROM chunks WHERE embedding IS NOT NULL LIMIT 1"
-        ).fetchone()
+        row = storage.conn.execute("SELECT embedding FROM chunks WHERE embedding IS NOT NULL LIMIT 1").fetchone()
     except Exception:
         return None
     if not row or not row["embedding"]:

@@ -34,11 +34,22 @@ from cli import __version__
 # "start" / "stop" / "restart" refer to daemon lifecycle on the host shell;
 # in chat, "/cancel" aborts the in-flight agent run instead.
 KNOWN_COMMANDS = {
-    "help", "version", "status", "logs",
-    "start", "stop", "restart",
+    "help",
+    "version",
+    "status",
+    "logs",
+    "start",
+    "stop",
+    "restart",
     "cancel",
-    "skill", "context", "config", "tasks",
-    "knowledge", "memory", "compact", "clear",
+    "skill",
+    "context",
+    "config",
+    "tasks",
+    "knowledge",
+    "memory",
+    "compact",
+    "clear",
     "install-browser",
 }
 
@@ -56,14 +67,14 @@ CHAT_ONLY_COMMANDS = set()  # context is allowed in both, but behaves differentl
 #   - "s"  would otherwise be an ambiguous prefix (skill/start/status/stop)
 # Users may override / extend these via config.json "command_aliases".
 DEFAULT_ALIASES = {
-    "c":   "cancel",
-    "cc":  "clear",
-    "cp":  "compact",
+    "c": "cancel",
+    "cc": "clear",
+    "cp": "compact",
     "ctx": "context",
-    "h":   "help",
-    "s":   "status",
+    "h": "help",
+    "s": "status",
     "cfg": "config",
-    "k":   "knowledge",
+    "k": "knowledge",
 }
 
 
@@ -93,7 +104,6 @@ def _forget_install(key) -> None:
     desire_priority=1000,
 )
 class CowCliPlugin(Plugin):
-
     def __init__(self):
         super().__init__()
         self.handlers[Event.ON_HANDLE_CONTEXT] = self.on_handle_context
@@ -430,7 +440,7 @@ class CowCliPlugin(Plugin):
         # The `cow` prefix is named after the default product; a renamed build
         # keeps the slash form only in its help.
         if os.environ.get("COW_APP_NAME"):
-            lines = [l for l in lines if "cow <command>" not in l]
+            lines = [line for line in lines if "cow <command>" not in line]
         return "\n".join(lines).rstrip()
 
     def _cmd_version(self, args: str, e_context, **_) -> str:
@@ -492,14 +502,16 @@ class CowCliPlugin(Plugin):
             enabled = task.get("enabled", True)
             # One line per task: chat clients that render Markdown run an
             # indented continuation line into the one above.
-            lines.append("{}. {} {} · {} · {} · ID {}".format(
-                index,
-                "✅" if enabled else "⏸️",
-                task.get("name") or _t("未命名任务", "Unnamed task"),
-                schedule_text(task.get("schedule")),
-                _t("下次 {}", "next {}").format(next_run_text(task)) if enabled else _t("已暂停", "paused"),
-                task.get("id") or "-",
-            ))
+            lines.append(
+                "{}. {} {} · {} · {} · ID {}".format(
+                    index,
+                    "✅" if enabled else "⏸️",
+                    task.get("name") or _t("未命名任务", "Unnamed task"),
+                    schedule_text(task.get("schedule")),
+                    _t("下次 {}", "next {}").format(next_run_text(task)) if enabled else _t("已暂停", "paused"),
+                    task.get("id") or "-",
+                )
+            )
 
         hidden = len(tasks) - 20
         if hidden > 0:
@@ -536,15 +548,10 @@ class CowCliPlugin(Plugin):
         # was registered with.
         if cancelled == 0 and target_session:
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
-            agent_id = (
-                agent_bridge.route_context(e_context["context"])
-                if e_context is not None
-                else None
-            )
-            cancelled = registry.cancel_session(
-                agent_bridge.scoped_session_key(target_session, agent_id)
-            )
+            agent_id = agent_bridge.route_context(e_context["context"]) if e_context is not None else None
+            cancelled = registry.cancel_session(agent_bridge.scoped_session_key(target_session, agent_id))
 
         if cancelled <= 0:
             return _t("当前没有可中止的任务。", "Nothing to cancel.")
@@ -575,6 +582,7 @@ class CowCliPlugin(Plugin):
         lines.append(_t(f"  模式: {mode}", f"  Mode: {mode}"))
 
         from common import i18n
+
         lang_label = "中文" if i18n.get_language() == "zh" else "English"
         lines.append(_t(f"  语言: {lang_label}", f"  Language: {lang_label}"))
 
@@ -588,16 +596,15 @@ class CowCliPlugin(Plugin):
 
             if agent.skill_manager:
                 total = len(agent.skill_manager.skills)
-                enabled = sum(
-                    1 for v in agent.skill_manager.skills_config.values()
-                    if v.get("enabled", True)
-                )
+                enabled = sum(1 for v in agent.skill_manager.skills_config.values() if v.get("enabled", True))
                 lines.append(_t(f"  已加载技能: {enabled}/{total}", f"  Loaded skills: {enabled}/{total}"))
 
             lines.append(self._mcp_status_line(agent))
         else:
             lines.append("")
-            lines.append(_t("  Agent: 未初始化 (首次对话后自动创建)", "  Agent: not initialized (created on first chat)"))
+            lines.append(
+                _t("  Agent: 未初始化 (首次对话后自动创建)", "  Agent: not initialized (created on first chat)")
+            )
 
         return "\n".join(lines)
 
@@ -659,6 +666,7 @@ class CowCliPlugin(Plugin):
         if data_dir:
             candidates.insert(0, os.path.join(os.path.expanduser(data_dir), "run.log"))
         import glob as glob_mod
+
         candidates.extend(sorted(glob_mod.glob(os.path.join(project_root, "logs", "*.log")), reverse=True))
         for f in candidates:
             if os.path.isfile(f) and os.path.getsize(f) > 0:
@@ -796,6 +804,7 @@ class CowCliPlugin(Plugin):
 
     def _config_show_all(self) -> str:
         from config import conf
+
         cfg = conf()
         lines = [_t("⚙️ 当前配置", "⚙️ Current Config"), ""]
         for key in sorted(self._CONFIG_READABLE):
@@ -809,6 +818,7 @@ class CowCliPlugin(Plugin):
 
     def _config_get(self, key: str) -> str:
         from config import conf
+
         if key not in self._CONFIG_READABLE:
             available = ", ".join(sorted(self._CONFIG_READABLE))
             return _t(
@@ -848,9 +858,12 @@ class CowCliPlugin(Plugin):
 
         if key == "model" and old_bot_type:
             from common import const
+
             # Aggregators and custom providers keep the model id they are given;
             # re-inferring would switch them onto a wrong key.
-            keep_bot = old_bot_type in (const.CUSTOM, const.COWAGENT, const.LINKAI) or old_bot_type.startswith("custom:")
+            keep_bot = old_bot_type in (const.CUSTOM, const.COWAGENT, const.LINKAI) or old_bot_type.startswith(
+                "custom:"
+            )
             if not keep_bot:
                 resolved = self._resolve_bot_type_for_model(str(new_val))
                 if resolved:
@@ -860,6 +873,7 @@ class CowCliPlugin(Plugin):
         # __file__-relative — the latter lives inside the read-only .app bundle
         # when frozen and writing there breaks the macOS code-signature seal.
         from config import get_data_root
+
         config_path = os.path.join(get_data_root(), "config.json")
         try:
             with open(config_path, "r", encoding="utf-8-sig") as f:
@@ -893,13 +907,16 @@ class CowCliPlugin(Plugin):
         if key in ("agent_max_context_tokens", "agent_max_steps"):
             try:
                 from bridge.bridge import Bridge
+
                 agent_bridge = Bridge().get_agent_bridge()
                 if agent_bridge is not None:
                     agent_bridge.apply_runtime_limits()
             except Exception as e:
                 logger.warning(f"[CowCli] apply runtime limits failed: {e}")
 
-        result = _t(f"✅ 配置已更新\n\n  {key}: {old_val} → {new_val}", f"✅ Config updated\n\n  {key}: {old_val} → {new_val}")
+        result = _t(
+            f"✅ 配置已更新\n\n  {key}: {old_val} → {new_val}", f"✅ Config updated\n\n  {key}: {old_val} → {new_val}"
+        )
         if "bot_type" in updates and updates["bot_type"] != old_bot_type:
             result += f"\n  bot_type: {old_bot_type} → {updates['bot_type']}"
         return result
@@ -908,22 +925,30 @@ class CowCliPlugin(Plugin):
     def _resolve_bot_type_for_model(model_name: str) -> str:
         """Resolve bot_type from model name, matching AgentBridge mapping."""
         from common import const
+
         _EXACT = {
-            "wenxin": const.BAIDU, "wenxin-4": const.BAIDU,
-            "xunfei": const.XUNFEI, const.QWEN: const.QWEN_DASHSCOPE,
+            "wenxin": const.BAIDU,
+            "wenxin-4": const.BAIDU,
+            "xunfei": const.XUNFEI,
+            const.QWEN: const.QWEN_DASHSCOPE,
             const.QIANFAN: const.QIANFAN,
             const.MODELSCOPE: const.MODELSCOPE,
             const.MOONSHOT: const.MOONSHOT,
-            "moonshot-v1-8k": const.MOONSHOT, "moonshot-v1-32k": const.MOONSHOT,
+            "moonshot-v1-8k": const.MOONSHOT,
+            "moonshot-v1-32k": const.MOONSHOT,
             "moonshot-v1-128k": const.MOONSHOT,
         }
         _PREFIX = [
-            ("qwen", const.QWEN_DASHSCOPE), ("qwq", const.QWEN_DASHSCOPE),
+            ("qwen", const.QWEN_DASHSCOPE),
+            ("qwq", const.QWEN_DASHSCOPE),
             ("qvq", const.QWEN_DASHSCOPE),
-            ("gemini", const.GEMINI), ("glm", const.ZHIPU_AI),
+            ("gemini", const.GEMINI),
+            ("glm", const.ZHIPU_AI),
             ("claude", const.CLAUDEAPI),
-            ("moonshot", const.MOONSHOT), ("kimi", const.MOONSHOT),
-            ("doubao", const.DOUBAO), ("deepseek", const.DEEPSEEK),
+            ("moonshot", const.MOONSHOT),
+            ("kimi", const.MOONSHOT),
+            ("doubao", const.DOUBAO),
+            ("deepseek", const.DEEPSEEK),
             ("ernie", const.QIANFAN),
         ]
         if not model_name:
@@ -983,8 +1008,7 @@ class CowCliPlugin(Plugin):
         )
         if code != 0:
             return _t(
-                "❌ 安装未成功结束，请查看上方分段提示或服务器日志；"
-                "也可在终端执行 `cow install-browser`。",
+                "❌ 安装未成功结束，请查看上方分段提示或服务器日志；也可在终端执行 `cow install-browser`。",
                 "❌ Installation did not finish successfully. Check the messages above or the server log; "
                 "you can also run `cow install-browser` in a terminal.",
             )
@@ -1045,10 +1069,11 @@ class CowCliPlugin(Plugin):
         """Re-scan skill directories so skills_config.json reflects disk state."""
         try:
             from bridge.bridge import Bridge
+
             bridge = Bridge()
             agent_bridge = bridge.get_agent_bridge()
             for live_id, _session_id, agent in agent_bridge.iter_agent_instances():
-                if not (agent and getattr(agent, 'skill_manager', None)):
+                if not (agent and getattr(agent, "skill_manager", None)):
                     continue
                 if not agent_id or live_id == agent_id:
                     agent.skill_manager.refresh_skills()
@@ -1058,12 +1083,14 @@ class CowCliPlugin(Plugin):
                 # brings the config file in line just the same.
                 from agent.skills.manager import SkillManager
                 from cli.utils import get_skills_dir
+
                 SkillManager(custom_dir=get_skills_dir(agent_id))
         except Exception as e:
             logger.debug(f"[CowCli] skill refresh skipped: {e}")
 
     def _skill_list_local(self, agent_id=None) -> str:
         from cli.utils import load_skills_config, get_skills_dir, get_builtin_skills_dir
+
         self._refresh_skill_manager(agent_id)
         config = load_skills_config(agent_id)
 
@@ -1103,7 +1130,13 @@ class CowCliPlugin(Plugin):
         sorted_entries = sorted(config.values(), key=lambda e: e.get("name", ""))
         enabled_count = sum(1 for e in sorted_entries if e.get("enabled", True))
 
-        lines = [_t(f"📦 已安装的技能 ({enabled_count}/{len(sorted_entries)})", f"📦 Installed Skills ({enabled_count}/{len(sorted_entries)})"), ""]
+        lines = [
+            _t(
+                f"📦 已安装的技能 ({enabled_count}/{len(sorted_entries)})",
+                f"📦 Installed Skills ({enabled_count}/{len(sorted_entries)})",
+            ),
+            "",
+        ]
         for entry in sorted_entries:
             name = entry.get("name", "")
             enabled = entry.get("enabled", True)
@@ -1146,6 +1179,7 @@ class CowCliPlugin(Plugin):
         """
         try:
             from agent.registry import get_agent_registry
+
             profile = get_agent_registry().get(agent_id or None, require_enabled=False)
             return None if profile.skills is None else set(profile.skills)
         except Exception:
@@ -1159,6 +1193,7 @@ class CowCliPlugin(Plugin):
             return None
         try:
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             return agent_bridge.route_context(e_context["context"])
         except Exception:
@@ -1169,6 +1204,7 @@ class CowCliPlugin(Plugin):
     def _skill_list_remote(self, page: int = 1, agent_id=None) -> str:
         import requests
         from cli.utils import custom_skill_hub, load_skills_config, skill_hub
+
         page_size = self._REMOTE_PAGE_SIZE
         hub_api, hub_headers = skill_hub()
         try:
@@ -1209,23 +1245,41 @@ class CowCliPlugin(Plugin):
         lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━")
         lines.append(_t(f"📄 第 {page}/{total_pages} 页", f"📄 Page {page}/{total_pages}"))
         if page < total_pages:
-            lines.append(_t(f"💡 /skill list --remote --page {page + 1}: 下一页", f"💡 /skill list --remote --page {page + 1}: Next page"))
+            lines.append(
+                _t(
+                    f"💡 /skill list --remote --page {page + 1}: 下一页",
+                    f"💡 /skill list --remote --page {page + 1}: Next page",
+                )
+            )
         if page > 1:
-            lines.append(_t(f"💡 /skill list --remote --page {page - 1}: 上一页", f"💡 /skill list --remote --page {page - 1}: Previous page"))
+            lines.append(
+                _t(
+                    f"💡 /skill list --remote --page {page - 1}: 上一页",
+                    f"💡 /skill list --remote --page {page - 1}: Previous page",
+                )
+            )
         lines.append(_t("💡 /skill install <名称>: 安装技能", "💡 /skill install <name>: Install a skill"))
         lines.append(_t("💡 /skill search <关键词>: 搜索技能", "💡 /skill search <keyword>: Search skills"))
         # The hub site is the default product's; a renamed build or another
         # registry leaves it out.
         if not os.environ.get("COW_APP_NAME") and not custom_skill_hub():
-            lines.append(_t("🌐 https://skills.cowagent.ai  在线浏览全部技能", "🌐 https://skills.cowagent.ai  Browse all skills online"))
+            lines.append(
+                _t(
+                    "🌐 https://skills.cowagent.ai  在线浏览全部技能",
+                    "🌐 https://skills.cowagent.ai  Browse all skills online",
+                )
+            )
         return "\n".join(lines)
 
     def _skill_search(self, query: str, agent_id=None) -> str:
         if not query:
-            return _t("请指定搜索关键词: /skill search <关键词>", "Please specify a search keyword: /skill search <keyword>")
+            return _t(
+                "请指定搜索关键词: /skill search <关键词>", "Please specify a search keyword: /skill search <keyword>"
+            )
 
         import requests
         from cli.utils import load_skills_config, skill_hub
+
         hub_api, hub_headers = skill_hub()
         try:
             resp = requests.get(f"{hub_api}/skills/search", params={"q": query}, headers=hub_headers, timeout=10)
@@ -1235,10 +1289,10 @@ class CowCliPlugin(Plugin):
             return _t(f"搜索失败: {e}", f"Search failed: {e}")
 
         if not skills:
-            return _t(f"未找到与「{query}」相关的技能", f"No skills found for \"{query}\"")
+            return _t(f"未找到与「{query}」相关的技能", f'No skills found for "{query}"')
 
         installed = set(load_skills_config(agent_id).keys())
-        lines = [_t(f"🔍 搜索「{query}」({len(skills)} 个结果)", f"🔍 Search \"{query}\" ({len(skills)} results)"), ""]
+        lines = [_t(f"🔍 搜索「{query}」({len(skills)} 个结果)", f'🔍 Search "{query}" ({len(skills)} results)'), ""]
         for s in skills:
             name = s.get("name", "")
             display = s.get("display_name", "") or name
@@ -1260,7 +1314,9 @@ class CowCliPlugin(Plugin):
 
     def _skill_install(self, name: str, agent_id=None) -> str:
         if not name:
-            return _t("请指定要安装的技能: /skill install <名称>", "Please specify a skill to install: /skill install <name>")
+            return _t(
+                "请指定要安装的技能: /skill install <名称>", "Please specify a skill to install: /skill install <name>"
+            )
 
         from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
         from cli.commands.skill import install_skill
@@ -1292,7 +1348,10 @@ class CowCliPlugin(Plugin):
         try:
             result = future.result(timeout=self._INSTALL_TIMEOUT)
         except FuturesTimeout:
-            return _t("安装超时，请稍后重试或检查网络连接", "Install timed out. Please retry later or check your network connection.")
+            return _t(
+                "安装超时，请稍后重试或检查网络连接",
+                "Install timed out. Please retry later or check your network connection.",
+            )
         except Exception as e:
             return _t(f"安装失败: {e}", f"Install failed: {e}")
         finally:
@@ -1302,7 +1361,11 @@ class CowCliPlugin(Plugin):
             return _t(f"安装失败: {result.error}", f"Install failed: {result.error}")
 
         if not result.installed:
-            return "\n".join(result.messages) if result.messages else _t("未找到可安装的技能", "No installable skill found")
+            return (
+                "\n".join(result.messages)
+                if result.messages
+                else _t("未找到可安装的技能", "No installable skill found")
+            )
 
         return self._format_install_result(result, agent_id)
 
@@ -1311,6 +1374,7 @@ class CowCliPlugin(Plugin):
         """Format InstallResult into a chat-friendly message."""
         from cli.commands.skill import _read_skill_description
         from cli.utils import get_skills_dir, load_skills_config
+
         skills_dir = get_skills_dir(agent_id)
         config = load_skills_config(agent_id)
 
@@ -1331,7 +1395,10 @@ class CowCliPlugin(Plugin):
 
     def _skill_uninstall(self, name: str, agent_id=None) -> str:
         if not name:
-            return _t("请指定要卸载的技能: /skill uninstall <名称>", "Please specify a skill to uninstall: /skill uninstall <name>")
+            return _t(
+                "请指定要卸载的技能: /skill uninstall <名称>",
+                "Please specify a skill to uninstall: /skill uninstall <name>",
+            )
 
         import shutil
         import json
@@ -1374,6 +1441,7 @@ class CowCliPlugin(Plugin):
         if shared:
             try:
                 from agent.admin import get_agent_admin_service
+
                 get_agent_admin_service().prune_skill(name)
             except Exception as e:
                 logger.debug(f"[CowCli] skill prune skipped: {e}")
@@ -1427,7 +1495,7 @@ class CowCliPlugin(Plugin):
         if end == -1:
             return {}, content
         fm_text = content[3:end].strip()
-        body = content[end + 4:].lstrip("\n")
+        body = content[end + 4 :].lstrip("\n")
         meta = {}
         for line in fm_text.split("\n"):
             if ":" in line:
@@ -1582,7 +1650,9 @@ class CowCliPlugin(Plugin):
                 return _t(f"⚠️ 无法初始化记忆蒸馏: {e}", f"⚠️ Failed to initialize memory distillation: {e}")
 
         if not flush_mgr.llm_model:
-            return _t("⚠️ 未配置 LLM 模型，无法执行记忆蒸馏", "⚠️ No LLM model configured, cannot run memory distillation")
+            return _t(
+                "⚠️ 未配置 LLM 模型，无法执行记忆蒸馏", "⚠️ No LLM model configured, cannot run memory distillation"
+            )
 
         # SaaS (e_context is None): run synchronously, return full result
         if e_context is None:
@@ -1597,7 +1667,13 @@ class CowCliPlugin(Plugin):
                 if result:
                     self._notify(e_context, self._build_dream_result(is_web))
                 else:
-                    self._notify(e_context, _t("💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理", "💤 Memory distillation skipped — no new memories to process"))
+                    self._notify(
+                        e_context,
+                        _t(
+                            "💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理",
+                            "💤 Memory distillation skipped — no new memories to process",
+                        ),
+                    )
             except Exception as e:
                 logger.warning(f"[CowCli] /memory dream failed: {e}")
                 self._notify(e_context, _t(f"❌ 记忆蒸馏失败: {e}", f"❌ Memory distillation failed: {e}"))
@@ -1614,7 +1690,10 @@ class CowCliPlugin(Plugin):
             result = flush_mgr.deep_dream(lookback_days=days, force=True)
             if result:
                 return self._build_dream_result(is_web=True)
-            return _t("💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理", "💤 Memory distillation skipped — no new memories to process")
+            return _t(
+                "💤 记忆蒸馏跳过 — 没有新的记忆内容需要整理",
+                "💤 Memory distillation skipped — no new memories to process",
+            )
         except Exception as e:
             logger.warning(f"[CowCli] /memory dream sync failed: {e}")
             return _t(f"❌ 记忆蒸馏失败: {e}", f"❌ Memory distillation failed: {e}")
@@ -1654,6 +1733,7 @@ class CowCliPlugin(Plugin):
         # Custom provider model fallback: read from custom_providers entry.
         if not model and provider_key.startswith("custom:"):
             from models.custom_provider import parse_custom_bot_type, get_custom_providers, _find_provider_by_id
+
             _, custom_id = parse_custom_bot_type(provider_key)
             if custom_id:
                 entry = _find_provider_by_id(get_custom_providers(), custom_id)
@@ -1672,13 +1752,18 @@ class CowCliPlugin(Plugin):
 
         lines = [_t("🧠 记忆索引状态", "🧠 Memory Index Status"), ""]
         if not memory_manager:
-            lines.append(_t("  ⚠️ Agent 尚未初始化，先发一条普通消息再试", "  ⚠️ Agent not initialized yet, send a normal message first"))
+            lines.append(
+                _t(
+                    "  ⚠️ Agent 尚未初始化，先发一条普通消息再试",
+                    "  ⚠️ Agent not initialized yet, send a normal message first",
+                )
+            )
             return "\n".join(lines)
 
         stats = memory_manager.storage.get_stats()
         db_path = memory_manager.config.get_db_path()
-        embedded = stats.get('embedded', 0)
-        chunks = stats.get('chunks', 0)
+        embedded = stats.get("embedded", 0)
+        chunks = stats.get("chunks", 0)
         lines.append(f"  索引DB  : {db_path}")
         lines.append(f"  Files   : {stats.get('files', 0)}")
         lines.append(f"  Chunks  : {chunks} (embedded: {embedded})")
@@ -1704,17 +1789,21 @@ class CowCliPlugin(Plugin):
         if explicitly_opted_in and provider_obj is not None:
             if chunks > 0 and embedded < chunks:
                 missing = chunks - embedded
-                warnings.append(_t(
-                    f"  ⚠️ {missing}/{chunks} 个 chunk 没有向量；运行 /memory rebuild-index 后所有记忆才会被向量化检索",
-                    f"  ⚠️ {missing}/{chunks} chunks have no vectors; run /memory rebuild-index to enable vector search for all memories",
-                ))
+                warnings.append(
+                    _t(
+                        f"  ⚠️ {missing}/{chunks} 个 chunk 没有向量；运行 /memory rebuild-index 后所有记忆才会被向量化检索",
+                        f"  ⚠️ {missing}/{chunks} chunks have no vectors; run /memory rebuild-index to enable vector search for all memories",
+                    )
+                )
 
             index_dim = detect_index_dim(memory_manager.storage)
             if index_dim is not None and cfg_dim and index_dim != cfg_dim:
-                warnings.append(_t(
-                    f"  ⚠️ 索引中存量向量为 {index_dim} 维，与当前配置 {cfg_dim} 维不一致；运行 /memory rebuild-index 重建后向量检索才会生效",
-                    f"  ⚠️ Existing vectors are {index_dim}-dim, mismatching the current {cfg_dim}-dim config; run /memory rebuild-index to make vector search work",
-                ))
+                warnings.append(
+                    _t(
+                        f"  ⚠️ 索引中存量向量为 {index_dim} 维，与当前配置 {cfg_dim} 维不一致；运行 /memory rebuild-index 重建后向量检索才会生效",
+                        f"  ⚠️ Existing vectors are {index_dim}-dim, mismatching the current {cfg_dim}-dim config; run /memory rebuild-index to make vector search work",
+                    )
+                )
 
             # Index predates (or doesn't match) the current chunker. Chunked
             # files only re-split when their content hash changes, so a chunker
@@ -1722,11 +1811,14 @@ class CowCliPlugin(Plugin):
             # This is only a hint: rebuild re-embeds everything and is costly,
             # so the user decides.
             from agent.memory.chunker import TextChunker
+
             if detect_chunker_version(memory_manager.storage) != TextChunker.CHUNKER_VERSION:
-                warnings.append(_t(
-                    "  ⚠️ 索引由旧版切分算法生成；建议运行 /memory rebuild-index 重建以与当前算法保持一致（重建成本较高，由你决定）",
-                    "  ⚠️ Index was built by an older chunking strategy; consider running /memory rebuild-index to bring it in line with the current one (a rebuild re-embeds everything, so it's your call)",
-                ))
+                warnings.append(
+                    _t(
+                        "  ⚠️ 索引由旧版切分算法生成；建议运行 /memory rebuild-index 重建以与当前算法保持一致（重建成本较高，由你决定）",
+                        "  ⚠️ Index was built by an older chunking strategy; consider running /memory rebuild-index to bring it in line with the current one (a rebuild re-embeds everything, so it's your call)",
+                    )
+                )
 
         if warnings:
             lines.append("")
@@ -1740,8 +1832,7 @@ class CowCliPlugin(Plugin):
         agent = self._get_agent(session_id)
         if not agent or not agent.memory_manager:
             return _t(
-                "⚠️ Agent 尚未初始化，无法重建索引。\n"
-                "请先发送一条普通消息触发 Agent 启动后再试。",
+                "⚠️ Agent 尚未初始化，无法重建索引。\n请先发送一条普通消息触发 Agent 启动后再试。",
                 "⚠️ Agent not initialized, cannot rebuild the index.\n"
                 "Send a normal message first to start the Agent, then try again.",
             )
@@ -1753,18 +1844,22 @@ class CowCliPlugin(Plugin):
         # conversation_history and other state are untouched.
         try:
             from bridge.agent_initializer import AgentInitializer
-            fresh_provider = AgentInitializer(bridge=None, agent_bridge=None) \
-                ._init_embedding_provider(memory_manager.config, session_id=session_id)
+
+            fresh_provider = AgentInitializer(bridge=None, agent_bridge=None)._init_embedding_provider(
+                memory_manager.config, session_id=session_id
+            )
         except Exception as e:
             logger.exception("[CowCli] /memory rebuild-index: build provider failed")
-            return _t(f"⚠️ 无法根据当前配置构造 embedding provider: {e}", f"⚠️ Failed to build embedding provider from current config: {e}")
+            return _t(
+                f"⚠️ 无法根据当前配置构造 embedding provider: {e}",
+                f"⚠️ Failed to build embedding provider from current config: {e}",
+            )
 
         if fresh_provider is None:
             return _t(
                 "⚠️ 当前没有可用的 embedding provider。\n"
                 "请检查 config.json 中的 embedding 相关配置 (provider / api key)。",
-                "⚠️ No embedding provider available.\n"
-                "Check the embedding settings in config.json (provider / api key).",
+                "⚠️ No embedding provider available.\nCheck the embedding settings in config.json (provider / api key).",
             )
         memory_manager.embedding_provider = fresh_provider
 
@@ -1796,7 +1891,9 @@ class CowCliPlugin(Plugin):
                         ),
                     )
                 else:
-                    self._notify(e_context, _t(f"❌ 索引重建失败: {result.error}", f"❌ Index rebuild failed: {result.error}"))
+                    self._notify(
+                        e_context, _t(f"❌ 索引重建失败: {result.error}", f"❌ Index rebuild failed: {result.error}")
+                    )
             except Exception as e:
                 logger.exception("[CowCli] /memory rebuild-index failed")
                 self._notify(e_context, _t(f"❌ 索引重建失败: {e}", f"❌ Index rebuild failed: {e}"))
@@ -1885,8 +1982,7 @@ class CowCliPlugin(Plugin):
             # Only convert lines inside a multi-line block (a neighbour line is
             # non-blank); standalone paragraphs separated by blank lines, code
             # blocks, blank lines, and existing list items are left intact.
-            if (in_code or not stripped or stripped.startswith(("- ", "* ", "+ "))
-                    or not (prev_packed or next_packed)):
+            if in_code or not stripped or stripped.startswith(("- ", "* ", "+ ")) or not (prev_packed or next_packed):
                 out.append(line)
             else:
                 out.append("- " + stripped)
@@ -1940,6 +2036,7 @@ class CowCliPlugin(Plugin):
 
         # Data dir (~/.cow in desktop), not __file__-relative — see _config_set.
         from config import get_data_root
+
         config_path = os.path.join(get_data_root(), "config.json")
         try:
             with open(config_path, "r", encoding="utf-8-sig") as f:
@@ -1947,7 +2044,10 @@ class CowCliPlugin(Plugin):
             file_config["knowledge"] = enabled
             write_json_atomic(config_path, file_config)
         except Exception as e:
-            return _t(f"⚠️ 内存中已切换，但写入 config.json 失败: {e}", f"⚠️ Switched in memory, but failed to write config.json: {e}")
+            return _t(
+                f"⚠️ 内存中已切换，但写入 config.json 失败: {e}",
+                f"⚠️ Switched in memory, but failed to write config.json: {e}",
+            )
 
         if enabled:
             return _t(
@@ -1962,9 +2062,13 @@ class CowCliPlugin(Plugin):
     def _knowledge_stats(self) -> str:
         from config import conf
         from common import state_dir
+
         knowledge_dir = str(state_dir.knowledge_dir())
         if not os.path.isdir(knowledge_dir):
-            return _t("📚 知识库目录不存在\n\n💡 开启知识库: /knowledge on", "📚 Knowledge base directory not found\n\n💡 Enable it: /knowledge on")
+            return _t(
+                "📚 知识库目录不存在\n\n💡 开启知识库: /knowledge on",
+                "📚 Knowledge base directory not found\n\n💡 Enable it: /knowledge on",
+            )
 
         enabled = conf().get("knowledge", True)
         total_files = 0
@@ -1996,35 +2100,41 @@ class CowCliPlugin(Plugin):
             lines.append("")
 
         lines.append(_t(f"路径: {knowledge_dir}", f"Path: {knowledge_dir}"))
-        lines.extend([
-            "",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            _t("💡 /knowledge list: 查看文件树", "💡 /knowledge list: Show file tree"),
-            _t("💡 /knowledge on|off: 开关知识库", "💡 /knowledge on|off: Toggle knowledge base"),
-        ])
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━",
+                _t("💡 /knowledge list: 查看文件树", "💡 /knowledge list: Show file tree"),
+                _t("💡 /knowledge on|off: 开关知识库", "💡 /knowledge on|off: Toggle knowledge base"),
+            ]
+        )
         return "\n".join(lines)
 
     def _knowledge_tree(self) -> str:
         from common import state_dir
+
         knowledge_dir = str(state_dir.knowledge_dir())
         if not os.path.isdir(knowledge_dir):
-            return _t("📚 知识库目录不存在\n\n💡 开启知识库: /knowledge on", "📚 Knowledge base directory not found\n\n💡 Enable it: /knowledge on")
+            return _t(
+                "📚 知识库目录不存在\n\n💡 开启知识库: /knowledge on",
+                "📚 Knowledge base directory not found\n\n💡 Enable it: /knowledge on",
+            )
 
         tree = ["knowledge/"]
 
-        subdirs = sorted([
-            d for d in os.listdir(knowledge_dir)
-            if os.path.isdir(os.path.join(knowledge_dir, d)) and not d.startswith(".")
-        ])
+        subdirs = sorted(
+            [
+                d
+                for d in os.listdir(knowledge_dir)
+                if os.path.isdir(os.path.join(knowledge_dir, d)) and not d.startswith(".")
+            ]
+        )
 
         for i, subdir in enumerate(subdirs):
-            is_last_dir = (i == len(subdirs) - 1)
+            is_last_dir = i == len(subdirs) - 1
             branch = "└── " if is_last_dir else "├── "
             subdir_path = os.path.join(knowledge_dir, subdir)
-            md_files = sorted([
-                f for f in os.listdir(subdir_path)
-                if f.endswith(".md") and not f.startswith(".")
-            ])
+            md_files = sorted([f for f in os.listdir(subdir_path) if f.endswith(".md") and not f.startswith(".")])
             tree.append(f"{branch}{subdir}/ ({len(md_files)})")
 
             child_prefix = "    " if is_last_dir else "│   "
@@ -2055,6 +2165,7 @@ class CowCliPlugin(Plugin):
     def _get_agent(self, session_id: str):
         try:
             from bridge.bridge import Bridge
+
             bridge = Bridge()
             if not bridge._agent_bridge:
                 return None
@@ -2063,4 +2174,6 @@ class CowCliPlugin(Plugin):
             return None
 
     def get_help_text(self, **kwargs):
-        return _t("在对话中使用 /help 或 cow help 查看可用命令", "Use /help or cow help in chat to see available commands")
+        return _t(
+            "在对话中使用 /help 或 cow help 查看可用命令", "Use /help or cow help in chat to see available commands"
+        )

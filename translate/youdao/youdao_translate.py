@@ -73,11 +73,7 @@ class YoudaoTranslator(Translator):
 
         error_code = result.get("errorCode", "0")
         if error_code != "0":
-            raise RuntimeError(
-                "youdao translate error: code={}, msg={}".format(
-                    error_code, result.get("msg", "")
-                )
-            )
+            raise RuntimeError("youdao translate error: code={}, msg={}".format(error_code, result.get("msg", "")))
 
         translations = result.get("translation") or []
         if not translations:

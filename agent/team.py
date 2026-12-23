@@ -46,6 +46,22 @@ def team_file(settings: Mapping[str, Any]) -> Path:
     return instance_root(settings) / "agents" / FILE_NAME
 
 
+def read_records(path: Path, key: str, *, for_update: bool = False) -> list:
+    """Read a team list without replacing unreadable data on the next edit."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict) or not isinstance(data.get(key), list):
+            raise ValueError(f"expected a {key} list")
+        return data[key]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        logger.warning("[Roster] Cannot read %s: %s", path, exc)
+        if for_update:
+            raise ValueError(f"Cannot update {path.name}: {exc}") from exc
+        return []
+
+
 def _legacy(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The roster as an older install still has it, inside ``config.json``."""
     return {key: settings[key] for key in TEAM_KEYS if key in settings}
@@ -142,9 +158,7 @@ def write(settings: Mapping[str, Any], roster: Mapping[str, Any]) -> Path:
     payload = {key: roster[key] for key in TEAM_KEYS if key in roster}
     from channel.channel_instances import bootstrap_legacy_instances
 
-    bootstrapped = bootstrap_legacy_instances(
-        settings, payload, payload.get("default_agent_id") or ""
-    )
+    bootstrapped = bootstrap_legacy_instances(settings, payload, payload.get("default_agent_id") or "")
     if bootstrapped:
         payload["channel_instances"] = bootstrapped
     write_text_atomic(path, json.dumps(payload, indent=4, ensure_ascii=False) + "\n")
@@ -168,9 +182,7 @@ def migrate(settings: Mapping[str, Any], config_path: Optional[Any] = None) -> O
     if not legacy.get("agents"):
         return None
     roster = dict(legacy)
-    roster["agents"] = compact(
-        roster["agents"], settings, roster.get("default_agent_id") or ""
-    )
+    roster["agents"] = compact(roster["agents"], settings, roster.get("default_agent_id") or "")
     try:
         written = write(settings, roster)
     except OSError as e:
@@ -235,8 +247,6 @@ def retire_legacy(config_path: Optional[Path]) -> None:
             return
         for key in TEAM_KEYS:
             settings.pop(key, None)
-        write_text_atomic(
-            path, json.dumps(settings, indent=4, ensure_ascii=False) + "\n"
-        )
+        write_text_atomic(path, json.dumps(settings, indent=4, ensure_ascii=False) + "\n")
     except (OSError, ValueError) as e:
         logger.warning(f"[Roster] Left the old roster in {config_path}: {e}")

@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from agent.users import DEFAULT_USER_ID, valid_user_id
+from agent.team import instance_root, read_records
 from common.atomic_write import write_text_atomic
-from common.log import logger
 
 FILE_NAME = "departments.json"
 NAME_MAX = 40
@@ -31,8 +31,6 @@ class DepartmentStoreError(ValueError):
 
 
 def departments_file(settings: Mapping[str, Any]) -> Path:
-    from agent.team import instance_root
-
     return instance_root(settings) / "agents" / FILE_NAME
 
 
@@ -64,28 +62,14 @@ def _clean_department(item: Any) -> Optional[Dict[str, Any]]:
     return {"id": dept_id, "name": name, "user_id": user_id, "members": members}
 
 
-def _read(settings: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    path = departments_file(settings)
-    try:
-        raw = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        return []
-    except OSError as e:
-        logger.warning(f"[Departments] Cannot read {path}: {e}")
-        return []
-    try:
-        data = json.loads(raw)
-    except ValueError as e:
-        logger.error(f"[Departments] {path} is not valid JSON: {e}")
-        return []
-    items = data.get("departments") if isinstance(data, Mapping) else None
-    result: List[Dict[str, Any]] = []
-    if isinstance(items, list):
-        for item in items:
-            dept = _clean_department(item)
-            if dept is not None and all(d["id"] != dept["id"] for d in result):
-                result.append(dept)
-    return result
+def _read(settings: Mapping[str, Any], *, for_update: bool = False) -> List[Dict[str, Any]]:
+    records = read_records(departments_file(settings), "departments", for_update=for_update)
+    by_id: Dict[str, Dict[str, Any]] = {}
+    for item in records:
+        record = _clean_department(item)
+        if record is not None:
+            by_id.setdefault(record["id"], record)
+    return list(by_id.values())
 
 
 def _write(settings: Mapping[str, Any], departments: Iterable[Mapping[str, Any]]) -> None:
@@ -131,9 +115,7 @@ def get_department(settings: Mapping[str, Any], dept_id: str) -> Dict[str, Any]:
     return _copy(_find(_read(settings), dept_id))
 
 
-def add_department(
-    settings: Mapping[str, Any], name: str, user_id: str = DEFAULT_USER_ID
-) -> Dict[str, Any]:
+def add_department(settings: Mapping[str, Any], name: str, user_id: str = DEFAULT_USER_ID) -> Dict[str, Any]:
     """新建部门；部门名称在整个团队内不能重复。"""
     cleaned = _normalise_name(name)
     if not cleaned:
@@ -142,7 +124,7 @@ def add_department(
         raise DepartmentStoreError(f"department name must be at most {NAME_MAX} characters")
     uid = _owned_user_id(user_id)
     with _lock:
-        departments = _read(settings)
+        departments = _read(settings, for_update=True)
         if any(d["name"] == cleaned for d in departments):
             raise DepartmentStoreError(f"department already exists: {cleaned}")
         dept_id = _new_id()
@@ -170,7 +152,7 @@ def add_members(
     if not incoming:
         raise DepartmentStoreError("at least one member is required")
     with _lock:
-        departments = _read(settings)
+        departments = _read(settings, for_update=True)
         target = _find(departments, dept_id)
         for dept in departments:
             if dept is target:
@@ -191,7 +173,7 @@ def remove_member(settings: Mapping[str, Any], dept_id: str, member_id: str) -> 
     if not target_member:
         raise DepartmentStoreError("member id is required")
     with _lock:
-        departments = _read(settings)
+        departments = _read(settings, for_update=True)
         target = _find(departments, dept_id)
         target["members"] = [m for m in target.get("members", []) if m != target_member]
         _write(settings, departments)
@@ -201,7 +183,7 @@ def remove_member(settings: Mapping[str, Any], dept_id: str, member_id: str) -> 
 def delete_department(settings: Mapping[str, Any], dept_id: str) -> None:
     """删除部门；只移除部门本身，不会删除成员。"""
     with _lock:
-        departments = _read(settings)
+        departments = _read(settings, for_update=True)
         target = _find(departments, dept_id)
         remaining = [d for d in departments if d["id"] != target["id"]]
         _write(settings, remaining)

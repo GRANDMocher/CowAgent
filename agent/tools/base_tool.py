@@ -1,3 +1,4 @@
+import os
 from enum import Enum
 from typing import Any, Optional
 from common.log import logger
@@ -5,6 +6,7 @@ from common.log import logger
 
 class ToolStage(Enum):
     """Enum representing tool decision stages"""
+
     PRE_PROCESS = "pre_process"  # Tools that need to be actively selected by the agent
     POST_PROCESS = "post_process"  # Tools that automatically execute after final_answer
 
@@ -22,8 +24,9 @@ class ToolResult:
     images, falling back to the saved path for the vision tool otherwise.
     """
 
-    def __init__(self, status: str = None, result: Any = None, ext_data: Any = None,
-                 display: Optional[str] = None):
+    def __init__(
+        self, status: Optional[str] = None, result: Any = None, ext_data: Any = None, display: Optional[str] = None
+    ):
         self.status = status
         self.result = result
         self.ext_data = ext_data
@@ -185,11 +188,7 @@ class BaseTool:
         __init__ and have both this and the agent loop's direct read of
         `.description` agree.
         """
-        return {
-            "name": self.name,
-            "description": self.description,
-            "parameters": self.params
-        }
+        return {"name": self.name, "description": self.description, "parameters": self.params}
 
     def execute_tool(self, params: dict) -> ToolResult:
         """Run the tool; an exception becomes a failed result, never None."""
@@ -228,18 +227,8 @@ class BaseTool:
         fields = {}
         for name, prop in cls.params["properties"].items():
             # Convert JSON Schema types to Python types
-            type_map = {
-                "string": str,
-                "number": float,
-                "integer": int,
-                "boolean": bool,
-                "array": list,
-                "object": dict
-            }
-            fields[name] = (
-                type_map[prop["type"]],
-                prop.get("default", ...)
-            )
+            type_map = {"string": str, "number": float, "integer": int, "boolean": bool, "array": list, "object": dict}
+            fields[name] = (type_map[prop["type"]], prop.get("default", ...))
         return fields
 
     def should_auto_execute(self, context) -> bool:
@@ -270,3 +259,27 @@ class BaseTool:
         By default, this method does nothing.
         """
         pass
+
+
+class FileTool(BaseTool):
+    """File operations follow the active project. Memory stays in the agent workspace."""
+
+    cwd: str
+
+    def __init__(self, config: Optional[dict] = None):
+        self.config = config or {}
+        self.cwd = self.config.get("cwd", os.getcwd())
+        self.memory_manager = self.config.get("memory_manager")
+
+    def _resolve_path(self, path: str) -> str:
+        from common.utils import expand_path
+
+        path = expand_path(path)
+        if os.path.isabs(path):
+            return path
+        return os.path.abspath(os.path.join(self.cwd, path))
+
+    def _own_workspace(self) -> str:
+        config = getattr(self.memory_manager, "config", None)
+        workspace = getattr(config, "workspace_root", None)
+        return str(workspace or self.config.get("workspace_root") or self.cwd or "")

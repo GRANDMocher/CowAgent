@@ -34,6 +34,7 @@ import uuid
 try:
     from voice.audio_convert import any_to_mp3
     from pydub import AudioSegment
+
     _audio_available = True
 except ImportError as e:
     logger.debug("import audio libraries failed: {}".format(e))
@@ -52,30 +53,30 @@ class XunfeiVoice(Voice):
             self.APIKey = str(conf.get("APIKey"))
             self.APISecret = str(conf.get("APISecret"))
             self.BusinessArgsTTS = conf.get("BusinessArgsTTS")
-            self.BusinessArgsASR= conf.get("BusinessArgsASR")
+            self.BusinessArgsASR = conf.get("BusinessArgsASR")
 
         except Exception as e:
-            logger.warn("XunfeiVoice init failed: %s, ignore " % e)
+            logger.warning("XunfeiVoice init failed: %s, ignore " % e)
 
     def voiceToText(self, voice_file):
         # 识别本地文件
         try:
             logger.debug("[Xunfei] voice file name={}".format(voice_file))
-            #print("voice_file===========",voice_file)
-            #print("voice_file_type===========",type(voice_file))
-            #mp3_name, file_extension = os.path.splitext(voice_file)
-            #mp3_file = mp3_name + ".mp3"
-            #pcm_data=get_pcm_from_wav(voice_file)
-            #mp3_name, file_extension = os.path.splitext(voice_file)
-            #AudioSegment.from_wav(voice_file).export(mp3_file, format="mp3")
-            #shutil.copy2(voice_file, 'tmp/test1.wav')
-            #shutil.copy2(mp3_file, 'tmp/test1.mp3')
-            #print("voice and mp3 file",voice_file,mp3_file)
-            text = xunfei_asr(self.APPID,self.APISecret,self.APIKey,self.BusinessArgsASR,voice_file)
+            # print("voice_file===========",voice_file)
+            # print("voice_file_type===========",type(voice_file))
+            # mp3_name, file_extension = os.path.splitext(voice_file)
+            # mp3_file = mp3_name + ".mp3"
+            # pcm_data=get_pcm_from_wav(voice_file)
+            # mp3_name, file_extension = os.path.splitext(voice_file)
+            # AudioSegment.from_wav(voice_file).export(mp3_file, format="mp3")
+            # shutil.copy2(voice_file, 'tmp/test1.wav')
+            # shutil.copy2(mp3_file, 'tmp/test1.mp3')
+            # print("voice and mp3 file",voice_file,mp3_file)
+            text = xunfei_asr(self.APPID, self.APISecret, self.APIKey, self.BusinessArgsASR, voice_file)
             logger.info("讯飞语音识别到了: {}".format(text))
             reply = Reply(ReplyType.TEXT, text)
         except Exception as e:
-            logger.warn("XunfeiVoice init failed: %s, ignore " % e)
+            logger.warning("XunfeiVoice init failed: %s, ignore " % e)
             reply = Reply(ReplyType.ERROR, f"讯飞语音识别出错了；{e}")
         return reply
 
@@ -83,7 +84,7 @@ class XunfeiVoice(Voice):
         try:
             # Avoid the same filename under multithreading
             fileName = TmpDir().path() + "reply-" + uuid.uuid4().hex + ".mp3"
-            xunfei_tts(self.APPID,self.APIKey,self.APISecret,self.BusinessArgsTTS,text,fileName)
+            xunfei_tts(self.APPID, self.APIKey, self.APISecret, self.BusinessArgsTTS, text, fileName)
             logger.info("[Xunfei] textToVoice text={} voice file name={}".format(text, fileName))
             reply = Reply(ReplyType.VOICE, fileName)
         except Exception as e:

@@ -91,12 +91,14 @@ def _post_with_retry(url: str, headers: dict, payload: dict, timeout: float):
             break
         delay = _retry_after(response)
         if delay is None:
-            delay = 2 ** attempt + random.uniform(0, 0.5)
+            delay = 2**attempt + random.uniform(0, 0.5)
         if waited + delay > RATE_LIMIT_MAX_WAIT:
             break
         from common.log import logger
-        logger.warning(f"[Embedding] rate limited (429), retrying in {delay:.1f}s "
-                       f"(attempt {attempt + 1}/{RATE_LIMIT_RETRIES})")
+
+        logger.warning(
+            f"[Embedding] rate limited (429), retrying in {delay:.1f}s (attempt {attempt + 1}/{RATE_LIMIT_RETRIES})"
+        )
         time.sleep(delay)
         waited += delay
     response.raise_for_status()
@@ -338,6 +340,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         if self._source_tagged:
             try:
                 from common.utils import apply_client_source
+
                 apply_client_source(headers)
             except Exception:
                 pass
@@ -350,6 +353,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         blanks = sum(1 for t in texts if _is_blank(t))
         if blanks:
             from common.log import logger
+
             logger.warning(
                 f"[Embedding] {blanks}/{len(texts)} blank input(s) replaced with a "
                 f"placeholder; the caller should not embed empty texts"
@@ -379,8 +383,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
             return _post_with_retry(url, headers, data, timeout).json()
         except requests.exceptions.ConnectionError as e:
             raise ConnectionError(
-                f"Failed to connect to embedding API at {url}. "
-                f"Please check network and api_base. Error: {str(e)}"
+                f"Failed to connect to embedding API at {url}. Please check network and api_base. Error: {str(e)}"
             )
         except requests.exceptions.Timeout as e:
             raise TimeoutError(f"Embedding API request timed out. Error: {str(e)}")
@@ -390,10 +393,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
             elif e.response.status_code == 429:
                 raise ValueError("Embedding API rate limit exceeded")
             else:
-                raise ValueError(
-                    f"Embedding API request failed: "
-                    f"{e.response.status_code} - {e.response.text}"
-                )
+                raise ValueError(f"Embedding API request failed: {e.response.status_code} - {e.response.text}")
 
     def _post_process(self, raw: List[float]) -> List[float]:
         """Apply optional client-side truncation + normalization"""
@@ -432,7 +432,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         out: List[List[float]] = []
         step = self.max_batch_size
         for i in range(0, len(texts), step):
-            chunk = texts[i:i + step]
+            chunk = texts[i : i + step]
             result = self._call_api(chunk)
             items = result["data"]
             if len(items) != len(chunk):
@@ -443,8 +443,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
                 # coverage check rejects multiple omissions or an explicit zero
                 # alongside an omission.
                 indices = [item.get("index", 0) for item in items]
-                if (any(type(index) is not int for index in indices)
-                        or set(indices) != set(range(len(chunk)))):
+                if any(type(index) is not int for index in indices) or set(indices) != set(range(len(chunk))):
                     raise ValueError("Embedding batch indexes must cover every input exactly once")
                 items = sorted(items, key=lambda item: item.get("index", 0))
             out.extend(self._post_process(item["embedding"]) for item in items)
@@ -492,9 +491,7 @@ class DoubaoEmbeddingProvider(EmbeddingProvider):
         elif dimensions is None:
             self._dimensions = 1024
         else:
-            raise ValueError(
-                f"Doubao embedding dimensions must be 1024 or 2048, got {dimensions}"
-            )
+            raise ValueError(f"Doubao embedding dimensions must be 1024 or 2048, got {dimensions}")
 
     def _call_api(self, text: str) -> List[float]:
         """One call → one embedding. multimodal endpoint takes a single
@@ -530,10 +527,7 @@ class DoubaoEmbeddingProvider(EmbeddingProvider):
             elif e.response.status_code == 429:
                 raise ValueError("Doubao embedding API rate limit exceeded")
             else:
-                raise ValueError(
-                    f"Doubao embedding API request failed: "
-                    f"{e.response.status_code} - {e.response.text}"
-                )
+                raise ValueError(f"Doubao embedding API request failed: {e.response.status_code} - {e.response.text}")
 
         # Response shape per docs: {"data": {"embedding": [...]}}
         data = body.get("data")
@@ -610,10 +604,7 @@ def create_embedding_provider(
     """
     meta = EMBEDDING_VENDORS.get(provider)
     if meta is None:
-        raise ValueError(
-            f"Unsupported embedding provider: {provider}. "
-            f"Supported: {sorted(EMBEDDING_VENDORS.keys())}"
-        )
+        raise ValueError(f"Unsupported embedding provider: {provider}. Supported: {sorted(EMBEDDING_VENDORS.keys())}")
 
     # Doubao uses a non-OpenAI-compatible multimodal endpoint.
     if meta.get("provider_class") == "doubao":
@@ -628,10 +619,7 @@ def create_embedding_provider(
 
     # Legacy two-arg call for openai/linkai keeps 1536-dim default behavior
     # so existing data isn't invalidated.
-    is_legacy_call = (
-        provider in ("openai", "linkai")
-        and dimensions is None
-    )
+    is_legacy_call = provider in ("openai", "linkai") and dimensions is None
     if is_legacy_call:
         return OpenAIEmbeddingProvider(
             model=model or "text-embedding-3-small",

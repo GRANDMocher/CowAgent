@@ -108,6 +108,7 @@ def use_access(access: Optional[Access]) -> Iterator[Optional[Access]]:
 
 # --- senders -----------------------------------------------------------------
 
+
 def sender_of(msg: Any, is_group: bool) -> tuple:
     """The sender's id and display name as the channel gave them."""
     if is_group:
@@ -124,8 +125,7 @@ def sender_of(msg: Any, is_group: bool) -> tuple:
     return sender, ("" if name == sender else name)
 
 
-def _record(context, channel, channel_type: str, instance_id: str, sender: str, name: str,
-            is_group: bool) -> None:
+def _record(context, channel, channel_type: str, instance_id: str, sender: str, name: str, is_group: bool) -> None:
     receiver = str(context.get("receiver") or "").strip()
     session_id = str(context.get("session_id") or "").strip()
     msg = context.get("msg")
@@ -133,16 +133,27 @@ def _record(context, channel, channel_type: str, instance_id: str, sender: str, 
     try:
         if sender or not is_group:
             row = store.touch_contact(
-                channel_type, instance_id, external_id=sender, name=name, avatar=avatar,
-                receiver="" if is_group else receiver, session_id="" if is_group else session_id,
-                count=True, user_id="" if is_group else _user_id(channel, msg),
+                channel_type,
+                instance_id,
+                external_id=sender,
+                name=name,
+                avatar=avatar,
+                receiver="" if is_group else receiver,
+                session_id="" if is_group else session_id,
+                count=True,
+                user_id="" if is_group else _user_id(channel, msg),
             )
             _complete_profile(channel, row)
         if is_group and receiver:
             group_name = str(getattr(msg, "other_user_nickname", "") or "").strip()
             row = store.touch_contact(
-                channel_type, instance_id, external_id=receiver, kind="group",
-                name="" if group_name == receiver else group_name, receiver=receiver, session_id=session_id,
+                channel_type,
+                instance_id,
+                external_id=receiver,
+                kind="group",
+                name="" if group_name == receiver else group_name,
+                receiver=receiver,
+                session_id=session_id,
             )
             _complete_profile(channel, row)
     except Exception as e:
@@ -181,6 +192,7 @@ def _complete_profile(channel, row: Optional[Dict[str, Any]]) -> None:
         global _profile_pool
         if _profile_pool is None:
             from concurrent.futures import ThreadPoolExecutor
+
             _profile_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="contact-profile")
     _profile_pool.submit(_fetch_profile, lookup, dict(row))
 
@@ -205,9 +217,8 @@ _claims_lock = threading.Lock()
 def new_claim(instance_id: str) -> Dict[str, Any]:
     """A fresh one-time code that makes whoever sends it privately an admin."""
     with _claims_lock:
-        code = f"{secrets.randbelow(10 ** 6):06d}"
-        _claims[instance_id] = {"code": code, "expires": time.time() + CLAIM_TTL, "attempts": 0,
-                                "claimed_by": None}
+        code = f"{secrets.randbelow(10**6):06d}"
+        _claims[instance_id] = {"code": code, "expires": time.time() + CLAIM_TTL, "attempts": 0, "claimed_by": None}
         return {"code": code, "expires_in": CLAIM_TTL}
 
 
@@ -293,8 +304,10 @@ def normalize_guest(raw: Any) -> Dict[str, Any]:
 
 
 def _load_policies() -> Dict[str, Dict[str, Any]]:
-    return {iid: {"others": row["others"], "guest": normalize_guest(row["guest"])}
-            for iid, row in store.all_channel_access().items()}
+    return {
+        iid: {"others": row["others"], "guest": normalize_guest(row["guest"])}
+        for iid, row in store.all_channel_access().items()
+    }
 
 
 def _policy(instance_id: str, channel_type: str = "") -> Dict[str, Any]:
@@ -329,8 +342,12 @@ def _closed_on_failure(context) -> Optional[Access]:
     try:
         channel_type = str(context.get("channel_type") or "")
         instance_id = str(context.get("instance_id") or channel_type)
-        if not channel_type or channel_type in _OWNER_CHANNELS or is_personal(channel_type) \
-                or context.get("is_scheduled_task"):
+        if (
+            not channel_type
+            or channel_type in _OWNER_CHANNELS
+            or is_personal(channel_type)
+            or context.get("is_scheduled_task")
+        ):
             return None
         with _policies_lock:
             known = (_policies or {}).get(instance_id)
@@ -353,8 +370,13 @@ def _resolve(context, channel=None) -> Optional[Access]:
     sender, name = sender_of(msg, is_group)
     _record(context, channel, channel_type, instance_id, sender, name, is_group)
 
-    base = Access(channel_type=channel_type, instance_id=instance_id, sender_id=sender, is_group=is_group,
-                  group_id=str(context.get("receiver") or "") if is_group else "")
+    base = Access(
+        channel_type=channel_type,
+        instance_id=instance_id,
+        sender_id=sender,
+        is_group=is_group,
+        group_id=str(context.get("receiver") or "") if is_group else "",
+    )
     if is_personal(channel_type):
         return _plugin_rewrite(replace(base, role=ADMIN), name, msg)
     if not is_group and isinstance(context.content, str):
@@ -399,15 +421,23 @@ def warn_if_unclaimed(channel_type: str, instance_id: str) -> None:
         GUEST: ("所有成员均以访客权限使用", "everyone uses it as a guest"),
         BLOCKED: ("机器人暂不回复任何消息", "the bot answers no one for now"),
     }.get(others, ("所有人都可以使用完整的 Agent", "everyone gets the full Agent"))
-    logger.warning(i18n.t(
-        f"[Contacts] {instance_id} 未绑定管理员，{zh_mode}。在私聊中把终端打印的认领码发给机器人即可成为管理员"
-        f"（{CLAIM_TTL // 60} 分钟内有效，过期后私聊机器人会重新打印），也可以在控制台通道的访问权限中绑定。",
-        f"[Contacts] {instance_id} has no admin yet, so {en_mode}. Send the bot the claim code printed in the "
-        f"terminal in a private chat to become its admin (valid for {CLAIM_TTL // 60} minutes; messaging the bot "
-        f"afterwards prints a new one), or bind one on the channel's Access tab in the console."))
+    logger.warning(
+        i18n.t(
+            f"[Contacts] {instance_id} 未绑定管理员，{zh_mode}。在私聊中把终端打印的认领码发给机器人即可成为管理员"
+            f"（{CLAIM_TTL // 60} 分钟内有效，过期后私聊机器人会重新打印），也可以在控制台通道的访问权限中绑定。",
+            f"[Contacts] {instance_id} has no admin yet, so {en_mode}. Send the bot the claim code printed in the "
+            f"terminal in a private chat to become its admin (valid for {CLAIM_TTL // 60} minutes; messaging the bot "
+            f"afterwards prints a new one), or bind one on the channel's Access tab in the console.",
+        )
+    )
     try:
-        print(i18n.t(f"[Contacts] {instance_id} 认领码：/claim {code}",
-                     f"[Contacts] Claim code for {instance_id}: /claim {code}"), flush=True)
+        print(
+            i18n.t(
+                f"[Contacts] {instance_id} 认领码：/claim {code}",
+                f"[Contacts] Claim code for {instance_id}: /claim {code}",
+            ),
+            flush=True,
+        )
     except Exception:
         pass
 
@@ -419,8 +449,9 @@ def setup_open_channel(channel_type: str, instance_id: str) -> bool:
     if channel_type not in OPEN_CHANNELS:
         return False
     if not _has_policy(instance_id):
-        _set_policy(instance_id, _NEW_CHANNEL_OTHERS.get(channel_type, default_others(channel_type)),
-                    normalize_guest({}))
+        _set_policy(
+            instance_id, _NEW_CHANNEL_OTHERS.get(channel_type, default_others(channel_type)), normalize_guest({})
+        )
     return is_unclaimed(channel_type, instance_id)
 
 
@@ -428,21 +459,31 @@ def _plugin_rewrite(access: Access, sender_name: str, msg: Any) -> Access:
     from agent import plugin
 
     out = plugin.resolve_identity(
-        channel_type=access.channel_type, instance_id=access.instance_id, sender_id=access.sender_id,
-        sender_name=sender_name, is_group=access.is_group, group_id=access.group_id, role=access.role,
-        guest_profile=access.guest_profile, user_id=access.user_id, msg=msg,
+        channel_type=access.channel_type,
+        instance_id=access.instance_id,
+        sender_id=access.sender_id,
+        sender_name=sender_name,
+        is_group=access.is_group,
+        group_id=access.group_id,
+        role=access.role,
+        guest_profile=access.guest_profile,
+        user_id=access.user_id,
+        msg=msg,
     )
     if out is None:
         return access
     role = out.get("role") if out.get("role") in ROLES else access.role
     if role == ADMIN and access.role != ADMIN:
-        logger.info(f"[Contacts] A plugin made {access.sender_id or 'an unknown sender'} "
-                    f"an admin on {access.instance_id}")
-    return replace(access, role=role, guest_profile=str(out.get("guest_profile") or ""),
-                   user_id=str(out.get("user_id") or ""))
+        logger.info(
+            f"[Contacts] A plugin made {access.sender_id or 'an unknown sender'} an admin on {access.instance_id}"
+        )
+    return replace(
+        access, role=role, guest_profile=str(out.get("guest_profile") or ""), user_id=str(out.get("user_id") or "")
+    )
 
 
 # --- guest replies -----------------------------------------------------------
+
 
 def _guest_id(*parts: str) -> str:
     return "im-" + hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:40]
@@ -450,8 +491,14 @@ def _guest_id(*parts: str) -> str:
 
 _REFUSALS = {
     "rate_limited": ("消息太频繁了，请稍后再试。", "Too many messages, please wait a moment."),
-    "daily_quota": ("今天的使用额度已用完，请明天再来。", "Today's usage limit has been reached. Please come back tomorrow."),
-    "visitor_quota": ("你今天的提问次数已用完，请明天再来。", "You have reached today's question limit. Please come back tomorrow."),
+    "daily_quota": (
+        "今天的使用额度已用完，请明天再来。",
+        "Today's usage limit has been reached. Please come back tomorrow.",
+    ),
+    "visitor_quota": (
+        "你今天的提问次数已用完，请明天再来。",
+        "You have reached today's question limit. Please come back tomorrow.",
+    ),
     "busy": ("上一条还在回复中，请稍候。", "Still answering your last message, please wait."),
 }
 
@@ -461,8 +508,7 @@ def profile_usable(state) -> bool:
     does not apply there: the channel's admin picked the profile."""
     from agent.guest.share import STATUS_ACTIVE, STATUS_NEEDS_PASSWORD
 
-    return state is not None and state.effective is not None \
-        and state.status in (STATUS_ACTIVE, STATUS_NEEDS_PASSWORD)
+    return state is not None and state.effective is not None and state.status in (STATUS_ACTIVE, STATUS_NEEDS_PASSWORD)
 
 
 def guest_pages() -> List[Dict[str, str]]:
@@ -484,8 +530,11 @@ _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
 
 def channel_slug(instance_id: str) -> str:
     """Where a channel's guest conversations and quotas are kept."""
-    key = instance_id if _SAFE_ID_RE.match(instance_id or "") else \
-        hashlib.sha256(str(instance_id).encode("utf-8")).hexdigest()[:16]
+    key = (
+        instance_id
+        if _SAFE_ID_RE.match(instance_id or "")
+        else hashlib.sha256(str(instance_id).encode("utf-8")).hexdigest()[:16]
+    )
     return CHANNEL_SLUG_PREFIX + key
 
 
@@ -523,8 +572,7 @@ def channel_guest_state(instance_id: str):
     # Never created: the profile has no skills or files of its own.
     path = os.path.join(store.data_dir(), "channels", slug)
     profile = GuestProfile(slug=slug, path=path, config=cfg, guest_md="")
-    return ShareState(slug=slug, profile=profile, entry=None, file_config=cfg, effective=cfg,
-                      status=STATUS_ACTIVE)
+    return ShareState(slug=slug, profile=profile, entry=None, file_config=cfg, effective=cfg, status=STATUS_ACTIVE)
 
 
 def answer_as_guest(context, access: Access):
@@ -539,8 +587,10 @@ def answer_as_guest(context, access: Access):
     if access.guest_profile:
         state = resolve_share(access.guest_profile)
         if not profile_usable(state):
-            logger.warning(f"[Contacts] Guest profile '{access.guest_profile}' for {access.instance_id} "
-                           f"is not available; message left unanswered")
+            logger.warning(
+                f"[Contacts] Guest profile '{access.guest_profile}' for {access.instance_id} "
+                f"is not available; message left unanswered"
+            )
             return None
     else:
         state = channel_guest_state(access.instance_id)
@@ -551,17 +601,17 @@ def answer_as_guest(context, access: Access):
     on_agent_event = context.get("on_event")
     try:
         try:
-            result = service.run_turn(state, visitor_id, session_id, context.content,
-                                      on_agent_event=on_agent_event)
+            result = service.run_turn(state, visitor_id, session_id, context.content, on_agent_event=on_agent_event)
         except GuestError as e:
             if e.reason != "max_turns":
                 raise
             # A chat has no "new conversation" button: start the context afresh.
             service.clear_context(state, visitor_id, session_id)
-            result = service.run_turn(state, visitor_id, session_id, context.content,
-                                      on_agent_event=on_agent_event)
+            result = service.run_turn(state, visitor_id, session_id, context.content, on_agent_event=on_agent_event)
     except GuestError as e:
-        zh, en = _REFUSALS.get(e.reason, ("暂时无法回复，请稍后再试。", "Unable to answer right now, please try again later."))
+        zh, en = _REFUSALS.get(
+            e.reason, ("暂时无法回复，请稍后再试。", "Unable to answer right now, please try again later.")
+        )
         return Reply(ReplyType.TEXT, i18n.t(zh, en))
 
     files = []
@@ -584,6 +634,7 @@ def answer_as_guest(context, access: Access):
 
 
 # --- directory views ---------------------------------------------------------
+
 
 def _seen_iso(ts: float) -> str:
     return datetime.fromtimestamp(float(ts or 0), timezone.utc).isoformat()
@@ -629,8 +680,10 @@ def access_summary(channel_type: str, instance_id: str) -> Dict[str, Any]:
     """What a channel card shows: what everyone else gets, and whether an
     open channel still has nobody as its admin."""
     instance_id = instance_id or channel_type
-    return {"access_others": _policy(instance_id, channel_type)["others"],
-            "access_unclaimed": is_unclaimed(channel_type, instance_id)}
+    return {
+        "access_others": _policy(instance_id, channel_type)["others"],
+        "access_unclaimed": is_unclaimed(channel_type, instance_id),
+    }
 
 
 def directory(source: str = "", query: str = "", limit: int = 500) -> List[Dict[str, Any]]:
@@ -657,10 +710,12 @@ def set_alias(instance_id: str, external_id: str, kind: str, name: str, avatar: 
     name = str(name or "").strip()[:ALIAS_MAX]
     avatar = str(avatar or "").strip()
     if avatar and (len(avatar) > ALIAS_AVATAR_MAX or not _AVATAR_RE.match(avatar)):
-        raise ValueError(i18n.t("头像需要是 64 KB 以内的 PNG、JPEG 或 WebP 图片",
-                                "Avatar must be a PNG, JPEG or WebP image under 64 KB"))
-    row = store.set_contact_alias(str(instance_id or ""), str(external_id or ""), kind,
-                                  alias=name, alias_avatar=avatar)
+        raise ValueError(
+            i18n.t(
+                "头像需要是 64 KB 以内的 PNG、JPEG 或 WebP 图片", "Avatar must be a PNG, JPEG or WebP image under 64 KB"
+            )
+        )
+    row = store.set_contact_alias(str(instance_id or ""), str(external_id or ""), kind, alias=name, alias_avatar=avatar)
     if row is None:
         raise ValueError(i18n.t("找不到这个用户", "Contact not found"))
     return contact_view(row)
@@ -723,8 +778,7 @@ def set_admin(channel_type: str, instance_id: str, external_id: str, admin: bool
     store.set_contact_role(channel_type, instance_id, external_id, ADMIN if admin else "", name=str(name or "").strip())
 
 
-def set_others(instance_id: str, others: str, guest: Optional[Dict[str, Any]] = None,
-               channel_type: str = "") -> None:
+def set_others(instance_id: str, others: str, guest: Optional[Dict[str, Any]] = None, channel_type: str = "") -> None:
     """Set what everyone else gets. ``guest`` replaces the GUEST settings;
     None keeps the current ones, which survive switching to another mode."""
     others = str(others or "")
@@ -762,8 +816,16 @@ class ContactRecipients:
             "last_seen_at": _seen_iso(row["last_seen"]),
         }
 
-    def remember(self, channel_type: str, receiver: str, *, name: str = "", is_group: bool = False,
-                 session_id: str = "", instance_id: str = "") -> Optional[dict]:
+    def remember(
+        self,
+        channel_type: str,
+        receiver: str,
+        *,
+        name: str = "",
+        is_group: bool = False,
+        session_id: str = "",
+        instance_id: str = "",
+    ) -> Optional[dict]:
         channel_type = str(channel_type or "").strip()
         receiver = str(receiver or "").strip()
         instance_id = str(instance_id or "").strip() or channel_type
@@ -771,8 +833,11 @@ class ContactRecipients:
             return None
         name = str(name or "").strip()
         row = store.touch_contact(
-            channel_type, instance_id, kind="group" if is_group else "user",
-            name="" if name == receiver else name, receiver=receiver,
+            channel_type,
+            instance_id,
+            kind="group" if is_group else "user",
+            name="" if name == receiver else name,
+            receiver=receiver,
             session_id=str(session_id or receiver),
         )
         return self._entry(row) if row else None

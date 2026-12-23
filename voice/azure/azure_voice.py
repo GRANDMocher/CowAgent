@@ -1,6 +1,7 @@
 """
 azure voice service
 """
+
 import json
 import os
 import uuid
@@ -54,7 +55,7 @@ class AzureVoice(Voice):
             self.speech_config.speech_synthesis_voice_name = self.config["speech_synthesis_voice_name"]
             self.speech_config.speech_recognition_language = self.config["speech_recognition_language"]
         except Exception as e:
-            logger.warn("AzureVoice init failed: %s, ignore " % e)
+            logger.warning("AzureVoice init failed: %s, ignore " % e)
 
     def voiceToText(self, voice_file):
         audio_config = speechsdk.AudioConfig(filename=voice_file)
@@ -90,6 +91,8 @@ class AzureVoice(Voice):
             reply = Reply(ReplyType.VOICE, fileName)
         else:
             cancel_details = result.cancellation_details
-            logger.error("[Azure] textToVoice error, result={}, errordetails={}".format(result, cancel_details.error_details))
+            logger.error(
+                "[Azure] textToVoice error, result={}, errordetails={}".format(result, cancel_details.error_details)
+            )
             reply = Reply(ReplyType.ERROR, "抱歉，语音合成失败")
         return reply

@@ -65,9 +65,7 @@ class SentenceTransformerReranker(Reranker):
         if self._model is not None:
             return self._model
         if self._load_error is not None:
-            raise RuntimeError(
-                f"rerank model '{self.model_name}' is unavailable"
-            ) from self._load_error
+            raise RuntimeError(f"rerank model '{self.model_name}' is unavailable") from self._load_error
         try:
             from sentence_transformers import CrossEncoder
 

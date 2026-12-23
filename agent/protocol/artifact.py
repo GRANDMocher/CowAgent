@@ -43,9 +43,29 @@ _EXT_KINDS = {
     "pdf": {".pdf"},
     "csv": {".csv", ".tsv"},
     "code": {
-        ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".c", ".cpp", ".h", ".go",
-        ".rs", ".rb", ".php", ".sh", ".sql", ".css", ".scss", ".json", ".yaml",
-        ".yml", ".xml", ".toml", ".ini",
+        ".py",
+        ".js",
+        ".ts",
+        ".tsx",
+        ".jsx",
+        ".java",
+        ".c",
+        ".cpp",
+        ".h",
+        ".go",
+        ".rs",
+        ".rb",
+        ".php",
+        ".sh",
+        ".sql",
+        ".css",
+        ".scss",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".xml",
+        ".toml",
+        ".ini",
     },
     "text": {".txt", ".log"},
     "office": {".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"},
@@ -53,7 +73,15 @@ _EXT_KINDS = {
 
 # Kinds the frontend can render inline in the preview panel.
 PREVIEWABLE_KINDS = {
-    "html", "markdown", "image", "video", "audio", "pdf", "csv", "code", "text",
+    "html",
+    "markdown",
+    "image",
+    "video",
+    "audio",
+    "pdf",
+    "csv",
+    "code",
+    "text",
 }
 
 # Kinds whose bytes are plain text, so the preview panel can offer an editor.
@@ -61,9 +89,7 @@ PREVIEWABLE_KINDS = {
 # but would be destroyed by a round-trip through a text area.
 EDITABLE_KINDS = {"html", "markdown", "csv", "code", "text"}
 
-_KIND_BY_EXT: Dict[str, str] = {
-    ext: kind for kind, exts in _EXT_KINDS.items() for ext in exts
-}
+_KIND_BY_EXT: Dict[str, str] = {ext: kind for kind, exts in _EXT_KINDS.items() for ext in exts}
 
 
 def get_workspace_root() -> str:
@@ -218,8 +244,7 @@ _DELIVERABLE_EXTS = frozenset(ext for kind in _COMMAND_KINDS for ext in _EXT_KIN
 _COMMAND_EXTS = sorted((ext[1:] for ext in _DELIVERABLE_EXTS), key=len, reverse=True)
 _COMMAND_PATH_STOP = r"""\s'"`<>|;&()=,{}\[\]（）【】「」《》“”‘’，、：；"""
 _COMMAND_PATH_RE = re.compile(
-    r"[^%s]*[^%s/\\]\.(?:%s)(?![\w.])"
-    % (_COMMAND_PATH_STOP, _COMMAND_PATH_STOP, "|".join(_COMMAND_EXTS)),
+    r"[^%s]*[^%s/\\]\.(?:%s)(?![\w.])" % (_COMMAND_PATH_STOP, _COMMAND_PATH_STOP, "|".join(_COMMAND_EXTS)),
     re.IGNORECASE,
 )
 _CD_RE = re.compile(r"""(?:^|[;&|(\n])\s*cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)""")
@@ -327,9 +352,9 @@ def snapshot_dir_files(root: str) -> Optional[Dict[str, tuple]]:
     for dirpath, dirnames, filenames in os.walk(root):
         top = dirpath == root
         dirnames[:] = [
-            d for d in dirnames
-            if not d.startswith(".") and d not in _SCAN_SKIPPED_DIRS
-            and not (top and d in INTERNAL_DIRS)
+            d
+            for d in dirnames
+            if not d.startswith(".") and d not in _SCAN_SKIPPED_DIRS and not (top and d in INTERNAL_DIRS)
         ]
         seen += len(dirnames) + len(filenames)
         if seen > _SCAN_MAX_ENTRIES:
@@ -354,7 +379,8 @@ def files_changed_in_dir(root: str, before: Optional[Dict[str, tuple]]) -> List[
         return []
     changed = sorted(
         (path for path, sig in after.items() if before.get(path) != sig),
-        key=lambda path: after[path][0], reverse=True,
+        key=lambda path: after[path][0],
+        reverse=True,
     )
     found: List[str] = []
     for path in changed:
@@ -417,10 +443,7 @@ def _tool_results(messages: List[Dict]) -> Dict[str, Dict]:
                 continue
             body = block.get("content", "")
             if isinstance(body, list):
-                body = "\n".join(
-                    b.get("text", "") for b in body
-                    if isinstance(b, dict) and b.get("type") == "text"
-                )
+                body = "\n".join(b.get("text", "") for b in body if isinstance(b, dict) and b.get("type") == "text")
             results[block.get("tool_use_id", "")] = {
                 "content": body if isinstance(body, str) else str(body),
                 "is_error": bool(block.get("is_error")),
@@ -516,6 +539,7 @@ def artifact_root_for(
     if session_id:
         try:
             from channel.channel_instances import resolve_project_dir
+
             project_dir = resolve_project_dir(session_id, agent_id)
             if project_dir:
                 return project_dir
@@ -525,6 +549,7 @@ def artifact_root_for(
         return workspace_root
     try:
         from agent.registry import get_agent_registry
+
         return get_agent_registry().get(agent_id, require_enabled=False).workspace
     except Exception:
         return get_workspace_root()

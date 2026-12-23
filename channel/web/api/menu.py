@@ -164,7 +164,7 @@ class MenuHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             return json.dumps({"status": "success", "menu": _with_files(load_menu())}, ensure_ascii=False)
         except Exception as e:
@@ -173,7 +173,7 @@ class MenuHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from common.atomic_write import write_json_atomic
             from common.state_dir import menu_file

@@ -61,8 +61,9 @@ def _revision(content: bytes) -> str:
 
 def _with_field(text: str, labels: str, value: str) -> str:
     """``text`` with the first ``- **<label>**:`` line set to ``value``; unchanged if it has none."""
-    return re.sub(rf"^(- \*\*(?:{labels})\*\*:).*$", lambda m: f"{m.group(1)} {value}",
-                  text, count=1, flags=re.MULTILINE)
+    return re.sub(
+        rf"^(- \*\*(?:{labels})\*\*:).*$", lambda m: f"{m.group(1)} {value}", text, count=1, flags=re.MULTILINE
+    )
 
 
 def _with_name(persona: str, name: str) -> str:
@@ -78,9 +79,7 @@ def _roster_revision(settings: Mapping) -> str:
     two concurrent roster edits still conflict.
     """
     scoped = {key: settings.get(key) for key in ROSTER_KEYS}
-    return _revision(
-        json.dumps(scoped, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
-    )
+    return _revision(json.dumps(scoped, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8"))
 
 
 def _is_strictly_within(inner: Path, outer: Path) -> bool:
@@ -99,7 +98,7 @@ _AGENT_SCOPED_TABLES = ("messages", "runs", "artifacts", "sessions")
 
 def _forget_agent_conversations(agent_id: str):
     """Erase a deleted Agent's rows from the shared conversation file.
-    
+
     Conversations live in the default Agent's index.db, scoped by agent_id, so
     they outlive the deleted workspace. Returns the number of rows removed and
     raises if the sweep could not run, so the caller can report it.
@@ -161,17 +160,11 @@ class AgentAdminService:
         """
         stored = dict(settings)
         if stored.get("agents"):
-            stored["agents"] = team.compact(
-                stored["agents"], settings, stored.get("default_agent_id") or ""
-            )
+            stored["agents"] = team.compact(stored["agents"], settings, stored.get("default_agent_id") or "")
         team.write(settings, stored)
         team.retire_legacy(self.config_path if self._settings is None else None)
         if self._settings is not None:
-            self._settings = {
-                key: value
-                for key, value in settings.items()
-                if key not in team.TEAM_KEYS
-            }
+            self._settings = {key: value for key, value in settings.items() if key not in team.TEAM_KEYS}
 
     def _commit(self, updates: Mapping, revision: Optional[str] = None) -> Dict:
         """Apply the roster keys onto whatever is stored right now.
@@ -182,9 +175,7 @@ class AgentAdminService:
         """
         current = self._load()
         if revision is not None and _roster_revision(current) != revision:
-            raise StaleRosterError(
-                "the Agent list changed since it was loaded; refresh before saving"
-            )
+            raise StaleRosterError("the Agent list changed since it was loaded; refresh before saving")
         for key in updates:
             if key not in ROSTER_KEYS:
                 raise AgentAdminError(f"refusing to write unowned config key: {key}")
@@ -206,11 +197,7 @@ class AgentAdminService:
 
     @staticmethod
     def _instance_root(settings: Mapping) -> Path:
-        return Path(
-            AgentAdminService._normalise_workspace(
-                settings.get("agent_workspace") or "~/cow"
-            )
-        )
+        return Path(AgentAdminService._normalise_workspace(settings.get("agent_workspace") or "~/cow"))
 
     def snapshot(self) -> Dict:
         with self._lock:
@@ -255,11 +242,7 @@ class AgentAdminService:
         if not isinstance(raw, Mapping):
             return {}
         allowed = DEFAULT_FILES_BY_KIND.get(kind, ())
-        return {
-            name: raw.get(name)
-            for name in allowed
-            if isinstance(raw.get(name), str) and raw.get(name).strip()
-        }
+        return {name: raw.get(name) for name in allowed if isinstance(raw.get(name), str) and raw.get(name).strip()}
 
     @staticmethod
     def _bootstrap_workspace(
@@ -277,9 +260,7 @@ class AgentAdminService:
         from common import state_dir
 
         ensure_workspace(workspace, create_templates=True, kind=kind, default_files=default_files)
-        state_dir.scheduler_file(base=workspace).parent.mkdir(
-            parents=True, exist_ok=True
-        )
+        state_dir.scheduler_file(base=workspace).parent.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def _copy_avatar_file(source_id: str, target_id: str) -> bool:
@@ -296,9 +277,7 @@ class AgentAdminService:
                 shutil.copy2(src, base / f"{target_id}{suffix}")
                 return True
             except OSError as e:
-                logger.warning(
-                    f"[AgentAdmin] Could not copy avatar {src} for '{target_id}': {e}"
-                )
+                logger.warning(f"[AgentAdmin] Could not copy avatar {src} for '{target_id}': {e}")
                 return False
         return False
 
@@ -336,14 +315,10 @@ class AgentAdminService:
                 target.write_text("", encoding="utf-8")
         # 核心文件已存在，ensure_workspace 不会覆盖它们，只补齐目录结构。
         ensure_workspace(workspace, create_templates=True, kind=WORKSPACE_KIND_AGENT)
-        state_dir.scheduler_file(base=workspace).parent.mkdir(
-            parents=True, exist_ok=True
-        )
+        state_dir.scheduler_file(base=workspace).parent.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _user_default_profile(
-        registry: AgentRegistry, owner_id: str
-    ) -> Optional[AgentProfile]:
+    def _user_default_profile(registry: AgentRegistry, owner_id: str) -> Optional[AgentProfile]:
         """找出某用户的默认智能体：带有标记，或就是实例默认智能体。"""
         for profile in registry.list(include_disabled=True):
             owner = profile.user_id or DEFAULT_USER_ID
@@ -362,14 +337,12 @@ class AgentAdminService:
             return candidate
         for index in range(2, 1000):
             suffix = f"-{index}"
-            candidate = base[:64 - len(suffix)] + suffix
+            candidate = base[: 64 - len(suffix)] + suffix
             if candidate not in taken:
                 return candidate
         raise AgentAdminError("cannot allocate an id for the default agent")
 
-    def ensure_user_default_agent(
-        self, user_id: str, revision: str = None
-    ) -> Optional[Dict]:
+    def ensure_user_default_agent(self, user_id: str, revision: str = None) -> Optional[Dict]:
         """确保某用户拥有默认智能体 CowAgent；缺失时自动创建。
 
         默认智能体核心文件为空白、不套用默认模板；已有默认智能体则只补标记。
@@ -404,9 +377,7 @@ class AgentAdminService:
             workspace = str(sanctioned)
             destination = Path(workspace)
             if destination.exists() and any(destination.iterdir()):
-                raise AgentAdminError(
-                    f"workspace for default agent is not empty: {workspace}"
-                )
+                raise AgentAdminError(f"workspace for default agent is not empty: {workspace}")
             created_destination = not destination.exists()
             try:
                 self._blank_default_workspace(workspace)
@@ -447,16 +418,12 @@ class AgentAdminService:
                 continue
             try:
                 with self._lock:
-                    existed = self._user_default_profile(
-                        self._registry(self._load()), uid
-                    ) is not None
+                    existed = self._user_default_profile(self._registry(self._load()), uid) is not None
                 result = self.ensure_user_default_agent(uid)
                 if not existed and result:
                     created.append(result)
             except Exception as e:
-                logger.warning(
-                    f"[AgentAdmin] Could not ensure default agent for '{uid}': {e}"
-                )
+                logger.warning(f"[AgentAdmin] Could not ensure default agent for '{uid}': {e}")
         return created
 
     @staticmethod
@@ -533,9 +500,7 @@ class AgentAdminService:
             if candidate.is_file():
                 shutil.copy2(candidate, destination / filename)
 
-    def _reject_overlapping_workspace(
-        self, workspace: Path, registry: AgentRegistry, sanctioned: Path
-    ) -> None:
+    def _reject_overlapping_workspace(self, workspace: Path, registry: AgentRegistry, sanctioned: Path) -> None:
         """Refuse a workspace nested in another Agent's, or containing one.
 
         The one nesting that is fine is the layout the registry itself derives,
@@ -550,13 +515,11 @@ class AgentAdminService:
             other = Path(profile.workspace)
             if _is_strictly_within(workspace, other):
                 raise AgentAdminError(
-                    f"workspace sits inside agent '{profile.id}' workspace; "
-                    f"use {sanctioned} or a path outside it"
+                    f"workspace sits inside agent '{profile.id}' workspace; use {sanctioned} or a path outside it"
                 )
             if _is_strictly_within(other, workspace):
                 raise AgentAdminError(
-                    f"workspace contains agent '{profile.id}' workspace; "
-                    f"use {sanctioned} or a path outside it"
+                    f"workspace contains agent '{profile.id}' workspace; use {sanctioned} or a path outside it"
                 )
 
     @staticmethod
@@ -614,15 +577,10 @@ class AgentAdminService:
             else:
                 raise AgentAdminError(f"agent '{agent_id}' already exists")
 
-
             # An omitted workspace is the common case: what a new Agent needs is
             # a name and a persona, so the console does not ask for a path.
             sanctioned = self._instance_root(settings) / "agents" / agent_id
-            workspace = (
-                self._normalise_workspace(workspace)
-                if workspace
-                else str(sanctioned)
-            )
+            workspace = self._normalise_workspace(workspace) if workspace else str(sanctioned)
             destination = Path(workspace)
             self._reject_overlapping_workspace(destination, registry, sanctioned)
 
@@ -643,14 +601,10 @@ class AgentAdminService:
                 if source_profile.kind != "agent":
                     raise AgentAdminError("a digital twin cannot be copied")
                 if source_profile.kind != kind:
-                    raise AgentAdminError(
-                        f"cannot clone a {kind} from '{clone_from}' ({source_profile.kind})"
-                    )
+                    raise AgentAdminError(f"cannot clone a {kind} from '{clone_from}' ({source_profile.kind})")
                 source = source_profile.workspace_path
                 if not source.is_dir():
-                    raise AgentAdminError(
-                        f"source workspace for '{clone_from}' does not exist"
-                    )
+                    raise AgentAdminError(f"source workspace for '{clone_from}' does not exist")
                 # Whatever the caller leaves unset follows the source. Skills stay
                 # a selection over the shared library, never a forked skills/.
                 if description is None:
@@ -702,17 +656,9 @@ class AgentAdminService:
                     workspace=workspace,
                     description=(description or "").strip() or None,
                     avatar=(avatar or None),
-                    skills=(
-                        None if skills is None else tuple(self._asset_list(list(skills), "skills"))
-                    ),
-                    tools=(
-                        None if tools is None else tuple(self._asset_list(list(tools), "tools"))
-                    ),
-                    knowledge=(
-                        None
-                        if knowledge is None
-                        else tuple(self._asset_list(list(knowledge), "knowledge"))
-                    ),
+                    skills=(None if skills is None else tuple(self._asset_list(list(skills), "skills"))),
+                    tools=(None if tools is None else tuple(self._asset_list(list(tools), "tools"))),
+                    knowledge=(None if knowledge is None else tuple(self._asset_list(list(knowledge), "knowledge"))),
                     engine=engine,
                     kind=kind,
                     user_id=owner_id,
@@ -749,9 +695,7 @@ class AgentAdminService:
         base = str(source_id or "")[: 64 - len(suffix)]
         return f"{base}{suffix}"
 
-    def copy_agent(
-        self, source_id: str, revision: str = None, user_id: str = None
-    ) -> Dict:
+    def copy_agent(self, source_id: str, revision: str = None, user_id: str = None) -> Dict:
         """把指定智能体复制到当前用户名下；默认智能体与分身不可复制。"""
         owner_id = str(user_id or "").strip() or DEFAULT_USER_ID
         with self._lock:
@@ -774,8 +718,7 @@ class AgentAdminService:
             if existing is not None:
                 if (existing.user_id or DEFAULT_USER_ID) == owner_id:
                     raise AgentAdminError(
-                        f"you have already copied agent '{source.id}'; "
-                        "duplicate copies are not allowed"
+                        f"you have already copied agent '{source.id}'; duplicate copies are not allowed"
                     )
                 raise AgentAdminError(f"agent id '{target_id}' already exists")
 
@@ -810,9 +753,7 @@ class AgentAdminService:
             return
         owner = profile.user_id or DEFAULT_USER_ID
         if owner != uid:
-            raise AgentAdminError(
-                "you can only modify your own agents and digital twins"
-            )
+            raise AgentAdminError("you can only modify your own agents and digital twins")
 
     def require_owner(self, agent_id: str, user_id: Optional[str]) -> None:
         """确认当前用户拥有 agent_id；未传 user_id 时不做限制。"""
@@ -869,9 +810,7 @@ class AgentAdminService:
             # An empty string clears the field; None leaves it alone, so the
             # console can send a partial update without wiping what it omits.
             new_avatar = current.avatar if avatar is None else (avatar.strip() or None)
-            new_description = (
-                current.description if description is None else (description.strip() or None)
-            )
+            new_description = current.description if description is None else (description.strip() or None)
             new_model = current.model if model is None else (model.strip() or None)
             # A model without its provider would be asked of whichever vendor is
             # globally configured, so the two move together.
@@ -889,8 +828,7 @@ class AgentAdminService:
                     new_model = new_bot_type = None
                 else:
                     raise AgentAdminError(
-                        "the default agent follows the configured model; "
-                        "change it in settings instead"
+                        "the default agent follows the configured model; change it in settings instead"
                     )
             # ``None`` here is a real answer ("use every shared skill"), distinct
             # from omitting the field. The handler only passes the argument when
@@ -898,11 +836,7 @@ class AgentAdminService:
             new_skills = (
                 current.skills
                 if skills is _UNSET
-                else (
-                    None
-                    if skills is None
-                    else tuple(self._asset_list(list(skills), "skills"))
-                )
+                else (None if skills is None else tuple(self._asset_list(list(skills), "skills")))
             )
             # An engine starts from no skills, picked one by one; on CowAgent
             # that would be an Agent without any, so it takes the shared set.
@@ -911,20 +845,12 @@ class AgentAdminService:
             new_tools = (
                 current.tools
                 if tools is _UNSET
-                else (
-                    None
-                    if tools is None
-                    else tuple(self._asset_list(list(tools), "tools"))
-                )
+                else (None if tools is None else tuple(self._asset_list(list(tools), "tools")))
             )
             new_knowledge = (
                 current.knowledge
                 if knowledge is _UNSET
-                else (
-                    None
-                    if knowledge is None
-                    else tuple(self._asset_list(list(knowledge), "knowledge"))
-                )
+                else (None if knowledge is None else tuple(self._asset_list(list(knowledge), "knowledge")))
             )
             updated = AgentProfile(
                 id=current.id,
@@ -953,10 +879,7 @@ class AgentAdminService:
             if make_default:
                 registry.set_default(agent_id)
 
-            profiles = [
-                updated.to_dict() if item.id == agent_id else item.to_dict()
-                for item in registry.list()
-            ]
+            profiles = [updated.to_dict() if item.id == agent_id else item.to_dict() for item in registry.list()]
             candidate = dict(settings)
             candidate["agents"] = profiles
             candidate["default_agent_id"] = registry.default_agent_id
@@ -966,16 +889,10 @@ class AgentAdminService:
             )
             return self._public(updated)
 
-    def archive_agent(
-        self, agent_id: str, revision: str = None, user_id: str = None
-    ) -> Dict:
-        return self.update_agent(
-            agent_id, enabled=False, revision=revision, user_id=user_id
-        )
+    def archive_agent(self, agent_id: str, revision: str = None, user_id: str = None) -> Dict:
+        return self.update_agent(agent_id, enabled=False, revision=revision, user_id=user_id)
 
-    def delete_agent(
-        self, agent_id: str, revision: str = None, user_id: str = None
-    ) -> Dict:
+    def delete_agent(self, agent_id: str, revision: str = None, user_id: str = None) -> Dict:
         """Remove an Agent from the roster for good, files and all.
 
         The default Agent is the instance itself — its workspace is the
@@ -995,16 +912,12 @@ class AgentAdminService:
             if agent_id == registry.default_agent_id or profile.default_for_user:
                 raise AgentAdminError("the default agent cannot be deleted")
 
-            profiles = [
-                item.to_dict()
-                for item in registry.list()
-                if item.id != agent_id
-            ]
+            profiles = [item.to_dict() for item in registry.list() if item.id != agent_id]
             # A channel instance bound to a now-missing Agent would route
             # messages into the void, so clear those bindings (the channel keeps
             # running and falls back to the default Agent).
             instances = []
-            for item in (settings.get("channel_instances") or []):
+            for item in settings.get("channel_instances") or []:
                 inst = dict(item)
                 if (inst.get("agent_id") or "") == agent_id:
                     inst["agent_id"] = ""
@@ -1065,9 +978,7 @@ class AgentAdminService:
             try:
                 _forget_agent_conversations(agent_id)
             except Exception as e:
-                logger.warning(
-                    f"[AgentAdmin] conversation cleanup after delete failed: {e}"
-                )
+                logger.warning(f"[AgentAdmin] conversation cleanup after delete failed: {e}")
 
             return {"id": agent_id, "deleted": True}
 
@@ -1185,13 +1096,9 @@ class AgentAdminService:
             current = path.read_bytes() if path.exists() else b""
             current_revision = _revision(current)
             if revision != current_revision:
-                raise StaleAgentFileError(
-                    "core file changed since it was loaded; refresh before saving"
-                )
+                raise StaleAgentFileError("core file changed since it was loaded; refresh before saving")
             path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(
-                prefix=f".{filename}.", suffix=".tmp", dir=str(path.parent)
-            )
+            fd, tmp_name = tempfile.mkstemp(prefix=f".{filename}.", suffix=".tmp", dir=str(path.parent))
             try:
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(raw)
@@ -1232,9 +1139,7 @@ class AgentAdminService:
         name, avatar = (name or "").strip(), (avatar or "").strip()
         personality, user_name = (personality or "").strip(), (user_name or "").strip()
         if name or avatar:
-            self.update_agent(
-                agent_id, name=name or None, avatar=avatar or None, user_id=user_id
-            )
+            self.update_agent(agent_id, name=name or None, avatar=avatar or None, user_id=user_id)
         with self._lock:
             settings = self._load()
             profile = self._registry(settings).get(agent_id, require_enabled=False)
@@ -1242,13 +1147,9 @@ class AgentAdminService:
             if not profile.is_external:
                 self._bootstrap_workspace(str(profile.workspace_path))
             if profile.kind == "avatar":
-                edits = (
-                    ("AVATAR.md", (("名字|Name", name), ("性格|Personality", personality))),
-                )
+                edits = (("AVATAR.md", (("名字|Name", name), ("性格|Personality", personality))),)
             else:
-                edits = (
-                    ("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),
-                )
+                edits = (("AGENT.md", (("名字|Name", name), ("性格|Personality", personality))),)
             written = []
             for filename, fields in edits:
                 if not any(value for _, value in fields):
@@ -1279,9 +1180,7 @@ class AgentAdminService:
                     if updated != content:
                         write_user_profile(settings, owner_id, updated)
                 except Exception as e:
-                    logger.warning(
-                        f"[AgentAdmin] Could not update USER.md for {agent_id}: {e}"
-                    )
+                    logger.warning(f"[AgentAdmin] Could not update USER.md for {agent_id}: {e}")
         return {"agent_id": agent_id, "written": written}
 
 
@@ -1296,13 +1195,9 @@ def get_agent_admin_service() -> "AgentAdminService":
     return AgentAdminService(os.path.join(get_data_root(), "config.json"))
 
 
-def ensure_user_default_agent_for(
-    settings: Mapping, user_id: str
-) -> Optional[Dict]:
+def ensure_user_default_agent_for(settings: Mapping, user_id: str) -> Optional[Dict]:
     """按给定的配置映射为用户补齐默认智能体（供添加用户时调用）。"""
     from config import get_data_root
 
-    service = AgentAdminService(
-        os.path.join(get_data_root(), "config.json"), settings=settings
-    )
+    service = AgentAdminService(os.path.join(get_data_root(), "config.json"), settings=settings)
     return service.ensure_user_default_agent(user_id)

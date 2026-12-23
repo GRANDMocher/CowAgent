@@ -132,13 +132,12 @@ def _settings_view() -> dict:
 class TasksHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
             from agent.task.store import get_task_store
 
-            params = web.input(agent_id='', limit='200', status='', source='', offset='0', before='',
-                               finished_after='')
+            params = web.input(agent_id="", limit="200", status="", source="", offset="0", before="", finished_after="")
             store = get_task_store()
             try:
                 finished_after = float(params.finished_after or 0) or None
@@ -173,7 +172,7 @@ class TasksHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
             from agent.task.runner import create_task
@@ -214,11 +213,11 @@ class TaskTargetsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             # Avatars come in a request of their own so the picker never
             # waits on them.
-            if web.input(avatars='').avatars:
+            if web.input(avatars="").avatars:
                 from agent.task.targets import chat_avatars
 
                 return _ok(avatars=chat_avatars())
@@ -235,7 +234,7 @@ class TaskModelsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task.model import available_models
 
@@ -248,7 +247,7 @@ class TaskModelsHandler:
 class TaskSettingsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             return _ok(settings=_settings_view())
         except Exception as e:
@@ -257,7 +256,7 @@ class TaskSettingsHandler:
     def POST(self):
         """What the board edits: whether chat may create tasks and how many run at once."""
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task.runner import wake_runner
             from agent.task.settings import save_task_settings
@@ -296,11 +295,11 @@ class TaskSummaryHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
 
-            params = web.input(since='0', wait='0', etag='')
+            params = web.input(since="0", wait="0", etag="")
             try:
                 since = float(params.since or 0)
             except ValueError:
@@ -325,21 +324,29 @@ class TaskSummaryHandler:
             if since > 0:
                 for appr in store.list_approvals(status=st.PENDING, limit=50):
                     if appr.get("created_at", 0) > since:
-                        events.append({
-                            "type": "approval", "id": appr["id"],
-                            "task_id": appr.get("task_id"), "label": appr.get("label") or "",
-                            "summary": appr.get("summary") or "",
-                            "options": appr.get("options") or [],
-                            "note_hint": appr.get("note_hint") or "",
-                        })
+                        events.append(
+                            {
+                                "type": "approval",
+                                "id": appr["id"],
+                                "task_id": appr.get("task_id"),
+                                "label": appr.get("label") or "",
+                                "summary": appr.get("summary") or "",
+                                "options": appr.get("options") or [],
+                                "note_hint": appr.get("note_hint") or "",
+                            }
+                        )
                 for task in store.list_tasks(statuses=(st.DONE, st.FAILED), limit=30):
                     if (task.get("finished_at") or 0) > since:
-                        events.append({
-                            "type": "task_" + task["status"], "id": task["id"],
-                            "title": task.get("title") or "", "source": task.get("source") or "",
-                            "notify_level": task.get("notify_level") or "all",
-                            "origin_channel": (task.get("origin") or {}).get("channel_type") or "",
-                        })
+                        events.append(
+                            {
+                                "type": "task_" + task["status"],
+                                "id": task["id"],
+                                "title": task.get("title") or "",
+                                "source": task.get("source") or "",
+                                "notify_level": task.get("notify_level") or "all",
+                                "origin_channel": (task.get("origin") or {}).get("channel_type") or "",
+                            }
+                        )
             return _ok(
                 enabled=True,
                 pending_approvals=pending,
@@ -360,23 +367,28 @@ class TaskInboxHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
 
-            params = web.input(limit='30', before='')
+            params = web.input(limit="30", before="")
             limit = _int_param(params.limit, 30, 1, 100)
             store = st.get_task_store()
             tasks = store.list_unread_results(limit=limit, before=_parse_cursor(params.before))
             results = []
             for task in tasks:
                 text = task.get("error") if task["status"] == st.FAILED else task.get("result")
-                results.append({
-                    "id": task["id"], "title": task.get("title") or "", "status": task["status"],
-                    "source": task.get("source") or "", "finished_at": task.get("finished_at") or 0,
-                    "agent_id": task.get("agent_id") or _default_agent_id(),
-                    "preview": _plain_preview(text),
-                })
+                results.append(
+                    {
+                        "id": task["id"],
+                        "title": task.get("title") or "",
+                        "status": task["status"],
+                        "source": task.get("source") or "",
+                        "finished_at": task.get("finished_at") or 0,
+                        "agent_id": task.get("agent_id") or _default_agent_id(),
+                        "preview": _plain_preview(text),
+                    }
+                )
             return _ok(
                 results=results,
                 cursor=_cursor(tasks[-1], "finished_at") if len(tasks) >= limit else None,
@@ -388,7 +400,7 @@ class TaskInboxHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task.store import get_task_store
 
@@ -401,7 +413,7 @@ class TaskInboxHandler:
 class TaskDetailHandler:
     def GET(self, task_id):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
             from agent.task.store import get_task_store
@@ -430,7 +442,7 @@ class TaskDetailHandler:
 class TaskActionHandler:
     def POST(self, task_id, action):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import runner
 
@@ -490,11 +502,11 @@ class TaskActionHandler:
 class ApprovalsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import store as st
 
-            params = web.input(status='pending', limit='100', before='')
+            params = web.input(status="pending", limit="100", before="")
             limit = _int_param(params.limit, 100, 1, 500)
             try:
                 before_id = int(params.before) if params.before else None
@@ -520,7 +532,7 @@ class ApprovalsHandler:
 class ApprovalDecideHandler:
     def POST(self, approval_id):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task.approval import DecisionError, decide
 
@@ -536,7 +548,8 @@ class ApprovalDecideHandler:
                     return _error("choice must be an option index")
             try:
                 outcome = decide(
-                    int(approval_id), decision,
+                    int(approval_id),
+                    decision,
                     note=str(data.get("note") or "").strip(),
                     via="web",
                     choice=choice,

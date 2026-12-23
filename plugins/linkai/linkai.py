@@ -9,7 +9,7 @@ from common.expired_dict import ExpiredDict
 from common import const
 import os
 from .utils import Util
-from config import plugin_config, conf
+from config import conf
 
 
 @plugins.register(
@@ -17,7 +17,7 @@ from config import plugin_config, conf
     desc="A plugin that supports knowledge base and midjourney drawing.",
     version="0.1.0",
     author="https://link-ai.tech",
-    desire_priority=99
+    desire_priority=99,
 )
 class LinkAI(Plugin):
     def __init__(self):
@@ -42,9 +42,14 @@ class LinkAI(Plugin):
         if not self.config:
             return
 
-        context = e_context['context']
-        if context.type not in [ContextType.TEXT, ContextType.IMAGE, ContextType.IMAGE_CREATE, ContextType.FILE,
-                                ContextType.SHARING]:
+        context = e_context["context"]
+        if context.type not in [
+            ContextType.TEXT,
+            ContextType.IMAGE,
+            ContextType.IMAGE_CREATE,
+            ContextType.FILE,
+            ContextType.SHARING,
+        ]:
             # filter content no need solve
             return
 
@@ -65,13 +70,16 @@ class LinkAI(Plugin):
             summary_text = res.get("summary")
             if context.type != ContextType.IMAGE:
                 USER_FILE_MAP[_find_user_id(context) + "-sum_id"] = res.get("summary_id")
-                summary_text += "\n\n💬 发送 \"开启对话\" 可以开启与文件内容的对话"
+                summary_text += '\n\n💬 发送 "开启对话" 可以开启与文件内容的对话'
             _set_reply_text(summary_text, e_context, level=ReplyType.TEXT)
             os.remove(file_path)
             return
 
-        if (context.type == ContextType.SHARING and self._is_summary_open(context)) or \
-                (context.type == ContextType.TEXT and self._is_summary_open(context) and LinkSummary().check_url(context.content)):
+        if (context.type == ContextType.SHARING and self._is_summary_open(context)) or (
+            context.type == ContextType.TEXT
+            and self._is_summary_open(context)
+            and LinkSummary().check_url(context.content)
+        ):
             if not LinkSummary().check_url(context.content):
                 return
             _send_info(e_context, "正在为你加速生成摘要，请稍后")
@@ -80,8 +88,9 @@ class LinkAI(Plugin):
             if not res:
                 _set_reply_text("因为神秘力量无法获取文章内容，请稍后再试吧~", e_context, level=ReplyType.TEXT)
                 return
-            _set_reply_text(res.get("summary") + "\n\n💬 发送 \"开启对话\" 可以开启与文章内容的对话", e_context,
-                            level=ReplyType.TEXT)
+            _set_reply_text(
+                res.get("summary") + '\n\n💬 发送 "开启对话" 可以开启与文章内容的对话', e_context, level=ReplyType.TEXT
+            )
             USER_FILE_MAP[_find_user_id(context) + "-sum_id"] = res.get("summary_id")
             return
 
@@ -104,8 +113,13 @@ class LinkAI(Plugin):
                 _set_reply_text("开启对话失败，请稍后再试吧", e_context)
                 return
             USER_FILE_MAP[_find_user_id(context) + "-file_id"] = res.get("file_id")
-            _set_reply_text("💡你可以问我关于这篇文章的任何问题，例如：\n\n" + res.get(
-                "questions") + "\n\n发送 \"退出对话\" 可以关闭与文章的对话", e_context, level=ReplyType.TEXT)
+            _set_reply_text(
+                "💡你可以问我关于这篇文章的任何问题，例如：\n\n"
+                + res.get("questions")
+                + '\n\n发送 "退出对话" 可以关闭与文章的对话',
+                e_context,
+                level=ReplyType.TEXT,
+            )
             return
 
         if context.type == ContextType.TEXT and context.content == "退出对话" and _find_file_id(context):
@@ -129,7 +143,7 @@ class LinkAI(Plugin):
 
     # 插件管理功能
     def _process_admin_cmd(self, e_context: EventContext):
-        context = e_context['context']
+        context = e_context["context"]
         cmd = context.content.split()
         if len(cmd) == 1 or (len(cmd) == 2 and cmd[1] == "help"):
             _set_reply_text(self.get_help_text(verbose=True), e_context, level=ReplyType.INFO)
@@ -182,15 +196,16 @@ class LinkAI(Plugin):
                 is_open = False
             if not self.sum_config:
                 _set_reply_text(
-                    f"插件未启用summary功能，请参考以下链添加插件配置\n\nhttps://github.com/zhayujie/CowAgent/blob/master/plugins/linkai/README.md",
-                    e_context, level=ReplyType.INFO)
+                    "插件未启用summary功能，请参考以下链添加插件配置\n\nhttps://github.com/GRANDMocher/CowAgent/blob/master/plugins/linkai/README.md",
+                    e_context,
+                    level=ReplyType.INFO,
+                )
             else:
                 self.sum_config["enabled"] = is_open
                 _set_reply_text(f"文章总结功能{tips_text}", e_context, level=ReplyType.INFO)
             return
 
-        _set_reply_text(f"指令错误，请输入{_get_trigger_prefix()}linkai help 获取帮助", e_context,
-                        level=ReplyType.INFO)
+        _set_reply_text(f"指令错误，请输入{_get_trigger_prefix()}linkai help 获取帮助", e_context, level=ReplyType.INFO)
         return
 
     def _is_summary_open(self, context) -> bool:
@@ -212,10 +227,11 @@ class LinkAI(Plugin):
 
         # 基础条件：总开关开启且消息类型符合要求
         base_enabled = (
-                self.sum_config
-                and self.sum_config.get("enabled")
-                and (context.type.name in (
-                    self.sum_config.get("type") or ["FILE", "SHARING"]) or context.type.name == "TEXT")
+            self.sum_config
+            and self.sum_config.get("enabled")
+            and (
+                context.type.name in (self.sum_config.get("type") or ["FILE", "SHARING"]) or context.type.name == "TEXT"
+            )
         )
 
         # 群聊：需要满足(总开关和群开关)或远程插件开启
@@ -227,7 +243,7 @@ class LinkAI(Plugin):
 
     # LinkAI 对话任务处理
     def _is_chat_task(self, e_context: EventContext):
-        context = e_context['context']
+        context = e_context["context"]
         # 群聊应用管理
         return self.config.get("group_app_map") and context.kwargs.get("isgroup")
 
@@ -236,12 +252,12 @@ class LinkAI(Plugin):
         处理LinkAI对话任务
         :param e_context: 对话上下文
         """
-        context = e_context['context']
+        context = e_context["context"]
         # 群聊应用管理
         group_name = context.get("msg").from_user_nickname
         app_code = self._fetch_group_app_code(group_name)
         if app_code:
-            context.kwargs['app_code'] = app_code
+            context.kwargs["app_code"] = app_code
 
     def _fetch_group_app_code(self, group_name: str) -> str:
         """
@@ -272,13 +288,15 @@ class LinkAI(Plugin):
         help_text = "用于集成 LinkAI 提供的知识库、Midjourney绘画、文档总结、联网搜索等能力。\n\n"
         if not verbose:
             return help_text
-        help_text += f'📖 知识库\n - 群聊中指定应用: {trigger_prefix}linkai app 应用编码\n'
-        help_text += f' - {trigger_prefix}linkai open: 开启对话\n'
-        help_text += f' - {trigger_prefix}linkai close: 关闭对话\n'
+        help_text += f"📖 知识库\n - 群聊中指定应用: {trigger_prefix}linkai app 应用编码\n"
+        help_text += f" - {trigger_prefix}linkai open: 开启对话\n"
+        help_text += f" - {trigger_prefix}linkai close: 关闭对话\n"
         help_text += f'\n例如: \n"{trigger_prefix}linkai app Kv2fXJcH"\n\n'
         help_text += f"🎨 绘画\n - 生成: {trigger_prefix}mj 描述词1, 描述词2.. \n - 放大: {trigger_prefix}mju 图片ID 图片序号\n - 变换: {trigger_prefix}mjv 图片ID 图片序号\n - 重置: {trigger_prefix}mjr 图片ID"
-        help_text += f"\n\n例如：\n\"{trigger_prefix}mj a little cat, white --ar 9:16\"\n\"{trigger_prefix}mju 11055927171882 2\""
-        help_text += f"\n\"{trigger_prefix}mjv 11055927171882 2\"\n\"{trigger_prefix}mjr 11055927171882\""
+        help_text += (
+            f'\n\n例如：\n"{trigger_prefix}mj a little cat, white --ar 9:16"\n"{trigger_prefix}mju 11055927171882 2"'
+        )
+        help_text += f'\n"{trigger_prefix}mjv 11055927171882 2"\n"{trigger_prefix}mjr 11055927171882"'
         help_text += f"\n\n💡 文档总结和对话\n - 开启: {trigger_prefix}linkai sum open\n - 使用: 发送文件、公众号文章等可生成摘要，并与内容对话"
         return help_text
 

@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: 📖 Documentation
-    url: https://docs.cowagent.ai
+    url: https://github.com/GRANDMocher/CowAgent#readme
     about: Setup guides, configuration, and FAQ.
   - name: 🔒 Security vulnerability
-    url: https://github.com/zhayujie/CowAgent/security/advisories/new
+    url: https://github.com/GRANDMocher/CowAgent/security/advisories/new
     about: Please report security issues privately, not as a public issue.

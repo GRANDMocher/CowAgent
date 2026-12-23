@@ -32,7 +32,6 @@ _rawmsg: 原始消息对象
 
 """
 
-
 import os
 import re
 
@@ -117,5 +116,5 @@ class ChatMessage(object):
             self.is_at,
             self.actual_user_id,
             self.actual_user_nickname,
-            self.at_list
+            self.at_list,
         )

@@ -22,12 +22,22 @@ from common.log import logger
 from channel.channel_instances import _CHANNEL_TYPE_LABELS as _CHANNEL_TYPE_ZH
 
 # Delivery fields of an origin; everything else in it describes the task.
-_DELIVERY_FIELDS = ("channel_type", "receiver", "is_group", "session_id", "instance_id",
-                    "dingtalk_sender_staff_id", "target_name")
+_DELIVERY_FIELDS = (
+    "channel_type",
+    "receiver",
+    "is_group",
+    "session_id",
+    "instance_id",
+    "dingtalk_sender_staff_id",
+    "target_name",
+)
 # Names the directory records when the channel gives none.
 _GENERIC_NAMES = frozenset({"", "群聊", "用户", "未知", "group", "user", "unknown"})
 _CHANNEL_LABELS_EN = {
-    "feishu": "Feishu", "dingtalk": "DingTalk", "wecom_bot": "WeCom bot", "weixin": "WeChat",
+    "feishu": "Feishu",
+    "dingtalk": "DingTalk",
+    "wecom_bot": "WeCom bot",
+    "weixin": "WeChat",
 }
 
 _names: Dict[str, str] = {}
@@ -105,12 +115,14 @@ def _bots() -> List[Dict[str, Any]]:
         live = _live_channel(inst.instance_id)
         if live is None:
             continue
-        bots.append({
-            "instance_id": inst.instance_id,
-            "channel_type": inst.channel_type,
-            "channel_label": channel_label(inst.channel_type),
-            "name": _bot_name(inst, live),
-        })
+        bots.append(
+            {
+                "instance_id": inst.instance_id,
+                "channel_type": inst.channel_type,
+                "channel_label": channel_label(inst.channel_type),
+                "name": _bot_name(inst, live),
+            }
+        )
     return bots
 
 
@@ -238,10 +250,16 @@ def find_target(text: str) -> Optional[Dict[str, Any]]:
         return None
     hits = []
     for target in list_targets():
-        hay = " ".join((target["name"], target["channel_label"], target["channel_type"],
-                        target["bot_name"], target["receiver"],
-                        i18n.t("群聊" if target["is_group"] else "私聊",
-                               "group" if target["is_group"] else "direct"))).lower()
+        hay = " ".join(
+            (
+                target["name"],
+                target["channel_label"],
+                target["channel_type"],
+                target["bot_name"],
+                target["receiver"],
+                i18n.t("群聊" if target["is_group"] else "私聊", "group" if target["is_group"] else "direct"),
+            )
+        ).lower()
         if all(w in hay for w in words):
             hits.append(target)
     if len(hits) == 1:
@@ -269,14 +287,16 @@ def apply_target(origin: Optional[dict], target: Optional[dict]) -> Dict[str, An
         return origin
     for key in _DELIVERY_FIELDS:
         origin.pop(key, None)
-    origin.update({
-        "channel_type": target["channel_type"],
-        "receiver": target["receiver"],
-        "is_group": bool(target.get("is_group")),
-        "session_id": target.get("session_id") or target["receiver"],
-        "instance_id": target.get("instance_id") or "",
-        "target_name": target.get("name") or "",
-    })
+    origin.update(
+        {
+            "channel_type": target["channel_type"],
+            "receiver": target["receiver"],
+            "is_group": bool(target.get("is_group")),
+            "session_id": target.get("session_id") or target["receiver"],
+            "instance_id": target.get("instance_id") or "",
+            "target_name": target.get("name") or "",
+        }
+    )
     return origin
 
 
@@ -300,7 +320,11 @@ def describe(origin: Optional[dict]) -> Dict[str, Any]:
     where = channel_label(channel_type) + (f" · {bot}" if bot else "")
     label = f"{where} · {name or kind}"
     return {
-        "console": False, "label": label, "channel_type": channel_type,
-        "instance_id": origin.get("instance_id") or "", "receiver": origin["receiver"],
-        "is_group": is_group, "name": name,
+        "console": False,
+        "label": label,
+        "channel_type": channel_type,
+        "instance_id": origin.get("instance_id") or "",
+        "receiver": origin["receiver"],
+        "is_group": is_group,
+        "name": name,
     }

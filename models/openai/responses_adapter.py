@@ -88,6 +88,7 @@ def normalize_effort(effort: Optional[str], model: Optional[str] = None) -> Opti
 # Request translation: Chat Completions -> Responses
 # --------------------------------------------------------------------------- #
 
+
 def _content_to_input_parts(content: Any, role: str) -> Any:
     """Convert a Chat-Completions message content into Responses content.
 
@@ -134,28 +135,34 @@ def messages_to_input(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         role = msg.get("role")
 
         if role == "tool":
-            input_items.append({
-                "type": "function_call_output",
-                "call_id": msg.get("tool_call_id") or "",
-                "output": _tool_output_text(msg.get("content")),
-            })
+            input_items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": msg.get("tool_call_id") or "",
+                    "output": _tool_output_text(msg.get("content")),
+                }
+            )
             continue
 
         if role == "assistant" and msg.get("tool_calls"):
             content = msg.get("content")
             if content:
-                input_items.append({
-                    "role": "assistant",
-                    "content": _content_to_input_parts(content, "assistant"),
-                })
+                input_items.append(
+                    {
+                        "role": "assistant",
+                        "content": _content_to_input_parts(content, "assistant"),
+                    }
+                )
             for tc in msg.get("tool_calls") or []:
                 fn = tc.get("function") or {}
-                input_items.append({
-                    "type": "function_call",
-                    "call_id": tc.get("id") or "",
-                    "name": fn.get("name") or "",
-                    "arguments": fn.get("arguments") or "{}",
-                })
+                input_items.append(
+                    {
+                        "type": "function_call",
+                        "call_id": tc.get("id") or "",
+                        "name": fn.get("name") or "",
+                        "arguments": fn.get("arguments") or "{}",
+                    }
+                )
             continue
 
         role = role if role in ("system", "developer", "user", "assistant") else "user"
@@ -171,7 +178,8 @@ def _tool_output_text(content: Any) -> str:
         return content
     if isinstance(content, list):
         return " ".join(
-            str(b.get("text", "")) for b in content
+            str(b.get("text", ""))
+            for b in content
             if isinstance(b, dict) and b.get("type") in ("text", "output_text", None)
         )
     if content is None:
@@ -266,6 +274,7 @@ def build_responses_payload(
 # Response translation: Responses -> Chat Completions
 # --------------------------------------------------------------------------- #
 
+
 def _cc_usage(usage: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(usage, dict):
         return None
@@ -316,14 +325,16 @@ def responses_to_chat_completion(response: Dict[str, Any]) -> Dict[str, Any]:
                     field = "refusal" if part.get("type") == "refusal" else "text"
                     text_parts.append(str(part.get(field) or ""))
         elif itype == "function_call":
-            tool_calls.append({
-                "id": item.get("call_id") or item.get("id") or "",
-                "type": "function",
-                "function": {
-                    "name": item.get("name") or "",
-                    "arguments": item.get("arguments") or "{}",
-                },
-            })
+            tool_calls.append(
+                {
+                    "id": item.get("call_id") or item.get("id") or "",
+                    "type": "function",
+                    "function": {
+                        "name": item.get("name") or "",
+                        "arguments": item.get("arguments") or "{}",
+                    },
+                }
+            )
 
     message: Dict[str, Any] = {
         "role": "assistant",
@@ -336,19 +347,23 @@ def responses_to_chat_completion(response: Dict[str, Any]) -> Dict[str, Any]:
         "id": response.get("id"),
         "object": "chat.completion",
         "model": response.get("model"),
-        "choices": [{
-            "index": 0,
-            "message": message,
-            "finish_reason": _status_to_finish_reason(response, bool(tool_calls)),
-        }],
-        "usage": _cc_usage(response.get("usage")) or {
-            "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+        "choices": [
+            {
+                "index": 0,
+                "message": message,
+                "finish_reason": _status_to_finish_reason(response, bool(tool_calls)),
+            }
+        ],
+        "usage": _cc_usage(response.get("usage"))
+        or {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
         },
     }
 
 
-def _text_chunk(model: Optional[str], delta: Dict[str, Any],
-                finish_reason: Optional[str] = None) -> Dict[str, Any]:
+def _text_chunk(model: Optional[str], delta: Dict[str, Any], finish_reason: Optional[str] = None) -> Dict[str, Any]:
     return {
         "object": "chat.completion.chunk",
         "model": model,
@@ -411,12 +426,19 @@ def responses_stream_to_chat_chunks(
                     tool_index_map[out_idx] = next_tool_index
                     next_tool_index += 1
                 saw_tool_call = True
-                yield _text_chunk(model, {"tool_calls": [{
-                    "index": tool_index_map[out_idx],
-                    "id": item.get("call_id") or item.get("id") or "",
-                    "type": "function",
-                    "function": {"name": item.get("name") or "", "arguments": ""},
-                }]})
+                yield _text_chunk(
+                    model,
+                    {
+                        "tool_calls": [
+                            {
+                                "index": tool_index_map[out_idx],
+                                "id": item.get("call_id") or item.get("id") or "",
+                                "type": "function",
+                                "function": {"name": item.get("name") or "", "arguments": ""},
+                            }
+                        ]
+                    },
+                )
             continue
 
         if etype == "response.function_call_arguments.delta":
@@ -427,10 +449,17 @@ def responses_stream_to_chat_chunks(
                 saw_tool_call = True
             delta = event.get("delta")
             if delta:
-                yield _text_chunk(model, {"tool_calls": [{
-                    "index": tool_index_map[out_idx],
-                    "function": {"arguments": str(delta)},
-                }]})
+                yield _text_chunk(
+                    model,
+                    {
+                        "tool_calls": [
+                            {
+                                "index": tool_index_map[out_idx],
+                                "function": {"arguments": str(delta)},
+                            }
+                        ]
+                    },
+                )
             continue
 
         if etype in ("response.completed", "response.incomplete"):
@@ -457,8 +486,7 @@ def responses_stream_to_chat_chunks(
             code = err.get("code") if isinstance(err, dict) else ""
             logger.error(f"[Responses] stream error: {message} (code={code})")
             yield {
-                "error": {"message": message or "Responses stream error",
-                          "code": code or "", "type": err_type},
+                "error": {"message": message or "Responses stream error", "code": code or "", "type": err_type},
                 "message": message or "Responses stream error",
                 "status_code": 500,
             }

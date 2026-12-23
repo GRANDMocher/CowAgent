@@ -3,7 +3,21 @@ from common.log import logger
 from config import conf
 
 
-class Session(object):
+def count_message_characters(messages, model):
+    """Character estimate for providers that accept text and multimodal content blocks."""
+    tokens = 0
+    for msg in messages:
+        content = msg.get("content", "")
+        if isinstance(content, str):
+            tokens += len(content)
+        elif isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict):
+                    tokens += len(block.get("text", ""))
+    return tokens
+
+
+class Session:
     def __init__(self, session_id, system_prompt=None):
         self.session_id = session_id
         self.messages = []
@@ -29,8 +43,30 @@ class Session(object):
         assistant_item = {"role": "assistant", "content": reply}
         self.messages.append(assistant_item)
 
-    def discard_exceeding(self, max_tokens=None, cur_tokens=None):
-        raise NotImplementedError
+    def discard_exceeding(self, max_tokens, cur_tokens=None):
+        """Trim oldest messages, keeping the system prompt and a pending user query.
+
+        Providers with different history layouts override this method. When
+        tokenization is unavailable, preserve the provider usage estimate and
+        the original one-budget-per-message fallback.
+        """
+        try:
+            cur_tokens = self.calc_tokens()
+            precise = True
+        except Exception as exc:
+            if cur_tokens is None:
+                raise
+            logger.debug("Could not count tokens precisely: %s", exc)
+            precise = False
+
+        while cur_tokens > max_tokens and len(self.messages) > 1:
+            if len(self.messages) == 2 and self.messages[1]["role"] != "assistant":
+                if self.messages[1]["role"] == "user":
+                    logger.warning("User message exceeds max_tokens. total_tokens=%s", cur_tokens)
+                break
+            self.messages.pop(1)
+            cur_tokens = self.calc_tokens() if precise else cur_tokens - max_tokens
+        return cur_tokens
 
     def calc_tokens(self):
         raise NotImplementedError

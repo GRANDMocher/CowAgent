@@ -23,7 +23,7 @@ from cli.utils import _ensure_project_on_path, get_project_root
 
 logger = logging.getLogger(__name__)
 
-GITHUB_REPO = "zhayujie/CowAgent"
+GITHUB_REPO = "GRANDMocher/CowAgent"
 GITHUB_RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases"
 STATUS_RELATIVE = Path("tmp") / "web-update-status.json"
 
@@ -114,20 +114,14 @@ def detect_install_kind(root: Optional[str] = None) -> InstallKind:
         return InstallKind(
             kind="packaged",
             update_supported=False,
-            unsupported_reason=(
-                "This app build is updated with the app itself, "
-                "not with git pull."
-            ),
+            unsupported_reason=("This app build is updated with the app itself, not with git pull."),
             platform=platform,
         )
     if _is_docker_install():
         return InstallKind(
             kind="docker",
             update_supported=False,
-            unsupported_reason=(
-                "Docker installs are updated with `docker compose pull` "
-                "and `docker compose up -d`."
-            ),
+            unsupported_reason=("Docker installs are updated with `docker compose pull` and `docker compose up -d`."),
             platform=platform,
         )
     git_path = os.path.join(root, ".git")
@@ -155,10 +149,7 @@ def detect_install_kind(root: Optional[str] = None) -> InstallKind:
     return InstallKind(
         kind="unknown",
         update_supported=False,
-        unsupported_reason=(
-            "This install is not a git checkout, so the console cannot "
-            "update it with `git pull`."
-        ),
+        unsupported_reason=("This install is not a git checkout, so the console cannot update it with `git pull`."),
         platform=platform,
     )
 
@@ -231,11 +222,7 @@ def check_for_updates(current_version: Optional[str] = None) -> Dict[str, Any]:
             continue
         releases.append(brief)
 
-    newer = [
-        item
-        for item in releases
-        if not item["prerelease"] and compare_versions(item["tag"], current) > 0
-    ]
+    newer = [item for item in releases if not item["prerelease"] and compare_versions(item["tag"], current) > 0]
     newer.sort(key=lambda item: parse_version(item["tag"]), reverse=True)
     current_notes = next(
         (item for item in releases if compare_versions(item["tag"], current) == 0),
@@ -317,8 +304,7 @@ def ensure_clean_checkout(root: str) -> None:
     if changes:
         raise UpdateError(
             "git_pull",
-            "The checkout has local changes to tracked files; commit or stash "
-            "them, or run `cow update` in a terminal",
+            "The checkout has local changes to tracked files; commit or stash them, or run `cow update` in a terminal",
             changes,
         )
 
@@ -373,9 +359,7 @@ def write_update_status(payload: Dict[str, Any], root: Optional[str] = None) -> 
     # is already running" check, and read_update_status reports a half-written
     # file as {"state": "idle"}, so a write interrupted here would let a second
     # update start on top of the first.
-    write_text_atomic(
-        path, json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    write_text_atomic(path, json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return current
 
 
@@ -602,8 +586,7 @@ def run_web_update_worker() -> None:
             logger.error("[WebUpdate] command output:\n%s", exc.output.rstrip())
         if exc.step == "git_pull":
             logger.error(
-                "[WebUpdate] the running service and the checkout were left "
-                "untouched. Fix the cause and try again."
+                "[WebUpdate] the running service and the checkout were left untouched. Fix the cause and try again."
             )
         else:
             logger.error(

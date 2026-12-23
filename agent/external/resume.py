@@ -72,11 +72,16 @@ def recall(agent_id: str, root: str, command: str, cwd: str, context: str = "") 
 def remember(agent_id: str, root: str, command: str, cwd: str, session_id: str, context: str = "") -> None:
     with _lock:
         data = _read()
-        data[_key(agent_id, root)] = {"id": session_id, "command": command, "cwd": cwd,
-                                      "context": context, "at": time.time()}
+        data[_key(agent_id, root)] = {
+            "id": session_id,
+            "command": command,
+            "cwd": cwd,
+            "context": context,
+            "at": time.time(),
+        }
         if len(data) > MAX_ENTRIES:
             oldest = sorted(data, key=lambda k: (data[k] or {}).get("at") or 0)
-            for key in oldest[:len(data) - MAX_ENTRIES]:
+            for key in oldest[: len(data) - MAX_ENTRIES]:
                 data.pop(key, None)
         _write(data)
 

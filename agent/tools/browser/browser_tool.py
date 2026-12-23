@@ -81,34 +81,43 @@ class BrowserTool(BaseTool):
                     "tabs, new_tab, switch_tab, close_tab"
                 ),
                 "enum": [
-                    "navigate", "snapshot", "click", "fill", "select", "scroll",
-                    "screenshot", "wait", "back", "forward", "get_text", "press",
-                    "evaluate", "upload", "tabs", "new_tab", "switch_tab", "close_tab"
-                ]
+                    "navigate",
+                    "snapshot",
+                    "click",
+                    "fill",
+                    "select",
+                    "scroll",
+                    "screenshot",
+                    "wait",
+                    "back",
+                    "forward",
+                    "get_text",
+                    "press",
+                    "evaluate",
+                    "upload",
+                    "tabs",
+                    "new_tab",
+                    "switch_tab",
+                    "close_tab",
+                ],
             },
-            "url": {
-                "type": "string",
-                "description": "URL to navigate to (for 'navigate', optional for 'new_tab')"
-            },
+            "url": {"type": "string", "description": "URL to navigate to (for 'navigate', optional for 'new_tab')"},
             "new_tab": {
                 "type": "boolean",
-                "description": "Open the URL in a new tab instead of replacing the current page (for 'navigate')"
+                "description": "Open the URL in a new tab instead of replacing the current page (for 'navigate')",
             },
             "tab_id": {
                 "type": "integer",
-                "description": "Tab id from the 'tabs' action (for 'switch_tab'; optional for 'close_tab', default: current tab)"
+                "description": "Tab id from the 'tabs' action (for 'switch_tab'; optional for 'close_tab', default: current tab)",
             },
-            "ref": {
-                "type": "integer",
-                "description": "Element ref number from snapshot (for click/fill/select)"
-            },
+            "ref": {"type": "integer", "description": "Element ref number from snapshot (for click/fill/select)"},
             "selector": {
                 "type": "string",
-                "description": "CSS selector as fallback when ref is unavailable (for click/fill/select/wait/get_text), or to scope a snapshot to one region"
+                "description": "CSS selector as fallback when ref is unavailable (for click/fill/select/wait/get_text), or to scope a snapshot to one region",
             },
             "text": {
                 "type": "string",
-                "description": "Text to type (for 'fill'), or text to wait for on the page (for 'wait')"
+                "description": "Text to type (for 'fill'), or text to wait for on the page (for 'wait')",
             },
             "files": {
                 "type": "array",
@@ -117,49 +126,40 @@ class BrowserTool(BaseTool):
                     "Local file paths to upload (for 'upload'). Target a file input or the "
                     "button that opens the file picker by ref/selector; with neither, the "
                     "page's only file input is used"
-                )
+                ),
             },
             "x": {
                 "type": "number",
-                "description": "Viewport x in CSS pixels, as in a screenshot (for 'click' without ref/selector)"
+                "description": "Viewport x in CSS pixels, as in a screenshot (for 'click' without ref/selector)",
             },
             "y": {
                 "type": "number",
-                "description": "Viewport y in CSS pixels, as in a screenshot (for 'click' without ref/selector)"
+                "description": "Viewport y in CSS pixels, as in a screenshot (for 'click' without ref/selector)",
             },
-            "value": {
-                "type": "string",
-                "description": "Option value (for 'select' action)"
-            },
-            "key": {
-                "type": "string",
-                "description": "Key to press, e.g. Enter, Tab, Escape (for 'press' action)"
-            },
+            "value": {"type": "string", "description": "Option value (for 'select' action)"},
+            "key": {"type": "string", "description": "Key to press, e.g. Enter, Tab, Escape (for 'press' action)"},
             "direction": {
                 "type": "string",
                 "description": (
                     "Scroll direction: up, down, left, right (for 'scroll' action, default: down). "
                     "Scrolls what is mid-screen; pass ref/selector to scroll a specific list or panel"
-                )
+                ),
             },
             "amount": {
                 "type": "integer",
-                "description": "Scroll distance in pixels (for 'scroll' action, default: 500)"
+                "description": "Scroll distance in pixels (for 'scroll' action, default: 500)",
             },
-            "script": {
-                "type": "string",
-                "description": "JavaScript code to execute (for 'evaluate' action)"
-            },
+            "script": {"type": "string", "description": "JavaScript code to execute (for 'evaluate' action)"},
             "full_page": {
                 "type": "boolean",
-                "description": "Capture full page screenshot (for 'screenshot' action, default: false)"
+                "description": "Capture full page screenshot (for 'screenshot' action, default: false)",
             },
             "timeout": {
                 "type": "integer",
-                "description": "Timeout in milliseconds (optional, default varies by action)"
-            }
+                "description": "Timeout in milliseconds (optional, default varies by action)",
+            },
         },
-        "required": ["action"]
+        "required": ["action"],
     }
 
     _shared_service: Optional[BrowserService] = None
@@ -239,7 +239,7 @@ class BrowserTool(BaseTool):
         except socket.gaierror:
             raise ValueError(f"Cannot resolve hostname: {hostname}")
 
-        for family, _, _, _, sockaddr in addr_infos:
+        for _family, _, _, _, sockaddr in addr_infos:
             ip_str = sockaddr[0]
             ip = ipaddress.ip_address(ip_str)
             # Block only the high-risk targets — link-local (incl. the
@@ -247,8 +247,7 @@ class BrowserTool(BaseTool):
             # address. Loopback and RFC1918/LAN stay reachable for local dev.
             if ip.is_link_local or ip in _CLOUD_METADATA_IPS:
                 raise ValueError(
-                    f"URL resolves to a link-local / cloud-metadata address "
-                    f"({ip_str}), request blocked for security"
+                    f"URL resolves to a link-local / cloud-metadata address ({ip_str}), request blocked for security"
                 )
 
     def _check_memory_budget(self) -> Optional[ToolResult]:
@@ -283,10 +282,7 @@ class BrowserTool(BaseTool):
         if headroom is None or headroom >= threshold:
             return None
 
-        logger.warning(
-            f"[Browser] Not enough memory to launch: {headroom:.0f}MB free, "
-            f"{threshold:.0f}MB required"
-        )
+        logger.warning(f"[Browser] Not enough memory to launch: {headroom:.0f}MB free, {threshold:.0f}MB required")
         return ToolResult.fail(
             "Browser unavailable: this deployment does not have enough memory to "
             f"run one ({headroom:.0f}MB free, {threshold:.0f}MB needed). "
@@ -307,6 +303,7 @@ class BrowserTool(BaseTool):
             return None
         try:
             from agent.tools.browser.browser_env import capability_summary
+
             summary = capability_summary(self.config)
         except Exception as e:
             logger.debug(f"[Browser] capability probe failed: {e}")
@@ -319,8 +316,7 @@ class BrowserTool(BaseTool):
         # in-chat `/install-browser` command. Source / web / server installs use
         # the `cow install-browser` terminal command.
         install_hint = (
-            "reply `/install-browser`" if summary.get("is_desktop")
-            else "run `cow install-browser` in a terminal"
+            "reply `/install-browser`" if summary.get("is_desktop") else "run `cow install-browser` in a terminal"
         )
         return ToolResult.fail(
             f"Browser tool not ready. Ask the user to {install_hint} (installs a browser engine; "
@@ -473,7 +469,7 @@ class BrowserTool(BaseTool):
         hit = result.get("tag")
         if hit:
             text = result.get("text")
-            hit = f" on <{hit}>" + (f" \"{text}\"" if text else "")
+            hit = f" on <{hit}>" + (f' "{text}"' if text else "")
         return ToolResult.success(
             f"Clicked at ({coords[0]:g}, {coords[1]:g}){hit or ''}. Use 'snapshot' to see updated page."
         )
@@ -488,9 +484,7 @@ class BrowserTool(BaseTool):
         files = args.get("files")
         if isinstance(files, str):
             files = [files]
-        if not isinstance(files, list) or not files or not all(
-            isinstance(f, str) and f.strip() for f in files
-        ):
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) and f.strip() for f in files):
             return ToolResult.fail("Error: 'files' (a list of local file paths) is required for upload")
         resolved = []
         for raw in files:
@@ -502,7 +496,9 @@ class BrowserTool(BaseTool):
                 return ToolResult.fail(f"Error: File not found: {raw}")
             resolved.append(path)
         result = self._get_service().upload(
-            resolved, ref=args.get("ref"), selector=args.get("selector"),
+            resolved,
+            ref=args.get("ref"),
+            selector=args.get("selector"),
             timeout=args.get("timeout", 10000),
         )
         if "error" in result:
@@ -545,7 +541,10 @@ class BrowserTool(BaseTool):
         direction = args.get("direction", "down")
         amount = args.get("amount", 500)
         result = self._get_service().scroll(
-            direction=direction, amount=amount, ref=args.get("ref"), selector=args.get("selector"),
+            direction=direction,
+            amount=amount,
+            ref=args.get("ref"),
+            selector=args.get("selector"),
         )
         if "error" in result:
             return ToolResult.fail(result["error"])
@@ -563,8 +562,7 @@ class BrowserTool(BaseTool):
                     "scrolls on its own, pass its ref or selector."
                 )
             return ToolResult.success(
-                f"Nothing scrolled: {where} is already at the {'end' if forward else 'start'} "
-                f"({position}/{limit} px)."
+                f"Nothing scrolled: {where} is already at the {'end' if forward else 'start'} ({position}/{limit} px)."
             )
         edge = ""
         if forward and position >= limit - 2:
@@ -580,11 +578,12 @@ class BrowserTool(BaseTool):
         if shot.get("width"):
             dpr = shot.get("dpr") or 1
             image_width = shot.get("image_width")
-            message += (
-                f"\nViewport {shot['width']}x{shot['height']} CSS px (devicePixelRatio {dpr:g})"
-            )
-            if image_width and dpr > 1.01 and (
-                    abs(image_width - shot["width"] * dpr) < abs(image_width - shot["width"])):
+            message += f"\nViewport {shot['width']}x{shot['height']} CSS px (devicePixelRatio {dpr:g})"
+            if (
+                image_width
+                and dpr > 1.01
+                and (abs(image_width - shot["width"] * dpr) < abs(image_width - shot["width"]))
+            ):
                 message += (
                     f"; the image is {image_width}x{shot.get('image_height')} device px, so "
                     f"divide image coordinates by {dpr:g} to get click x/y."
@@ -614,7 +613,7 @@ class BrowserTool(BaseTool):
         if "error" in result:
             return ToolResult.fail(result["error"] + page)
         if text:
-            return ToolResult.success(f"Text \"{text}\" appeared.{page}")
+            return ToolResult.success(f'Text "{text}" appeared.{page}')
         if selector:
             return ToolResult.success(f"Element {selector} is visible.{page}")
         return ToolResult.success(f"Waited {result.get('timeout_ms')} ms.{page}")
@@ -692,13 +691,13 @@ class BrowserTool(BaseTool):
         self._service = service
         result = service.close_tab(tab_id)
         if result.get("shared"):
-            return ToolResult.success(
-                "Left the tab open: another conversation is using it as well."
-            )
+            return ToolResult.success("Left the tab open: another conversation is using it as well.")
         if result.get("closed") is None:
             return ToolResult.success("You have no open tab." if not result.get("last") else "No browser is open.")
         if result.get("last"):
-            return ToolResult.success(f"Closed tab [{result['closed']}]; it was the last tab, so the browser was closed.")
+            return ToolResult.success(
+                f"Closed tab [{result['closed']}]; it was the last tab, so the browser was closed."
+            )
         return ToolResult.success(f"Closed tab [{result['closed']}].")
 
     # Action dispatch table

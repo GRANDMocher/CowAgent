@@ -29,7 +29,7 @@ from agent.memory.manager import MemoryManager
 
 # Trailing "#anchor" is optional so section links still count as edges;
 # "<...>" is the CommonMark form for targets containing spaces.
-_GRAPH_LINK_RE = re.compile(r'\[[^\]]*\]\(\s*<?([^)#<>]+?\.md)>?(?:#[^)]*)?\s*\)', re.IGNORECASE)
+_GRAPH_LINK_RE = re.compile(r"\[[^\]]*\]\(\s*<?([^)#<>]+?\.md)>?(?:#[^)]*)?\s*\)", re.IGNORECASE)
 
 # Per-page H1 and outgoing links, keyed by absolute path and reused while the
 # file's mtime and size are unchanged. Listing a large base otherwise opens
@@ -105,13 +105,13 @@ class KnowledgeService:
     # without this, create_document("CON.md") and create_category("NUL")
     # succeed on POSIX and fail or open a device on Windows.
     WINDOWS_RESERVED_NAME_RE = re.compile(
-        r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$',
+        r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$",
         re.IGNORECASE,
     )
     # An optional "— summary" suffix on an index line. Links are percent-encoded
     # by _link(), so the path never contains ")", which lets the summary be
     # matched non-greedily up to the end of the line.
-    INDEX_SUMMARY_RE = re.compile(r'\]\(([^)\s]+)\)\s*(?:—|–|--?)\s*(.+?)\s*$')
+    INDEX_SUMMARY_RE = re.compile(r"\]\(([^)\s]+)\)\s*(?:—|–|--?)\s*(.+?)\s*$")
     IMPORT_EXTENSIONS = {".md", ".txt"}
     MAX_IMPORT_FILES = 100
     MAX_IMPORT_FILE_SIZE = 10 * 1024 * 1024
@@ -123,9 +123,13 @@ class KnowledgeService:
     _reindex_lock = threading.Lock()
     _reindex_queues: Dict[str, dict] = {}
 
-    def __init__(self, workspace_root: str, memory_manager=None,
-                 reindex_in_background: bool = False,
-                 knowledge_dir: Optional[str] = None):
+    def __init__(
+        self,
+        workspace_root: str,
+        memory_manager=None,
+        reindex_in_background: bool = False,
+        knowledge_dir: Optional[str] = None,
+    ):
         """
         :param reindex_in_background: answer a write as soon as the files are
             on disk and reindex on a worker thread. For request handlers: a
@@ -141,7 +145,8 @@ class KnowledgeService:
         # Knowledge is one global folder shared by every Agent and user;
         # workspace_root only anchors memory-index storage.
         self.knowledge_dir = (
-            os.path.abspath(knowledge_dir) if knowledge_dir is not None
+            os.path.abspath(knowledge_dir)
+            if knowledge_dir is not None
             else str(state_dir.knowledge_dir(base=self.workspace_root))
         )
         self._memory_manager = memory_manager
@@ -165,8 +170,7 @@ class KnowledgeService:
             or bool(self.WINDOWS_RESERVED_NAME_RE.match(part))
         )
 
-    def _resolve_path(self, rel_path: str, *, kind: Optional[str] = None,
-                      allow_missing: bool = True) -> tuple:
+    def _resolve_path(self, rel_path: str, *, kind: Optional[str] = None, allow_missing: bool = True) -> tuple:
         if not isinstance(rel_path, str) or not rel_path.strip():
             raise ValueError("path is required")
         rel_path = rel_path.replace("\\", "/").strip("/")
@@ -197,6 +201,7 @@ class KnowledgeService:
             # Reuse the shared embedding provider selection so knowledge index
             # sync gets vectors too, instead of degrading to keyword-only.
             from agent.memory.embedding import create_default_embedding_provider
+
             embedding_provider = create_default_embedding_provider()
             self._memory_manager = MemoryManager(
                 MemoryConfig(workspace_root=self.workspace_root),
@@ -242,8 +247,7 @@ class KnowledgeService:
             manager.mark_dirty()
             self._run_sync(manager.sync())
         except Exception as exc:
-            logger.warning(f"[KnowledgeService] Index sync failed, search will catch up "
-                           f"on the next one: {exc}")
+            logger.warning(f"[KnowledgeService] Index sync failed, search will catch up on the next one: {exc}")
 
     def _reindex(self, old_paths: Iterable[str], force: bool = False):
         """Reindex now, or queue it for the worker when built to answer first."""
@@ -255,8 +259,7 @@ class KnowledgeService:
             return
         key = str(Path(self.knowledge_dir).resolve())
         with KnowledgeService._reindex_lock:
-            queue = KnowledgeService._reindex_queues.setdefault(
-                key, {"paths": set(), "force": False, "worker": None})
+            queue = KnowledgeService._reindex_queues.setdefault(key, {"paths": set(), "force": False, "worker": None})
             queue["paths"].update(old_paths)
             queue["force"] = queue["force"] or force
             worker = queue["worker"]
@@ -264,8 +267,9 @@ class KnowledgeService:
             # added is covered by the one already on the job.
             if worker is not None and worker.is_alive():
                 return
-            worker = threading.Thread(target=self._drain_reindex_queue, args=(key,),
-                                      name="knowledge-reindex", daemon=True)
+            worker = threading.Thread(
+                target=self._drain_reindex_queue, args=(key,), name="knowledge-reindex", daemon=True
+            )
             queue["worker"] = worker
             # Started while holding the lock, so the slot is never occupied by a
             # thread that has not begun: a second caller would read it as dead
@@ -402,8 +406,7 @@ class KnowledgeService:
                 rel, nested_files, nested_folders = item
                 name = rel.rsplit("/", 1)[-1]
                 lines.append(f"{prefix}{connector}{name}/")
-                emit_entries(nested_files, nested_folders,
-                             prefix + (indent_pad if last else branch_pad))
+                emit_entries(nested_files, nested_folders, prefix + (indent_pad if last else branch_pad))
 
         lines = ["# 知识库目录", ""]
         emit_entries(root_files, folders, "")
@@ -474,8 +477,7 @@ class KnowledgeService:
             raise ValueError("document content is required")
         return bytes(content).decode("utf-8-sig", errors="replace")
 
-    def _import_document(self, target_category: str, filename: str, content,
-                         conflict_strategy: str) -> tuple:
+    def _import_document(self, target_category: str, filename: str, content, conflict_strategy: str) -> tuple:
         target_rel, target_full = self._resolve_path(target_category, kind="category")
         if not target_full.is_dir():
             raise FileNotFoundError(f"category not found: {target_rel}")
@@ -529,8 +531,7 @@ class KnowledgeService:
         self._reindex(old_paths, force=True)
         return {"path": rel_path, "created": True, "overwritten": bool(old_paths)}
 
-    def update_document(self, path: str, content: str,
-                        expected_mtime: Optional[float] = None) -> dict:
+    def update_document(self, path: str, content: str, expected_mtime: Optional[float] = None) -> dict:
         """Rewrite an existing document and reindex it.
 
         The write goes through :class:`WorkspaceService`, which replaces the
@@ -552,18 +553,14 @@ class KnowledgeService:
             raise FileNotFoundError(f"file not found: {rel_path}")
         if not isinstance(content, str):
             raise ValueError("content is required")
-        result = WorkspaceService(self.knowledge_dir).write_text(
-            rel_path, content, expected_mtime=expected_mtime
-        )
+        result = WorkspaceService(self.knowledge_dir).write_text(rel_path, content, expected_mtime=expected_mtime)
         # The H1 doubles as the document's title, so index.md is rebuilt before
         # reindexing to keep the links and the tree in step with the edit.
         self.rebuild_index_md()
         self._reindex([rel_path])
-        return {"path": rel_path, "updated": True,
-                "size": result["size"], "mtime": result["mtime"]}
+        return {"path": rel_path, "updated": True, "size": result["size"], "mtime": result["mtime"]}
 
-    def import_documents(self, target_category: str, files: Iterable[dict],
-                         conflict_strategy: str = "skip") -> dict:
+    def import_documents(self, target_category: str, files: Iterable[dict], conflict_strategy: str = "skip") -> dict:
         if not isinstance(files, list):
             raise ValueError("files must be a list")
         if len(files) > self.MAX_IMPORT_FILES:
@@ -577,26 +574,28 @@ class KnowledgeService:
             filename = item.get("filename") if isinstance(item, dict) else None
             try:
                 content_bytes = item.get("content") if isinstance(item, dict) else None
-                size = len(content_bytes.encode("utf-8")) if isinstance(content_bytes, str) else len(content_bytes or b"")
+                size = (
+                    len(content_bytes.encode("utf-8")) if isinstance(content_bytes, str) else len(content_bytes or b"")
+                )
                 total_size += size
                 if total_size > self.MAX_IMPORT_TOTAL_SIZE:
                     raise ValueError("import batch too large")
                 if size > self.MAX_IMPORT_FILE_SIZE:
                     raise ValueError("file too large")
-                rel_path, mode = self._import_document(
-                    target_category, filename, content_bytes, conflict_strategy
-                )
+                rel_path, mode = self._import_document(target_category, filename, content_bytes, conflict_strategy)
                 if mode == "skipped":
                     skipped += 1
-                    results.append({"filename": filename, "path": rel_path, "status": "skipped",
-                                    "reason": "target_exists"})
+                    results.append(
+                        {"filename": filename, "path": rel_path, "status": "skipped", "reason": "target_exists"}
+                    )
                     continue
 
                 if mode == "overwritten":
                     old_paths.append(rel_path)
                 imported += 1
-                results.append({"filename": filename, "path": rel_path, "status": "imported",
-                                "overwritten": mode == "overwritten"})
+                results.append(
+                    {"filename": filename, "path": rel_path, "status": "imported", "overwritten": mode == "overwritten"}
+                )
             except Exception as exc:
                 failed += 1
                 results.append({"filename": filename or "", "status": "failed", "reason": str(exc)})
@@ -629,8 +628,9 @@ class KnowledgeService:
             raise ValueError(f"not a category: {old_rel}")
         if new_full.exists():
             raise FileExistsError(f"target already exists: {new_rel}")
-        old_documents = [str(p.relative_to(old_full)).replace(os.sep, "/")
-                         for p in old_full.rglob("*.[mM][dD]") if p.is_file()]
+        old_documents = [
+            str(p.relative_to(old_full)).replace(os.sep, "/") for p in old_full.rglob("*.[mM][dD]") if p.is_file()
+        ]
         new_full.parent.mkdir(parents=True, exist_ok=True)
         try:
             old_full.rename(new_full)
@@ -650,8 +650,11 @@ class KnowledgeService:
         if not full_path.is_dir():
             raise ValueError(f"not a category: {rel_path}")
         knowledge_root = Path(self.knowledge_dir).resolve()
-        documents = [str(p.relative_to(knowledge_root)).replace(os.sep, "/")
-                     for p in full_path.rglob("*.[mM][dD]") if p.is_file()]
+        documents = [
+            str(p.relative_to(knowledge_root)).replace(os.sep, "/")
+            for p in full_path.rglob("*.[mM][dD]")
+            if p.is_file()
+        ]
         if any(p in self.PROTECTED_FILES for p in documents):
             raise ValueError("category contains protected knowledge files")
         if any(full_path.iterdir()) and not confirm:
@@ -716,8 +719,7 @@ class KnowledgeService:
                 destination = target_full / full_path.name
                 new_rel = str(destination.relative_to(Path(self.knowledge_dir).resolve())).replace(os.sep, "/")
                 if destination.exists():
-                    results.append({"path": rel_path, "moved": False, "reason": "target_exists",
-                                    "target": new_rel})
+                    results.append({"path": rel_path, "moved": False, "reason": "target_exists", "target": new_rel})
                     continue
                 try:
                     os.link(full_path, destination)
@@ -725,8 +727,7 @@ class KnowledgeService:
                     moved[rel_path] = new_rel
                     results.append({"path": rel_path, "moved": True, "target": new_rel})
                 except FileExistsError:
-                    results.append({"path": rel_path, "moved": False, "reason": "target_exists",
-                                    "target": new_rel})
+                    results.append({"path": rel_path, "moved": False, "reason": "target_exists", "target": new_rel})
                 except FileNotFoundError:
                     results.append({"path": rel_path, "moved": False, "reason": "not_found"})
         finally:
@@ -891,8 +892,7 @@ class KnowledgeService:
             # index.md is regenerated from the tree, so it is never offered
             # for editing. The size bound is the one update_document would
             # enforce on the way back in.
-            "editable": (rel_path not in self.PROTECTED_FILES
-                         and snapshot.st_size <= MAX_TEXT_BYTES),
+            "editable": (rel_path not in self.PROTECTED_FILES and snapshot.st_size <= MAX_TEXT_BYTES),
         }
 
     # ------------------------------------------------------------------
@@ -954,8 +954,7 @@ class KnowledgeService:
         return {"nodes": list(nodes.values()), "links": links}
 
     @staticmethod
-    def _resolve_graph_link(source_rel: str, href: str, nodes: dict,
-                            by_name: dict) -> Optional[str]:
+    def _resolve_graph_link(source_rel: str, href: str, nodes: dict, by_name: dict) -> Optional[str]:
         """Map a link found in ``source_rel`` to a page id, or None.
 
         Resolved purely on the relative paths, never against the filesystem:
@@ -975,7 +974,7 @@ class KnowledgeService:
             candidates.append(posixpath.join(posixpath.dirname(source_rel), target))
         root_rel = target.lstrip("/")
         if root_rel.startswith("knowledge/"):
-            root_rel = root_rel[len("knowledge/"):]
+            root_rel = root_rel[len("knowledge/") :]
         candidates.append(root_rel)
         for candidate in candidates:
             candidate = posixpath.normpath(candidate)
@@ -1025,11 +1024,13 @@ class KnowledgeService:
             elif action == "move_documents":
                 result = self.move_documents(payload.get("paths") or [], payload.get("target_category"))
             elif action == "create_document":
-                result = self.create_document(payload.get("path"), payload.get("content", ""),
-                                              payload.get("overwrite", False))
+                result = self.create_document(
+                    payload.get("path"), payload.get("content", ""), payload.get("overwrite", False)
+                )
             elif action == "update_document":
-                result = self.update_document(payload.get("path"), payload.get("content"),
-                                              payload.get("expected_mtime"))
+                result = self.update_document(
+                    payload.get("path"), payload.get("content"), payload.get("expected_mtime")
+                )
             elif action == "import_documents":
                 result = self.import_documents(
                     payload.get("target_category"),
@@ -1043,8 +1044,7 @@ class KnowledgeService:
         except WorkspaceConflictError as e:
             # Flagged apart from the other 409s: the client can resolve this
             # one by saving again over what the Agent wrote mid-edit.
-            return {"action": action, "code": 409, "message": str(e),
-                    "payload": {"conflict": True}}
+            return {"action": action, "code": 409, "message": str(e), "payload": {"conflict": True}}
         except ValueError as e:
             return {"action": action, "code": 403, "message": str(e), "payload": None}
         except FileNotFoundError as e:

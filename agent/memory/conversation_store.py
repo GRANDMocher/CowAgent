@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from common.log import logger
+from common.utils import message_text as _extract_display_text
 
 
 # Runs this process opened and has not finished yet. A run stored as
@@ -275,30 +276,9 @@ def _is_visible_user_message(content: Any) -> bool:
     if isinstance(content, str):
         return bool(content.strip()) and content.strip() not in _LOOP_HINT_TEXTS
     if isinstance(content, list):
-        texts = [
-            (b.get("text") or "").strip()
-            for b in content
-            if isinstance(b, dict) and b.get("type") == "text"
-        ]
+        texts = [(b.get("text") or "").strip() for b in content if isinstance(b, dict) and b.get("type") == "text"]
         return bool(texts) and not all(t in _LOOP_HINT_TEXTS for t in texts)
     return False
-
-
-def _extract_display_text(content: Any) -> str:
-    """
-    Extract the human-readable text portion from a message content value.
-    Returns an empty string for tool_use / tool_result blocks.
-    """
-    if isinstance(content, str):
-        return content.strip()
-    if isinstance(content, list):
-        parts = [
-            b.get("text", "")
-            for b in content
-            if isinstance(b, dict) and b.get("type") == "text"
-        ]
-        return "\n".join(p for p in parts if p).strip()
-    return ""
 
 
 def _first_line_preview(text: str, max_chars: int = 60) -> str:
@@ -406,8 +386,7 @@ def _extract_tool_results(content: Any) -> Dict[str, dict]:
         result_content = b.get("content", "")
         if isinstance(result_content, list):
             result_content = "\n".join(
-                rb.get("text", "") for rb in result_content
-                if isinstance(rb, dict) and rb.get("type") == "text"
+                rb.get("text", "") for rb in result_content if isinstance(rb, dict) and rb.get("type") == "text"
             )
         results[tool_id] = {"result": str(result_content), "is_error": bool(b.get("is_error", False))}
     return results
@@ -420,9 +399,7 @@ def _ends_with_answer(rest: List[tuple]) -> bool:
     role, content = rest[-1][0], rest[-1][1]
     if role != "assistant":
         return False
-    return not (isinstance(content, list) and any(
-        isinstance(b, dict) and b.get("type") == "tool_use" for b in content
-    ))
+    return not (isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content))
 
 
 def _usage_from_extras(raw_extras: Any) -> Optional[Dict[str, Any]]:
@@ -572,12 +549,14 @@ def _group_into_display_turns(
                                 steps.append({"type": "content", "content": txt})
                                 final_text = txt
                         elif btype == "tool_use":
-                            steps.append({
-                                "type": "tool",
-                                "id": block.get("id", ""),
-                                "name": block.get("name", ""),
-                                "arguments": block.get("input", {}),
-                            })
+                            steps.append(
+                                {
+                                    "type": "tool",
+                                    "id": block.get("id", ""),
+                                    "name": block.get("name", ""),
+                                    "arguments": block.get("input", {}),
+                                }
+                            )
                 elif isinstance(content, str) and content.strip():
                     steps.append({"type": "content", "content": content.strip()})
                     final_text = content.strip()
@@ -596,8 +575,7 @@ def _group_into_display_turns(
 
         run_id = group_runs[group_index]
         run_state = None
-        if (unfinished_runs and last_group_of_run.get(run_id) == group_index
-                and not _ends_with_answer(rest)):
+        if unfinished_runs and last_group_of_run.get(run_id) == group_index and not _ends_with_answer(rest):
             run_state = unfinished_runs.get(run_id)
 
         if steps or final_text or run_state:
@@ -627,8 +605,7 @@ def _group_into_display_turns(
 MAX_PAGE_SIZE = 200
 
 
-def page_window(page: Any, page_size: Any, default_page_size: int,
-                 cap: Optional[int] = MAX_PAGE_SIZE) -> tuple:
+def page_window(page: Any, page_size: Any, default_page_size: int, cap: Optional[int] = MAX_PAGE_SIZE) -> tuple:
     """Clamp an untrusted (page, page_size) pair into a usable window.
 
     A negative page_size would reach SQLite as LIMIT -1 ("no limit") and 0
@@ -904,6 +881,7 @@ class ConversationStore:
 
         if run_id is None:
             from common.utils import current_agent_run_id
+
             run_id = current_agent_run_id() or ""
 
         now = int(time.time())
@@ -953,8 +931,7 @@ class ConversationStore:
                     # context boundary. New messages must remain visible even
                     # when those deleted sequence numbers would be reusable.
                     boundary = conn.execute(
-                        "SELECT context_start_seq FROM sessions "
-                        "WHERE agent_id = ? AND session_id = ?",
+                        "SELECT context_start_seq FROM sessions WHERE agent_id = ? AND session_id = ?",
                         (aid, session_id),
                     ).fetchone()
                     if boundary:
@@ -963,9 +940,7 @@ class ConversationStore:
                     inserted = 0
                     for msg in messages:
                         role = msg.get("role", "")
-                        content = json.dumps(
-                            msg.get("content", ""), ensure_ascii=False
-                        )
+                        content = json.dumps(msg.get("content", ""), ensure_ascii=False)
                         extras_obj = msg.get("extras") or {}
                         extras = json.dumps(extras_obj, ensure_ascii=False) if extras_obj else ""
                         msg_run_id = str(msg.get("run_id") or run_id or "")
@@ -1089,14 +1064,8 @@ class ConversationStore:
                         result["user_seq"] = int(seq)
                         break
                     if isinstance(content, list):
-                        has_text = any(
-                            isinstance(b, dict) and b.get("type") == "text"
-                            for b in content
-                        )
-                        has_tool_result = any(
-                            isinstance(b, dict) and b.get("type") == "tool_result"
-                            for b in content
-                        )
+                        has_text = any(isinstance(b, dict) and b.get("type") == "text" for b in content)
+                        has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                         if has_text and not has_tool_result:
                             result["user_seq"] = int(seq)
                             break
@@ -1156,8 +1125,7 @@ class ConversationStore:
                              msg_count, creator_user_id)
                         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
                         """,
-                        (self._agent_id, session_id, channel_type, title, now, now,
-                         creator_user_id or ""),
+                        (self._agent_id, session_id, channel_type, title, now, now, creator_user_id or ""),
                     )
                     return cur.rowcount > 0
             finally:
@@ -1178,7 +1146,9 @@ class ConversationStore:
             return None
         return row[0] or ""
 
-    def delete_message_pair(self, session_id: str, user_seq: int, delete_user: bool = True, cascade: bool = False) -> int:
+    def delete_message_pair(
+        self, session_id: str, user_seq: int, delete_user: bool = True, cascade: bool = False
+    ) -> int:
         """Delete a user message and/or its corresponding assistant reply.
 
         The assistant reply is identified as all messages between user_seq
@@ -1379,9 +1349,8 @@ class ConversationStore:
         """
         try:
             from config import conf
-            max_age = max_age_days or conf().get(
-                "conversation_max_age_days", DEFAULT_MAX_AGE_DAYS
-            )
+
+            max_age = max_age_days or conf().get("conversation_max_age_days", DEFAULT_MAX_AGE_DAYS)
         except Exception:
             max_age = max_age_days or DEFAULT_MAX_AGE_DAYS
 
@@ -1431,9 +1400,7 @@ class ConversationStore:
         """
         return self._attach_assistant_extras(session_id, extras)
 
-    def get_assistant_message_snapshot(
-        self, session_id: str, message_seq: int
-    ) -> Optional[tuple]:
+    def get_assistant_message_snapshot(self, session_id: str, message_seq: int) -> Optional[tuple]:
         """Capture an assistant row's immutable id and raw content before work."""
         with self._lock:
             conn = self._connect()
@@ -1450,14 +1417,16 @@ class ConversationStore:
         self, session_id: str, message_seq: int, extras: Dict[str, Any], snapshot: tuple
     ) -> Optional[int]:
         """Merge extras only if the captured assistant row still has its content."""
-        if (isinstance(message_seq, bool) or not isinstance(message_seq, int)
-                or message_seq < 0 or snapshot is None):
+        if isinstance(message_seq, bool) or not isinstance(message_seq, int) or message_seq < 0 or snapshot is None:
             return None
         return self._attach_assistant_extras(session_id, extras, message_seq, snapshot)
 
     def _attach_assistant_extras(
-        self, session_id: str, extras: Dict[str, Any], message_seq: Optional[int] = None,
-        snapshot: Optional[tuple] = None
+        self,
+        session_id: str,
+        extras: Dict[str, Any],
+        message_seq: Optional[int] = None,
+        snapshot: Optional[tuple] = None,
     ) -> Optional[int]:
         if not extras:
             return None
@@ -1508,8 +1477,18 @@ class ConversationStore:
     @staticmethod
     def _run_row_to_dict(row: tuple) -> Dict[str, Any]:
         (
-            run_id, agent_id, user_id, session_id, parent_run_id,
-            task_id, task_source, status, started_at, ended_at, error, raw_extras,
+            run_id,
+            agent_id,
+            user_id,
+            session_id,
+            parent_run_id,
+            task_id,
+            task_source,
+            status,
+            started_at,
+            ended_at,
+            error,
+            raw_extras,
         ) = row
         try:
             extras = json.loads(raw_extras) if raw_extras else {}
@@ -1564,9 +1543,7 @@ class ConversationStore:
         if status == "running":
             _live_runs.add(run_id)
         now = int(started_at or time.time())
-        extras_json = (
-            json.dumps(extras, ensure_ascii=False) if extras else ""
-        )
+        extras_json = json.dumps(extras, ensure_ascii=False) if extras else ""
         with self._lock:
             conn = self._connect()
             try:
@@ -1580,8 +1557,16 @@ class ConversationStore:
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?)
                         """,
                         (
-                            run_id, agent_id, user_id, session_id, parent_run_id,
-                            task_id, task_source, status, now, extras_json,
+                            run_id,
+                            agent_id,
+                            user_id,
+                            session_id,
+                            parent_run_id,
+                            task_id,
+                            task_source,
+                            status,
+                            now,
+                            extras_json,
                         ),
                     )
                     return cur.rowcount > 0
@@ -1608,9 +1593,7 @@ class ConversationStore:
             try:
                 with conn:
                     if extras:
-                        row = conn.execute(
-                            "SELECT extras FROM runs WHERE run_id = ?", (run_id,)
-                        ).fetchone()
+                        row = conn.execute("SELECT extras FROM runs WHERE run_id = ?", (run_id,)).fetchone()
                         if row is None:
                             return False
                         try:
@@ -1655,9 +1638,7 @@ class ConversationStore:
             conn = self._connect()
             try:
                 with conn:
-                    row = conn.execute(
-                        "SELECT extras FROM runs WHERE run_id = ?", (run_id,)
-                    ).fetchone()
+                    row = conn.execute("SELECT extras FROM runs WHERE run_id = ?", (run_id,)).fetchone()
                     if row is None:
                         return False
                     try:
@@ -1686,8 +1667,7 @@ class ConversationStore:
             return {}
         try:
             rows = conn.execute(
-                "SELECT run_id, status FROM runs "
-                "WHERE session_id = ? AND status IN ('running', 'failed')",
+                "SELECT run_id, status FROM runs WHERE session_id = ? AND status IN ('running', 'failed')",
                 (session_id,),
             ).fetchall()
         except sqlite3.OperationalError:
@@ -1735,7 +1715,7 @@ class ConversationStore:
             conn = self._connect()
             try:
                 for i in range(0, len(ids), 500):
-                    chunk = ids[i:i + 500]
+                    chunk = ids[i : i + 500]
                     rows = conn.execute(
                         f"SELECT {self._RUN_COLUMNS} FROM runs WHERE run_id IN ({','.join('?' * len(chunk))})",
                         chunk,
@@ -1883,6 +1863,7 @@ class ConversationStore:
         run_agent_id = run.get("agent_id") or ""
         try:
             from agent.registry import get_agent_registry
+
             if run_agent_id == get_agent_registry().default_agent_id:
                 run_agent_id = ""
         except Exception:
@@ -2017,6 +1998,7 @@ class ConversationStore:
         # so that toggling it off hides previously-saved thinking blocks too.
         try:
             from config import conf
+
             include_thinking = bool(conf().get("enable_thinking", False))
         except Exception:
             include_thinking = False
@@ -2108,11 +2090,13 @@ class ConversationStore:
             preview = _first_line_preview(display if isinstance(display, str) and display else text, preview_chars)
             if not preview:
                 continue
-            items.append({
-                "seq": seq,
-                "preview": preview,
-                "created_at": created_at,
-            })
+            items.append(
+                {
+                    "seq": seq,
+                    "preview": preview,
+                    "created_at": created_at,
+                }
+            )
 
         return {"messages": items, "total": len(items)}
 
@@ -2275,9 +2259,7 @@ class ConversationStore:
             finally:
                 conn.close()
 
-    def set_pinned(
-        self, session_id: str, pinned: bool, user_id: Optional[str] = None
-    ) -> bool:
+    def set_pinned(self, session_id: str, pinned: bool, user_id: Optional[str] = None) -> bool:
         """Pin or unpin a session for one user. Returns True if the session existed.
 
         With ``user_id`` the pin is personal: it lives in ``session_pins`` so
@@ -2310,8 +2292,7 @@ class ConversationStore:
                         )
                     else:
                         conn.execute(
-                            "DELETE FROM session_pins "
-                            "WHERE agent_id = ? AND session_id = ? AND user_id = ?",
+                            "DELETE FROM session_pins WHERE agent_id = ? AND session_id = ? AND user_id = ?",
                             (self._agent_id, session_id, user_id),
                         )
                     return True
@@ -2417,12 +2398,8 @@ class ConversationStore:
             conn = self._connect()
             try:
                 aid = self._agent_id
-                total_sessions = conn.execute(
-                    "SELECT COUNT(*) FROM sessions WHERE agent_id = ?", (aid,)
-                ).fetchone()[0]
-                total_messages = conn.execute(
-                    "SELECT COUNT(*) FROM messages WHERE agent_id = ?", (aid,)
-                ).fetchone()[0]
+                total_sessions = conn.execute("SELECT COUNT(*) FROM sessions WHERE agent_id = ?", (aid,)).fetchone()[0]
+                total_messages = conn.execute("SELECT COUNT(*) FROM messages WHERE agent_id = ?", (aid,)).fetchone()[0]
                 by_channel = conn.execute(
                     """
                     SELECT channel_type, COUNT(*) as cnt
@@ -2478,8 +2455,7 @@ class ConversationStore:
                         size = int(item.get("size") or 0)
                         source = str(item.get("source") or "")
                         row = conn.execute(
-                            "SELECT id FROM artifacts WHERE agent_id = ? AND path = ? "
-                            "ORDER BY id DESC LIMIT 1",
+                            "SELECT id FROM artifacts WHERE agent_id = ? AND path = ? ORDER BY id DESC LIMIT 1",
                             (aid, path),
                         ).fetchone()
                         if row:
@@ -2727,10 +2703,7 @@ class ConversationStore:
             self._artifacts_ready = True
         except Exception as e:
             self._artifacts_ready = False
-            logger.warning(
-                f"[ConversationStore] Artifact index unavailable ({e}); "
-                "conversation history is unaffected"
-            )
+            logger.warning(f"[ConversationStore] Artifact index unavailable ({e}); conversation history is unaffected")
             try:
                 conn.rollback()
             except Exception:
@@ -2745,10 +2718,7 @@ class ConversationStore:
             self._runs_ready = True
         except Exception as e:
             self._runs_ready = False
-            logger.warning(
-                f"[ConversationStore] Run tracking unavailable ({e}); "
-                "conversation history is unaffected"
-            )
+            logger.warning(f"[ConversationStore] Run tracking unavailable ({e}); conversation history is unaffected")
             try:
                 conn.rollback()
             except Exception:
@@ -2767,9 +2737,7 @@ class ConversationStore:
         schema and a database that never had the legacy table.
         """
         try:
-            exists = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'"
-            ).fetchone()
+            exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone()
             if not exists:
                 return
             cols = {row[1] for row in conn.execute("PRAGMA table_info(runs)")}
@@ -2786,20 +2754,14 @@ class ConversationStore:
             # Indexes on the old table would otherwise collide with the new
             # ones the DDL is about to create.
             for (idx_name,) in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='index' "
-                "AND tbl_name='runs' AND name NOT LIKE 'sqlite_%'"
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='runs' AND name NOT LIKE 'sqlite_%'"
             ).fetchall():
                 conn.execute(f'DROP INDEX IF EXISTS "{idx_name}"')
             conn.execute(f"ALTER TABLE runs RENAME TO {backup}")
             conn.commit()
-            logger.warning(
-                "[ConversationStore] Renamed a legacy runs table to "
-                f"{backup}; its rows are preserved there"
-            )
+            logger.warning(f"[ConversationStore] Renamed a legacy runs table to {backup}; its rows are preserved there")
         except Exception as e:
-            logger.warning(
-                f"[ConversationStore] Could not retire legacy runs table: {e}"
-            )
+            logger.warning(f"[ConversationStore] Could not retire legacy runs table: {e}")
 
     def _db_identity(self) -> tuple:
         """Identify the physical file behind _db_path, or () when it is missing."""
@@ -2824,9 +2786,7 @@ class ConversationStore:
         """
         if self._db_identity() == self._schema_identity and self._schema_present():
             return
-        logger.warning(
-            "[ConversationStore] Shared DB file was replaced; recreating conversation schema"
-        )
+        logger.warning("[ConversationStore] Shared DB file was replaced; recreating conversation schema")
         self._init_db()
 
     def _schema_present(self) -> bool:
@@ -2836,9 +2796,7 @@ class ConversationStore:
             return False
         try:
             return (
-                conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'"
-                ).fetchone()
+                conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
                 is not None
             )
         except sqlite3.Error:
@@ -2848,10 +2806,7 @@ class ConversationStore:
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
         """Apply incremental schema migrations on existing databases."""
-        cols = {
-            row[1]
-            for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
-        }
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
         if "channel_type" not in cols:
             try:
                 conn.execute(_MIGRATION_ADD_CHANNEL_TYPE)
@@ -2895,10 +2850,7 @@ class ConversationStore:
             except Exception as e:
                 logger.warning(f"[ConversationStore] Migration (creator_user_id) failed: {e}")
 
-        msg_cols = {
-            row[1]
-            for row in conn.execute("PRAGMA table_info(messages)").fetchall()
-        }
+        msg_cols = {row[1] for row in conn.execute("PRAGMA table_info(messages)").fetchall()}
         if "extras" not in msg_cols:
             try:
                 conn.execute(_MIGRATION_ADD_MSG_EXTRAS)
@@ -3082,9 +3034,7 @@ class ConversationStore:
             cached.discard()
 
     def _raw_connect(self, check_same_thread: bool = True) -> sqlite3.Connection:
-        conn = sqlite3.connect(
-            str(self._db_path), timeout=10, check_same_thread=check_same_thread
-        )
+        conn = sqlite3.connect(str(self._db_path), timeout=10, check_same_thread=check_same_thread)
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         return conn
@@ -3112,14 +3062,14 @@ def _default_db_path() -> Path:
 
     try:
         from agent.registry import get_agent_registry
+
         registry = get_agent_registry()
         default_ws = registry.get(require_enabled=False).workspace
         from agent.memory.config import MemoryConfig
+
         return MemoryConfig(workspace_root=str(default_ws)).get_db_path().resolve()
     except Exception:
-        return (
-            Path(expand_path("~/cow")) / "memory" / "long-term" / "index.db"
-        ).resolve()
+        return (Path(expand_path("~/cow")) / "memory" / "long-term" / "index.db").resolve()
 
 
 def _resolve_store_path(workspace_root=None) -> Path:
@@ -3128,6 +3078,7 @@ def _resolve_store_path(workspace_root=None) -> Path:
         return _default_db_path()
     from agent.memory.config import MemoryConfig
     from common.utils import expand_path
+
     workspace = Path(expand_path(str(workspace_root))).resolve()
     return MemoryConfig(workspace_root=str(workspace)).get_db_path().resolve()
 
@@ -3161,6 +3112,7 @@ def _resolve_global_binding(workspace_root) -> tuple:
         if workspace_root is None:
             try:
                 from common.runtime_identity import current_identity
+
                 current_agent_id = current_identity().agent_id or ""
             except Exception:
                 current_agent_id = ""
@@ -3230,9 +3182,7 @@ def get_conversation_store(workspace_root=None) -> ConversationStore:
         if store is None:
             store = ConversationStore(db_path, agent_id=agent_id)
             _store_instances[key] = store
-            logger.debug(
-                f"[ConversationStore] Using global DB at: {db_path} (agent_id={agent_id or 'default'})"
-            )
+            logger.debug(f"[ConversationStore] Using global DB at: {db_path} (agent_id={agent_id or 'default'})")
         if workspace_root is None:
             _store_instance = store
         return store
@@ -3269,9 +3219,7 @@ def _mark_migration_done(conn: sqlite3.Connection, key: str, value: str = "") ->
 def _migration_done(conn: sqlite3.Connection, key: str) -> bool:
     try:
         conn.execute(_META_DDL)
-        row = conn.execute(
-            "SELECT 1 FROM _migration_meta WHERE key = ?", (key,)
-        ).fetchone()
+        row = conn.execute("SELECT 1 FROM _migration_meta WHERE key = ?", (key,)).fetchone()
         return row is not None
     except Exception:
         return False
@@ -3302,6 +3250,7 @@ def migrate_conversations_to_global(kickoff_async: bool = True) -> None:
     """
     try:
         from agent.registry import get_agent_registry
+
         registry = get_agent_registry()
     except Exception as e:  # pragma: no cover - registry always present in prod
         logger.debug(f"[ConvMigrate] registry unavailable, skipping: {e}")
@@ -3361,6 +3310,7 @@ def _merge_secondary_agents() -> None:
     try:
         from agent.registry import get_agent_registry
         from common.utils import expand_path
+
         registry = get_agent_registry()
     except Exception:
         return
@@ -3374,10 +3324,7 @@ def _merge_secondary_agents() -> None:
             continue
         agent_id = profile.id
         try:
-            src_path = str(
-                Path(expand_path(str(profile.workspace))).resolve()
-                / "memory" / "long-term" / "index.db"
-            )
+            src_path = str(Path(expand_path(str(profile.workspace))).resolve() / "memory" / "long-term" / "index.db")
         except Exception:
             continue
         if src_path == global_path or not Path(src_path).exists():
@@ -3392,10 +3339,7 @@ def _merge_secondary_agents() -> None:
                 _merge_one_agent(conn, src_path, agent_id)
                 _mark_migration_done(conn, marker, src_path)
                 conn.commit()
-                logger.info(
-                    f"[ConvMigrate] merged conversations for agent '{agent_id}' "
-                    f"from {src_path}"
-                )
+                logger.info(f"[ConvMigrate] merged conversations for agent '{agent_id}' from {src_path}")
             except Exception as e:
                 try:
                     conn.rollback()
@@ -3414,33 +3358,25 @@ def _merge_one_agent(conn: sqlite3.Connection, src_path: str, agent_id: str) -> 
     conn.execute("ATTACH DATABASE ? AS src", (src_path,))
     try:
         src_tables = {
-            row[0]
-            for row in conn.execute(
-                "SELECT name FROM src.sqlite_master WHERE type='table'"
-            ).fetchall()
+            row[0] for row in conn.execute("SELECT name FROM src.sqlite_master WHERE type='table'").fetchall()
         }
         with conn:
             if "sessions" in src_tables:
-                session_cols = {
-                    row[1] for row in conn.execute("PRAGMA src.table_info(sessions)")
-                }
+                session_cols = {row[1] for row in conn.execute("PRAGMA src.table_info(sessions)")}
                 # Secondary workspaces have not passed through _migrate():
                 # opening a store already resolves to the global file. Supply
                 # the same defaults for metadata added by skipped releases.
                 optional_session_cols = ", ".join(
                     name if name in session_cols else default
                     for name, default in (
-                        ("channel_type", "''"), ("title", "''"),
+                        ("channel_type", "''"),
+                        ("title", "''"),
                         ("context_start_seq", "0"),
                     )
                 )
                 pinned = "pinned" if "pinned" in session_cols else "0"
-                context_usage = (
-                    "context_usage" if "context_usage" in session_cols else "''"
-                )
-                creator_user_id = (
-                    "creator_user_id" if "creator_user_id" in session_cols else "''"
-                )
+                context_usage = "context_usage" if "context_usage" in session_cols else "''"
+                creator_user_id = "creator_user_id" if "creator_user_id" in session_cols else "''"
                 conn.execute(
                     f"""
                     INSERT OR IGNORE INTO sessions
@@ -3455,9 +3391,7 @@ def _merge_one_agent(conn: sqlite3.Connection, src_path: str, agent_id: str) -> 
                     (agent_id,),
                 )
             if "messages" in src_tables:
-                message_cols = {
-                    row[1] for row in conn.execute("PRAGMA src.table_info(messages)")
-                }
+                message_cols = {row[1] for row in conn.execute("PRAGMA src.table_info(messages)")}
                 extras = "COALESCE(extras, '')" if "extras" in message_cols else "''"
                 run_id = "COALESCE(run_id, '')" if "run_id" in message_cols else "''"
                 # id -> NULL so the global file re-issues AUTOINCREMENT ids and
@@ -3497,21 +3431,12 @@ def _merge_one_agent(conn: sqlite3.Connection, src_path: str, agent_id: str) -> 
     ts = int(time.time())
     src_conn = sqlite3.connect(src_path, timeout=10)
     try:
-        existing = {
-            row[0]
-            for row in src_conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
+        existing = {row[0] for row in src_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         with src_conn:
             for table in _CONV_TABLES:
                 if table in existing:
-                    src_conn.execute(
-                        f"ALTER TABLE {table} RENAME TO {table}_migrated_{ts}"
-                    )
+                    src_conn.execute(f"ALTER TABLE {table} RENAME TO {table}_migrated_{ts}")
     except Exception as e:
-        logger.warning(
-            f"[ConvMigrate] could not archive source tables in {src_path}: {e}"
-        )
+        logger.warning(f"[ConvMigrate] could not archive source tables in {src_path}: {e}")
     finally:
         src_conn.close()

@@ -110,8 +110,9 @@ def _options(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "tools": list(TOOL_CATALOG),
         "default_tools": list(DEFAULT_TOOLS),
-        "limits": {key: {"min": low, "max": high, "default": default}
-                   for key, (low, high, default) in LIMIT_SPECS.items()},
+        "limits": {
+            key: {"min": low, "max": high, "default": default} for key, (low, high, default) in LIMIT_SPECS.items()
+        },
         "languages": list(LANGUAGES),
         "skills": available_skills(),
         "references": reference_suggestions(),
@@ -196,8 +197,12 @@ def _visitor(payload: Dict[str, Any], require_active: bool = True):
         raise GuestError(403, "This page is not available right now.", state.status)
     visitor_id = str(payload.get("visitor_id") or "")
     session_id = str(payload.get("session_id") or "")
-    if (not _VISITOR_RE.match(visitor_id) or not _SESSION_RE.match(session_id)
-            or not store.owns_session(visitor_id, session_id) or store.is_deleted(state.slug, session_id)):
+    if (
+        not _VISITOR_RE.match(visitor_id)
+        or not _SESSION_RE.match(session_id)
+        or not store.owns_session(visitor_id, session_id)
+        or store.is_deleted(state.slug, session_id)
+    ):
         raise GuestError(404, "Conversation not found.", "session_not_found")
     return state, visitor_id, session_id
 
@@ -238,8 +243,12 @@ def _upload(payload: Dict[str, Any]) -> Dict[str, Any]:
     name = str(payload.get("name") or "") or os.path.basename(url.split("?", 1)[0]) or "file"
     vpath = get_service().save_upload(state, session_id, name, content)
     is_image = (mimetypes.guess_type(vpath)[0] or "").startswith("image/")
-    return {"path": vpath, "name": os.path.basename(vpath), "size": len(content),
-            "file_type": "image" if is_image else "file"}
+    return {
+        "path": vpath,
+        "name": os.path.basename(vpath),
+        "size": len(content),
+        "file_type": "image" if is_image else "file",
+    }
 
 
 def _download(url: str, max_bytes: int) -> bytes:
@@ -286,8 +295,9 @@ def _offered(state, session_id: str, vpath: str) -> bool:
             continue
         if any(f.get("path") == vpath for f in record.get("files") or []):
             return True
-        texts = [record.get("content") or ""] + [s.get("content") or "" for s in record.get("steps") or []
-                                                  if s.get("type") == "content"]
+        texts = [record.get("content") or ""] + [
+            s.get("content") or "" for s in record.get("steps") or [] if s.get("type") == "content"
+        ]
         for text in texts:
             if any(m.group(0).rstrip(".,;:!?") == vpath for m in MENTION_RE.finditer(text)):
                 return True

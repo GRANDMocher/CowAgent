@@ -61,7 +61,7 @@ class StepWriter:
             if run is None:
                 return
             pending = self._pending(run)
-            self._commit(pending[:_closed_prefix(pending)])
+            self._commit(pending[: _closed_prefix(pending)])
         except Exception as e:
             logger.warning(f"[StepWriter] Step write skipped: {e}")
 
@@ -92,10 +92,7 @@ class StepWriter:
         return run
 
     def _pending(self, messages: List[Dict]) -> List[Dict]:
-        return [
-            m for m in messages
-            if isinstance(m, dict) and id(m) not in self._written_ids
-        ]
+        return [m for m in messages if isinstance(m, dict) and id(m) not in self._written_ids]
 
     def _commit(self, messages: List[Dict]) -> None:
         if not messages:

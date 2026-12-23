@@ -46,8 +46,7 @@ class Activity:
         head = self._load()["devices"].get(device_id, {}).get("head") or ""
         return head.encode("ascii") if head else None
 
-    def record(self, device_id: str, name: str, direction: str, paths: List[str],
-               head: Optional[bytes]) -> None:
+    def record(self, device_id: str, name: str, direction: str, paths: List[str], head: Optional[bytes]) -> None:
         """``direction`` is "up" (that device sent changes here) or "down"."""
         now = int(time.time())
         with _lock:
@@ -58,10 +57,17 @@ class Activity:
             if paths:
                 entry[f"{direction}_at"] = now
                 entry[f"{direction}_files"] = len(paths)
-                data["events"].insert(0, {
-                    "device": device_id, "name": name, "dir": direction,
-                    "files": paths[:MAX_FILES], "count": len(paths), "at": now,
-                })
+                data["events"].insert(
+                    0,
+                    {
+                        "device": device_id,
+                        "name": name,
+                        "dir": direction,
+                        "files": paths[:MAX_FILES],
+                        "count": len(paths),
+                        "at": now,
+                    },
+                )
                 del data["events"][MAX_EVENTS:]
             self._save(data)
 

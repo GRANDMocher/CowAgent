@@ -29,41 +29,39 @@ from cli.utils import (
 )
 
 
-
 def _media_download():
     """The shared bounded downloader, imported late: an installed CLI only
     reaches ``common`` once _ensure_project_on_path() has found the project."""
     _ensure_project_on_path()
     from common import media_download
+
     return media_download
+
 
 # ======================================================================
 # Public types for the core install API (used by CLI and chat plugin)
 # ======================================================================
 
+
 class SkillInstallError(Exception):
     """Raised when skill installation fails."""
+
     pass
 
 
 @dataclass
 class InstallResult:
     """Result of a skill installation operation."""
+
     installed: List[str] = field(default_factory=list)
     messages: List[str] = field(default_factory=list)
     error: Optional[str] = None
 
 
 _SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_\-]{0,63}$")
-_GITHUB_URL_RE = re.compile(
-    r"^https?://github\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/(?:tree|blob)/([^/]+)(?:/(.+))?)?/?$"
-)
-_GITLAB_URL_RE = re.compile(
-    r"^https?://gitlab\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/-/tree/([^/]+)(?:/(.+))?)?/?$"
-)
-_GIT_SSH_RE = re.compile(
-    r"^git@([^:]+):([^/]+)/([^/]+?)(?:\.git)?$"
-)
+_GITHUB_URL_RE = re.compile(r"^https?://github\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/(?:tree|blob)/([^/]+)(?:/(.+))?)?/?$")
+_GITLAB_URL_RE = re.compile(r"^https?://gitlab\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/-/tree/([^/]+)(?:/(.+))?)?/?$")
+_GIT_SSH_RE = re.compile(r"^git@([^:]+):([^/]+)/([^/]+?)(?:\.git)?$")
 _CLAWHUB_OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 # A skill page, e.g. https://clawhub.ai/steipete/skills/gog
 _CLAWHUB_URL_RE = re.compile(
@@ -154,9 +152,12 @@ def _clone_repo(git_url: str):
     repo_dir = os.path.join(tmp_dir, "repo")
     try:
         import subprocess
+
         subprocess.run(
             ["git", "clone", "--depth", "1", git_url, repo_dir],
-            check=True, capture_output=True, timeout=30,
+            check=True,
+            capture_output=True,
+            timeout=30,
         )
     except FileNotFoundError:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -235,7 +236,7 @@ def _download_github_dir(owner, repo, branch, subpath, dest_dir):
     for item in items:
         rel_path = item["path"]
         if subpath:
-            rel_path = rel_path[len(subpath.strip("/")):].lstrip("/")
+            rel_path = rel_path[len(subpath.strip("/")) :].lstrip("/")
         local_path = os.path.join(dest_dir, rel_path)
 
         if item["type"] == "file":
@@ -259,7 +260,12 @@ _SKILL_SCAN_DIRS = [
 ]
 
 _SKILL_SCAN_SKIP = {
-    "node_modules", "__pycache__", ".git", ".github", "venv", ".venv",
+    "node_modules",
+    "__pycache__",
+    ".git",
+    ".github",
+    "venv",
+    ".venv",
 }
 
 
@@ -291,9 +297,7 @@ def _scan_skills_in_repo(repo_root: str) -> list:
                 continue
             entry_path = os.path.join(search_root, entry)
             if os.path.isdir(entry_path) and os.path.isfile(os.path.join(entry_path, "SKILL.md")):
-                fm = _parse_skill_frontmatter(
-                    _read_file_text(os.path.join(entry_path, "SKILL.md"))
-                )
+                fm = _parse_skill_frontmatter(_read_file_text(os.path.join(entry_path, "SKILL.md")))
                 name = fm.get("name") or entry
                 found.append((name, entry_path))
 
@@ -315,9 +319,7 @@ def _scan_skills_in_dir(directory: str) -> list:
             continue
         entry_path = os.path.join(directory, entry)
         if os.path.isdir(entry_path) and os.path.isfile(os.path.join(entry_path, "SKILL.md")):
-            fm = _parse_skill_frontmatter(
-                _read_file_text(os.path.join(entry_path, "SKILL.md"))
-            )
+            fm = _parse_skill_frontmatter(_read_file_text(os.path.join(entry_path, "SKILL.md")))
             name = fm.get("name") or entry
             found.append((name, entry_path))
     return found
@@ -333,24 +335,26 @@ def _check_skill_copy_paths(source_dir: str, target_dir: str) -> None:
         # Paths on different Windows drives cannot overlap.
         return
     if common in (source, target):
-        raise SkillInstallError(
-            "Skill source and destination overlap; use a separate source directory."
-        )
+        raise SkillInstallError("Skill source and destination overlap; use a separate source directory.")
 
 
-def _batch_install_skills(discovered, spec, skills_dir, source, result: InstallResult, display_name: str = "", agent_id: str = None):
+def _batch_install_skills(
+    discovered, spec, skills_dir, source, result: InstallResult, display_name: str = "", agent_id: str = None
+):
     """Install a list of discovered skills into skills_dir."""
     single = len(discovered) == 1
     result.messages.append(f"Found {len(discovered)} skill(s) in {spec}:")
     for sname, sdir in discovered:
-        safe_name = re.sub(r'[^a-zA-Z0-9_\-]', '-', sname)[:64]
+        safe_name = re.sub(r"[^a-zA-Z0-9_\-]", "-", sname)[:64]
         if not _SAFE_NAME_RE.match(safe_name):
             result.messages.append(f"  Skipping '{sname}' (invalid name)")
             continue
         target_dir = os.path.join(skills_dir, safe_name)
         _check_skill_copy_paths(sdir, target_dir)
         _replace_skill_dir(sdir, target_dir)
-        _register_installed_skill(safe_name, source=source, display_name=display_name if single else "", agent_id=agent_id)
+        _register_installed_skill(
+            safe_name, source=source, display_name=display_name if single else "", agent_id=agent_id
+        )
         result.installed.append(safe_name)
         result.messages.append(f"  + {safe_name}")
 
@@ -381,7 +385,7 @@ def _install_local(path: str, result: InstallResult, agent_id: str = None):
     if os.path.isfile(os.path.join(path, "SKILL.md")):
         fm = _parse_skill_frontmatter(_read_file_text(os.path.join(path, "SKILL.md")))
         skill_name = fm.get("name") or os.path.basename(path)
-        skill_name = re.sub(r'[^a-zA-Z0-9_\-]', '-', skill_name)[:64]
+        skill_name = re.sub(r"[^a-zA-Z0-9_\-]", "-", skill_name)[:64]
         _check_skill_name(skill_name)
         target_dir = os.path.join(skills_dir, skill_name)
         _check_skill_copy_paths(path, target_dir)
@@ -457,8 +461,7 @@ def _parse_skill_frontmatter(content: str) -> dict:
     from agent.skills.frontmatter import parse_frontmatter
 
     frontmatter = parse_frontmatter(content)
-    return {key: frontmatter[key] for key in ('name', 'description')
-            if isinstance(frontmatter.get(key), str)}
+    return {key: frontmatter[key] for key in ("name", "description") if isinstance(frontmatter.get(key), str)}
 
 
 def _read_skill_description(skill_dir: str) -> str:
@@ -515,7 +518,7 @@ def _install_archive_url(url: str, result: InstallResult, agent_id: str = None):
         raise SkillInstallError("Refusing to download from non-HTTPS URL.")
 
     filename = os.path.basename(parsed.path).split("?")[0]
-    fallback_name = re.sub(r'\.(zip|tar\.gz|tgz)$', '', filename, flags=re.IGNORECASE)
+    fallback_name = re.sub(r"\.(zip|tar\.gz|tgz)$", "", filename, flags=re.IGNORECASE)
     if not fallback_name or not _SAFE_NAME_RE.match(fallback_name):
         fallback_name = "skill-package"
 
@@ -537,7 +540,9 @@ def _install_archive_url(url: str, result: InstallResult, agent_id: str = None):
         _install_zip_bytes(content, fallback_name, skills_dir, result=result, source_label="url", agent_id=agent_id)
 
 
-def _install_targz_bytes(content: bytes, name: str, skills_dir: str, result: InstallResult, agent_id: str = None, source_label: str = "url"):
+def _install_targz_bytes(
+    content: bytes, name: str, skills_dir: str, result: InstallResult, agent_id: str = None, source_label: str = "url"
+):
     """Extract a tar.gz archive and install skill(s)."""
     with tempfile.TemporaryDirectory() as tmp_dir:
         tar_path = os.path.join(tmp_dir, "package.tar.gz")
@@ -546,6 +551,7 @@ def _install_targz_bytes(content: bytes, name: str, skills_dir: str, result: Ins
 
         import tarfile
         from agent.skills.archive import ArchiveError, extract_tar
+
         extract_dir = os.path.join(tmp_dir, "extracted")
         os.makedirs(extract_dir)
         try:
@@ -567,7 +573,7 @@ def _install_targz_bytes(content: bytes, name: str, skills_dir: str, result: Ins
 
         if discovered and len(discovered) == 1:
             sname, sdir = discovered[0]
-            safe_name = re.sub(r'[^a-zA-Z0-9_\\-]', '-', sname)[:64]
+            safe_name = re.sub(r"[^a-zA-Z0-9_\\-]", "-", sname)[:64]
             if not _SAFE_NAME_RE.match(safe_name):
                 safe_name = name
             target = os.path.join(skills_dir, safe_name)
@@ -592,6 +598,7 @@ def _print_install_success(name: str, source: str):
     # so it works when `cow` is invoked from outside the project directory.
     get_cli_language()  # resolve cow_lang so i18n.t reflects config
     from common import i18n
+
     _t = i18n.t
 
     skills_dir = get_skills_dir()
@@ -612,8 +619,7 @@ def _validate_skill_name(name: str):
     """Reject names that contain path traversal or special characters."""
     if not _SAFE_NAME_RE.match(name):
         click.echo(
-            f"Error: Invalid skill name '{name}'. "
-            "Use only letters, digits, hyphens, and underscores.",
+            f"Error: Invalid skill name '{name}'. Use only letters, digits, hyphens, and underscores.",
             err=True,
         )
         sys.exit(1)
@@ -629,9 +635,7 @@ def _validate_github_spec(spec: str):
 def _check_skill_name(name: str):
     """Raise SkillInstallError if name is invalid."""
     if not _SAFE_NAME_RE.match(name):
-        raise SkillInstallError(
-            f"Invalid skill name '{name}'. Use only letters, digits, hyphens, and underscores."
-        )
+        raise SkillInstallError(f"Invalid skill name '{name}'. Use only letters, digits, hyphens, and underscores.")
 
 
 def is_clawhub_url(value: str) -> bool:
@@ -684,6 +688,7 @@ def _safe_extractall(zf: zipfile.ZipFile, dest: str):
     applied in one place only.
     """
     from agent.skills.archive import extract_zip
+
     extract_zip(zf, dest)
 
 
@@ -824,6 +829,7 @@ def _merge_builtin_into_config(config: dict, builtin_dir: str, skills_dir: str):
 
 def _print_skill_table(entries):
     """Print skills as a formatted table."""
+
     def _display_label(e):
         display = e.get("display_name", "")
         name = e.get("name", "")
@@ -832,7 +838,7 @@ def _print_skill_table(entries):
         return name
 
     labels = [_display_label(e) for e in entries]
-    name_w = max((len(l) for l in labels), default=4)
+    name_w = max((len(label) for label in labels), default=4)
     name_w = max(name_w, 4) + 2
     desc_w = 40
 
@@ -846,7 +852,7 @@ def _print_skill_table(entries):
         source = e.get("source", "")
         desc = " ".join((e.get("description", "") or "").split())
         if len(desc) > desc_w:
-            desc = desc[:desc_w - 3] + "..."
+            desc = desc[: desc_w - 3] + "..."
 
         status_icon = click.style("✓ on ", fg="green") if enabled else click.style("✗ off", fg="red")
         click.echo(f"  {label:<{name_w}} {status_icon}  {source:<10} {desc}")
@@ -957,6 +963,7 @@ def search(query):
 # Core install function — reusable from CLI and chat plugin
 # ------------------------------------------------------------------
 
+
 def install_skill(name: str, agent_id: str = None) -> InstallResult:
     """Core install logic, usable from CLI and chat plugin.
 
@@ -994,19 +1001,24 @@ def _route_install(name: str, result: InstallResult, agent_id: str = None):
 
     # --- Direct SKILL.md URL ---
     if name.startswith(("http://", "https://")) and name.rstrip("/").endswith("SKILL.md"):
-        dir_url = re.sub(r'/SKILL\.md/?$', '', name)
+        dir_url = re.sub(r"/SKILL\.md/?$", "", name)
         gh = _parse_github_url(dir_url)
         if gh:
             owner, repo, branch, subpath = gh
-            _install_github(f"{owner}/{repo}", result, subpath=subpath, skill_name=(
-                subpath.rstrip("/").split("/")[-1] if subpath else repo
-            ), branch=branch, agent_id=agent_id)
+            _install_github(
+                f"{owner}/{repo}",
+                result,
+                subpath=subpath,
+                skill_name=(subpath.rstrip("/").split("/")[-1] if subpath else repo),
+                branch=branch,
+                agent_id=agent_id,
+            )
             return
         _install_url(name, result, agent_id=agent_id)
         return
 
     # --- Zip / tar.gz archive URL ---
-    if name.startswith(("http://", "https://")) and re.search(r'\.(zip|tar\.gz|tgz)(\?.*)?$', name, re.IGNORECASE):
+    if name.startswith(("http://", "https://")) and re.search(r"\.(zip|tar\.gz|tgz)(\?.*)?$", name, re.IGNORECASE):
         _install_archive_url(name, result, agent_id=agent_id)
         return
 
@@ -1130,9 +1142,7 @@ def _stage_upload_into(files, staging_dir: str, result: InstallResult):
             result.installed.append(skill_name)
             return
         if "/" not in rel:
-            raise SkillInstallError(
-                "Unsupported file. Upload a .zip / .tar.gz archive, a SKILL.md, or a skill folder."
-            )
+            raise SkillInstallError("Unsupported file. Upload a .zip / .tar.gz archive, a SKILL.md, or a skill folder.")
 
     # A folder: rebuild it on disk, then install it like a local path.
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1206,19 +1216,21 @@ def describe_staged(staging_dir: str, agent_id: str = None) -> list:
                 except OSError:
                     pass
         meta = config.get(entry) if isinstance(config.get(entry), dict) else {}
-        items.append({
-            "name": entry,
-            "display_name": meta.get("display_name", ""),
-            "description": _parse_skill_frontmatter(content).get("description", "") or meta.get("description", ""),
-            "source": meta.get("source", ""),
-            "skill_md": content[:_PREVIEW_MAX_CHARS],
-            "skill_md_truncated": len(content) > _PREVIEW_MAX_CHARS,
-            "has_skill_md": bool(content),
-            "files": sorted(files)[:_PREVIEW_MAX_FILES],
-            "file_count": len(files),
-            "size": size,
-            "exists": os.path.isdir(os.path.join(live_dir, entry)),
-        })
+        items.append(
+            {
+                "name": entry,
+                "display_name": meta.get("display_name", ""),
+                "description": _parse_skill_frontmatter(content).get("description", "") or meta.get("description", ""),
+                "source": meta.get("source", ""),
+                "skill_md": content[:_PREVIEW_MAX_CHARS],
+                "skill_md_truncated": len(content) > _PREVIEW_MAX_CHARS,
+                "has_skill_md": bool(content),
+                "files": sorted(files)[:_PREVIEW_MAX_FILES],
+                "file_count": len(files),
+                "size": size,
+                "exists": os.path.isdir(os.path.join(live_dir, entry)),
+            }
+        )
     return items
 
 
@@ -1346,7 +1358,15 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
                 parsed_url = _parse_github_url(source_url)
                 if parsed_url:
                     owner, repo, branch, subpath = parsed_url
-                    _install_github(f"{owner}/{repo}", result, subpath=subpath, skill_name=name, branch=branch, timeout=gh_timeout, agent_id=agent_id)
+                    _install_github(
+                        f"{owner}/{repo}",
+                        result,
+                        subpath=subpath,
+                        skill_name=name,
+                        branch=branch,
+                        timeout=gh_timeout,
+                        agent_id=agent_id,
+                    )
                 else:
                     _check_github_spec(source_url)
                     _install_github(source_url, result, skill_name=name, timeout=gh_timeout, agent_id=agent_id)
@@ -1369,20 +1389,24 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
                 )
                 mirror_resp.raise_for_status()
             except Exception as e:
-                raise SkillInstallError(
-                    f"GitHub download failed ({gh_err}) and mirror also failed: {e}"
-                )
+                raise SkillInstallError(f"GitHub download failed ({gh_err}) and mirror also failed: {e}")
 
             mirror_ct = mirror_resp.headers.get("Content-Type", "")
             if "application/zip" not in mirror_ct:
-                raise SkillInstallError(
-                    f"GitHub download failed ({gh_err}) and mirror returned unexpected content."
-                )
+                raise SkillInstallError(f"GitHub download failed ({gh_err}) and mirror returned unexpected content.")
 
             expected_checksum = mirror_resp.headers.get("X-Checksum-Sha256")
             _check_checksum(mirror_resp.content, expected_checksum)
             installed_before = len(result.installed)
-            _install_zip_bytes(mirror_resp.content, name, skills_dir, result=result, source_label="cowhub", display_name=hub_display_name, agent_id=agent_id)
+            _install_zip_bytes(
+                mirror_resp.content,
+                name,
+                skills_dir,
+                result=result,
+                source_label="cowhub",
+                display_name=hub_display_name,
+                agent_id=agent_id,
+            )
             if len(result.installed) == installed_before:
                 _register_installed_skill(name, source="cowhub", display_name=hub_display_name, agent_id=agent_id)
                 result.installed.append(name)
@@ -1436,9 +1460,19 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
                 if dl_err is None:
                     _check_checksum(dl_resp.content, expected_checksum)
                     installed_before = len(result.installed)
-                    _install_zip_bytes(dl_resp.content, name, skills_dir, result=result, source_label=src_provider, display_name=hub_display_name, agent_id=agent_id)
+                    _install_zip_bytes(
+                        dl_resp.content,
+                        name,
+                        skills_dir,
+                        result=result,
+                        source_label=src_provider,
+                        display_name=hub_display_name,
+                        agent_id=agent_id,
+                    )
                     if len(result.installed) == installed_before:
-                        _register_installed_skill(name, source=src_provider, display_name=hub_display_name, agent_id=agent_id)
+                        _register_installed_skill(
+                            name, source=src_provider, display_name=hub_display_name, agent_id=agent_id
+                        )
                         result.installed.append(name)
                         result.messages.append(f"Installed '{name}' from {src_provider}.")
                     if custom_hub:
@@ -1456,9 +1490,7 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
                     )
                     mirror_resp.raise_for_status()
                 except Exception as e:
-                    raise SkillInstallError(
-                        f"Direct download failed ({dl_err}) and mirror also failed: {e}"
-                    )
+                    raise SkillInstallError(f"Direct download failed ({dl_err}) and mirror also failed: {e}")
                 mirror_ct = mirror_resp.headers.get("Content-Type", "")
                 if "application/zip" not in mirror_ct:
                     raise SkillInstallError(
@@ -1467,7 +1499,15 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
                 expected_checksum = mirror_resp.headers.get("X-Checksum-Sha256")
                 _check_checksum(mirror_resp.content, expected_checksum)
                 installed_before = len(result.installed)
-                _install_zip_bytes(mirror_resp.content, name, skills_dir, result=result, source_label="cowhub", display_name=hub_display_name, agent_id=agent_id)
+                _install_zip_bytes(
+                    mirror_resp.content,
+                    name,
+                    skills_dir,
+                    result=result,
+                    source_label="cowhub",
+                    display_name=hub_display_name,
+                    agent_id=agent_id,
+                )
                 if len(result.installed) == installed_before:
                     _register_installed_skill(name, source="cowhub", display_name=hub_display_name, agent_id=agent_id)
                     result.installed.append(name)
@@ -1481,7 +1521,9 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
             parsed_url = _parse_github_url(source_url)
             if parsed_url:
                 owner, repo, branch, subpath = parsed_url
-                _install_github(f"{owner}/{repo}", result, subpath=subpath, skill_name=name, branch=branch, agent_id=agent_id)
+                _install_github(
+                    f"{owner}/{repo}", result, subpath=subpath, skill_name=name, branch=branch, agent_id=agent_id
+                )
             else:
                 _check_github_spec(source_url)
                 _install_github(source_url, result, skill_name=name, agent_id=agent_id)
@@ -1504,7 +1546,16 @@ def _install_hub(name, result: InstallResult, provider=None, agent_id: str = Non
     raise SkillInstallError("Unexpected response from Skill Hub.")
 
 
-def _install_github(spec, result: InstallResult, subpath=None, skill_name=None, branch=None, source="github", timeout=30, agent_id: str = None):
+def _install_github(
+    spec,
+    result: InstallResult,
+    subpath=None,
+    skill_name=None,
+    branch=None,
+    source="github",
+    timeout=30,
+    agent_id: str = None,
+):
     """Install skill(s) from a GitHub repo.
 
     Strategy: zip download first (no API rate limit), Contents API as fallback.
@@ -1546,8 +1597,7 @@ def _install_github(spec, result: InstallResult, subpath=None, skill_name=None, 
 
     if not subpath:
         raise SkillInstallError(
-            f"Zip download failed and batch install requires zip. "
-            f"Try again or specify a subpath: {spec}#skills/<name>"
+            f"Zip download failed and batch install requires zip. Try again or specify a subpath: {spec}#skills/<name>"
         )
 
     if not skill_name:
@@ -1569,7 +1619,9 @@ def _install_github(spec, result: InstallResult, subpath=None, skill_name=None, 
         raise SkillInstallError(f"Contents API also failed: {e}")
 
 
-def _install_from_repo_root(repo_root, spec, subpath, skill_name, skills_dir, source, result: InstallResult, agent_id: str = None):
+def _install_from_repo_root(
+    repo_root, spec, subpath, skill_name, skills_dir, source, result: InstallResult, agent_id: str = None
+):
     """Install skill(s) from an already-extracted repo root directory."""
     if subpath:
         source_dir = os.path.join(repo_root, subpath.strip("/"))
@@ -1578,9 +1630,7 @@ def _install_from_repo_root(repo_root, spec, subpath, skill_name, skills_dir, so
 
         if os.path.isfile(os.path.join(source_dir, "SKILL.md")):
             if not skill_name:
-                fm = _parse_skill_frontmatter(
-                    _read_file_text(os.path.join(source_dir, "SKILL.md"))
-                )
+                fm = _parse_skill_frontmatter(_read_file_text(os.path.join(source_dir, "SKILL.md")))
                 skill_name = fm.get("name") or subpath.rstrip("/").split("/")[-1]
             _check_skill_name(skill_name)
 
@@ -1661,12 +1711,22 @@ def _install_git_clone(git_url: str, result: InstallResult, display_name: str = 
         raise SkillInstallError(str(e))
 
     try:
-        _install_from_repo_root(repo_root, display_name or git_url, None, None, skills_dir, "git", result, agent_id=agent_id)
+        _install_from_repo_root(
+            repo_root, display_name or git_url, None, None, skills_dir, "git", result, agent_id=agent_id
+        )
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _install_zip_bytes(content, name, skills_dir, result: InstallResult = None, source_label: str = "zip", display_name: str = "", agent_id: str = None):
+def _install_zip_bytes(
+    content,
+    name,
+    skills_dir,
+    result: InstallResult = None,
+    source_label: str = "zip",
+    display_name: str = "",
+    agent_id: str = None,
+):
     """Extract a zip archive and install skill(s).
 
     Supports three scenarios:
@@ -1691,12 +1751,14 @@ def _install_zip_bytes(content, name, skills_dir, result: InstallResult = None, 
         discovered = _scan_skills_in_repo(pkg_root) or _scan_skills_in_dir(pkg_root)
 
         if discovered and len(discovered) > 1 and result is not None:
-            _batch_install_skills(discovered, name, skills_dir, source_label, result, display_name=display_name, agent_id=agent_id)
+            _batch_install_skills(
+                discovered, name, skills_dir, source_label, result, display_name=display_name, agent_id=agent_id
+            )
             return
 
         if discovered and len(discovered) == 1:
             sname, sdir = discovered[0]
-            safe_name = re.sub(r'[^a-zA-Z0-9_\-]', '-', sname)[:64]
+            safe_name = re.sub(r"[^a-zA-Z0-9_\-]", "-", sname)[:64]
             if not _SAFE_NAME_RE.match(safe_name):
                 safe_name = name
             target = os.path.join(skills_dir, safe_name)
@@ -1749,6 +1811,7 @@ def uninstall(name, yes):
     # Scrub the removed skill from any Agent's selection so team.json self-heals.
     try:
         from agent.admin import get_agent_admin_service
+
         get_agent_admin_service().prune_skill(name)
     except Exception:
         pass

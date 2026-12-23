@@ -33,8 +33,7 @@ def _callable_accepts_two_positional(fn: Callable) -> bool:
     if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params):
         return True
     positional = [
-        p for p in params
-        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        p for p in params if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     ]
     return len(positional) >= 2
 
@@ -53,11 +52,11 @@ class SchedulerService:
     """
     Background service that executes scheduled tasks
     """
-    
+
     def __init__(self, task_store, execute_callback: Callable):
         """
         Initialize scheduler service
-        
+
         Args:
             task_store: TaskStore instance
             execute_callback: Function to call when executing a task
@@ -79,14 +78,14 @@ class SchedulerService:
         # uses it to tell an occurrence we swallowed from one that expired
         # while the process was away; see _is_task_due.
         self._blocked_from = None
-    
+
     def start(self):
         """Start the scheduler service"""
         with self._lock:
             if self.running:
                 logger.warning("[Scheduler] Service already running")
                 return
-            
+
             self.running = True
             # A fresh worker starts with no blocking run behind it, so an
             # occurrence that expired before the restart stays expired.
@@ -99,25 +98,25 @@ class SchedulerService:
                 target=self._run_loop, args=(self._stop_event, self._wake_event), daemon=True
             )
             self.thread.start()
-    
+
     def stop(self):
         """Stop the scheduler service"""
         with self._lock:
             if not self.running:
                 return
-            
+
             self.running = False
             self._stop_event.set()
             self._wake_event.set()
             if self.thread:
                 self.thread.join(timeout=5)
             logger.info("[Scheduler] Service stopped")
-    
+
     def _run_loop(self, stop_event, wake_event):
         """Main scheduler loop. ``wake_event`` is the worker's own, like its
         stop signal, and stop() sets it too."""
         logger.info("[Scheduler] Scheduler loop started")
-        
+
         while self.running and not stop_event.is_set():
             # Cleared before the check, so a wake() during it brings the next one at once.
             wake_event.clear()
@@ -134,7 +133,7 @@ class SchedulerService:
         event = self._wake_event
         if event is not None:
             event.set()
-    
+
     def _check_and_execute_tasks(self):
         """Check for due tasks and execute them"""
         now = datetime.now()
@@ -159,27 +158,26 @@ class SchedulerService:
                         # Leave next_run_at as-is so the next loop retries.
                         # Cron tasks within the catch-up window will keep
                         # firing; beyond it _is_task_due will reschedule.
-                        logger.warning(
-                            f"[Scheduler] Task {task['id']} delivery failed, will retry next tick"
-                        )
+                        logger.warning(f"[Scheduler] Task {task['id']} delivery failed, will retry next tick")
                         continue
 
                     next_run = self._calculate_next_run(task, now)
                     last_run_at = format_scheduled_time(scheduled_reference_time(task, now))
                     if next_run:
                         self.task_store.finish_scheduled_run(
-                            task['id'], observed_task,
+                            task["id"],
+                            observed_task,
                             {"next_run_at": format_scheduled_time(next_run)},
                             last_run_at=last_run_at,
                         )
                     else:
                         removed = self.task_store.finish_scheduled_run(
-                            task['id'], observed_task, None, last_run_at=last_run_at
+                            task["id"], observed_task, None, last_run_at=last_run_at
                         )
                         if removed:
                             logger.info(f"[Scheduler] One-time task completed and removed: {task['id']}")
                 finally:
-                    self._release_task(task['id'])
+                    self._release_task(task["id"])
             except Exception as e:
                 logger.error(f"[Scheduler] Error processing task {candidate.get('id')}: {e}")
 
@@ -227,10 +225,14 @@ class SchedulerService:
                 logger.info(f"[Scheduler] Manually executing task: {task_id} - {task.get('name', '')}")
                 ok = self._execute_task(task, trigger="manual")
                 if ok:
-                    self.task_store.update_task(task_id, {
-                        "last_run_at": format_scheduled_time(now),
-                        "last_manual_run_at": format_scheduled_time(now),
-                    }, missing_ok=True)
+                    self.task_store.update_task(
+                        task_id,
+                        {
+                            "last_run_at": format_scheduled_time(now),
+                            "last_manual_run_at": format_scheduled_time(now),
+                        },
+                        missing_ok=True,
+                    )
                     logger.info(f"[Scheduler] Manual execution completed: {task_id}")
                 else:
                     logger.warning(f"[Scheduler] Manual execution failed: {task_id}")
@@ -254,11 +256,11 @@ class SchedulerService:
     def _release_task(self, task_id: str) -> None:
         with self._execution_lock:
             self._active_task_ids.discard(task_id)
-    
+
     def _is_task_due(self, task: dict, now: datetime, blocked_from=None) -> bool:
         """
         Check if a task is due to run
-        
+
         Args:
             task: Task dictionary
             now: Current datetime
@@ -266,7 +268,7 @@ class SchedulerService:
                 tick started, if one did. Occurrences that became due after
                 that point are late because the loop was busy, not because the
                 process was away.
-            
+
         Returns:
             True if task should run now
         """
@@ -275,12 +277,10 @@ class SchedulerService:
             # Calculate initial next_run_at
             next_run = self._calculate_next_run(task, now)
             if next_run:
-                self.task_store.update_task(task['id'], {
-                    "next_run_at": format_scheduled_time(next_run)
-                })
+                self.task_store.update_task(task["id"], {"next_run_at": format_scheduled_time(next_run)})
                 return False
             return False
-        
+
         try:
             reference_now = scheduled_reference_time(task, now)
             next_run = parse_scheduled_time(next_run_str, task_timezone(task))
@@ -301,9 +301,7 @@ class SchedulerService:
                 # came due after that run started missed its tick because of
                 # us, not because the process was away: run it late instead of
                 # dropping it and rescheduling to the next occurrence.
-                if blocked_from is not None and next_run >= scheduled_reference_time(
-                    task, blocked_from
-                ):
+                if blocked_from is not None and next_run >= scheduled_reference_time(task, blocked_from):
                     logger.info(
                         f"[Scheduler] Task {task['id']} came due while another task "
                         f"was running; running it {int(time_diff)}s late"
@@ -311,20 +309,17 @@ class SchedulerService:
                     return True
 
                 logger.warning(
-                    f"[Scheduler] Task {task['id']} is overdue by {int(time_diff)}s, "
-                    f"skipping and scheduling next run"
+                    f"[Scheduler] Task {task['id']} is overdue by {int(time_diff)}s, skipping and scheduling next run"
                 )
 
                 if schedule_type == "once":
-                    self.task_store.delete_task(task['id'])
+                    self.task_store.delete_task(task["id"])
                     logger.info(f"[Scheduler] One-time task {task['id']} expired, removed")
                     return False
 
                 next_next_run = self._calculate_next_run(task, now)
                 if next_next_run:
-                    self.task_store.update_task(task['id'], {
-                        "next_run_at": format_scheduled_time(next_next_run)
-                    })
+                    self.task_store.update_task(task["id"], {"next_run_at": format_scheduled_time(next_next_run)})
                     logger.info(f"[Scheduler] Rescheduled task {task['id']} to {next_next_run}")
                 return False
 
@@ -335,15 +330,15 @@ class SchedulerService:
                 f"{task.get('id')} (next_run_at={next_run_str!r}): {e}"
             )
             return False
-    
+
     def _calculate_next_run(self, task: dict, from_time: datetime) -> Optional[datetime]:
         """
         Calculate next run time for a task
-        
+
         Args:
             task: Task dictionary
             from_time: Calculate from this time
-            
+
         Returns:
             Next run datetime or None for one-time tasks
         """
@@ -356,41 +351,36 @@ class SchedulerService:
             expression = schedule.get("expression")
             if not expression:
                 return None
-            
+
             try:
-                return next_cron_occurrence(
-                    expression, from_time, task_timezone(task)
-                )
+                return next_cron_occurrence(expression, from_time, task_timezone(task))
             except Exception as e:
                 logger.error(f"[Scheduler] Invalid cron expression '{expression}': {e}")
                 return None
-        
+
         elif schedule_type == "interval":
             # Interval in seconds
             seconds = schedule.get("seconds", 0)
             if seconds <= 0:
                 return None
             return from_time + timedelta(seconds=seconds)
-        
+
         elif schedule_type == "once":
             # One-time task at specific time
             run_at_str = schedule.get("run_at")
             if not run_at_str:
                 return None
-            
+
             try:
                 run_at = parse_scheduled_time(run_at_str, task_timezone(task))
                 if run_at > from_time:
                     return run_at
             except Exception as e:
-                logger.error(
-                    f"[Scheduler] Failed to parse once-task run_at "
-                    f"{run_at_str!r}: {e}"
-                )
+                logger.error(f"[Scheduler] Failed to parse once-task run_at {run_at_str!r}: {e}")
             return None
-        
+
         return None
-    
+
     def _execute_task(self, task: dict, trigger: str = "scheduled") -> bool:
         """
         Execute a task.
@@ -416,10 +406,12 @@ class SchedulerService:
             return False if result is False else True
         except Exception as e:
             logger.error(f"[Scheduler] Error executing task {task['id']}: {e}")
-            self.task_store.update_task(task['id'], {
-                "last_error": str(e),
-                "last_error_at": format_scheduled_time(
-                    scheduled_reference_time(task, datetime.now())
-                ),
-            }, missing_ok=True)
+            self.task_store.update_task(
+                task["id"],
+                {
+                    "last_error": str(e),
+                    "last_error_at": format_scheduled_time(scheduled_reference_time(task, datetime.now())),
+                },
+                missing_ok=True,
+            )
             return False

@@ -91,12 +91,12 @@ available_setting = {
     "trigger_by_self": False,  # whether the bot can be triggered by itself
     "text_to_image": "dall-e-2",  # image generation model, options: dall-e-2, dall-e-3
     # Azure OpenAI dall-e-3 config
-    "dalle3_image_style": "vivid", # dalle3 image style, options: vivid, natural
-    "dalle3_image_quality": "hd", # dalle3 image quality, options: standard, hd
+    "dalle3_image_style": "vivid",  # dalle3 image style, options: vivid, natural
+    "dalle3_image_quality": "hd",  # dalle3 image quality, options: standard, hd
     # Azure OpenAI DALL-E API config; when use_azure_chatgpt is true, separates the text-reply resource from the DALL-E resource
-    "azure_openai_dalle_api_base": "", # [optional] azure openai endpoint for image replies; defaults to open_ai_api_base
-    "azure_openai_dalle_api_key": "", # [optional] azure openai key for image replies; defaults to open_ai_api_key
-    "azure_openai_dalle_deployment_id":"", # [optional] azure openai deployment id for image replies; defaults to text_to_image
+    "azure_openai_dalle_api_base": "",  # [optional] azure openai endpoint for image replies; defaults to open_ai_api_base
+    "azure_openai_dalle_api_key": "",  # [optional] azure openai key for image replies; defaults to open_ai_api_key
+    "azure_openai_dalle_deployment_id": "",  # [optional] azure openai deployment id for image replies; defaults to text_to_image
     "image_proxy": True,  # whether an image proxy is needed; required when accessing LinkAI from mainland China
     "image_create_prefix": ["画", "看", "找"],  # prefixes that enable image replies
     "concurrency_in_session": 1,  # max number of in-flight messages per session; values >1 may cause out-of-order replies
@@ -150,11 +150,11 @@ available_setting = {
     "gemini_api_key": "",
     # Embedding model config
     "embedding_provider": "",  # explicitly set the provider: openai / linkai / dashscope / doubao / zhipu / gemini (aligned with bot_type naming)
-    "embedding_model": "",     # leave empty to use the provider's default model
-    "embedding_dimensions": 0, # leave empty/0 to use the provider's default dimension (1024 recommended for consistency)
+    "embedding_model": "",  # leave empty to use the provider's default model
+    "embedding_dimensions": 0,  # leave empty/0 to use the provider's default dimension (1024 recommended for consistency)
     # Memory rerank config (optional, off by default)
     "rerank_provider": "",  # leave empty to disable; "local" runs a cross-encoder via sentence-transformers (install it yourself)
-    "rerank_model": "",     # leave empty to use the provider's default model (local: BAAI/bge-reranker-base)
+    "rerank_model": "",  # leave empty to use the provider's default model (local: BAAI/bge-reranker-base)
     # voice config
     "speech_recognition": True,  # whether to enable speech recognition
     "group_speech_recognition": False,  # whether to enable group speech recognition
@@ -382,15 +382,15 @@ available_setting = {
     # Types live in <workspace>/subagents/*.md alongside the built-in ones.
     "subagent": {
         "enabled": True,
-        "max_depth": 1,          # 1 = only the main Agent may spawn (range 1-5)
-        "max_concurrent": 3,     # parallel sub agents per spawn call (range 1-10)
+        "max_depth": 1,  # 1 = only the main Agent may spawn (range 1-5)
+        "max_concurrent": 3,  # parallel sub agents per spawn call (range 1-10)
         "timeout_seconds": 300,  # budget for one spawn call (range 10-3600)
     },
     # Background tasks with approvals. The board always works; these shape it.
     "task": {
-        "chat_create": True,      # a conversation may start tasks with the task tool
-        "max_concurrency": 5,     # tasks running at the same time (range 1-99); scheduled runs don't count
-        "notify_webhook": "",     # optional URL that receives a JSON POST per notice
+        "chat_create": True,  # a conversation may start tasks with the task tool
+        "max_concurrency": 5,  # tasks running at the same time (range 1-99); scheduled runs don't count
+        "notify_webhook": "",  # optional URL that receives a JSON POST per notice
     },
     # Delegation between configured agents. Unlike a sub agent, the target is a
     # standing peer that answers in its own workspace. The call is synchronous:
@@ -403,16 +403,16 @@ available_setting = {
         # agent may delegate to every other one. Targets are further bounded to
         # the teammates in the current conversation.
         "allowed_targets": None,
-        "max_depth": 3,               # delegation hops in one chain (range 1-8)
-        "timeout_seconds": 600,       # budget for one delegated run (range 0.01-3600)
-        "max_message_chars": 8000,    # size limit for one delegated task
+        "max_depth": 3,  # delegation hops in one chain (range 1-8)
+        "timeout_seconds": 600,  # budget for one delegated run (range 0.01-3600)
+        "max_message_chars": 8000,  # size limit for one delegated task
     },
     "enable_thinking": False,  # Enable deep-thinking mode for thinking-capable models
     "reasoning_effort": "high",  # Provider-native reasoning depth; allowed values depend on the active provider/model
     "reasoning_effort_by_model": {},  # Per-model effort intent: {"<provider>:<model>": "<value>"}; overrides the global key per model
     "knowledge": True,  # whether to enable the knowledge base feature
     # Deep Dream: nightly memory distillation into MEMORY.md.
-    "deep_dream_enabled": True,             # scheduled deep dream switch; manual /memory dream is unaffected
+    "deep_dream_enabled": True,  # scheduled deep dream switch; manual /memory dream is unaffected
     "skill": {},  # Per-skill runtime config; nested keys flatten to SKILL_<NAME>_<KEY> env vars at startup
     # Registry that installs by bare name, skill search and skill list --remote
     # use; empty means the default Skill Hub. It must speak the same API. The key,
@@ -424,9 +424,9 @@ available_setting = {
     # only the most query-relevant ones instead of all of them. Built-in tools
     # are always injected in full; degrades to full injection when disabled,
     # below threshold, or when no embedding provider is available.
-    "mcp_tool_retrieval_enabled": False,    # switch for on-demand MCP tool retrieval
-    "mcp_tool_retrieval_threshold": 20,     # only retrieve when MCP tool count exceeds this
-    "mcp_tool_retrieval_top_k": 10,         # max relevant MCP tools injected per turn
+    "mcp_tool_retrieval_enabled": False,  # switch for on-demand MCP tool retrieval
+    "mcp_tool_retrieval_threshold": 20,  # only retrieve when MCP tool count exceeds this
+    "mcp_tool_retrieval_top_k": 10,  # max relevant MCP tools injected per turn
 }
 
 
@@ -450,11 +450,11 @@ class Config(dict):
         # skip comment fields starting with an underscore
         if key.startswith("_"):
             return super().get(key, default)
-        
+
         # if the key is not in available_setting, fall back to dict.get and return the value actually loaded from config.json (or default if absent)
         if key not in available_setting:
             return super().get(key, default)
-        
+
         try:
             return self[key]
         except KeyError:
@@ -640,12 +640,14 @@ ENV_TO_CONFIG = {env.lower(): key for key, env in CONFIG_TO_ENV.items()}
 # override they would read their own stale copy back and undo a value the user
 # had just saved. A `qq_app_id` changed in config.json survived until the next
 # `load_config()` and then reverted.
-FILL_ONLY_KEYS = frozenset({
-    "dashscope_api_base",
-    "minimax_api_base",
-    "qq_app_id",
-    "qq_app_secret",
-})
+FILL_ONLY_KEYS = frozenset(
+    {
+        "dashscope_api_base",
+        "minimax_api_base",
+        "qq_app_id",
+        "qq_app_secret",
+    }
+)
 
 # Variables this module writes from config but never reads back into it.
 # skills/image-generation/scripts/generate.py treats DASHSCOPE_API_BASE and
@@ -653,10 +655,12 @@ FILL_ONLY_KEYS = frozenset({
 # dashscope_bot / minimax_bot expect the versioned base already in the value.
 # The two consumers disagree on the format, so importing one would break chat
 # for whoever exported it in the skill's shape.
-EXPORT_ONLY_ENV = frozenset({
-    "dashscope_api_base",
-    "minimax_api_base",
-})
+EXPORT_ONLY_ENV = frozenset(
+    {
+        "dashscope_api_base",
+        "minimax_api_base",
+    }
+)
 
 
 def load_config():
@@ -703,8 +707,9 @@ def load_config():
             # bug we can't heal by falling back further) — surface it.
             raise
         logger.error(
-            "[INIT] config.json is corrupted ({}); backing it up and "
-            "reinitializing from config-template.json".format(parse_err)
+            "[INIT] config.json is corrupted ({}); backing it up and reinitializing from config-template.json".format(
+                parse_err
+            )
         )
         _quarantine_corrupted_config(user_config_path)
         template_str = read_file(get_config_template_path())
@@ -723,7 +728,7 @@ def load_config():
     # plural buckets so the rest of the codebase only reads one schema.
     # Deep-merge so existing `tools`/`skills` entries are preserved and
     # only missing namespaces are filled in from the legacy section.
-    _merge_legacy_namespace(config, legacy="tool",  canonical="tools")
+    _merge_legacy_namespace(config, legacy="tool", canonical="tools")
     _merge_legacy_namespace(config, legacy="skill", canonical="skills")
     # A backup model configured before the fallback chain must survive the
     # upgrade, so normalize it into the current shape before anything reads it.
@@ -772,8 +777,9 @@ def load_config():
         if fill_only and config.get(target) not in ("", None):
             continue
         if target in available_setting:
-            logger.info("[INIT] override config by environ args: {}={}".format(
-                target, drag_sensitive({target: value})[target]))
+            logger.info(
+                "[INIT] override config by environ args: {}={}".format(target, drag_sensitive({target: value})[target])
+            )
             try:
                 # SECURITY: Use ast.literal_eval instead of eval().
                 # ast.literal_eval only parses Python literals (strings, numbers,
@@ -791,8 +797,11 @@ def load_config():
                 elif value.lower() == "true":
                     config[target] = True
                 elif type(available_setting[target]) in (int, float):
-                    logger.warning("[INIT] ignoring environment override {}: not a {}".format(
-                        target, type(available_setting[target]).__name__))
+                    logger.warning(
+                        "[INIT] ignoring environment override {}: not a {}".format(
+                            target, type(available_setting[target]).__name__
+                        )
+                    )
                 else:
                     config[target] = value
 
@@ -838,11 +847,9 @@ def load_config():
             logger.info("[INIT] Mode: Agent ({} agents)".format(len(profiles)))
             for profile in profiles:
                 marker = " (default)" if profile.id == agent_registry.default_agent_id else ""
-                logger.info(
-                    "[INIT]   - {}{}: {}".format(profile.id, marker, profile.workspace)
-                )
+                logger.info("[INIT]   - {}{}: {}".format(profile.id, marker, profile.workspace))
     else:
-        logger.info("[INIT] Mode: Chat (set \"agent\":true in config.json to enable Agent mode)")
+        logger.info('[INIT] Mode: Chat (set "agent":true in config.json to enable Agent mode)')
 
     logger.info("[INIT] Debug: {}".format(config.get("debug", False)))
     logger.info("[INIT] ========================================")
@@ -862,6 +869,7 @@ def load_config():
     # runtime falls back to when cowagent_api_base is unset.
     if config.get("cowagent_api_key") and not os.environ.get("COWAGENT_API_BASE"):
         from models.cowagent_provider import default_cowagent_api_base
+
         os.environ["COWAGENT_API_BASE"] = default_cowagent_api_base()
         injected += 1
 
@@ -876,6 +884,7 @@ def load_config():
 
 def _merge_duplicate_keys(pairs):
     """Merge duplicate keys with the app's existing diagnostic behavior."""
+
     def report_duplicates(unique):
         # logger may not be wired yet — fall back to print so we never lose the warning.
         try:
@@ -953,7 +962,11 @@ def _merge_legacy_namespace(cfg, legacy: str, canonical: str) -> None:
         logger.warning(
             "[INIT] Legacy config key '{}' is deprecated; merged into '{}': {}. "
             "Please rename '{}' to '{}' in your config.json.".format(
-                legacy, canonical, merged_keys, legacy, canonical,
+                legacy,
+                canonical,
+                merged_keys,
+                legacy,
+                canonical,
             )
         )
 
@@ -995,29 +1008,16 @@ def sync_image_generation_custom_provider_env(
     """Expose the selected custom image provider to the skill subprocess."""
     env_key = "SKILL_IMAGE_GENERATION_CUSTOM_PROVIDER"
     skills = config_data.get("skills") if isinstance(config_data, dict) else {}
-    image_config = (
-        skills.get("image-generation")
-        if isinstance(skills, dict)
-        else {}
-    )
-    provider_id = (
-        image_config.get("provider", "")
-        if isinstance(image_config, dict)
-        else ""
-    )
+    image_config = skills.get("image-generation") if isinstance(skills, dict) else {}
+    provider_id = image_config.get("provider", "") if isinstance(image_config, dict) else ""
 
     selected = None
     if isinstance(provider_id, str) and provider_id.startswith("custom:"):
-        custom_id = provider_id[len("custom:"):]
+        custom_id = provider_id[len("custom:") :]
         providers = config_data.get("custom_providers", [])
         if isinstance(providers, list):
             selected = next(
-                (
-                    provider
-                    for provider in providers
-                    if isinstance(provider, dict)
-                    and provider.get("id") == custom_id
-                ),
+                (provider for provider in providers if isinstance(provider, dict) and provider.get("id") == custom_id),
                 None,
             )
 
@@ -1225,6 +1225,7 @@ def write_plugin_config(pconf: dict):
     global plugin_config
     for k in pconf:
         plugin_config[k.lower()] = pconf[k]
+
 
 def remove_plugin_config(name: str):
     """

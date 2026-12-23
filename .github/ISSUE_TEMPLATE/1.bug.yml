@@ -11,7 +11,7 @@ body:
     attributes:
       label: Self check
       options:
-        - label: I'm on the latest version and searched [existing issues](https://github.com/zhayujie/CowAgent/issues) (incl. closed) — no duplicate.
+        - label: I'm on the latest version and searched [existing issues](https://github.com/GRANDMocher/CowAgent/issues) (incl. closed) — no duplicate.
           required: true
   - type: textarea
     attributes:

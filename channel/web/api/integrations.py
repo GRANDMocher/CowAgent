@@ -25,7 +25,7 @@ import os
 import re
 import socket
 import sys
-from typing import List
+from typing import Any, Dict, List, Optional
 
 import web
 
@@ -42,9 +42,13 @@ from common.deployment import is_app_bundled, is_managed
 _PUBLIC_URL_RE = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?$")
 # Interfaces VPNs, containers and VMs create; their addresses are not on the
 # network the user's other devices share.
-_VIRTUAL_IFACE_RE = re.compile(r"^(utun|tun|tap|wg|zt|tailscale|docker|br-|veth|vmnet|vboxnet|bridge|llw|awdl|virbr|cni|flannel|vEthernet)", re.I)
+_VIRTUAL_IFACE_RE = re.compile(
+    r"^(utun|tun|tap|wg|zt|tailscale|docker|br-|veth|vmnet|vboxnet|bridge|llw|awdl|virbr|cni|flannel|vEthernet)", re.I
+)
 # Windows names adapters freely, so its virtual ones are told by driver.
-_VIRTUAL_ADAPTER_RE = re.compile(r"hyper-v|vmware|virtualbox|tap-windows|wintun|wireguard|tailscale|zerotier|npcap|loopback", re.I)
+_VIRTUAL_ADAPTER_RE = re.compile(
+    r"hyper-v|vmware|virtualbox|tap-windows|wintun|wireguard|tailscale|zerotier|npcap|loopback", re.I
+)
 # IF_TYPE_ETHERNET_CSMACD and IF_TYPE_IEEE80211; tunnels report other types.
 _LAN_IF_TYPES = (6, 71)
 # Addresses VPN and proxy tools hand out on virtual interfaces.
@@ -55,7 +59,7 @@ _PRIVATE_PROBES = ("192.168.255.255", "10.255.255.255", "172.31.255.255")
 
 _ALL_INTERFACES = ("0.0.0.0", "::")
 
-_listen = {"host": "", "port": 0, "scheme": "http"}
+_listen: Dict[str, Any] = {"host": "", "port": 0, "scheme": "http"}
 
 
 def record_listen(host: str, port: int, scheme: str) -> None:
@@ -219,7 +223,7 @@ def _lan_ips() -> List[str]:
     return []
 
 
-def lan_urls(host: str = None, port: int = None) -> List[str]:
+def lan_urls(host: Optional[str] = None, port: Optional[int] = None) -> List[str]:
     """Addresses other devices on the local network can open, or none while
     the server only listens on this machine."""
     host = _listen["host"] if host is None else host
@@ -271,7 +275,7 @@ def _public_url_fixed() -> bool:
     return bool((os.environ.get("WEB_PUBLIC_URL") or "").strip())
 
 
-def _state(host: str = None, port: int = None) -> dict:
+def _state(host: Optional[str] = None, port: Optional[int] = None) -> dict:
     host = _listen["host"] if host is None else host
     port = port or _listen["port"]
     proxied = _behind_auth_proxy()
@@ -329,7 +333,7 @@ class IntegrationsHandler:
         reason = _host_problem(host) or _port_problem(host, port)
         if reason:
             return _error(reason, reason)
-        from config import conf
+        from config import conf, scoped_conf
 
         # Only what the owner changed: config.json may be shared with another
         # instance (the desktop app reads web_port from it).
@@ -340,7 +344,9 @@ class IntegrationsHandler:
             changes["web_port"] = port
         if (host, port) == (_listen["host"], _listen["port"]) or not _listen["port"]:
             if changes:
-                save_config_values(changes)
+                # Listening addresses belong to the instance, even in a personal request.
+                with scoped_conf():
+                    save_config_values(changes)
         else:
             from channel.web.core.channel import WebChannel
 

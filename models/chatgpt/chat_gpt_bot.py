@@ -33,6 +33,7 @@ from common.token_bucket import TokenBucket
 from config import conf, load_config
 from models.baidu.baidu_wenxin_session import BaiduWenxinSession
 
+
 # OpenAI对话模型API (可用)
 class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
     def __init__(self, bot_type=None):
@@ -80,7 +81,9 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
             "top_p": conf().get("top_p", 1),
             "frequency_penalty": conf().get("frequency_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
             "presence_penalty": conf().get("presence_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
-            "request_timeout": conf().get("request_timeout", None),  # 请求超时时间，openai接口默认设置为600，对于难问题一般需要较长时间
+            "request_timeout": conf().get(
+                "request_timeout", None
+            ),  # 请求超时时间，openai接口默认设置为600，对于难问题一般需要较长时间
             "timeout": conf().get("request_timeout", None),  # 重试超时时间，在这个时间内，将会自动重试
         }
         # 部分模型暂不支持一些参数，特殊处理
@@ -111,21 +114,21 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
             api_base = conf().get("open_ai_api_base")
             model = conf().get("model", "gpt-3.5-turbo")
         config = {
-            'api_key': api_key,
-            'api_base': api_base,
-            'model': model,
-            'default_temperature': conf().get("temperature", 0.9),
-            'default_top_p': conf().get("top_p", 1.0),
-            'default_frequency_penalty': conf().get("frequency_penalty", 0.0),
-            'default_presence_penalty': conf().get("presence_penalty", 0.0),
-            'api_type': self._openai_api_type(),
+            "api_key": api_key,
+            "api_base": api_base,
+            "model": model,
+            "default_temperature": conf().get("temperature", 0.9),
+            "default_top_p": conf().get("top_p", 1.0),
+            "default_frequency_penalty": conf().get("frequency_penalty", 0.0),
+            "default_presence_penalty": conf().get("presence_penalty", 0.0),
+            "api_type": self._openai_api_type(),
             # Per-provider: a custom entry may set "send_sampling_params": false
             # for a model that accepts only fixed sampling values. True for
             # every other bot type, which keeps today's request unchanged.
-            'send_sampling_params': resolve_custom_send_sampling_params(self._bot_type),
+            "send_sampling_params": resolve_custom_send_sampling_params(self._bot_type),
         }
         if is_custom:
-            config['require_api_base'] = True
+            config["require_api_base"] = True
         return config
 
     def _openai_api_type(self) -> str:
@@ -145,7 +148,7 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
     def _get_http_client(self) -> OpenAIHTTPClient:
         """Override the default HTTP client to reuse our pre-configured one."""
         return self._http_client
-    
+
     def reply(self, query, context=None):
         # acquire reply content
         if context.type == ContextType.TEXT:
@@ -210,7 +213,10 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
             reply = self.reply_image(context)
             return reply
         else:
-            reply = Reply(ReplyType.ERROR, _t("Bot不支持处理{}类型的消息", "Bot does not support message type {}").format(context.type))
+            reply = Reply(
+                ReplyType.ERROR,
+                _t("Bot不支持处理{}类型的消息", "Bot does not support message type {}").format(context.type),
+            )
             return reply
 
     def reply_image(self, context):
@@ -223,28 +229,28 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
         image_path = context.content
         try:
             logger.info(f"[CHATGPT] Processing image: {image_path}")
-            
+
             # Check if file exists
             if not os.path.exists(image_path):
                 logger.error(f"[CHATGPT] Image file not found: {image_path}")
                 return Reply(ReplyType.ERROR, _t("图片文件不存在", "Image file not found"))
-            
+
             # Read and encode image
             with open(image_path, "rb") as f:
                 image_data = f.read()
                 image_base64 = base64.b64encode(image_data).decode("utf-8")
-            
+
             # Detect image format
             extension = os.path.splitext(image_path)[1].lower()
             mime_type_map = {
                 ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg", 
+                ".jpeg": "image/jpeg",
                 ".png": "image/png",
                 ".gif": "image/gif",
-                ".webp": "image/webp"
+                ".webp": "image/webp",
             }
             mime_type = mime_type_map.get(extension, "image/jpeg")
-            
+
             # Get model and API config
             is_custom, _ = parse_custom_bot_type(self._bot_type)
             if is_custom:
@@ -260,25 +266,20 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
                 model = context.get("gpt_model") or conf().get("model", "gpt-4o")
                 api_key = context.get("openai_api_key") or conf().get("open_ai_api_key")
                 api_base = conf().get("open_ai_api_base")
-            
+
             # Build vision request
             messages = [
                 {
                     "role": "user",
                     "content": [
                         {"type": "text", "text": "请描述这张图片的内容"},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:{mime_type};base64,{image_base64}"
-                            }
-                        }
-                    ]
+                        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{image_base64}"}},
+                    ],
                 }
             ]
-            
+
             logger.info(f"[CHATGPT] Calling vision API with model: {model}")
-            
+
             # Reasoning models reject max_tokens on /v1/chat/completions
             token_key = "max_completion_tokens" if self._is_gpt5_reasoning_model(model) else "max_tokens"
 
@@ -308,6 +309,7 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
         except Exception as e:
             logger.error(f"[CHATGPT] Image processing error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             return Reply(ReplyType.ERROR, _t("图片识别失败: ", "Image recognition failed: ") + str(e))
         finally:
@@ -351,43 +353,47 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
                     messages=session.messages,
                     **call_args,
                 )
-            logger.info("[ChatGPT] reply={}, total_tokens={}".format(
-                response["choices"][0]["message"]["content"],
-                response["usage"]["total_tokens"]
-            ))
+            logger.info(
+                "[ChatGPT] reply={}, total_tokens={}".format(
+                    response["choices"][0]["message"]["content"], response["usage"]["total_tokens"]
+                )
+            )
             return {
                 "total_tokens": response["usage"]["total_tokens"],
                 "completion_tokens": response["usage"]["completion_tokens"],
                 "content": response["choices"][0]["message"]["content"],
             }
         except OpenAIHTTPError as http_err:
-            return self._handle_reply_error(
-                wrap_http_error(http_err), session, api_key, args, retry_count
-            )
+            return self._handle_reply_error(wrap_http_error(http_err), session, api_key, args, retry_count)
         except Exception as e:
             return self._handle_reply_error(e, session, api_key, args, retry_count)
 
     def _handle_reply_error(self, e, session, api_key, args, retry_count):
         """Map exception to user-facing reply with retry/backoff (mirrors SDK behavior)."""
         need_retry = retry_count < 2
-        result = {"completion_tokens": 0, "content": _t("我现在有点累了，等会再来吧", "I'm a bit tired right now. Please try again later.")}
+        result = {
+            "completion_tokens": 0,
+            "content": _t("我现在有点累了，等会再来吧", "I'm a bit tired right now. Please try again later."),
+        }
         if isinstance(e, RateLimitError):
-            logger.warn("[CHATGPT] RateLimitError: {}".format(e))
-            result["content"] = _t("提问太快啦，请休息一下再问我吧", "You're asking too fast. Please take a short break and try again.")
+            logger.warning("[CHATGPT] RateLimitError: {}".format(e))
+            result["content"] = _t(
+                "提问太快啦，请休息一下再问我吧", "You're asking too fast. Please take a short break and try again."
+            )
             if need_retry:
                 time.sleep(20)
         elif isinstance(e, Timeout):
-            logger.warn("[CHATGPT] Timeout: {}".format(e))
+            logger.warning("[CHATGPT] Timeout: {}".format(e))
             result["content"] = _t("我没有收到你的消息", "I didn't receive your message")
             if need_retry:
                 time.sleep(5)
         elif isinstance(e, APIConnectionError):
-            logger.warn("[CHATGPT] APIConnectionError: {}".format(e))
+            logger.warning("[CHATGPT] APIConnectionError: {}".format(e))
             result["content"] = _t("我连接不到你的网络", "I can't reach your network")
             if need_retry:
                 time.sleep(5)
         elif isinstance(e, APIError):
-            logger.warn("[CHATGPT] Bad Gateway: {}".format(e))
+            logger.warning("[CHATGPT] Bad Gateway: {}".format(e))
             result["content"] = _t("请再问我一次", "Please ask me again")
             if need_retry:
                 time.sleep(10)
@@ -397,9 +403,10 @@ class ChatGPTBot(Bot, OpenAIImage, OpenAICompatibleBot):
             self.sessions.clear_session(session.session_id)
 
         if need_retry:
-            logger.warn("[CHATGPT] 第{}次重试".format(retry_count + 1))
+            logger.warning("[CHATGPT] 第{}次重试".format(retry_count + 1))
             return self.reply_text(session, api_key, args, retry_count + 1)
         return result
+
 
 class AzureChatGPTBot(ChatGPTBot):
     """Azure OpenAI variant.
@@ -423,9 +430,7 @@ class AzureChatGPTBot(ChatGPTBot):
         deployment = self._azure_deployment_id or ""
         # Build a base that already includes /openai/deployments/{deployment}.
         # /chat/completions will be appended by the client.
-        azure_base = (
-            f"{endpoint}/openai/deployments/{deployment}" if endpoint and deployment else endpoint
-        )
+        azure_base = f"{endpoint}/openai/deployments/{deployment}" if endpoint and deployment else endpoint
         self._http_client = _AzureChatHTTPClient(
             api_key=self._api_key,
             api_base=azure_base,
@@ -445,17 +450,17 @@ class AzureChatGPTBot(ChatGPTBot):
             api_key = conf().get("azure_openai_dalle_api_key") or conf().get("open_ai_api_key")
             headers = {"api-key": api_key, "Content-Type": "application/json"}
             try:
-                body = {"prompt": query, "size": conf().get("image_create_size", "256x256"),"n": 1}
+                body = {"prompt": query, "size": conf().get("image_create_size", "256x256"), "n": 1}
                 submission = requests.post(url, headers=headers, json=body, timeout=180)
-                operation_location = submission.headers['operation-location']
+                operation_location = submission.headers["operation-location"]
                 status = ""
-                while (status != "succeeded"):
+                while status != "succeeded":
                     if retry_count > 3:
                         return False, _t("图片生成失败", "Image generation failed")
                     response = requests.get(operation_location, headers=headers, timeout=180)
-                    status = response.json()['status']
+                    status = response.json()["status"]
                     retry_count += 1
-                image_url = response.json()['result']['data'][0]['url']
+                image_url = response.json()["result"]["data"][0]["url"]
                 return True, image_url
             except Exception as e:
                 logger.error("create image error: {}".format(e))
@@ -466,18 +471,24 @@ class AzureChatGPTBot(ChatGPTBot):
             # 检查endpoint是否以/结尾
             if not endpoint.endswith("/"):
                 endpoint = endpoint + "/"
-            url = "{}openai/deployments/{}/images/generations?api-version={}".format(endpoint, conf().get("azure_openai_dalle_deployment_id","text_to_image"),api_version)
+            url = "{}openai/deployments/{}/images/generations?api-version={}".format(
+                endpoint, conf().get("azure_openai_dalle_deployment_id", "text_to_image"), api_version
+            )
             api_key = conf().get("azure_openai_dalle_api_key") or conf().get("open_ai_api_key")
             headers = {"api-key": api_key, "Content-Type": "application/json"}
             try:
-                body = {"prompt": query, "size": conf().get("image_create_size", "1024x1024"), "quality": conf().get("dalle3_image_quality", "standard")}
+                body = {
+                    "prompt": query,
+                    "size": conf().get("image_create_size", "1024x1024"),
+                    "quality": conf().get("dalle3_image_quality", "standard"),
+                }
                 response = requests.post(url, headers=headers, json=body, timeout=180)
                 response.raise_for_status()  # 检查请求是否成功
                 data = response.json()
 
                 # 检查响应中是否包含图像 URL
-                if 'data' in data and len(data['data']) > 0 and 'url' in data['data'][0]:
-                    image_url = data['data'][0]['url']
+                if "data" in data and len(data["data"]) > 0 and "url" in data["data"][0]:
+                    image_url = data["data"][0]["url"]
                     return True, image_url
                 else:
                     error_message = "响应中没有图像 URL"
@@ -487,7 +498,7 @@ class AzureChatGPTBot(ChatGPTBot):
             except requests.exceptions.RequestException as e:
                 # 捕获所有请求相关的异常
                 try:
-                    error_detail = response.json().get('error', {}).get('message', str(e))
+                    error_detail = response.json().get("error", {}).get("message", str(e))
                 except ValueError:
                     error_detail = str(e)
                 error_message = f"{error_detail}"
@@ -500,7 +511,9 @@ class AzureChatGPTBot(ChatGPTBot):
                 logger.error(error_message)
                 return False, _t("图片生成失败", "Image generation failed")
         else:
-            return False, _t("图片生成失败，未配置text_to_image参数", "Image generation failed: text_to_image is not configured")
+            return False, _t(
+                "图片生成失败，未配置text_to_image参数", "Image generation failed: text_to_image is not configured"
+            )
 
     def get_api_config(self):
         config = super().get_api_config()
@@ -522,9 +535,7 @@ class _AzureChatHTTPClient(OpenAIHTTPClient):
     """
 
     def __init__(self, api_key, api_base, api_version, proxy=None, timeout=None):
-        super().__init__(
-            api_key=api_key, api_base=api_base, proxy=proxy, timeout=timeout
-        )
+        super().__init__(api_key=api_key, api_base=api_base, proxy=proxy, timeout=timeout)
         self._api_version = api_version
 
     def _build_headers(self, api_key, extra_headers, url=None):
@@ -546,4 +557,3 @@ class _AzureChatHTTPClient(OpenAIHTTPClient):
         eq.setdefault("api-version", self._api_version)
         kwargs["extra_query"] = eq
         return super().chat_completions(**kwargs)
-    

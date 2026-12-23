@@ -36,7 +36,9 @@ def login(browser, yes):
         home = codex_home()
         if not find_codex(home):
             if not yes:
-                click.confirm(t("未找到 Codex CLI。现在一键安装？", "Codex CLI is missing. Install it now?"), abort=True)
+                click.confirm(
+                    t("未找到 Codex CLI。现在一键安装？", "Codex CLI is missing. Install it now?"), abort=True
+                )
             click.echo(t("正在安装官方 Codex CLI…", "Installing the official Codex CLI…"))
             install_codex(home)
         if run_auth_command("login", *([] if browser else ["--device-auth"])):
@@ -44,10 +46,12 @@ def login(browser, yes):
         models = refresh_models()
     except (CodexError, InstallError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
-    click.echo(t(
-        f"已同步 {len(models)} 个 Codex 模型。请在网页的「模型」中选择 Codex。",
-        f"Synced {len(models)} Codex models. Select Codex on the web Models page.",
-    ))
+    click.echo(
+        t(
+            f"已同步 {len(models)} 个 Codex 模型。请在网页的「模型」中选择 Codex。",
+            f"Synced {len(models)} Codex models. Select Codex on the web Models page.",
+        )
+    )
 
 
 @codex.command()

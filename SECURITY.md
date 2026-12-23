@@ -4,7 +4,7 @@
 
 Please **do not** report security vulnerabilities through public issues, pull requests or discussions.
 
-Report them privately through GitHub instead: open the [Security tab](https://github.com/zhayujie/CowAgent/security) and click **Report a vulnerability**, or go directly to [this form](https://github.com/zhayujie/CowAgent/security/advisories/new).
+Report them privately through GitHub instead: open the [Security tab](https://github.com/GRANDMocher/CowAgent/security) and click **Report a vulnerability**, or go directly to [this form](https://github.com/GRANDMocher/CowAgent/security/advisories/new).
 
 A useful report includes:
 

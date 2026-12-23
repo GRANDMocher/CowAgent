@@ -8,6 +8,7 @@ from typing import Dict, Any, List
 
 class TaskType(Enum):
     """Enum representing different types of tasks."""
+
     TEXT = "text"
     IMAGE = "image"
     VIDEO = "video"
@@ -18,6 +19,7 @@ class TaskType(Enum):
 
 class TaskStatus(Enum):
     """Enum representing the status of a task."""
+
     INIT = "init"  # Initial state
     PROCESSING = "processing"  # In progress
     COMPLETED = "completed"  # Completed
@@ -28,7 +30,7 @@ class TaskStatus(Enum):
 class Task:
     """
     Represents a task to be processed by an agent.
-    
+
     Attributes:
         id: Unique identifier for the task
         content: The primary text content of the task
@@ -42,6 +44,7 @@ class Task:
         audios: List of audio URLs or base64 encoded audios
         files: List of file URLs or paths
     """
+
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     content: str = ""
     type: TaskType = TaskType.TEXT
@@ -59,27 +62,27 @@ class Task:
     def __init__(self, content: str = "", **kwargs):
         """
         Initialize a Task with content and optional keyword arguments.
-        
+
         Args:
             content: The text content of the task
             **kwargs: Additional attributes to set
         """
-        self.id = kwargs.get('id', str(uuid.uuid4()))
+        self.id = kwargs.get("id", str(uuid.uuid4()))
         self.content = content
-        self.type = kwargs.get('type', TaskType.TEXT)
-        self.status = kwargs.get('status', TaskStatus.INIT)
-        self.created_at = kwargs.get('created_at', time.time())
-        self.updated_at = kwargs.get('updated_at', time.time())
-        self.metadata = kwargs.get('metadata', {})
-        self.images = kwargs.get('images', [])
-        self.videos = kwargs.get('videos', [])
-        self.audios = kwargs.get('audios', [])
-        self.files = kwargs.get('files', [])
+        self.type = kwargs.get("type", TaskType.TEXT)
+        self.status = kwargs.get("status", TaskStatus.INIT)
+        self.created_at = kwargs.get("created_at", time.time())
+        self.updated_at = kwargs.get("updated_at", time.time())
+        self.metadata = kwargs.get("metadata", {})
+        self.images = kwargs.get("images", [])
+        self.videos = kwargs.get("videos", [])
+        self.audios = kwargs.get("audios", [])
+        self.files = kwargs.get("files", [])
 
     def get_text(self) -> str:
         """
         Get the text content of the task.
-        
+
         Returns:
             The text content
         """
@@ -88,7 +91,7 @@ class Task:
     def update_status(self, status: TaskStatus) -> None:
         """
         Update the status of the task.
-        
+
         Args:
             status: The new status
         """

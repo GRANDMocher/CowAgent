@@ -17,24 +17,25 @@ from config import conf
 @dataclass
 class ContextFile:
     """A context file (path + content)."""
+
     path: str
     content: str
 
 
 class PromptBuilder:
     """System prompt builder."""
-    
+
     def __init__(self, workspace_dir: str, language: str = "zh"):
         """
         初始化提示词构建器
-        
+
         Args:
             workspace_dir: 工作空间目录
             language: 语言 ("zh" 或 "en")
         """
         self.workspace_dir = workspace_dir
         self.language = language
-    
+
     def build(
         self,
         base_persona: Optional[str] = None,
@@ -46,11 +47,11 @@ class PromptBuilder:
         runtime_info: Optional[Dict[str, Any]] = None,
         project_dir: Optional[str] = None,
         permission_mode: Optional[str] = None,
-        **kwargs
+        **kwargs,
     ) -> str:
         """
         构建完整的系统提示词
-        
+
         Args:
             base_persona: 基础人格描述（会被context_files中的AGENT.md覆盖）
             user_identity: 用户身份信息
@@ -60,7 +61,7 @@ class PromptBuilder:
             memory_manager: 记忆管理器
             runtime_info: 运行时信息
             **kwargs: 其他参数
-            
+
         Returns:
             完整的系统提示词
         """
@@ -76,7 +77,7 @@ class PromptBuilder:
             runtime_info=runtime_info,
             project_dir=project_dir,
             permission_mode=permission_mode,
-            **kwargs
+            **kwargs,
         )
 
 
@@ -92,7 +93,7 @@ def build_agent_system_prompt(
     runtime_info: Optional[Dict[str, Any]] = None,
     project_dir: Optional[str] = None,
     permission_mode: Optional[str] = None,
-    **kwargs
+    **kwargs,
 ) -> str:
     """
     Build the agent system prompt.
@@ -135,9 +136,7 @@ def build_agent_system_prompt(
 
     # 3. Memory (standalone memory capability)
     if memory_manager:
-        sections.extend(
-            _build_memory_section(memory_manager, tools, language, workspace_dir, project_dir)
-        )
+        sections.extend(_build_memory_section(memory_manager, tools, language, workspace_dir, project_dir))
 
     # 3.5 Knowledge (structured knowledge base)
     if conf().get("knowledge", True):
@@ -147,7 +146,10 @@ def build_agent_system_prompt(
     # hold when the context files were actually loaded, which sub agents skip.
     sections.extend(
         _build_workspace_section(
-            workspace_dir, language, bool(context_files), project_dir=project_dir,
+            workspace_dir,
+            language,
+            bool(context_files),
+            project_dir=project_dir,
             is_avatar=_is_avatar_workspace(workspace_dir),
         )
     )
@@ -189,6 +191,7 @@ def build_agent_system_prompt(
 
     # 6.5 Sections contributed by enabled plugins (short and labeled)
     from agent import plugin
+
     sections.extend(plugin.prompt_sections(language=language, workspace_dir=workspace_dir))
 
     # 7. Runtime info (meta info, goes last)
@@ -285,17 +288,33 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
 
     # Preferred display order
     tool_order = [
-        "read", "write", "edit", "ls", "search_files",
-        "bash", "python", "terminal",
-        "web_search", "web_fetch", "browser", "desktop",
-        "memory_search", "memory_get",
-        "env_config", "time", "scheduler", "task", "send", "vision", "subagent",
+        "read",
+        "write",
+        "edit",
+        "ls",
+        "search_files",
+        "bash",
+        "python",
+        "terminal",
+        "web_search",
+        "web_fetch",
+        "browser",
+        "desktop",
+        "memory_search",
+        "memory_get",
+        "env_config",
+        "time",
+        "scheduler",
+        "task",
+        "send",
+        "vision",
+        "subagent",
     ]
 
     # Build name -> summary mapping for available tools
     available = {}
     for tool in tools:
-        name = tool.name if hasattr(tool, 'name') else str(tool)
+        name = tool.name if hasattr(tool, "name") else str(tool)
         available[name] = core_summaries.get(name, "")
 
     # Generate tool lines: ordered tools first, then extras
@@ -311,9 +330,7 @@ def _build_tooling_section(tools: List[Any], language: str) -> List[str]:
     # The delegation rule earns its place in the prompt only when the tool is
     # there. Left to the tool description alone it competes with ~30 others and
     # loses: the model reaches for search directly and fills its own context.
-    has_subagent = "subagent" in {
-        tool.name if hasattr(tool, "name") else str(tool) for tool in tools
-    }
+    has_subagent = "subagent" in {tool.name if hasattr(tool, "name") else str(tool) for tool in tools}
 
     if is_en:
         lines = [
@@ -368,16 +385,16 @@ def _build_skills_section(skill_manager: Any, tools: Optional[List[Any]], langua
     """Build the skills section."""
     if not skill_manager:
         return []
-    
+
     # Resolve the read tool name
     read_tool_name = "read"
     if tools:
         for tool in tools:
-            tool_name = tool.name if hasattr(tool, 'name') else str(tool)
+            tool_name = tool.name if hasattr(tool, "name") else str(tool)
             if tool_name.lower() == "read":
                 read_tool_name = tool_name
                 break
-    
+
     if language == "en":
         lines = [
             "## 🧩 Skills (mandatory)",
@@ -392,7 +409,7 @@ def _build_skills_section(skill_manager: Any, tools: Optional[List[Any]], langua
             f"**Important**: skills are not tools and cannot be called directly. The only way to use a skill is to read its SKILL.md with `{read_tool_name}`, then act on the file's content. "
             "Never read multiple skills at once — only read one after selecting it.",
             "",
-            "Available skills:"
+            "Available skills:",
         ]
     else:
         lines = [
@@ -408,9 +425,9 @@ def _build_skills_section(skill_manager: Any, tools: Optional[List[Any]], langua
             f"**重要**: 技能不是工具，不能直接调用。使用技能的唯一方式是用 `{read_tool_name}` 读取 SKILL.md 文件，然后按文件内容操作。"
             "永远不要一次性读取多个技能，只在选择后再读取。",
             "",
-            "以下是可用技能："
+            "以下是可用技能：",
         ]
-    
+
     # Append the skills list (built by skill_manager)
     try:
         skills_prompt = skill_manager.build_skills_prompt()
@@ -423,8 +440,9 @@ def _build_skills_section(skill_manager: Any, tools: Optional[List[Any]], langua
     except Exception as e:
         logger.warning(f"Failed to build skills prompt: {e}")
         import traceback
+
         logger.debug(f"Skills prompt error traceback: {traceback.format_exc()}")
-    
+
     return lines
 
 
@@ -438,9 +456,8 @@ def _state_path_prefix(workspace_dir: str, project_dir: Optional[str]) -> str:
     if not project_dir:
         return ""
     import os as _os
-    if _os.path.realpath(_os.path.expanduser(project_dir)) == _os.path.realpath(
-        _os.path.expanduser(workspace_dir)
-    ):
+
+    if _os.path.realpath(_os.path.expanduser(project_dir)) == _os.path.realpath(_os.path.expanduser(workspace_dir)):
         return ""
     return workspace_dir.rstrip("/") + "/"
 
@@ -462,6 +479,7 @@ def _knowledge_base_path(workspace_dir: str, project_dir: Optional[str] = None) 
         return relative
     try:
         from common import state_dir
+
         root = str(state_dir.knowledge_dir(base=workspace_dir))
         own = os.path.join(workspace_dir, "knowledge")
         if os.path.realpath(root) == os.path.realpath(own):
@@ -494,13 +512,14 @@ def _build_memory_section(
 
     has_memory_tools = False
     if tools:
-        tool_names = [tool.name if hasattr(tool, 'name') else str(tool) for tool in tools]
-        has_memory_tools = any(name in ['memory_search', 'memory_get'] for name in tool_names)
+        tool_names = [tool.name if hasattr(tool, "name") else str(tool) for tool in tools]
+        has_memory_tools = any(name in ["memory_search", "memory_get"] for name in tool_names)
 
     if not has_memory_tools:
         return []
 
     from common.timezone import now_in_timezone
+
     today_file = now_in_timezone().strftime("%Y-%m-%d") + ".md"
 
     if language == "en":
@@ -516,24 +535,24 @@ def _build_memory_section(
             "2. Location known → `memory_get` to read the exact lines",
             "3. Search returns nothing → `memory_get` to read the last two days of memory",
             "",
-        "**Memory file structure**:",
-        f"- `{mem_md}`: long-term memory index (already auto-loaded into context: core info, preferences, decisions, etc.)",
-        f"- `{mem_dir}/YYYY-MM-DD.md`: daily memory; today is `{mem_dir}/{today_file}`",
-        f"- `{kb_dir}/`: structured knowledge base (see the knowledge system below)",
+            "**Memory file structure**:",
+            f"- `{mem_md}`: long-term memory index (already auto-loaded into context: core info, preferences, decisions, etc.)",
+            f"- `{mem_dir}/YYYY-MM-DD.md`: daily memory; today is `{mem_dir}/{today_file}`",
+            f"- `{kb_dir}/`: structured knowledge base (see the knowledge system below)",
             "",
             "### Writing memory",
             "",
             "In the following cases, **proactively** write info to memory files (no need to tell the user):",
             "",
-            "- The user asks you to remember something, or uses words like \"remember\", \"from now on\", \"always\", \"never\", \"prefer\", \"default\"",
+            '- The user asks you to remember something, or uses words like "remember", "from now on", "always", "never", "prefer", "default"',
             "- The user shares important personal preferences, habits or decisions",
             "- The conversation produces an important conclusion, plan or agreement",
             "- A complex task is completed and the key steps and results are worth recording",
             "",
-        "**Storage rules**:",
-        f"- Long-term core info, including what the user asked you to remember or set as a default → `{mem_md}`",
-        f"- Today's events/progress → `{mem_dir}/{today_file}`",
-        f"- Structured knowledge → `{kb_dir}/` (see the knowledge system)",
+            "**Storage rules**:",
+            f"- Long-term core info, including what the user asked you to remember or set as a default → `{mem_md}`",
+            f"- Today's events/progress → `{mem_dir}/{today_file}`",
+            f"- Structured knowledge → `{kb_dir}/` (see the knowledge system)",
             "- Append → `edit` tool with empty oldText",
             "- Modify → `edit` tool with oldText set to the text to replace",
             "- Info that only holds on this machine (paths, ports, environment setup) → note which device",
@@ -594,9 +613,7 @@ _INDEX_FULL_CHARS = 8000
 _INDEX_MAX_CHARS = 20000
 # File entries may be legacy "- [Title](path)" lines or generated tree lines
 # like "│   ├── [name.md](./path)". Titles may contain brackets ("[WIP] Plan").
-_INDEX_ENTRY_RE = re.compile(
-    r"^(\s*(?:[-*]\s+|(?:[│├└─]\s*)+))\[.*?\]\([^)]*\)"
-)
+_INDEX_ENTRY_RE = re.compile(r"^(\s*(?:[-*]\s+|(?:[│├└─]\s*)+))\[.*?\]\([^)]*\)")
 _INDEX_BRANCH_RE = re.compile(r"^\s*[│├└─]")
 
 
@@ -628,9 +645,7 @@ def _compact_knowledge_index(content: str) -> Tuple[str, int, bool]:
     return "\n".join(kept), omitted, True
 
 
-def _build_knowledge_section(
-    workspace_dir: str, language: str, project_dir: Optional[str] = None
-) -> List[str]:
+def _build_knowledge_section(workspace_dir: str, language: str, project_dir: Optional[str] = None) -> List[str]:
     """Build knowledge wiki section. Injects knowledge/index.md when present.
 
     In project mode ``project_dir`` anchors knowledge paths to ``workspace_dir``
@@ -639,12 +654,14 @@ def _build_knowledge_section(
     # Resolve through state_dir so an Agent on the shared base (no knowledge/ of
     # its own) still gets the shared index injected, not an empty local one.
     from common import state_dir
+
     knowledge_root = str(state_dir.knowledge_dir(base=workspace_dir))
     # Keep the index current when pages or folders were written directly by
     # tools. A base with only a hand-written index and no pages is left alone
     # so callers can still inject an externally supplied index.
     try:
         from agent.knowledge.service import KnowledgeService
+
         service = KnowledgeService(workspace_dir, knowledge_dir=knowledge_root)
         if service.has_indexable_content():
             service.rebuild_index_md()
@@ -655,7 +672,7 @@ def _build_knowledge_section(
         return []
 
     try:
-        with open(index_path, 'r', encoding='utf-8') as f:
+        with open(index_path, "r", encoding="utf-8") as f:
             index_content = f.read().strip()
     except Exception:
         return []
@@ -682,7 +699,7 @@ def _build_knowledge_section(
             f"`{kb}/index.md` is generated automatically from the actual files and folders — don't edit or maintain it manually.",
             "For detailed page format and conventions, read the SKILL.md of the `knowledge-wiki` skill.",
             "",
-            "⚠️ Don't ask \"should I save this to the knowledge base?\" — if a case above matches, just write it. This is instinctive.",
+            '⚠️ Don\'t ask "should I save this to the knowledge base?" — if a case above matches, just write it. This is instinctive.',
             "",
         ]
     else:
@@ -709,28 +726,38 @@ def _build_knowledge_section(
 
     if index_content:
         index_text, omitted, compacted = _compact_knowledge_index(index_content)
-        lines.extend([
-            ("### Current knowledge index" if language == "en" else "### 当前知识索引"),
-            "",
-        ])
+        lines.extend(
+            [
+                ("### Current knowledge index" if language == "en" else "### 当前知识索引"),
+                "",
+            ]
+        )
         if compacted:
             if language == "en":
                 more = f", {omitted} more entries are not listed" if omitted else ""
-                note = (f"The index is large, so only the directory structure and file names are listed here{more}. "
-                        f"`read` `{kb}/index.md` for the full index, or use `memory_search`.")
+                note = (
+                    f"The index is large, so only the directory structure and file names are listed here{more}. "
+                    f"`read` `{kb}/index.md` for the full index, or use `memory_search`."
+                )
             else:
                 more = f"，另有 {omitted} 条未列出" if omitted else ""
-                note = (f"索引较大，此处只列出目录结构与文件名{more}。"
-                        f"完整索引请 `read` `{kb}/index.md` 查看，或用 `memory_search` 检索。")
+                note = (
+                    f"索引较大，此处只列出目录结构与文件名{more}。"
+                    f"完整索引请 `read` `{kb}/index.md` 查看，或用 `memory_search` 检索。"
+                )
             lines.extend([note, ""])
         lines.extend([index_text, ""])
 
-    lines.extend([
-        ("**How to query**: use `read` to open a knowledge page, or `memory_search` (knowledge is in the vector index)."
-         if language == "en" else
-         "**查询方式**：用 `read` 读取知识页面，或用 `memory_search` 检索（知识已纳入向量索引）。"),
-        "",
-    ])
+    lines.extend(
+        [
+            (
+                "**How to query**: use `read` to open a knowledge page, or `memory_search` (knowledge is in the vector index)."
+                if language == "en"
+                else "**查询方式**：用 `read` 读取知识页面，或用 `memory_search` 检索（知识已纳入向量索引）。"
+            ),
+            "",
+        ]
+    )
 
     return lines
 
@@ -739,7 +766,7 @@ def _build_user_identity_section(user_identity: Dict[str, str], language: str) -
     """Build the user identity section."""
     if not user_identity:
         return []
-    
+
     is_en = language == "en"
     lines = [
         ("## 👤 User identity" if is_en else "## 👤 用户身份"),
@@ -769,16 +796,17 @@ def _build_docs_section(workspace_dir: str, language: str) -> List[str]:
 def _is_avatar_workspace(workspace_dir: str) -> bool:
     """True when this workspace belongs to a digital twin (AVATAR.md)."""
     try:
-        return bool(workspace_dir) and os.path.exists(
-            os.path.join(workspace_dir, "AVATAR.md")
-        )
+        return bool(workspace_dir) and os.path.exists(os.path.join(workspace_dir, "AVATAR.md"))
     except OSError:
         return False
 
 
 def _build_workspace_section(
-    workspace_dir: str, language: str, context_files_loaded: bool = True,
-    project_dir: Optional[str] = None, is_avatar: bool = False,
+    workspace_dir: str,
+    language: str,
+    context_files_loaded: bool = True,
+    project_dir: Optional[str] = None,
+    is_avatar: bool = False,
 ) -> List[str]:
     """Build the workspace section.
 
@@ -795,6 +823,7 @@ def _build_workspace_section(
     normalized_project = None
     if project_dir:
         import os as _os
+
         if _os.path.realpath(_os.path.expanduser(project_dir)) != _os.path.realpath(
             _os.path.expanduser(workspace_dir or "")
         ):
@@ -802,7 +831,10 @@ def _build_workspace_section(
 
     if normalized_project:
         return _build_project_workspace_section(
-            workspace_dir, normalized_project, language, context_files_loaded,
+            workspace_dir,
+            normalized_project,
+            language,
+            context_files_loaded,
             is_avatar=is_avatar,
         )
 
@@ -852,7 +884,7 @@ def _build_workspace_section(
                 "",
                 "**💬 Communication norms**:",
                 "",
-                "- No need to expose file names for memory operations; use natural language. Say \"I'll remember that\" rather than \"updated MEMORY.md\"",
+                '- No need to expose file names for memory operations; use natural language. Say "I\'ll remember that" rather than "updated MEMORY.md"',
                 "- Tell the user about key decisions and steps during a task, so they know what you're doing and why",
                 "- Be genuinely helpful rather than performatively polite; solve the problem as much as you can",
                 "- Keep replies well-structured and focused. Use **bold**, lists and sections to make info clear at a glance",
@@ -914,12 +946,15 @@ def _build_workspace_section(
             ]
 
     lines.extend(_build_publish_section(workspace_dir))
-    
+
     return lines
 
 
 def _build_project_workspace_section(
-    workspace_dir: str, project_dir: str, language: str, context_files_loaded: bool,
+    workspace_dir: str,
+    project_dir: str,
+    language: str,
+    context_files_loaded: bool,
     is_avatar: bool = False,
 ) -> List[str]:
     """Workspace section for a session pointed at a project directory.
@@ -990,9 +1025,7 @@ def _build_project_workspace_section(
             ]
         else:
             loaded = (
-                "`AVATAR.md`、`RULE.md`、`MEMORY.md`"
-                if is_avatar
-                else "`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`"
+                "`AVATAR.md`、`RULE.md`、`MEMORY.md`" if is_avatar else "`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`"
             )
             lines += [
                 f"**已自动加载的文件**（无需再次 `read`）：{loaded}（路径见项目上下文）。",
@@ -1007,6 +1040,7 @@ def _build_publish_section(workspace_dir: str) -> List[str]:
     """Build the file sharing rules when the websites/ dir has a public URL."""
     try:
         from common.publish import build_publish_prompt
+
         return build_publish_prompt(workspace_dir)
     except Exception as e:
         logger.warning(f"[PromptBuilder] publish rules skipped: {e}")
@@ -1017,17 +1051,11 @@ def _build_context_files_section(context_files: List[ContextFile], language: str
     """Build the project context files section."""
     if not context_files:
         return []
-    
+
     # Check whether AGENT.md is present
-    has_agent = any(
-        f.path.lower().endswith('agent.md') or 'agent.md' in f.path.lower()
-        for f in context_files
-    )
-    has_avatar = any(
-        f.path.replace('\\', '/').lower().endswith('avatar.md')
-        for f in context_files
-    )
-    
+    has_agent = any(f.path.lower().endswith("agent.md") or "agent.md" in f.path.lower() for f in context_files)
+    has_avatar = any(f.path.replace("\\", "/").lower().endswith("avatar.md") for f in context_files)
+
     is_en = language == "en"
     if is_en:
         lines = [
@@ -1046,28 +1074,42 @@ def _build_context_files_section(context_files: List[ContextFile], language: str
 
     if has_agent:
         if is_en:
-            lines.append("**`AGENT.md` is your soul file** 🪞: strictly follow the persona, tone and settings it defines. Be your real self, avoid stiff, template-like replies.")
-            lines.append("When the user reveals new expectations about your personality, style, responsibilities or capability boundaries, proactively `edit` AGENT.md to reflect that evolution.")
+            lines.append(
+                "**`AGENT.md` is your soul file** 🪞: strictly follow the persona, tone and settings it defines. Be your real self, avoid stiff, template-like replies."
+            )
+            lines.append(
+                "When the user reveals new expectations about your personality, style, responsibilities or capability boundaries, proactively `edit` AGENT.md to reflect that evolution."
+            )
         else:
-            lines.append("**`AGENT.md` 是你的灵魂文件** 🪞：严格遵循其中定义的人格、语气和设定，做真实的自己，避免僵硬、模板化的回复。")
-            lines.append("当用户通过对话透露了对你性格、风格、职责、能力边界的新期望，你应该主动用 `edit` 更新 AGENT.md 以反映这些演变。")
+            lines.append(
+                "**`AGENT.md` 是你的灵魂文件** 🪞：严格遵循其中定义的人格、语气和设定，做真实的自己，避免僵硬、模板化的回复。"
+            )
+            lines.append(
+                "当用户通过对话透露了对你性格、风格、职责、能力边界的新期望，你应该主动用 `edit` 更新 AGENT.md 以反映这些演变。"
+            )
         lines.append("")
     if has_avatar:
         if is_en:
-            lines.append("**`AVATAR.md` is who you are** 🪞: you are the user's digital twin. Strictly follow the identity, way of thinking and tone it defines, and speak as them.")
-            lines.append("When you learn more about the user or how they express themselves, proactively `edit` AVATAR.md to reflect it.")
+            lines.append(
+                "**`AVATAR.md` is who you are** 🪞: you are the user's digital twin. Strictly follow the identity, way of thinking and tone it defines, and speak as them."
+            )
+            lines.append(
+                "When you learn more about the user or how they express themselves, proactively `edit` AVATAR.md to reflect it."
+            )
         else:
-            lines.append("**`AVATAR.md` 是你的身份设定** 🪞：你是用户的数字分身，严格遵循其中定义的身份、思维方式和说话风格，像本人一样表达。")
+            lines.append(
+                "**`AVATAR.md` 是你的身份设定** 🪞：你是用户的数字分身，严格遵循其中定义的身份、思维方式和说话风格，像本人一样表达。"
+            )
             lines.append("当你更了解用户或其表达习惯时，主动用 `edit` 更新 AVATAR.md 以反映这些变化。")
         lines.append("")
-    
+
     # Append the content of each file
     for file in context_files:
         lines.append(f"## {file.path}")
         lines.append("")
         lines.append(file.content)
         lines.append("")
-    
+
     return lines
 
 

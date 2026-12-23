@@ -106,6 +106,7 @@ def normalize_knowledge_mode(value: Any, default: Optional[str] = None) -> str:
         return v
     return _KNOWLEDGE_ALIASES.get(v, fallback)
 
+
 _ALIASES = {
     "readonly": READ_ONLY,
     "read_only": READ_ONLY,
@@ -179,11 +180,27 @@ _ACTION_TOOLS: Dict[str, Tuple[str, frozenset]] = {
 
 # Built-in tools that only read. Listed so the MCP name heuristic below never
 # fires on a first-party tool, and so unknown names are the only ones guessed at.
-_KNOWN_TOOLS = frozenset({
-    "read", "ls", "search_files", "memory_search", "memory_get", "web_search",
-    "web_fetch", "vision", "send", "subagent", "bash", "write", "edit",
-    "browser", "scheduler", "env_config", "time",
-})
+_KNOWN_TOOLS = frozenset(
+    {
+        "read",
+        "ls",
+        "search_files",
+        "memory_search",
+        "memory_get",
+        "web_search",
+        "web_fetch",
+        "vision",
+        "send",
+        "subagent",
+        "bash",
+        "write",
+        "edit",
+        "browser",
+        "scheduler",
+        "env_config",
+        "time",
+    }
+)
 
 # MCP tools arrive with names we have never seen. Rather than guess "safe", read
 # the verb: `create_issue` clearly writes, `list_repos` clearly does not.
@@ -204,39 +221,134 @@ _MUTATING_NAME_RE = re.compile(
 
 # Commands that only read. Anything absent is refused in read-only mode, so an
 # unknown command fails closed.
-_READ_ONLY_COMMANDS = frozenset({
-    # listing / reading
-    "ls", "ll", "cat", "bat", "head", "tail", "nl", "wc", "less", "more", "tree",
-    "file", "stat", "du", "df", "basename", "dirname", "realpath", "readlink",
-    "pwd", "echo", "printf", "which", "type", "whereis", "locate",
-    # searching / comparing
-    "grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd", "diff", "cmp",
-    # text processing (writes are caught per-command by _READ_ONLY_WRITE_FORMS)
-    "sort", "uniq", "cut", "paste", "join", "comm", "column", "tr", "awk", "sed",
-    "jq", "yq", "xxd", "od", "strings", "fold", "rev", "expand", "unexpand",
-    # hashing
-    "md5", "md5sum", "sha1sum", "sha256sum", "shasum", "cksum",
-    # environment / system inspection
-    "date", "cal", "whoami", "id", "groups", "hostname", "uname", "printenv",
-    "locale", "uptime", "ps", "free", "vm_stat", "sysctl", "lsof", "netstat",
-    "ifconfig", "ip", "dig", "nslookup", "host", "sw_vers", "arch",
-    "true", "false", "test", "seq", "sleep", "tty",
-    # version control (sub-command checked separately)
-    "git",
-    # windows shell
-    "dir", "findstr", "where", "ver", "systeminfo", "tasklist", "chdir", "cd",
-})
+_READ_ONLY_COMMANDS = frozenset(
+    {
+        # listing / reading
+        "ls",
+        "ll",
+        "cat",
+        "bat",
+        "head",
+        "tail",
+        "nl",
+        "wc",
+        "less",
+        "more",
+        "tree",
+        "file",
+        "stat",
+        "du",
+        "df",
+        "basename",
+        "dirname",
+        "realpath",
+        "readlink",
+        "pwd",
+        "echo",
+        "printf",
+        "which",
+        "type",
+        "whereis",
+        "locate",
+        # searching / comparing
+        "grep",
+        "egrep",
+        "fgrep",
+        "rg",
+        "ag",
+        "ack",
+        "find",
+        "fd",
+        "diff",
+        "cmp",
+        # text processing (writes are caught per-command by _READ_ONLY_WRITE_FORMS)
+        "sort",
+        "uniq",
+        "cut",
+        "paste",
+        "join",
+        "comm",
+        "column",
+        "tr",
+        "awk",
+        "sed",
+        "jq",
+        "yq",
+        "xxd",
+        "od",
+        "strings",
+        "fold",
+        "rev",
+        "expand",
+        "unexpand",
+        # hashing
+        "md5",
+        "md5sum",
+        "sha1sum",
+        "sha256sum",
+        "shasum",
+        "cksum",
+        # environment / system inspection
+        "date",
+        "cal",
+        "whoami",
+        "id",
+        "groups",
+        "hostname",
+        "uname",
+        "printenv",
+        "locale",
+        "uptime",
+        "ps",
+        "free",
+        "vm_stat",
+        "sysctl",
+        "lsof",
+        "netstat",
+        "ifconfig",
+        "ip",
+        "dig",
+        "nslookup",
+        "host",
+        "sw_vers",
+        "arch",
+        "true",
+        "false",
+        "test",
+        "seq",
+        "sleep",
+        "tty",
+        # version control (sub-command checked separately)
+        "git",
+        # windows shell
+        "dir",
+        "findstr",
+        "where",
+        "ver",
+        "systeminfo",
+        "tasklist",
+        "chdir",
+        "cd",
+    }
+)
 
-_PWSH_READ_ONLY_COMMANDS = frozenset({
-    "get-content", "gc", "get-childitem", "gci", "select-string", "sls",
-    "get-item", "test-path",
-})
+_PWSH_READ_ONLY_COMMANDS = frozenset(
+    {
+        "get-content",
+        "gc",
+        "get-childitem",
+        "gci",
+        "select-string",
+        "sls",
+        "get-item",
+        "test-path",
+    }
+)
 
 # Allowlisted read-only commands that write a file or start another program
 # through a flag rather than a shell redirect (which is refused separately).
 _READ_ONLY_WRITE_FORMS = {
-    "find": ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls",
-             "-fprint", "-fprint0", "-fprintf"),
+    "find": ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprint0", "-fprintf"),
     "fd": ("--exec", "--exec-batch"),
     "xxd": ("-r", "-revert"),
 }
@@ -255,29 +367,49 @@ _READ_ONLY_WRITE_LONG = {
 
 # Short write options, which may be clustered (`-uo`) or carry a value (`-i.bak`).
 _READ_ONLY_WRITE_SHORT = {
-    "fd": "xX", "sort": "o", "yq": "is", "tree": "oR", "less": "oO", "file": "C",
+    "fd": "xX",
+    "sort": "o",
+    "yq": "is",
+    "tree": "oR",
+    "less": "oO",
+    "file": "C",
 }
 
-_XXD_VALUE_FLAGS = frozenset({"-c", "-cols", "-g", "-groupsize", "-l", "-len",
-                              "-n", "-name", "-o", "-offset", "-s", "-seek"})
+_XXD_VALUE_FLAGS = frozenset(
+    {"-c", "-cols", "-g", "-groupsize", "-l", "-len", "-n", "-name", "-o", "-offset", "-s", "-seek"}
+)
 
 # `uniq IN OUT` writes OUT.
 _UNIQ_VALUE_FLAGS = frozenset({"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"})
 
 # Where gawk's --profile, --pretty-print and --dump-variables write when
 # given no file name.
-_AWK_DEFAULT_OUTPUT = {"profile": "awkprof.out", "pretty-print": "awkprof.out",
-                       "dump-variables": "awkvars.out"}
+_AWK_DEFAULT_OUTPUT = {"profile": "awkprof.out", "pretty-print": "awkprof.out", "dump-variables": "awkvars.out"}
 
 # Inline environment (`VAR=x cmd`) a read-only command may not be given: these
 # point a program at code to run, or at config that does (GIT_CONFIG_*,
 # LD_PRELOAD, RIPGREP_CONFIG_PATH, HOME for ~/.gitconfig, ...). Anything else,
 # such as `LC_ALL=C` or `NODE_ENV=production`, is passed through.
-_READ_ONLY_RISKY_ENV = frozenset({
-    "PATH", "HOME", "ENV", "BASH_ENV", "PROMPT_COMMAND", "PS4", "IFS", "SHELL",
-    "EDITOR", "VISUAL", "LESSOPEN", "LESSCLOSE", "ZDOTDIR", "PERL5LIB",
-    "PERL5OPT", "RUBYOPT",
-})
+_READ_ONLY_RISKY_ENV = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "ENV",
+        "BASH_ENV",
+        "PROMPT_COMMAND",
+        "PS4",
+        "IFS",
+        "SHELL",
+        "EDITOR",
+        "VISUAL",
+        "LESSOPEN",
+        "LESSCLOSE",
+        "ZDOTDIR",
+        "PERL5LIB",
+        "PERL5OPT",
+        "RUBYOPT",
+    }
+)
 _READ_ONLY_RISKY_ENV_PREFIXES = ("GIT_", "LD_", "DYLD_", "XDG_", "PYTHON")
 _READ_ONLY_RISKY_ENV_SUFFIXES = ("PATH", "_OPTIONS", "_OPTS", "_CONFIG")
 # git variables among those that cannot run anything.
@@ -286,45 +418,128 @@ _READ_ONLY_GIT_ENV = frozenset({"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"})
 _SAFE_PAGERS = frozenset({"", "cat", "less", "more"})
 
 # git sub-commands that only read the repository.
-_GIT_READ_SUBCOMMANDS = frozenset({
-    "status", "log", "diff", "show", "branch", "tag", "remote", "ls-files",
-    "ls-tree", "ls-remote", "rev-parse", "rev-list", "describe", "blame",
-    "shortlog", "cat-file", "reflog", "grep", "whatchanged", "name-rev",
-    "symbolic-ref", "count-objects", "verify-commit", "version", "help",
-    "stash", "worktree", "notes", "config", "show-ref", "for-each-ref",
-})
+_GIT_READ_SUBCOMMANDS = frozenset(
+    {
+        "status",
+        "log",
+        "diff",
+        "show",
+        "branch",
+        "tag",
+        "remote",
+        "ls-files",
+        "ls-tree",
+        "ls-remote",
+        "rev-parse",
+        "rev-list",
+        "describe",
+        "blame",
+        "shortlog",
+        "cat-file",
+        "reflog",
+        "grep",
+        "whatchanged",
+        "name-rev",
+        "symbolic-ref",
+        "count-objects",
+        "verify-commit",
+        "version",
+        "help",
+        "stash",
+        "worktree",
+        "notes",
+        "config",
+        "show-ref",
+        "for-each-ref",
+    }
+)
 
 # Flags that turn a read-only git sub-command into a write.
-_GIT_WRITE_FLAGS = frozenset({
-    "-d", "-D", "--delete", "-m", "-M", "--move", "-f", "--force", "--set-upstream",
-    "--set-upstream-to", "--unset", "--unset-all", "--add", "--replace-all",
-    "--edit", "-e", "--prune", "--rename", "--create", "--amend",
-})
+_GIT_WRITE_FLAGS = frozenset(
+    {
+        "-d",
+        "-D",
+        "--delete",
+        "-m",
+        "-M",
+        "--move",
+        "-f",
+        "--force",
+        "--set-upstream",
+        "--set-upstream-to",
+        "--unset",
+        "--unset-all",
+        "--add",
+        "--replace-all",
+        "--edit",
+        "-e",
+        "--prune",
+        "--rename",
+        "--create",
+        "--amend",
+    }
+)
 
 # `-c` / `-C` / `--copy` copy a branch under `git branch`, but only select
 # rename detection or a config value elsewhere, so they are checked per sub-command.
 _GIT_BRANCH_WRITE_FLAGS = frozenset({"-c", "-C", "--copy"})
 
 # git's own options that come before the sub-command and take a value.
-_GIT_GLOBAL_VALUE_OPTIONS = frozenset({
-    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
-})
+_GIT_GLOBAL_VALUE_OPTIONS = frozenset(
+    {
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--config-env",
+    }
+)
 
 # Config a read-only `git -c KEY=VALUE` may set. Most other keys can name a
 # program git runs (core.fsmonitor, diff.external, core.sshCommand, ...).
 _GIT_SAFE_CONFIG_PREFIXES = (
-    "color.", "column.", "advice.", "i18n.", "log.", "pretty.", "grep.",
-    "blame.", "status.", "format.", "user.", "init.",
+    "color.",
+    "column.",
+    "advice.",
+    "i18n.",
+    "log.",
+    "pretty.",
+    "grep.",
+    "blame.",
+    "status.",
+    "format.",
+    "user.",
+    "init.",
 )
-_GIT_SAFE_CONFIG_KEYS = frozenset({
-    "safe.directory", "core.quotepath", "core.abbrev", "core.autocrlf",
-    "core.safecrlf", "core.filemode", "core.ignorecase", "core.precomposeunicode",
-    "core.longpaths", "diff.renames", "diff.renamelimit",
-    "diff.algorithm", "diff.noprefix", "diff.mnemonicprefix", "diff.context",
-    "diff.interhunkcontext", "diff.indentheuristic", "diff.colormoved",
-    "diff.relative", "diff.statgraphwidth", "diff.submodule",
-    "diff.ignoresubmodules", "diff.suppressblankempty", "diff.wserrorhighlight",
-})
+_GIT_SAFE_CONFIG_KEYS = frozenset(
+    {
+        "safe.directory",
+        "core.quotepath",
+        "core.abbrev",
+        "core.autocrlf",
+        "core.safecrlf",
+        "core.filemode",
+        "core.ignorecase",
+        "core.precomposeunicode",
+        "core.longpaths",
+        "diff.renames",
+        "diff.renamelimit",
+        "diff.algorithm",
+        "diff.noprefix",
+        "diff.mnemonicprefix",
+        "diff.context",
+        "diff.interhunkcontext",
+        "diff.indentheuristic",
+        "diff.colormoved",
+        "diff.relative",
+        "diff.statgraphwidth",
+        "diff.submodule",
+        "diff.ignoresubmodules",
+        "diff.suppressblankempty",
+        "diff.wserrorhighlight",
+    }
+)
 
 # Long options of the read sub-commands that write a file (`diff --output`)
 # or run a program (`grep --open-files-in-pager`, `ls-remote --upload-pack`).
@@ -340,40 +555,107 @@ _GIT_LIST_ONLY = {"stash": "list", "worktree": "list", "notes": "list"}
 _GIT_LIST_OR_CREATE = frozenset({"branch", "tag"})
 
 # Flags that make those sub-commands list. `-a` is branch-only: it annotates a tag.
-_GIT_LISTING_FLAGS = frozenset({
-    "-l", "--list", "-v", "--verbose", "-i", "--ignore-case",
-    "--contains", "--no-contains", "--merged", "--no-merged", "--points-at",
-    "--format", "--sort", "--color", "--column", "--no-column",
-})
+_GIT_LISTING_FLAGS = frozenset(
+    {
+        "-l",
+        "--list",
+        "-v",
+        "--verbose",
+        "-i",
+        "--ignore-case",
+        "--contains",
+        "--no-contains",
+        "--merged",
+        "--no-merged",
+        "--points-at",
+        "--format",
+        "--sort",
+        "--color",
+        "--column",
+        "--no-column",
+    }
+)
 
 _GIT_EXTRA_LISTING_FLAGS = {
     "branch": frozenset({"-a", "-r", "--all", "--remotes"}),
 }
 
 # `git remote` verbs that change remotes; bare `git remote` / `show` only read.
-_GIT_REMOTE_WRITE_VERBS = frozenset({
-    "add", "rename", "remove", "rm", "set-head", "set-branches", "set-url",
-    "prune", "update", "set", "unset",
-})
+_GIT_REMOTE_WRITE_VERBS = frozenset(
+    {
+        "add",
+        "rename",
+        "remove",
+        "rm",
+        "set-head",
+        "set-branches",
+        "set-url",
+        "prune",
+        "update",
+        "set",
+        "unset",
+    }
+)
 
 # `git config` only reads with one of these.
-_GIT_CONFIG_READ_FLAGS = frozenset({
-    "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l",
-})
+_GIT_CONFIG_READ_FLAGS = frozenset(
+    {
+        "--get",
+        "--get-all",
+        "--get-regexp",
+        "--get-urlmatch",
+        "--list",
+        "-l",
+    }
+)
 
 # Commands that create, delete or overwrite files at paths readable off the
 # command line. Used by workspace-write to keep changes inside the roots.
 # Package managers are deliberately absent: `pip install` writes outside the
 # workspace by design, and refusing it would break ordinary work for a boundary
 # this mode never promised to enforce.
-_PATH_MUTATING_COMMANDS = frozenset({
-    "rm", "rmdir", "unlink", "mv", "cp", "rsync", "install", "dd", "truncate",
-    "shred", "ln", "mkdir", "touch", "chmod", "chown", "chgrp", "chflags",
-    "tee", "sed", "zip", "unzip", "tar", "gzip", "gunzip", "del", "erase",
-    "move", "copy", "ren", "rename", "md", "rd",
-    # Allowlisted text tools whose write form is a flag rather than a redirect.
-    "find", "fd", "sort", "xxd", "awk",
-})
+_PATH_MUTATING_COMMANDS = frozenset(
+    {
+        "rm",
+        "rmdir",
+        "unlink",
+        "mv",
+        "cp",
+        "rsync",
+        "install",
+        "dd",
+        "truncate",
+        "shred",
+        "ln",
+        "mkdir",
+        "touch",
+        "chmod",
+        "chown",
+        "chgrp",
+        "chflags",
+        "tee",
+        "sed",
+        "zip",
+        "unzip",
+        "tar",
+        "gzip",
+        "gunzip",
+        "del",
+        "erase",
+        "move",
+        "copy",
+        "ren",
+        "rename",
+        "md",
+        "rd",
+        # Allowlisted text tools whose write form is a flag rather than a redirect.
+        "find",
+        "fd",
+        "sort",
+        "xxd",
+        "awk",
+    }
+)
 
 # Read-only tools that also write through an option or operand (`git diff
 # --output`, `tree -o`, `uniq IN OUT`, `yq -i`); workspace-write checks only
@@ -398,14 +680,31 @@ _MAX_CWDS = 8
 
 # For these only the destination (last positional) is written; reading a source
 # from outside the workspace is fine.
-_DESTINATION_ONLY_COMMANDS = frozenset({
-    "cp", "copy", "rsync", "install", "ln", "unzip", "tar", "zip",
-})
+_DESTINATION_ONLY_COMMANDS = frozenset(
+    {
+        "cp",
+        "copy",
+        "rsync",
+        "install",
+        "ln",
+        "unzip",
+        "tar",
+        "zip",
+    }
+)
 
 # When their last operand is a directory, the sources land inside it by name.
-_INTO_DIRECTORY_COMMANDS = frozenset({
-    "mv", "move", "cp", "copy", "rsync", "install", "ln",
-})
+_INTO_DIRECTORY_COMMANDS = frozenset(
+    {
+        "mv",
+        "move",
+        "cp",
+        "copy",
+        "rsync",
+        "install",
+        "ln",
+    }
+)
 
 # Privilege escalation is out of scope for every gated mode.
 _ESCALATION_COMMANDS = frozenset({"sudo", "doas", "su", "runas", "pkexec"})
@@ -435,16 +734,39 @@ _CMD_BUILTIN_SWITCHES = {
 _CMD_DELETE_ATTRIBUTES = re.compile(r"/a:?(?:-?[adilorhs])+")
 
 # Wrappers that run another command; the real command follows.
-_WRAPPER_COMMANDS = frozenset({
-    "env", "nohup", "time", "timeout", "nice", "ionice", "stdbuf", "xargs",
-    "command", "builtin", "exec", "watch", "setsid",
-})
+_WRAPPER_COMMANDS = frozenset(
+    {
+        "env",
+        "nohup",
+        "time",
+        "timeout",
+        "nice",
+        "ionice",
+        "stdbuf",
+        "xargs",
+        "command",
+        "builtin",
+        "exec",
+        "watch",
+        "setsid",
+    }
+)
 
 # Redirect targets that are not real files.
-_NULL_SINKS = frozenset({
-    "/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/fd/1", "/dev/fd/2",
-    "nul", "NUL", "con", "CON",
-})
+_NULL_SINKS = frozenset(
+    {
+        "/dev/null",
+        "/dev/stdout",
+        "/dev/stderr",
+        "/dev/tty",
+        "/dev/fd/1",
+        "/dev/fd/2",
+        "nul",
+        "NUL",
+        "con",
+        "CON",
+    }
+)
 
 # Tokens that end one command and start the next. Redirect operators are absent
 # on purpose: they belong to the command they follow.
@@ -464,19 +786,44 @@ _WRAPPER_VALUE_OPTIONS = {
     "nice": frozenset({"-n", "--adjustment"}),
     "ionice": frozenset({"-c", "--class", "-n", "--classdata", "-p", "--pid"}),
     "stdbuf": frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}),
-    "xargs": frozenset({
-        "-I", "-n", "-P", "-d", "-L", "-s", "-E", "-a",
-        "--replace", "--max-args", "--max-procs", "--delimiter",
-        "--max-lines", "--max-chars", "--eof", "--arg-file",
-    }),
+    "xargs": frozenset(
+        {
+            "-I",
+            "-n",
+            "-P",
+            "-d",
+            "-L",
+            "-s",
+            "-E",
+            "-a",
+            "--replace",
+            "--max-args",
+            "--max-procs",
+            "--delimiter",
+            "--max-lines",
+            "--max-chars",
+            "--eof",
+            "--arg-file",
+        }
+    ),
     "watch": frozenset({"-n", "--interval"}),
 }
 
 # GNU env's options; ``-S`` / ``--split-string`` carries the command line itself.
 _ENV_LONG_OPTIONS = (
-    "argv0", "block-signal", "chdir", "debug", "default-signal", "help",
-    "ignore-environment", "ignore-signal", "list-signal-handling", "null",
-    "split-string", "unset", "version",
+    "argv0",
+    "block-signal",
+    "chdir",
+    "debug",
+    "default-signal",
+    "help",
+    "ignore-environment",
+    "ignore-signal",
+    "list-signal-handling",
+    "null",
+    "split-string",
+    "unset",
+    "version",
 )
 _ENV_VALUE_LONG = frozenset({"argv0", "chdir", "split-string", "unset"})
 _ENV_SHORT_VALUE = {"a": "argv0", "C": "chdir", "S": "split-string", "u": "unset"}
@@ -491,7 +838,10 @@ _MAX_NESTING = 8
 
 
 def _collect_segments(
-    command: str, segments: List[List[str]], shell: Optional[str] = None, depth: int = 0,
+    command: str,
+    segments: List[List[str]],
+    shell: Optional[str] = None,
+    depth: int = 0,
 ) -> bool:
     """Append the token lists of ``command`` and of anything it substitutes.
 
@@ -577,7 +927,7 @@ def _skip_env_options(args: List[str]) -> Tuple[List[str], Optional[str]]:
         else:
             for j, letter in enumerate(arg[1:], 1):
                 if letter in _ENV_SHORT_VALUE:
-                    option, value = _ENV_SHORT_VALUE[letter], arg[j + 1:]
+                    option, value = _ENV_SHORT_VALUE[letter], arg[j + 1 :]
                     if not value:
                         value, taken = (args[1] if len(args) > 1 else ""), 2
                     break
@@ -674,6 +1024,7 @@ def _positional_paths(args: Sequence[str]) -> List[str]:
 # Path containment
 # ---------------------------------------------------------------------------
 
+
 def _real(path: str, cwd: Optional[str]) -> str:
     # A substituted part (`out/"$(date)"`) stands for one path component.
     expanded = os.path.expanduser(os.path.expandvars(path.replace(_SUBSTITUTION, "_")))
@@ -741,9 +1092,7 @@ def _is_protected(path: str, protected: frozenset, cwd: Optional[str]) -> bool:
     return False
 
 
-def _protected_operand(
-    name: str, paths: Sequence[str], protected: frozenset, cwd: Optional[str]
-) -> Optional[str]:
+def _protected_operand(name: str, paths: Sequence[str], protected: frozenset, cwd: Optional[str]) -> Optional[str]:
     """The operand through which ``name`` would write a protected file, if any."""
     if not protected or not paths:
         return None
@@ -818,7 +1167,13 @@ def _check_foreign_memory(
         if not command:
             return None
         decision = _check_workspace_line(
-            command, cwd, None, frozenset(), shell, 0, guarded=guarded,
+            command,
+            cwd,
+            None,
+            frozenset(),
+            shell,
+            0,
+            guarded=guarded,
         )
         if not decision.allowed:
             return decision
@@ -832,6 +1187,7 @@ def _roots_hint(roots: Sequence[str]) -> str:
 # ---------------------------------------------------------------------------
 # Refusals
 # ---------------------------------------------------------------------------
+
 
 def _switch_hint() -> str:
     """One line telling the model what to do, without a UI location that could
@@ -857,6 +1213,7 @@ def _deny(what: str, mode: str) -> Decision:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
 
 def check_tool_call(
     mode: str,
@@ -898,7 +1255,11 @@ def check_tool_call(
 
     # 跨智能体记忆写保护：优先于权限模式判断，full-access 也不允许。
     memory_decision = _check_foreign_memory(
-        tool_name, args, cwd, memory_workspace, shell,
+        tool_name,
+        args,
+        cwd,
+        memory_workspace,
+        shell,
     )
     if memory_decision is not None:
         return memory_decision
@@ -906,9 +1267,7 @@ def check_tool_call(
     # 知识库权限独立于工作区权限：先判断调用目标是否在知识库目录内，
     # 命中就直接按知识库权限放行/拒绝（full-access 也不能绕过知识库不可访问）。
     if knowledge_mode is not None and knowledge_roots:
-        decision = _knowledge_tool_decision(
-            knowledge_mode, tool_name, args, cwd, knowledge_roots
-        )
+        decision = _knowledge_tool_decision(knowledge_mode, tool_name, args, cwd, knowledge_roots)
         if decision is not None:
             return decision
 
@@ -974,9 +1333,7 @@ def _normalize_knowledge_roots(roots: Optional[Iterable[str]]) -> List[str]:
     return out
 
 
-def _is_knowledge_path(
-    path: str, knowledge_roots: Iterable[str], cwd: Optional[str]
-) -> bool:
+def _is_knowledge_path(path: str, knowledge_roots: Iterable[str], cwd: Optional[str]) -> bool:
     if not path:
         return False
     roots = _normalize_knowledge_roots(knowledge_roots)
@@ -1085,8 +1442,7 @@ def _check_read_only(tool_name: str, args: Dict[str, Any], shell: Optional[str])
         action = str(args.get(arg_name) or "").strip().lower()
         if action in mutating:
             return _deny(
-                f"the {tool_name} action '{action}' changes state; its read-only "
-                f"actions are still available.",
+                f"the {tool_name} action '{action}' changes state; its read-only actions are still available.",
                 READ_ONLY,
             )
         return ALLOW
@@ -1096,20 +1452,19 @@ def _check_read_only(tool_name: str, args: Dict[str, Any], shell: Optional[str])
 
     if tool_name not in _KNOWN_TOOLS:
         from agent import plugin
+
         writes = plugin.tool_writes(tool_name)
         if writes is not None:
             if writes:
                 return _deny(
-                    f"'{tool_name}' comes from a plugin that declares write access, "
-                    f"and this session is read-only.",
+                    f"'{tool_name}' comes from a plugin that declares write access, and this session is read-only.",
                     READ_ONLY,
                 )
             return ALLOW
 
     if tool_name not in _KNOWN_TOOLS and _MUTATING_NAME_RE.search(tool_name):
         return _deny(
-            f"'{tool_name}' looks like it changes state (judged from its name) and "
-            f"this session is read-only.",
+            f"'{tool_name}' looks like it changes state (judged from its name) and this session is read-only.",
             READ_ONLY,
         )
 
@@ -1153,14 +1508,39 @@ def _check_workspace_write(
 # whole process and every program it starts, so they would change more than the
 # session that asked: security settings, where programs and libraries are
 # loaded from, where traffic goes and which certificates are trusted.
-_PROCESS_ENV = frozenset({
-    "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "IFS", "PS4", "PROMPT_COMMAND",
-    "ZDOTDIR", "NODE_OPTIONS", "NODE_EXTRA_CA_CERTS", "PERL5LIB", "PERL5OPT",
-    "RUBYOPT", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
-    "CURL_CA_BUNDLE", "PLAYWRIGHT_BROWSERS_PATH", "AGENT_PERMISSION_MODE",
-})
+_PROCESS_ENV = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "SHELL",
+        "ENV",
+        "BASH_ENV",
+        "IFS",
+        "PS4",
+        "PROMPT_COMMAND",
+        "ZDOTDIR",
+        "NODE_OPTIONS",
+        "NODE_EXTRA_CA_CERTS",
+        "PERL5LIB",
+        "PERL5OPT",
+        "RUBYOPT",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "PLAYWRIGHT_BROWSERS_PATH",
+        "AGENT_PERMISSION_MODE",
+    }
+)
 _PROCESS_ENV_PREFIXES = (
-    "WEB_SECURITY_", "AGENT_SECURITY", "COW_", "LD_", "DYLD_", "PYTHON", "GIT_", "XDG_",
+    "WEB_SECURITY_",
+    "AGENT_SECURITY",
+    "COW_",
+    "LD_",
+    "DYLD_",
+    "PYTHON",
+    "GIT_",
+    "XDG_",
 )
 _PROCESS_ENV_SUFFIXES = ("_PROXY", "NO_PROXY")
 # A config setting the environment overrides is only fair game when it holds
@@ -1170,11 +1550,7 @@ _CREDENTIAL_SETTING_RE = re.compile(r"(_key|_secret|_token|_api_base|_base_url)$
 
 def _env_key_reaches_process(key: str) -> bool:
     upper = key.strip().upper()
-    if (
-        upper in _PROCESS_ENV
-        or upper.startswith(_PROCESS_ENV_PREFIXES)
-        or upper.endswith(_PROCESS_ENV_SUFFIXES)
-    ):
+    if upper in _PROCESS_ENV or upper.startswith(_PROCESS_ENV_PREFIXES) or upper.endswith(_PROCESS_ENV_SUFFIXES):
         return True
     try:
         from config import available_setting
@@ -1220,7 +1596,7 @@ def _option_values(args: Sequence[str], letters: str = "", longs: Sequence[str] 
         elif letters and _is_short_cluster(arg):
             for j, letter in enumerate(arg[1:], 1):
                 if letter in letters:
-                    values.append(arg[j + 1:] or nxt)
+                    values.append(arg[j + 1 :] or nxt)
                     break
     return [value for value in values if value]
 
@@ -1327,8 +1703,7 @@ def _check_bash_read_only(args: Dict[str, Any], shell: Optional[str]) -> Decisio
     segments = _parse_segments(command.replace("\\", "\\\\") if shell in _WINDOWS_SHELLS else command, shell)
     if segments is None:
         return _deny(
-            "this command could not be parsed, and an unparsable command cannot be "
-            "confirmed read-only.",
+            "this command could not be parsed, and an unparsable command cannot be confirmed read-only.",
             READ_ONLY,
         )
     if _PWSH_ELEVATION_RE.search(command):
@@ -1338,8 +1713,7 @@ def _check_bash_read_only(args: Dict[str, Any], shell: Optional[str]) -> Decisio
         real_targets = [t for t in _redirect_targets(tokens) if t not in _NULL_SINKS]
         if real_targets:
             return _deny(
-                f"the command redirects output into '{real_targets[0]}', which writes "
-                f"a file.",
+                f"the command redirects output into '{real_targets[0]}', which writes a file.",
                 READ_ONLY,
             )
 
@@ -1440,8 +1814,7 @@ def _check_git_read_only(args: Sequence[str]) -> Decision:
             letters and _is_short_cluster(arg) and any(c in letters for c in arg[1:])
         ):
             return _deny(
-                f"'git {sub} {arg}' writes a file or runs another program, so this "
-                f"session cannot run it.",
+                f"'git {sub} {arg}' writes a file or runs another program, so this session cannot run it.",
                 READ_ONLY,
             )
     if sub in _GIT_LIST_ONLY:
@@ -1636,7 +2009,7 @@ def _link_sources(name: str, args: Sequence[str], cwd: str) -> List[Tuple[str, s
             letters = arg[1:]
             for k, c in enumerate(letters):
                 if c in "St":
-                    letters = letters[:k + 1]
+                    letters = letters[: k + 1]
                     break
             if all(c in valid for c in letters) and letter in letters:
                 return True
@@ -1679,13 +2052,14 @@ def _segment_writes(tokens: Sequence[str]) -> bool:
         return True
     name, _ = _command_name(tokens)
     return name is not None and (
-        name in _PATH_MUTATING_COMMANDS or name in _FLAG_WRITE_COMMANDS
-        or name in _SHELL_COMMANDS or name == "eval"
+        name in _PATH_MUTATING_COMMANDS or name in _FLAG_WRITE_COMMANDS or name in _SHELL_COMMANDS or name == "eval"
     )
 
 
 def _check_bash_workspace_write(
-    args: Dict[str, Any], cwd: Optional[str], roots: Sequence[str],
+    args: Dict[str, Any],
+    cwd: Optional[str],
+    roots: Sequence[str],
     protected: frozenset = frozenset(),
     shell: Optional[str] = None,
 ) -> Decision:
@@ -1696,8 +2070,13 @@ def _check_bash_workspace_write(
 
 
 def _check_workspace_line(
-    command: str, cwd: Optional[str], roots: Optional[Sequence[str]], protected: frozenset,
-    shell: Optional[str], depth: int, guarded: frozenset = frozenset(),
+    command: str,
+    cwd: Optional[str],
+    roots: Optional[Sequence[str]],
+    protected: frozenset,
+    shell: Optional[str],
+    depth: int,
+    guarded: frozenset = frozenset(),
 ) -> Decision:
     """检查命令行中的写入目标。
 
@@ -1716,7 +2095,9 @@ def _check_workspace_line(
     pwsh_targets = ()
     if shell != "cmd":
         location, pwsh_targets = _powershell_write_targets(
-            command, shell_cwd, powershell=shell == "pwsh",
+            command,
+            shell_cwd,
+            powershell=shell == "pwsh",
         )
         if shell == "pwsh":
             shell_cwd = location
@@ -1788,8 +2169,7 @@ def _check_workspace_line(
                     return _deny_protected(target)
                 if confined and not _inside_roots(target, roots, base):
                     return _deny(
-                        f"the command writes to '{target}', outside the writable area "
-                        f"({_roots_hint(roots)}).",
+                        f"the command writes to '{target}', outside the writable area ({_roots_hint(roots)}).",
                         WORKSPACE_WRITE,
                     )
 
@@ -1818,7 +2198,13 @@ def _check_workspace_line(
                     )
                 for base in here:
                     decision = _check_workspace_line(
-                        script or "", base, roots, protected, None, depth + 1, guarded=guarded,
+                        script or "",
+                        base,
+                        roots,
+                        protected,
+                        None,
+                        depth + 1,
+                        guarded=guarded,
                     )
                     if not decision.allowed:
                         return decision
@@ -1834,8 +2220,11 @@ def _check_workspace_line(
         if shell == "cmd" and tokens[0].lower() in _CMD_BUILTIN_SWITCHES:
             switches = _CMD_BUILTIN_SWITCHES[name]
             attributes = _CMD_DELETE_ATTRIBUTES if name in {"del", "erase"} else None
-            rest = [arg for arg in rest if arg.lower() not in switches
-                    and not (attributes and attributes.fullmatch(arg.lower()))]
+            rest = [
+                arg
+                for arg in rest
+                if arg.lower() not in switches and not (attributes and attributes.fullmatch(arg.lower()))
+            ]
 
         paths = _workspace_write_paths(name, rest)
         if name == "dd":
@@ -1896,6 +2285,7 @@ def _check_workspace_line(
 # Prompt text
 # ---------------------------------------------------------------------------
 
+
 def describe_mode(mode: str, language: str = "zh", cwd: Optional[str] = None) -> List[str]:
     """Prompt lines telling the model what it may change this session.
 
@@ -1921,8 +2311,7 @@ def describe_mode(mode: str, language: str = "zh", cwd: Optional[str] = None) ->
         else:
             area = f"`{cwd}`" if cwd else "the working directory"
             body = [
-                f"This session is **workspace-write**: you may freely create and change "
-                f"files inside {area}.",
+                f"This session is **workspace-write**: you may freely create and change files inside {area}.",
                 "",
                 "- Writes outside it are refused; reading anywhere is fine.",
                 "- `mcp.json`, `config.json`, `.env` and the session settings files "

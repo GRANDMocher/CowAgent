@@ -34,22 +34,26 @@ def checkpoint_message(approval: dict) -> str:
     choice = approval.get("choice") or ""
     if approval.get("status") == st.APPROVED and choice:
         return i18n.t(
-            f"[审批结果] 用户在 #{aid}「{title}」中选择了「{choice}」" + (f"，意见：{note}" if note else "")
+            f"[审批结果] 用户在 #{aid}「{title}」中选择了「{choice}」"
+            + (f"，意见：{note}" if note else "")
             + "。按这个选择继续，不要再就此请求确认。",
-            f"[Approval result] On #{aid} \"{title}\" the user chose \"{choice}\"" + (f" with the note: {note}" if note else "")
+            f'[Approval result] On #{aid} "{title}" the user chose "{choice}"'
+            + (f" with the note: {note}" if note else "")
             + ". Go on with that choice; do not ask about this again.",
         )
     if approval.get("status") == st.APPROVED:
         return i18n.t(
-            f"[审批结果] 用户已通过 #{aid}「{title}」" + (f"，意见：{note}" if note else "")
+            f"[审批结果] 用户已通过 #{aid}「{title}」"
+            + (f"，意见：{note}" if note else "")
             + "。请按计划继续，不要再就此请求确认。",
-            f"[Approval result] The user approved #{aid} \"{title}\"" + (f" with the note: {note}" if note else "")
+            f'[Approval result] The user approved #{aid} "{title}"'
+            + (f" with the note: {note}" if note else "")
             + ". Go on as planned; do not ask about this again.",
         )
     return i18n.t(
         f"[审批结果] 用户驳回了 #{aid}「{title}」，意见：{note or '（未填写）'}。"
         "不要按原计划执行，按用户意见调整；调整后的方案仍需确认时可以再次请求。",
-        f"[Approval result] The user rejected #{aid} \"{title}\". Note: {note or '(none given)'}. "
+        f'[Approval result] The user rejected #{aid} "{title}". Note: {note or "(none given)"}. '
         "Do not go ahead as planned; adjust to the note, and ask again if the new plan needs approval.",
     )
 
@@ -57,6 +61,7 @@ def checkpoint_message(approval: dict) -> str:
 # ---------------------------------------------------------------------------
 # Decisions
 # ---------------------------------------------------------------------------
+
 
 class DecisionError(Exception):
     pass
@@ -99,8 +104,9 @@ def decide(
     approval = store.get_approval(approval_id)
     logger.info(f"[Task] Approval #{approval_id} {status} via {via}")
     if background:
-        threading.Thread(target=_carry_out, args=(approval, approve, note),
-                         daemon=True, name=f"approval-{approval_id}").start()
+        threading.Thread(
+            target=_carry_out, args=(approval, approve, note), daemon=True, name=f"approval-{approval_id}"
+        ).start()
     else:
         _carry_out(approval, approve, note)
     return {"approval": approval}
@@ -127,7 +133,7 @@ def _decision_display(approval: dict, approve: bool, note: str) -> str:
     aid, label = approval["id"], approval.get("label") or ""
     choice = approval.get("choice") or ""
     if approve and choice:
-        text = i18n.t(f"已通过 #{aid}：{label} · 选择「{choice}」", f"Approved #{aid}: {label} · chose \"{choice}\"")
+        text = i18n.t(f"已通过 #{aid}：{label} · 选择「{choice}」", f'Approved #{aid}: {label} · chose "{choice}"')
     elif approve:
         text = i18n.t(f"已通过 #{aid}：{label}", f"Approved #{aid}: {label}")
     else:

@@ -41,15 +41,20 @@ def _check_status(response, **kwargs):
     raise SerpApiError(f"SerpApi returned HTTP {status}.")
 
 
-def request_json(params: dict, key: str, *, connect_timeout: int, read_timeout: int,
-                 max_bytes: int, read_seconds: int) -> dict:
+def request_json(
+    params: dict, key: str, *, connect_timeout: int, read_timeout: int, max_bytes: int, read_seconds: int
+) -> dict:
     if not key:
         raise SerpApiError("Set tools.web_search.serpapi_api_key or SERPAPI_API_KEY.")
     try:
         response = requests.get(
-            "https://serpapi.com/search.json", params={**params, "api_key": key},
-            headers={"Accept-Encoding": "identity"}, timeout=(connect_timeout, read_timeout),
-            stream=True, allow_redirects=False, hooks={"response": _check_status},
+            "https://serpapi.com/search.json",
+            params={**params, "api_key": key},
+            headers={"Accept-Encoding": "identity"},
+            timeout=(connect_timeout, read_timeout),
+            stream=True,
+            allow_redirects=False,
+            hooks={"response": _check_status},
         )
         try:
             body = read_response(response, max_bytes, max_seconds=read_seconds)
@@ -82,8 +87,10 @@ def request_json(params: dict, key: str, *, connect_timeout: int, read_timeout: 
         info = data.get("search_information")
         # Google reports a successful zero-hit search with a top-level error message.
         empty_google_search = (
-            params.get("engine") == "google" and "search_metadata" in data
-            and isinstance(info, dict) and info.get("organic_results_state") == "Fully empty"
+            params.get("engine") == "google"
+            and "search_metadata" in data
+            and isinstance(info, dict)
+            and info.get("organic_results_state") == "Fully empty"
             and data.get("organic_results", []) == []
         )
         if not empty_google_search:

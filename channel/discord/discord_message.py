@@ -5,6 +5,7 @@ Convert a discord.py Message into cow's unified ChatMessage.
 File downloads are NOT performed here; the channel layer downloads
 attachments on demand inside the async event loop.
 """
+
 from bridge.context import ContextType
 from channel.chat_message import ChatMessage
 from common import state_dir
@@ -13,8 +14,14 @@ from common import state_dir
 class DiscordMessage(ChatMessage):
     """Wrap a discord.py Message into the unified ChatMessage."""
 
-    def __init__(self, message, is_group: bool = False, bot_user_id: str = "",
-                 ctype: ContextType = ContextType.TEXT, content: str = ""):
+    def __init__(
+        self,
+        message,
+        is_group: bool = False,
+        bot_user_id: str = "",
+        ctype: ContextType = ContextType.TEXT,
+        content: str = "",
+    ):
         super().__init__(message)
         # Basic fields
         self.msg_id = str(message.id)

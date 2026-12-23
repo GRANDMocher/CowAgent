@@ -44,8 +44,16 @@ OWNER_FILE = ".owner"
 # There is deliberately no shell: every tool here is confined in-process by
 # the session's PathGuard, which a command line could not be.
 TOOL_CATALOG = (
-    "read", "ls", "search_files", "write", "edit", "send",
-    "web_search", "web_fetch", "vision", "time",
+    "read",
+    "ls",
+    "search_files",
+    "write",
+    "edit",
+    "send",
+    "web_search",
+    "web_fetch",
+    "vision",
+    "time",
 )
 # Tools that reach the network from the host process.
 NETWORK_TOOLS = frozenset({"web_search", "web_fetch"})
@@ -115,10 +123,7 @@ def list_slugs() -> List[str]:
         names = sorted(os.listdir(root))
     except OSError:
         return []
-    return [
-        name for name in names
-        if is_valid_slug(name) and os.path.isdir(os.path.join(root, name))
-    ]
+    return [name for name in names if is_valid_slug(name) and os.path.isdir(os.path.join(root, name))]
 
 
 def profile_owner(slug: str) -> str:

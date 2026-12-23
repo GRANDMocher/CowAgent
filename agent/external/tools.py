@@ -47,16 +47,20 @@ def _tools(workspace: str) -> list:
 
 def reported_names() -> list:
     """How agents name these tools in their permission requests."""
-    return [form.format(server=SERVER_NAME, tool=tool)
-            for tool in TOOL_NAMES
-            for form in ("mcp__{server}__{tool}", "{server}__{tool}", "{server}.{tool}", "{server}/{tool}")]
+    return [
+        form.format(server=SERVER_NAME, tool=tool)
+        for tool in TOOL_NAMES
+        for form in ("mcp__{server}__{tool}", "{server}__{tool}", "{server}.{tool}", "{server}/{tool}")
+    ]
 
 
 def _result(tool_result) -> dict:
     result = getattr(tool_result, "result", tool_result)
     text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
-    return {"content": [{"type": "text", "text": text}],
-            "isError": getattr(tool_result, "status", "success") != "success"}
+    return {
+        "content": [{"type": "text", "text": text}],
+        "isError": getattr(tool_result, "status", "success") != "success",
+    }
 
 
 class ToolBridge:
@@ -130,8 +134,11 @@ class ToolBridge:
         if "id" not in message or not isinstance(method, str):
             return None
         try:
-            return {"jsonrpc": "2.0", "id": message["id"], "result": self._call(workspace, method,
-                                                                               message.get("params") or {})}
+            return {
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "result": self._call(workspace, method, message.get("params") or {}),
+            }
         except LookupError as e:
             return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": str(e)}}
         except Exception as e:
@@ -149,8 +156,11 @@ class ToolBridge:
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {"tools": [{"name": t.name, "description": t.description, "inputSchema": t.params}
-                              for t in _tools(workspace)]}
+            return {
+                "tools": [
+                    {"name": t.name, "description": t.description, "inputSchema": t.params} for t in _tools(workspace)
+                ]
+            }
         if method == "tools/call":
             name = params.get("name")
             tool = next((t for t in _tools(workspace) if t.name == name), None)
@@ -200,8 +210,9 @@ def _handler_for(bridge: ToolBridge):
             try:
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
             except ValueError:
-                return self._send(400, {"jsonrpc": "2.0", "id": None,
-                                        "error": {"code": -32700, "message": "parse error"}})
+                return self._send(
+                    400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+                )
             messages = payload if isinstance(payload, list) else [payload]
             replies = [r for r in (bridge.handle(workspace, m) for m in messages if isinstance(m, dict)) if r]
             if not replies:

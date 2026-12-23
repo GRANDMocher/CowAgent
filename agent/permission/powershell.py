@@ -22,11 +22,17 @@ ALIASES = {
 # bound as cmdlets only when the active shell is known to be PowerShell; under
 # bash or cmd the same names keep their native argument syntax.
 POSIX_NAMED_ALIASES = {
-    "rm": "remove-item", "del": "remove-item", "erase": "remove-item",
-    "rd": "remove-item", "rmdir": "remove-item",
-    "cp": "copy-item", "copy": "copy-item",
-    "mv": "move-item", "move": "move-item",
-    "ren": "rename-item", "tee": "tee-object",
+    "rm": "remove-item",
+    "del": "remove-item",
+    "erase": "remove-item",
+    "rd": "remove-item",
+    "rmdir": "remove-item",
+    "cp": "copy-item",
+    "copy": "copy-item",
+    "mv": "move-item",
+    "move": "move-item",
+    "ren": "rename-item",
+    "tee": "tee-object",
 }
 
 # Parameters that occupy a positional slot even if the caller binds it by name.
@@ -45,15 +51,37 @@ _POSITIONS = {
 }
 
 _COMMON_ALIASES = {
-    "vb": "verbose", "db": "debug", "ea": "erroraction", "ev": "errorvariable",
-    "wa": "warningaction", "wv": "warningvariable", "infa": "informationaction",
-    "iv": "informationvariable", "proga": "progressaction", "ov": "outvariable",
-    "ob": "outbuffer", "pv": "pipelinevariable", "wi": "whatif", "cf": "confirm",
+    "vb": "verbose",
+    "db": "debug",
+    "ea": "erroraction",
+    "ev": "errorvariable",
+    "wa": "warningaction",
+    "wv": "warningvariable",
+    "infa": "informationaction",
+    "iv": "informationvariable",
+    "proga": "progressaction",
+    "ov": "outvariable",
+    "ob": "outbuffer",
+    "pv": "pipelinevariable",
+    "wi": "whatif",
+    "cf": "confirm",
 }
-_SWITCHES = frozenset({
-    "append", "asbytestream", "confirm", "container", "force", "noclobber", "nonewline",
-    "passthru", "recurse", "whatif", "verbose", "debug",
-})
+_SWITCHES = frozenset(
+    {
+        "append",
+        "asbytestream",
+        "confirm",
+        "container",
+        "force",
+        "noclobber",
+        "nonewline",
+        "passthru",
+        "recurse",
+        "whatif",
+        "verbose",
+        "debug",
+    }
+)
 # Keep the FileSystem provider's parameter names distinct until after prefix
 # resolution, even when two names ultimately bind the same path slot.
 _FILE_PROVIDER = "path literalpath filter include exclude force credential"
@@ -78,15 +106,33 @@ _CMDLET_ALIASES = {
 }
 _PATH_SLOTS = {"literalpath": "path", "filepath": "path", "destinationpath": "destination"}
 _PARAMETER_DASHES = frozenset("-\u2013\u2014\u2015")
-_LOCATION_COMMANDS = frozenset({
-    "set-location", "push-location", "pop-location", "cd", "cd..", "cd\\", "cd~", "chdir", "sl", "pushd", "popd",
-    "new-psdrive", "remove-psdrive", "ndr", "rdr",
-})
+_LOCATION_COMMANDS = frozenset(
+    {
+        "set-location",
+        "push-location",
+        "pop-location",
+        "cd",
+        "cd..",
+        "cd\\",
+        "cd~",
+        "chdir",
+        "sl",
+        "pushd",
+        "popd",
+        "new-psdrive",
+        "remove-psdrive",
+        "ndr",
+        "rdr",
+    }
+)
 
 
 def _parameter_names(cmdlet: str, parameters: str) -> Dict[str, str]:
-    common = {alias: name for alias, name in _COMMON_ALIASES.items()
-              if cmdlet != "tee-object" or name not in {"whatif", "confirm"}}
+    common = {
+        alias: name
+        for alias, name in _COMMON_ALIASES.items()
+        if cmdlet != "tee-object" or name not in {"whatif", "confirm"}
+    }
     names = {name: name for name in (*parameters.split(), *common.values())}
     names.update(common)
     if "literalpath" in names:
@@ -110,10 +156,11 @@ def _parameter(cmdlet: str, key: str) -> Optional[str]:
             parameter = matches.pop()
     return parameter
 
+
 _SINGLE_QUOTES = "'\u2018\u2019\u201a\u201b"
 _DOUBLE_QUOTES = '"\u201c\u201d\u201e'
 _SINGLE = rf"[{_SINGLE_QUOTES}](?:[{_SINGLE_QUOTES}]{{2}}|[^{_SINGLE_QUOTES}])*[{_SINGLE_QUOTES}]"
-_DOUBLE = rf'[{_DOUBLE_QUOTES}](?:[{_DOUBLE_QUOTES}]{{2}}|`[\s\S]|[^{_DOUBLE_QUOTES}`])*[{_DOUBLE_QUOTES}]'
+_DOUBLE = rf"[{_DOUBLE_QUOTES}](?:[{_DOUBLE_QUOTES}]{{2}}|`[\s\S]|[^{_DOUBLE_QUOTES}`])*[{_DOUBLE_QUOTES}]"
 _BRACED_VARIABLE = r"\$\{(?:`[\s\S]|[^}`])*\}"
 _FILE_TYPE = r"(?:system\.)?io\.(?:file|directory)"
 _NULL_STRING_TYPE = r"(?:system\.management\.automation\.language\.)?nullstring"
@@ -138,19 +185,48 @@ _NULL_STRING = re.compile(rf"\[\s*{_NULL_STRING_TYPE}\s*\]::value", re.IGNORECAS
 # Static members that only read. Every other [IO.File] / [IO.Directory] method
 # is treated as a write to its path arguments, so a new writer fails closed.
 _STATIC_READS = {
-    "file": frozenset({
-        "exists", "readalltext", "readallbytes", "readalllines", "readlines", "openread",
-        "opentext", "getattributes", "getcreationtime", "getcreationtimeutc",
-        "getlastaccesstime", "getlastaccesstimeutc", "getlastwritetime",
-        "getlastwritetimeutc", "getunixfilemode", "resolvelinktarget",
-    }),
-    "directory": frozenset({
-        "exists", "getfiles", "getdirectories", "getfilesystementries", "enumeratefiles",
-        "enumeratedirectories", "enumeratefilesystementries", "getcurrentdirectory",
-        "getparent", "getdirectoryroot", "getlogicaldrives", "getcreationtime",
-        "getcreationtimeutc", "getlastaccesstime", "getlastaccesstimeutc",
-        "getlastwritetime", "getlastwritetimeutc", "resolvelinktarget",
-    }),
+    "file": frozenset(
+        {
+            "exists",
+            "readalltext",
+            "readallbytes",
+            "readalllines",
+            "readlines",
+            "openread",
+            "opentext",
+            "getattributes",
+            "getcreationtime",
+            "getcreationtimeutc",
+            "getlastaccesstime",
+            "getlastaccesstimeutc",
+            "getlastwritetime",
+            "getlastwritetimeutc",
+            "getunixfilemode",
+            "resolvelinktarget",
+        }
+    ),
+    "directory": frozenset(
+        {
+            "exists",
+            "getfiles",
+            "getdirectories",
+            "getfilesystementries",
+            "enumeratefiles",
+            "enumeratedirectories",
+            "enumeratefilesystementries",
+            "getcurrentdirectory",
+            "getparent",
+            "getdirectoryroot",
+            "getlogicaldrives",
+            "getcreationtime",
+            "getcreationtimeutc",
+            "getlastaccesstime",
+            "getlastaccesstimeutc",
+            "getlastwritetime",
+            "getlastwritetimeutc",
+            "resolvelinktarget",
+        }
+    ),
 }
 # Path arguments each writer changes; the default is the first argument.
 # File.Copy only reads its source, while Move and Replace also remove theirs.
@@ -160,6 +236,7 @@ _STATIC_WRITE_ARGUMENTS = {
     ("file", "replace"): (0, 1, 2),
     ("directory", "move"): (0, 1),
 }
+
 
 @dataclass(frozen=True)
 class _Token:
@@ -198,7 +275,8 @@ def _argument(tokens: Sequence[_Token], index: int) -> Tuple[List[Optional[str]]
 
 
 def _bind_paths(
-    name: str, tokens: Sequence[_Token],
+    name: str,
+    tokens: Sequence[_Token],
 ) -> Optional[Tuple[Dict[str, List[Optional[str]]], bool]]:
     named = {}
     positional = []
@@ -305,8 +383,7 @@ def _cmdlet_targets(name: str, tokens: Sequence[_Token], cwd: Optional[str]) -> 
         return []  # Tee-Object -Variable keeps the copy in memory.
 
     literal_path |= name == "new-item" and "name" not in bound
-    paths = [target for path in bound.get("path", [None])
-             for target in _filesystem_paths(path, cwd, literal_path)]
+    paths = [target for path in bound.get("path", [None]) for target in _filesystem_paths(path, cwd, literal_path)]
     if name == "new-item" and "name" in bound:
         names = bound["name"]
         child = names[0] if len(names) == 1 else None
@@ -315,13 +392,11 @@ def _cmdlet_targets(name: str, tokens: Sequence[_Token], cwd: Optional[str]) -> 
     if name == "rename-item":
         names = bound.get("newname", [])
         child = names[0] if len(names) == 1 else None
-        return paths + [os.path.join(os.path.dirname(path), child) if path and child else None
-                        for path in paths]
+        return paths + [os.path.join(os.path.dirname(path), child) if path and child else None for path in paths]
     if name == "expand-archive":
         if "destination" in bound:
             return [_filesystem_path(path, cwd) for path in bound["destination"]]
-        return [_filesystem_path(os.path.splitext(os.path.basename(path))[0], cwd) if path else None
-                for path in paths]
+        return [_filesystem_path(os.path.splitext(os.path.basename(path))[0], cwd) if path else None for path in paths]
     if name not in {"copy-item", "move-item"}:
         return paths
 
@@ -329,15 +404,18 @@ def _cmdlet_targets(name: str, tokens: Sequence[_Token], cwd: Optional[str]) -> 
     targets = list(destinations)
     for destination in destinations:
         if destination and os.path.isdir(destination):
-            targets.extend(os.path.join(destination, os.path.basename(os.path.normpath(path)))
-                           if path else None for path in paths)
+            targets.extend(
+                os.path.join(destination, os.path.basename(os.path.normpath(path))) if path else None for path in paths
+            )
     if name == "move-item":
         targets.extend(paths)
     return targets
 
 
 def write_targets(
-    command: str, cwd: str, powershell: bool = False,
+    command: str,
+    cwd: str,
+    powershell: bool = False,
 ) -> Tuple[Optional[str], Iterator[Tuple[str, List[Optional[str]]]]]:
     """Return the known location and the write targets we can classify.
 
@@ -346,12 +424,20 @@ def write_targets(
     read with PowerShell quoting. A None path could not be resolved statically.
     """
     aliases = {**ALIASES, **POSIX_NAMED_ALIASES} if powershell else ALIASES
-    tokens = [_Token(match.lastgroup, match.group(), match.start(), match.end()) for match in _TOKENS.finditer(command)
-              if match.lastgroup not in {"comment", "continuation"}]
+    tokens = [
+        _Token(match.lastgroup, match.group(), match.start(), match.end())
+        for match in _TOKENS.finditer(command)
+        if match.lastgroup not in {"comment", "continuation"}
+    ]
     segments = [_strip_assignments(segment) for segment in _command_segments(tokens)]
     segments = [segment[1:] if segment and segment[0].text == "." else segment for segment in segments]
-    static_calls = [(writer, index + 1) for index, token in enumerate(tokens) if token.kind == "word"
-                    for writer in (_STATIC_TYPE.search(token.text),) if writer]
+    static_calls = [
+        (writer, index + 1)
+        for index, token in enumerate(tokens)
+        if token.kind == "word"
+        for writer in (_STATIC_TYPE.search(token.text),)
+        if writer
+    ]
     process_cwd = cwd
     for writer, index in static_calls:
         method, _ = _static_method(writer, tokens, index)
@@ -384,8 +470,12 @@ def _command_segments(tokens: Sequence[_Token]) -> Iterator[List[_Token]]:
     for token in tokens:
         segment = stack[-1]
         if token.kind != "boundary":
-            if (token.kind in {"word", "single", "double"} and segment and segment[-1].kind == "interpolated"
-                    and segment[-1].end == token.start):
+            if (
+                token.kind in {"word", "single", "double"}
+                and segment
+                and segment[-1].kind == "interpolated"
+                and segment[-1].end == token.start
+            ):
                 prefix = segment[-1]
                 segment[-1] = _Token(prefix.kind, prefix.text, prefix.start, token.end)
             else:
@@ -453,7 +543,9 @@ def _string_argument(arguments: Sequence[Sequence[_Token]], index: int) -> Optio
 
 
 def _static_method(
-    writer: re.Match, tokens: Sequence[_Token], index: int,
+    writer: re.Match,
+    tokens: Sequence[_Token],
+    index: int,
 ) -> Tuple[Optional[str], int]:
     method = writer.group("method")
     if not method and index < len(tokens):
@@ -463,13 +555,20 @@ def _static_method(
 
 
 def _enum_argument(argument: Sequence[_Token], enum: str, member: str) -> bool:
-    return len(argument) == 1 and bool(re.fullmatch(
-        rf"\[\s*(?:system\.)?io\.{enum}\s*\]::{member}", argument[0].text, re.IGNORECASE,
-    ))
+    return len(argument) == 1 and bool(
+        re.fullmatch(
+            rf"\[\s*(?:system\.)?io\.{enum}\s*\]::{member}",
+            argument[0].text,
+            re.IGNORECASE,
+        )
+    )
 
 
 def _static_targets(
-    writer: re.Match, tokens: Sequence[_Token], index: int, cwd: Optional[str],
+    writer: re.Match,
+    tokens: Sequence[_Token],
+    index: int,
+    cwd: Optional[str],
 ) -> Iterator[Tuple[str, List[Optional[str]]]]:
     kind = writer.group("type").lower()
     method, index = _static_method(writer, tokens, index)
@@ -481,16 +580,19 @@ def _static_targets(
         return
     lookup = method.lower()
     if lookup.endswith("async"):
-        lookup = lookup[:-len("async")]
+        lookup = lookup[: -len("async")]
     if lookup in _STATIC_READS[kind]:
         return
 
     arguments = _call_arguments(tokens, index + 1)
     if kind == "directory" and lookup == "setcurrentdirectory":
         return  # Changes the process location without writing a file.
-    if ((kind, lookup) == ("file", "open") and len(arguments) in {3, 4}
-            and _enum_argument(arguments[1], "filemode", "open")
-            and _enum_argument(arguments[2], "fileaccess", "read")):
+    if (
+        (kind, lookup) == ("file", "open")
+        and len(arguments) in {3, 4}
+        and _enum_argument(arguments[1], "filemode", "open")
+        and _enum_argument(arguments[2], "fileaccess", "read")
+    ):
         return
     positions = _STATIC_WRITE_ARGUMENTS.get((kind, lookup), (0,))
     if (kind, lookup) == ("file", "replace") and len(arguments) > 2:

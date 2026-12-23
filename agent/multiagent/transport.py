@@ -123,8 +123,7 @@ class InvokeResult:
 
     @classmethod
     def failed(cls, error: str, agent_id: str = "", agent_name: str = "") -> "InvokeResult":
-        return cls(status="failed", error=str(error or "unknown error"),
-                   agent_id=agent_id, agent_name=agent_name)
+        return cls(status="failed", error=str(error or "unknown error"), agent_id=agent_id, agent_name=agent_name)
 
 
 class PeerTransport(ABC):

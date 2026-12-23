@@ -153,7 +153,8 @@ class AcpConnection:
                 else:
                     subprocess.run(
                         ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
                     )
             else:
                 os.killpg(proc.pid, signal.SIGTERM if terminate else signal.SIGKILL)
@@ -256,8 +257,10 @@ class AcpConnection:
                     logger.warning(f"[ACP] {self.label}: notification handler failed: {e}")
             return
         threading.Thread(
-            target=self._serve_request, args=(message["id"], method, params),
-            name=f"{self.label}-req", daemon=True,
+            target=self._serve_request,
+            args=(message["id"], method, params),
+            name=f"{self.label}-req",
+            daemon=True,
         ).start()
 
     def _resolve(self, message: dict) -> None:
@@ -272,7 +275,9 @@ class AcpConnection:
         error = message.get("error")
         if isinstance(error, dict):
             pending.error = AcpError(
-                str(error.get("message") or "error"), code=error.get("code"), data=error.get("data"),
+                str(error.get("message") or "error"),
+                code=error.get("code"),
+                data=error.get("data"),
             )
         else:
             pending.result = message.get("result")

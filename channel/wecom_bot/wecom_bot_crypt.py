@@ -85,10 +85,7 @@ class _Prpcrypt:
         text_bytes = text.encode()
         # 16-byte random prefix + network-order length + body + receive_id
         text_bytes = (
-            self._get_random_str()
-            + struct.pack("I", socket.htonl(len(text_bytes)))
-            + text_bytes
-            + receive_id.encode()
+            self._get_random_str() + struct.pack("I", socket.htonl(len(text_bytes))) + text_bytes + receive_id.encode()
         )
         text_bytes = _PKCS7Encoder().encode(text_bytes)
         try:
@@ -116,9 +113,7 @@ class _Prpcrypt:
             logger.error(f"[WecomBot] illegal buffer when decrypting: {e}")
             return WXBizMsgCrypt_IllegalBuffer, None
         if from_receive_id != receive_id:
-            logger.error(
-                f"[WecomBot] receive_id not match: expect={receive_id}, got={from_receive_id}"
-            )
+            logger.error(f"[WecomBot] receive_id not match: expect={receive_id}, got={from_receive_id}")
             return WXBizMsgCrypt_ValidateCorpid_Error, None
         return WXBizMsgCrypt_OK, json_content
 

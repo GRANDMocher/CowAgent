@@ -288,7 +288,7 @@ class QQChannel(ChatChannel):
             if self._can_resume and failures == 0:
                 delay = RESUME_DELAY_SECONDS
             else:
-                delay = min(RECONNECT_DELAY_SECONDS * (2 ** failures), MAX_RECONNECT_DELAY_SECONDS)
+                delay = min(RECONNECT_DELAY_SECONDS * (2**failures), MAX_RECONNECT_DELAY_SECONDS)
             logger.info(f"[QQ] Session ended, will {'resume' if self._can_resume else 'reconnect'} in {delay}s...")
             self._stop_event.wait(delay)
         logger.info("[QQ] WebSocket loop exited")
@@ -357,30 +357,34 @@ class QQChannel(ChatChannel):
     # ------------------------------------------------------------------
 
     def _send_identify(self):
-        self._ws_send({
-            "op": OP_IDENTIFY,
-            "d": {
-                "token": f"QQBot {self._get_access_token()}",
-                "intents": DEFAULT_INTENTS,
-                "shard": [0, 1],
-                "properties": {
-                    "$os": "linux",
-                    "$browser": "chatgpt-on-wechat",
-                    "$device": "chatgpt-on-wechat",
+        self._ws_send(
+            {
+                "op": OP_IDENTIFY,
+                "d": {
+                    "token": f"QQBot {self._get_access_token()}",
+                    "intents": DEFAULT_INTENTS,
+                    "shard": [0, 1],
+                    "properties": {
+                        "$os": "linux",
+                        "$browser": "chatgpt-on-wechat",
+                        "$device": "chatgpt-on-wechat",
+                    },
                 },
-            },
-        })
+            }
+        )
         logger.debug(f"[QQ] Identify sent with intents={DEFAULT_INTENTS}")
 
     def _send_resume(self):
-        self._ws_send({
-            "op": OP_RESUME,
-            "d": {
-                "token": f"QQBot {self._get_access_token()}",
-                "session_id": self._session_id,
-                "seq": self._last_seq,
-            },
-        })
+        self._ws_send(
+            {
+                "op": OP_RESUME,
+                "d": {
+                    "token": f"QQBot {self._get_access_token()}",
+                    "session_id": self._session_id,
+                    "seq": self._last_seq,
+                },
+            }
+        )
         logger.debug(f"[QQ] Resume sent: session_id={self._session_id}, seq={self._last_seq}")
 
     def _start_heartbeat(self, interval_ms: int):
@@ -388,8 +392,7 @@ class QQChannel(ChatChannel):
         # from the previous session may still be sleeping when the next one
         # becomes READY; it must not stand in for (or write to) the new socket.
         ws = self._ws
-        if (self._heartbeat_thread and self._heartbeat_thread.is_alive()
-                and self._heartbeat_ws is ws):
+        if self._heartbeat_thread and self._heartbeat_thread.is_alive() and self._heartbeat_ws is ws:
             return
         self._heartbeat_ws = ws
         self._heartbeat_interval = interval_ms
@@ -424,8 +427,7 @@ class QQChannel(ChatChannel):
                 # the session and let the reconnect loop take over.
                 if time.time() - self._last_heartbeat_ack > ack_timeout:
                     logger.warning(
-                        f"[QQ] No heartbeat ACK for over {ack_timeout:.0f}s, "
-                        f"connection appears dead, forcing reconnect"
+                        f"[QQ] No heartbeat ACK for over {ack_timeout:.0f}s, connection appears dead, forcing reconnect"
                     )
                     force_close()
                     break
@@ -478,7 +480,7 @@ class QQChannel(ChatChannel):
             if t == "READY":
                 self._session_id = d.get("session_id", "")
                 user = d.get("user", {})
-                bot_name = user.get('username', '')
+                bot_name = user.get("username", "")
                 logger.info(f"[QQ] ✅ Connected successfully (bot={bot_name})")
                 self._connected = True
                 self._can_resume = False
@@ -491,8 +493,7 @@ class QQChannel(ChatChannel):
                 self._can_resume = False
                 self._start_heartbeat(self._heartbeat_interval)
 
-            elif t in ("GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE",
-                        "AT_MESSAGE_CREATE", "DIRECT_MESSAGE_CREATE"):
+            elif t in ("GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE", "AT_MESSAGE_CREATE", "DIRECT_MESSAGE_CREATE"):
                 self._handle_msg_event(d, t)
 
             elif t in ("GROUP_ADD_ROBOT", "FRIEND_ADD"):
@@ -524,6 +525,7 @@ class QQChannel(ChatChannel):
         is_group = qq_msg.is_group
 
         from channel.file_cache import get_file_cache
+
         file_cache = get_file_cache()
 
         session_id = self._compute_session_id(qq_msg, is_group)
@@ -577,6 +579,7 @@ class QQChannel(ChatChannel):
         )
         if context:
             from agent.team_addressing import stamp_speaker_from_channel
+
             stamp_speaker_from_channel(self, context, qq_msg.content)
             self.produce(context)
 
@@ -645,12 +648,18 @@ class QQChannel(ChatChannel):
             # Active send (e.g. scheduled tasks), no original message to reply to.
             # Image, file and video replies have to be uploaded; the text API
             # would deliver the path itself.
-            if reply.type in (ReplyType.IMAGE_URL, ReplyType.IMAGE, ReplyType.FILE,
-                              ReplyType.VIDEO, ReplyType.VIDEO_URL):
+            if reply.type in (
+                ReplyType.IMAGE_URL,
+                ReplyType.IMAGE,
+                ReplyType.FILE,
+                ReplyType.VIDEO,
+                ReplyType.VIDEO_URL,
+            ):
                 self._active_send_media(reply, receiver, is_group)
             else:
-                self._active_send_text(reply.content if reply.type == ReplyType.TEXT else str(reply.content),
-                                       receiver, is_group)
+                self._active_send_text(
+                    reply.content if reply.type == ReplyType.TEXT else str(reply.content), receiver, is_group
+                )
             return
 
         event_type = getattr(msg, "event_type", "")
@@ -667,8 +676,7 @@ class QQChannel(ChatChannel):
             # The bridge stamps the original filename on the reply; a cloud URL's
             # last path segment is a random hash, so pass it through to keep the
             # document's real name (extension included).
-            self._send_file(reply.content, msg, event_type, msg_id,
-                            file_name=getattr(reply, "file_name", ""))
+            self._send_file(reply.content, msg, event_type, msg_id, file_name=getattr(reply, "file_name", ""))
         elif reply.type in (ReplyType.VIDEO, ReplyType.VIDEO_URL):
             self._send_media(reply.content, msg, event_type, msg_id, QQ_FILE_TYPE_VIDEO)
         else:
@@ -726,8 +734,7 @@ class QQChannel(ChatChannel):
             if resp.status_code in (200, 201, 202, 204):
                 logger.info(f"[QQ] Message sent successfully: event_type={event_type}")
                 return True
-            logger.error(f"[QQ] Failed to send message: status={resp.status_code}, "
-                         f"body={resp.text}")
+            logger.error(f"[QQ] Failed to send message: status={resp.status_code}, body={resp.text}")
             return False
         except Exception as e:
             logger.error(f"[QQ] Send message error: {e}")
@@ -757,9 +764,7 @@ class QQChannel(ChatChannel):
         }
         event_label = "GROUP_ACTIVE" if is_group else "C2C_ACTIVE"
         if not self._post_message(url, body, event_label):
-            raise RuntimeError(
-                f"[QQ] Active {event_label} push refused for receiver={receiver}"
-            )
+            raise RuntimeError(f"[QQ] Active {event_label} push refused for receiver={receiver}")
 
     def _active_send_media(self, reply: Reply, receiver: str, is_group: bool):
         """Upload and send an image, file or video with no message to reply to.
@@ -797,8 +802,7 @@ class QQChannel(ChatChannel):
         file_name = getattr(reply, "file_name", "") or ""
 
         if raw.startswith(("http://", "https://")):
-            file_info = self._upload_rich_media(
-                raw, file_type, None, "", file_name=file_name, upload_base=upload_base)
+            file_info = self._upload_rich_media(raw, file_type, None, "", file_name=file_name, upload_base=upload_base)
         elif os.path.exists(raw):
             try:
                 size = os.path.getsize(raw)
@@ -806,11 +810,8 @@ class QQChannel(ChatChannel):
                 raise RuntimeError(f"[QQ] Active {label} unreadable: {e}") from e
             if size > QQ_HARD_LIMIT_BYTES:
                 limit_mb = QQ_HARD_LIMIT_BYTES // (1024 * 1024)
-                raise RuntimeError(
-                    f"[QQ] Active {label} of {size / 1048576:.1f}MB exceeds the {limit_mb}MB limit"
-                )
-            file_info = self._upload_local_file(
-                raw, file_type, None, "", file_name=file_name, upload_base=upload_base)
+                raise RuntimeError(f"[QQ] Active {label} of {size / 1048576:.1f}MB exceeds the {limit_mb}MB limit")
+            file_info = self._upload_local_file(raw, file_type, None, "", file_name=file_name, upload_base=upload_base)
         else:
             raise RuntimeError(f"[QQ] Active {label} not found: {raw}")
 
@@ -820,9 +821,7 @@ class QQChannel(ChatChannel):
         body = {"msg_type": 7, "media": {"file_info": file_info}}
         event_label = "GROUP_ACTIVE" if is_group else "C2C_ACTIVE"
         if not self._post_message(f"{upload_base}/messages", body, event_label):
-            raise RuntimeError(
-                f"[QQ] Active {event_label} media push refused for receiver={receiver}"
-            )
+            raise RuntimeError(f"[QQ] Active {event_label} media push refused for receiver={receiver}")
 
     # ------------------------------------------------------------------
     # Send text
@@ -862,14 +861,16 @@ class QQChannel(ChatChannel):
         extension. Returns '' when the URL ends in an opaque token (no '.')."""
         try:
             from urllib.parse import urlparse, unquote
+
             path = urlparse(file_url).path
             name = unquote(os.path.basename(path))
             return name if "." in name else ""
         except Exception:
             return ""
 
-    def _upload_rich_media(self, file_url: str, file_type: int, msg: QQMessage,
-                           event_type: str, file_name: str = "", upload_base: str = "") -> str:
+    def _upload_rich_media(
+        self, file_url: str, file_type: int, msg: QQMessage, event_type: str, file_name: str = "", upload_base: str = ""
+    ) -> str:
         """
         Upload media via QQ rich media API and return file_info.
         For group: POST /v2/groups/{group_openid}/files
@@ -900,25 +901,32 @@ class QQChannel(ChatChannel):
 
         try:
             resp = requests.post(
-                upload_url, json=upload_body,
-                headers=self._get_auth_headers(), timeout=30,
+                upload_url,
+                json=upload_body,
+                headers=self._get_auth_headers(),
+                timeout=30,
             )
             if resp.status_code in (200, 201):
                 data = resp.json()
                 file_info = data.get("file_info", "")
-                logger.info(f"[QQ] Rich media uploaded: file_type={file_type}, "
-                            f"file_uuid={data.get('file_uuid', '')}")
+                logger.info(f"[QQ] Rich media uploaded: file_type={file_type}, file_uuid={data.get('file_uuid', '')}")
                 return file_info
             else:
-                logger.error(f"[QQ] Rich media upload failed: status={resp.status_code}, "
-                             f"body={resp.text}")
+                logger.error(f"[QQ] Rich media upload failed: status={resp.status_code}, body={resp.text}")
                 return ""
         except Exception as e:
             logger.error(f"[QQ] Rich media upload error: {e}")
             return ""
 
-    def _upload_rich_media_base64(self, file_path: str, file_type: int, msg: QQMessage,
-                                  event_type: str, file_name: str = "", upload_base: str = "") -> str:
+    def _upload_rich_media_base64(
+        self,
+        file_path: str,
+        file_type: int,
+        msg: QQMessage,
+        event_type: str,
+        file_name: str = "",
+        upload_base: str = "",
+    ) -> str:
         """Upload local file via base64 file_data field."""
         if not upload_base:
             upload_base = self._resolve_upload_base(msg, event_type)
@@ -949,18 +957,20 @@ class QQChannel(ChatChannel):
 
         try:
             resp = requests.post(
-                upload_url, json=upload_body,
-                headers=self._get_auth_headers(), timeout=30,
+                upload_url,
+                json=upload_body,
+                headers=self._get_auth_headers(),
+                timeout=30,
             )
             if resp.status_code in (200, 201):
                 data = resp.json()
                 file_info = data.get("file_info", "")
-                logger.info(f"[QQ] Rich media uploaded (base64): file_type={file_type}, "
-                            f"file_uuid={data.get('file_uuid', '')}")
+                logger.info(
+                    f"[QQ] Rich media uploaded (base64): file_type={file_type}, file_uuid={data.get('file_uuid', '')}"
+                )
                 return file_info
             else:
-                logger.error(f"[QQ] Rich media upload (base64) failed: status={resp.status_code}, "
-                             f"body={resp.text}")
+                logger.error(f"[QQ] Rich media upload (base64) failed: status={resp.status_code}, body={resp.text}")
                 return ""
         except Exception as e:
             logger.error(f"[QQ] Rich media upload (base64) error: {e}")
@@ -974,8 +984,7 @@ class QQChannel(ChatChannel):
             group_openid = msg._rawmsg.get("group_openid", "")
             return f"{QQ_API_BASE}/v2/groups/{group_openid}" if group_openid else ""
         if event_type == "C2C_MESSAGE_CREATE":
-            user_openid = (msg._rawmsg.get("author", {}).get("user_openid", "")
-                           or msg.from_user_id)
+            user_openid = msg._rawmsg.get("author", {}).get("user_openid", "") or msg.from_user_id
             return f"{QQ_API_BASE}/v2/users/{user_openid}" if user_openid else ""
         return ""
 
@@ -1002,8 +1011,15 @@ class QQChannel(ChatChannel):
                     remaining_10m -= len(head)
         return md5.hexdigest(), sha1.hexdigest(), md5_10m.hexdigest()
 
-    def _upload_rich_media_chunked(self, file_path: str, file_type: int, msg: QQMessage,
-                                   event_type: str, file_name: str = "", upload_base: str = "") -> str:
+    def _upload_rich_media_chunked(
+        self,
+        file_path: str,
+        file_type: int,
+        msg: QQMessage,
+        event_type: str,
+        file_name: str = "",
+        upload_base: str = "",
+    ) -> str:
         """Upload a local file via QQ's four-step chunked upload and return file_info."""
         if not upload_base:
             upload_base = self._resolve_upload_base(msg, event_type)
@@ -1023,7 +1039,8 @@ class QQChannel(ChatChannel):
         try:
             resp = requests.post(
                 f"{upload_base}/upload_prepare",
-                headers=self._get_auth_headers(), timeout=30,
+                headers=self._get_auth_headers(),
+                timeout=30,
                 json={
                     "file_type": file_type,
                     "file_size": str(file_size),
@@ -1055,9 +1072,11 @@ class QQChannel(ChatChannel):
 
         # The file is read sequentially, so parts must be applied in index order.
         parts = sorted(parts, key=lambda p: p.get("index", 0))
-        logger.info(f"[QQ] Chunked upload prepared: upload_id={upload_id}, "
-                    f"parts={len(parts)}, block_size={prepared.get('block_size', '')}, "
-                    f"size={file_size} bytes, file_type={file_type}")
+        logger.info(
+            f"[QQ] Chunked upload prepared: upload_id={upload_id}, "
+            f"parts={len(parts)}, block_size={prepared.get('block_size', '')}, "
+            f"size={file_size} bytes, file_type={file_type}"
+        )
 
         # 2 & 3. PUT each part to its presigned URL (no auth header: the URL is
         # signed), then confirm it with upload_part_finish.
@@ -1076,24 +1095,24 @@ class QQChannel(ChatChannel):
                     for attempt in range(1, QQ_UPLOAD_CHUNK_RETRIES + 1):
                         try:
                             put = requests.put(
-                                part["presigned_url"], data=chunk,
+                                part["presigned_url"],
+                                data=chunk,
                                 timeout=QQ_UPLOAD_PART_TIMEOUT,
                             )
                             if 200 <= put.status_code < 300:
                                 ok = True
                                 break
-                            logger.warning(f"[QQ] Part {index} PUT attempt {attempt} failed: "
-                                           f"status={put.status_code}")
+                            logger.warning(f"[QQ] Part {index} PUT attempt {attempt} failed: status={put.status_code}")
                         except Exception as e:
                             logger.warning(f"[QQ] Part {index} PUT attempt {attempt} error: {e}")
                     if not ok:
-                        logger.error(f"[QQ] Part {index} upload failed after "
-                                     f"{QQ_UPLOAD_CHUNK_RETRIES} attempts")
+                        logger.error(f"[QQ] Part {index} upload failed after {QQ_UPLOAD_CHUNK_RETRIES} attempts")
                         return ""
 
                     finish = requests.post(
                         f"{upload_base}/upload_part_finish",
-                        headers=self._get_auth_headers(), timeout=30,
+                        headers=self._get_auth_headers(),
+                        timeout=30,
                         json={
                             "upload_id": upload_id,
                             "part_index": index,
@@ -1102,11 +1121,12 @@ class QQChannel(ChatChannel):
                         },
                     )
                     if finish.status_code not in (200, 201, 202, 204):
-                        logger.error(f"[QQ] upload_part_finish failed for part {index}: "
-                                     f"status={finish.status_code}, body={finish.text}")
+                        logger.error(
+                            f"[QQ] upload_part_finish failed for part {index}: "
+                            f"status={finish.status_code}, body={finish.text}"
+                        )
                         return ""
-                    logger.info(f"[QQ] Chunked part {seq}/{len(parts)} uploaded "
-                                f"({len(chunk)} bytes)")
+                    logger.info(f"[QQ] Chunked part {seq}/{len(parts)} uploaded ({len(chunk)} bytes)")
         except Exception as e:
             logger.error(f"[QQ] Failed while uploading parts: {e}")
             return ""
@@ -1115,7 +1135,8 @@ class QQChannel(ChatChannel):
         try:
             resp = requests.post(
                 f"{upload_base}/files",
-                headers=self._get_auth_headers(), timeout=60,
+                headers=self._get_auth_headers(),
+                timeout=60,
                 json={
                     "file_type": file_type,
                     "srv_send_msg": False,
@@ -1133,15 +1154,16 @@ class QQChannel(ChatChannel):
             except (ValueError, AttributeError):
                 logger.error(f"[QQ] Chunked merge returned an unexpected body: {resp.text}")
                 return ""
-            logger.info(f"[QQ] Rich media uploaded (chunked): upload_id={upload_id}, "
-                        f"file_type={file_type}, size={file_size} bytes, "
-                        f"file_uuid={data.get('file_uuid', '')}")
+            logger.info(
+                f"[QQ] Rich media uploaded (chunked): upload_id={upload_id}, "
+                f"file_type={file_type}, size={file_size} bytes, "
+                f"file_uuid={data.get('file_uuid', '')}"
+            )
             return file_info
         logger.error(f"[QQ] Chunked merge failed: status={resp.status_code}, body={resp.text}")
         return ""
 
-    def _reject_oversized_local_file(self, file_path: str, msg: QQMessage,
-                                     event_type: str, msg_id: str) -> bool:
+    def _reject_oversized_local_file(self, file_path: str, msg: QQMessage, event_type: str, msg_id: str) -> bool:
         """Refuse a local file over QQ's 200MB hard limit and tell the user.
 
         Returns True when the file was rejected (a notice has been sent), so the
@@ -1153,14 +1175,21 @@ class QQChannel(ChatChannel):
         if size <= QQ_HARD_LIMIT_BYTES:
             return False
         limit_mb = QQ_HARD_LIMIT_BYTES // (1024 * 1024)
-        logger.warning(f"[QQ] File {size / 1048576:.1f}MB exceeds the {limit_mb}MB hard "
-                       f"limit, not uploading")
-        self._send_text(f"[File too large] {size / 1048576:.1f}MB exceeds QQ's {limit_mb}MB limit",
-                        msg, event_type, msg_id)
+        logger.warning(f"[QQ] File {size / 1048576:.1f}MB exceeds the {limit_mb}MB hard limit, not uploading")
+        self._send_text(
+            f"[File too large] {size / 1048576:.1f}MB exceeds QQ's {limit_mb}MB limit", msg, event_type, msg_id
+        )
         return True
 
-    def _upload_local_file(self, file_path: str, file_type: int, msg: QQMessage,
-                           event_type: str, file_name: str = "", upload_base: str = "") -> str:
+    def _upload_local_file(
+        self,
+        file_path: str,
+        file_type: int,
+        msg: QQMessage,
+        event_type: str,
+        file_name: str = "",
+        upload_base: str = "",
+    ) -> str:
         """Upload a local file: base64 up to the gateway cap, chunked beyond it."""
         try:
             size = os.path.getsize(file_path)
@@ -1169,13 +1198,13 @@ class QQChannel(ChatChannel):
             return ""
 
         if size <= QQ_BINARY_UPLOAD_LIMIT:
-            return self._upload_rich_media_base64(
-                file_path, file_type, msg, event_type, file_name, upload_base)
+            return self._upload_rich_media_base64(file_path, file_type, msg, event_type, file_name, upload_base)
 
-        logger.info(f"[QQ] File {size / 1048576:.1f}MB > "
-                    f"{QQ_BINARY_UPLOAD_LIMIT // 1048576}MB gateway limit, using chunked upload")
-        return self._upload_rich_media_chunked(
-            file_path, file_type, msg, event_type, file_name, upload_base)
+        logger.info(
+            f"[QQ] File {size / 1048576:.1f}MB > "
+            f"{QQ_BINARY_UPLOAD_LIMIT // 1048576}MB gateway limit, using chunked upload"
+        )
+        return self._upload_rich_media_chunked(file_path, file_type, msg, event_type, file_name, upload_base)
 
     def _send_media_msg(self, file_info: str, msg: QQMessage, event_type: str, msg_id: str):
         """Send a message with msg_type=7 (rich media) using file_info."""
@@ -1196,13 +1225,11 @@ class QQChannel(ChatChannel):
             img_path_or_url = img_path_or_url[7:]
 
         if img_path_or_url.startswith(("http://", "https://")):
-            file_info = self._upload_rich_media(
-                img_path_or_url, QQ_FILE_TYPE_IMAGE, msg, event_type)
+            file_info = self._upload_rich_media(img_path_or_url, QQ_FILE_TYPE_IMAGE, msg, event_type)
         elif os.path.exists(img_path_or_url):
             if self._reject_oversized_local_file(img_path_or_url, msg, event_type, msg_id):
                 return
-            file_info = self._upload_local_file(
-                img_path_or_url, QQ_FILE_TYPE_IMAGE, msg, event_type)
+            file_info = self._upload_local_file(img_path_or_url, QQ_FILE_TYPE_IMAGE, msg, event_type)
         else:
             logger.error(f"[QQ] Image not found: {img_path_or_url}")
             self._send_text("[Image send failed]", msg, event_type, msg_id)
@@ -1213,8 +1240,7 @@ class QQChannel(ChatChannel):
         else:
             self._send_text("[Image upload failed]", msg, event_type, msg_id)
 
-    def _send_file(self, file_path_or_url: str, msg: QQMessage, event_type: str, msg_id: str,
-                   file_name: str = ""):
+    def _send_file(self, file_path_or_url: str, msg: QQMessage, event_type: str, msg_id: str, file_name: str = ""):
         """Send file reply."""
         if event_type not in ("GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE"):
             self._send_text(str(file_path_or_url), msg, event_type, msg_id)
@@ -1225,12 +1251,14 @@ class QQChannel(ChatChannel):
 
         if file_path_or_url.startswith(("http://", "https://")):
             file_info = self._upload_rich_media(
-                file_path_or_url, QQ_FILE_TYPE_FILE, msg, event_type, file_name=file_name)
+                file_path_or_url, QQ_FILE_TYPE_FILE, msg, event_type, file_name=file_name
+            )
         elif os.path.exists(file_path_or_url):
             if self._reject_oversized_local_file(file_path_or_url, msg, event_type, msg_id):
                 return
             file_info = self._upload_local_file(
-                file_path_or_url, QQ_FILE_TYPE_FILE, msg, event_type, file_name=file_name)
+                file_path_or_url, QQ_FILE_TYPE_FILE, msg, event_type, file_name=file_name
+            )
         else:
             logger.error(f"[QQ] File not found: {file_path_or_url}")
             self._send_text("[File send failed]", msg, event_type, msg_id)
@@ -1241,8 +1269,7 @@ class QQChannel(ChatChannel):
         else:
             self._send_text("[File upload failed]", msg, event_type, msg_id)
 
-    def _send_media(self, path_or_url: str, msg: QQMessage, event_type: str,
-                    msg_id: str, file_type: int):
+    def _send_media(self, path_or_url: str, msg: QQMessage, event_type: str, msg_id: str, file_type: int):
         """Generic media send for video/voice etc."""
         if event_type not in ("GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE"):
             self._send_text(str(path_or_url), msg, event_type, msg_id)

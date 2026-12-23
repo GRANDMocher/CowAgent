@@ -6,6 +6,7 @@ from typing import Optional
 
 import requests
 from models.bot import Bot, read_error_body
+from models.openai_compatible_bot import convert_tools_to_openai_format
 from models.session_manager import SessionManager
 from agent.protocol.message_utils import (
     split_tool_result_content,
@@ -153,32 +154,32 @@ class MoonshotBot(Bot):
             body["messages"] = session.messages
             model_name = str(body.get("model", ""))
             # K2.x / K3 / Coding Plan enforce fixed temperature/top_p; strip them.
-            if (model_name.startswith("kimi-k2") or model_name == "kimi-for-coding"
-                    or self._is_kimi_k3_model(model_name)):
+            if (
+                model_name.startswith("kimi-k2")
+                or model_name == "kimi-for-coding"
+                or self._is_kimi_k3_model(model_name)
+            ):
                 body.pop("temperature", None)
                 body.pop("top_p", None)
-            res = requests.post(
-                f"{self.base_url}/chat/completions",
-                headers=headers,
-                json=body,
-                timeout=120
-            )
+            res = requests.post(f"{self.base_url}/chat/completions", headers=headers, json=body, timeout=120)
             if res.status_code == 200:
                 response = res.json()
                 return {
                     "total_tokens": response["usage"]["total_tokens"],
                     "completion_tokens": response["usage"]["completion_tokens"],
-                    "content": response["choices"][0]["message"]["content"]
+                    "content": response["choices"][0]["message"]["content"],
                 }
             else:
                 error = read_error_body(res)
-                logger.error(f"[MOONSHOT] chat failed, status_code={res.status_code}, "
-                             f"msg={error.get('message')}, type={error.get('type')}")
+                logger.error(
+                    f"[MOONSHOT] chat failed, status_code={res.status_code}, "
+                    f"msg={error.get('message')}, type={error.get('type')}"
+                )
 
                 result = {"completion_tokens": 0, "content": "提问太快啦，请休息一下再问我吧"}
                 need_retry = False
                 if res.status_code >= 500:
-                    logger.warn(f"[MOONSHOT] do retry, times={retry_count}")
+                    logger.warning(f"[MOONSHOT] do retry, times={retry_count}")
                     need_retry = retry_count < 2
                 elif res.status_code == 401:
                     result["content"] = "授权失败，请检查API Key是否正确"
@@ -202,26 +203,25 @@ class MoonshotBot(Bot):
             else:
                 return result
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image using Moonshot (Kimi) OpenAI-compatible API."""
         try:
             vision_model = model or self.args.get("model", "kimi-k2.6")
             payload = {
                 "model": vision_model,
                 "max_tokens": max_tokens,
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": question},
-                        {"type": "image_url", "image_url": {"url": image_url}},
-                    ],
-                }],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ],
+                    }
+                ],
             }
             headers = self._build_headers()
-            resp = requests.post(f"{self.base_url}/chat/completions",
-                                 headers=headers, json=payload, timeout=180)
+            resp = requests.post(f"{self.base_url}/chat/completions", headers=headers, json=payload, timeout=180)
             if resp.status_code != 200:
                 return {"error": True, "message": f"HTTP {resp.status_code}: {resp.text[:300]}"}
             data = resp.json()
@@ -316,8 +316,10 @@ class MoonshotBot(Bot):
                 thinking = kwargs.get("thinking", {"type": "enabled"})
                 request_body["thinking"] = thinking
 
-            logger.debug(f"[MOONSHOT] API call: model={model}, "
-                         f"tools={len(converted_tools) if converted_tools else 0}, stream={stream}")
+            logger.debug(
+                f"[MOONSHOT] API call: model={model}, "
+                f"tools={len(converted_tools) if converted_tools else 0}, stream={stream}"
+            )
 
             if stream:
                 return self._handle_stream_response(request_body)
@@ -328,10 +330,12 @@ class MoonshotBot(Bot):
             error_msg = str(e)
             logger.error(f"[MOONSHOT] call_with_tools error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
 
             def error_generator():
                 yield {"error": True, "message": error_msg, "status_code": 500}
+
             return error_generator()
 
     # -------------------- streaming --------------------
@@ -364,8 +368,7 @@ class MoonshotBot(Bot):
                 if line.startswith(":"):
                     if time.monotonic() - last_data_at > STREAM_KEEPALIVE_MAX_SECONDS:
                         logger.error(
-                            f"[MOONSHOT] Stream timeout: only keep-alive received for "
-                            f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
+                            f"[MOONSHOT] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s"
                         )
                         yield {
                             "error": True,
@@ -397,7 +400,9 @@ class MoonshotBot(Bot):
                 # Check for error in chunk
                 if chunk.get("error"):
                     error_data = chunk["error"]
-                    error_msg = error_data.get("message", "Unknown error") if isinstance(error_data, dict) else str(error_data)
+                    error_msg = (
+                        error_data.get("message", "Unknown error") if isinstance(error_data, dict) else str(error_data)
+                    )
                     logger.error(f"[MOONSHOT] stream error: {error_msg}")
                     yield {"error": True, "message": error_msg, "status_code": 500}
                     return
@@ -422,28 +427,19 @@ class MoonshotBot(Bot):
 
                 if delta.get("reasoning_content"):
                     yield {
-                        "choices": [{
-                            "index": 0,
-                            "delta": {
-                                "role": "assistant",
-                                "reasoning_content": delta["reasoning_content"]
-                            },
-                            "finish_reason": None
-                        }]
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {"role": "assistant", "reasoning_content": delta["reasoning_content"]},
+                                "finish_reason": None,
+                            }
+                        ]
                     }
                     continue
 
                 # Handle text content
                 if "content" in delta and delta["content"]:
-                    yield {
-                        "choices": [{
-                            "index": 0,
-                            "delta": {
-                                "role": "assistant",
-                                "content": delta["content"]
-                            }
-                        }]
-                    }
+                    yield {"choices": [{"index": 0, "delta": {"role": "assistant", "content": delta["content"]}}]}
 
                 # Handle tool_calls (streamed incrementally)
                 if "tool_calls" in delta:
@@ -454,7 +450,7 @@ class MoonshotBot(Bot):
                                 "id": tool_call_chunk.get("id", ""),
                                 "type": "tool_use",
                                 "name": tool_call_chunk.get("function", {}).get("name", ""),
-                                "input": ""
+                                "input": "",
                             }
 
                         # Accumulate arguments
@@ -462,23 +458,10 @@ class MoonshotBot(Bot):
                             current_tool_calls[index]["input"] += tool_call_chunk["function"]["arguments"]
 
                         # Yield OpenAI-format tool call delta
-                        yield {
-                            "choices": [{
-                                "index": 0,
-                                "delta": {
-                                    "tool_calls": [tool_call_chunk]
-                                }
-                            }]
-                        }
+                        yield {"choices": [{"index": 0, "delta": {"tool_calls": [tool_call_chunk]}}]}
 
             # Final chunk with finish_reason (+ usage when the provider reported it)
-            final_chunk = {
-                "choices": [{
-                    "index": 0,
-                    "delta": {},
-                    "finish_reason": finish_reason
-                }]
-            }
+            final_chunk = {"choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}]}
             if stream_usage is not None:
                 final_chunk["usage"] = stream_usage
             yield final_chunk
@@ -489,6 +472,7 @@ class MoonshotBot(Bot):
         except Exception as e:
             logger.error(f"[MOONSHOT] stream response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
         finally:
@@ -521,27 +505,23 @@ class MoonshotBot(Bot):
             # Kimi K3 requires reasoning_content to be preserved in multi-turn
             # conversations when thinking was active for that assistant turn.
             if message.get("reasoning_content"):
-                response_data["content"].append({
-                    "type": "thinking",
-                    "thinking": message["reasoning_content"]
-                })
+                response_data["content"].append({"type": "thinking", "thinking": message["reasoning_content"]})
 
             # Add text content
             if message.get("content"):
-                response_data["content"].append({
-                    "type": "text",
-                    "text": message["content"]
-                })
+                response_data["content"].append({"type": "text", "text": message["content"]})
 
             # Add tool calls
             if message.get("tool_calls"):
                 for tool_call in message["tool_calls"]:
-                    response_data["content"].append({
-                        "type": "tool_use",
-                        "id": tool_call["id"],
-                        "name": tool_call["function"]["name"],
-                        "input": json.loads(tool_call["function"]["arguments"])
-                    })
+                    response_data["content"].append(
+                        {
+                            "type": "tool_use",
+                            "id": tool_call["id"],
+                            "name": tool_call["function"]["name"],
+                            "input": json.loads(tool_call["function"]["arguments"]),
+                        }
+                    )
 
             # Map finish_reason
             if finish_reason == "tool_calls":
@@ -559,6 +539,7 @@ class MoonshotBot(Bot):
         except Exception as e:
             logger.error(f"[MOONSHOT] sync response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
 
@@ -590,9 +571,7 @@ class MoonshotBot(Bot):
                 continue
 
             if role == "user":
-                has_tool_result = any(
-                    isinstance(b, dict) and b.get("type") == "tool_result" for b in content
-                )
+                has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                 if has_tool_result:
                     text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
                     for block in tool_result_blocks:
@@ -600,17 +579,21 @@ class MoonshotBot(Bot):
                         result_content = block.get("content", "")
                         if not isinstance(result_content, str):
                             result_content = json.dumps(result_content, ensure_ascii=False)
-                        converted.append({
-                            "role": "tool",
-                            "tool_call_id": tool_call_id,
-                            "content": result_content,
-                        })
+                        converted.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tool_call_id,
+                                "content": result_content,
+                            }
+                        )
 
                     if text_parts or image_blocks:
-                        converted.append({
-                            "role": "user",
-                            "content": tool_user_message_content(text_parts, image_blocks),
-                        })
+                        converted.append(
+                            {
+                                "role": "user",
+                                "content": tool_user_message_content(text_parts, image_blocks),
+                            }
+                        )
                 else:
                     # Keep as-is for multimodal content (e.g. image_url blocks)
                     converted.append(msg)
@@ -627,14 +610,16 @@ class MoonshotBot(Bot):
                     if block.get("type") == "text":
                         text_parts.append(block.get("text", ""))
                     elif block.get("type") == "tool_use":
-                        tool_calls.append({
-                            "id": block.get("id"),
-                            "type": "function",
-                            "function": {
-                                "name": block.get("name"),
-                                "arguments": json.dumps(block.get("input", {}))
+                        tool_calls.append(
+                            {
+                                "id": block.get("id"),
+                                "type": "function",
+                                "function": {
+                                    "name": block.get("name"),
+                                    "arguments": json.dumps(block.get("input", {})),
+                                },
                             }
-                        })
+                        )
                     elif block.get("type") == "thinking":
                         reasoning_parts.append(block.get("thinking", ""))
 
@@ -661,28 +646,4 @@ class MoonshotBot(Bot):
         return converted
 
     def _convert_tools_to_openai_format(self, tools):
-        """
-        Convert tools from Claude format to OpenAI format.
-
-        Claude: {name, description, input_schema}
-        OpenAI: {type: "function", function: {name, description, parameters}}
-        """
-        if not tools:
-            return None
-
-        converted = []
-        for tool in tools:
-            # Already in OpenAI format
-            if "type" in tool and tool["type"] == "function":
-                converted.append(tool)
-            else:
-                converted.append({
-                    "type": "function",
-                    "function": {
-                        "name": tool.get("name"),
-                        "description": tool.get("description"),
-                        "parameters": tool.get("input_schema", {})
-                    }
-                })
-
-        return converted
+        return convert_tools_to_openai_format(tools)

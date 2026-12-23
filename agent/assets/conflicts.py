@@ -33,15 +33,15 @@ def record(conflict) -> None:
         summary = i18n.t(
             f"「{kept}」和「{other}」各有一份 `{path}`，内容不同，没有合并，这里保留的是「{kept}」的。"
             f"也可以换成「{other}」的。",
-            f"\"{kept}\" and \"{other}\" each had their own `{path}`. They were not put together; "
-            f"this one stays as \"{kept}\" has it. You can switch to \"{other}\"'s here.",
+            f'"{kept}" and "{other}" each had their own `{path}`. They were not put together; '
+            f'this one stays as "{kept}" has it. You can switch to "{other}"\'s here.',
         )
     else:
         summary = i18n.t(
             f"两台设备改了 `{path}` 的同一处，这一处保留了较晚的修改（来自「{kept}」），其余改动都已合并。"
             f"也可以在这里换成「{other}」的改法。",
             f"Two devices changed the same part of `{path}`. That part keeps the later edit, "
-            f"from \"{kept}\"; every other change was merged. You can switch to \"{other}\"'s edit here.",
+            f'from "{kept}"; every other change was merged. You can switch to "{other}"\'s edit here.',
         )
     store.create_approval(
         task_id=0,
@@ -50,7 +50,7 @@ def record(conflict) -> None:
         session_id=_session(path),
         options=[
             i18n.t("保留当前的改法", "Keep the current edit"),
-            i18n.t(f"改用「{other}」的改法", f"Use \"{other}\"'s edit"),
+            i18n.t(f"改用「{other}」的改法", f'Use "{other}"\'s edit'),
         ],
         kind=KIND,
         payload={
@@ -71,16 +71,15 @@ def _record_both(store, conflict) -> None:
         task_id=0,
         label=i18n.t(f"同步冲突：{path}", f"Sync conflict: {path}"),
         summary=i18n.t(
-            f"「{first}」和「{second}」各有一份 `{path}`，已合在一起，两边的内容都在。"
-            f"也可以只留其中一份。",
-            f"\"{first}\" and \"{second}\" each had their own `{path}`. They were put together, "
+            f"「{first}」和「{second}」各有一份 `{path}`，已合在一起，两边的内容都在。也可以只留其中一份。",
+            f'"{first}" and "{second}" each had their own `{path}`. They were put together, '
             f"keeping all of both. You can keep just one of them instead.",
         ),
         session_id=_session(path),
         options=[
             i18n.t("保留合在一起的内容", "Keep both together"),
-            i18n.t(f"只用「{first}」的", f"Use only \"{first}\"'s"),
-            i18n.t(f"只用「{second}」的", f"Use only \"{second}\"'s"),
+            i18n.t(f"只用「{first}」的", f'Use only "{first}"\'s'),
+            i18n.t(f"只用「{second}」的", f'Use only "{second}"\'s'),
         ],
         kind=KIND,
         payload={
@@ -125,8 +124,11 @@ def carry_out(approval: dict, approve: bool) -> None:
     if versions:
         picked = versions[index] if index < len(versions) else {}
     else:
-        picked = {"device": payload.get("other_device"), "mode": payload.get("other_mode"),
-                  "sha": payload.get("other_sha")}
+        picked = {
+            "device": payload.get("other_device"),
+            "mode": payload.get("other_mode"),
+            "sha": payload.get("other_sha"),
+        }
     sha = picked.get("sha") or ""
     if not path or not sha:
         return

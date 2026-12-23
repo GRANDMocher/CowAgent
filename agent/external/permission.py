@@ -24,8 +24,17 @@ from agent.permission import FULL_ACCESS, check_tool_call, check_write_path, nor
 
 _READ_KINDS = frozenset({"read", "search", "think", "fetch"})
 _WRITE_KINDS = frozenset({"edit", "delete", "move"})
-_PATH_KEYS = ("file_path", "path", "notebook_path", "new_path", "old_path",
-              "destination", "target", "source", "abs_path")
+_PATH_KEYS = (
+    "file_path",
+    "path",
+    "notebook_path",
+    "new_path",
+    "old_path",
+    "destination",
+    "target",
+    "source",
+    "abs_path",
+)
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "fish"})
 
 
@@ -117,7 +126,11 @@ def decide(
         for path in paths:
             full = path if os.path.isabs(path) else os.path.join(cwd or os.getcwd(), path)
             decision = check_write_path(
-                mode, full, cwd=cwd, write_roots=roots, protected_paths=protected,
+                mode,
+                full,
+                cwd=cwd,
+                write_roots=roots,
+                protected_paths=protected,
                 memory_workspace=memory_workspace or None,
             )
             if not decision.allowed:
@@ -131,8 +144,12 @@ def decide(
         raw = tool_call.get("rawInput") if isinstance(tool_call.get("rawInput"), dict) else {}
         run_cwd = str(raw.get("cwd") or cwd or "")
         decision = check_tool_call(
-            mode, "bash", {"command": command},
-            cwd=run_cwd or None, write_roots=roots, protected_paths=protected,
+            mode,
+            "bash",
+            {"command": command},
+            cwd=run_cwd or None,
+            write_roots=roots,
+            protected_paths=protected,
             shell="pwsh" if sys.platform == "win32" else None,
             memory_workspace=memory_workspace or None,
         )

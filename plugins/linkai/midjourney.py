@@ -50,8 +50,9 @@ task_name_mapping = {
 
 
 class MJTask:
-    def __init__(self, id, user_id: str, task_type: TaskType, raw_prompt=None, expires: int = 60 * 6,
-                 status=Status.PENDING):
+    def __init__(
+        self, id, user_id: str, task_type: TaskType, raw_prompt=None, expires: int = 60 * 6, status=Status.PENDING
+    ):
         self.id = id
         self.user_id = user_id
         self.task_type = task_type
@@ -87,7 +88,7 @@ class MJBot:
         if not self.config:
             return None
         trigger_prefix = conf().get("plugin_trigger_prefix", "$")
-        context = e_context['context']
+        context = e_context["context"]
         if context.type == ContextType.TEXT:
             cmd_list = context.content.split(maxsplit=1)
             if not cmd_list:
@@ -100,7 +101,11 @@ class MJBot:
                 return TaskType.VARIATION
             elif cmd_list[0].lower() == f"{trigger_prefix}mjr":
                 return TaskType.RESET
-        elif context.type == ContextType.IMAGE_CREATE and self.config.get("use_image_create_prefix") and self._is_mj_open(context):
+        elif (
+            context.type == ContextType.IMAGE_CREATE
+            and self.config.get("use_image_create_prefix")
+            and self._is_mj_open(context)
+        ):
             return TaskType.GENERATE
 
     def process_mj_task(self, mj_type: TaskType, e_context: EventContext):
@@ -109,7 +114,7 @@ class MJBot:
         :param mj_type: mj任务类型
         :param e_context: 对话上下文
         """
-        context = e_context['context']
+        context = e_context["context"]
         session_id = context["session_id"]
         cmd = context.content.split(maxsplit=1)
         if len(cmd) == 1 and context.type == ContextType.TEXT:
@@ -132,12 +137,14 @@ class MJBot:
             return
 
         if not self._is_mj_open(context):
-            logger.warn("Midjourney绘画未开启，请查看 plugins/linkai/config.json 中的配置，或者在LinkAI平台 应用中添加/打开”MJ“插件")
+            logger.warning(
+                "Midjourney绘画未开启，请查看 plugins/linkai/config.json 中的配置，或者在LinkAI平台 应用中添加/打开”MJ“插件"
+            )
             self._set_reply_text("Midjourney绘画未开启", e_context, level=ReplyType.INFO)
             return
 
         if not self._check_rate_limit(session_id, e_context):
-            logger.warn("[MJ] midjourney task exceed rate limit")
+            logger.warning("[MJ] midjourney task exceed rate limit")
             return
 
         if mj_type == TaskType.GENERATE:
@@ -147,7 +154,7 @@ class MJBot:
                 # 图片生成
                 raw_prompt = cmd[1]
             reply = self.generate(raw_prompt, session_id, e_context)
-            e_context['reply'] = reply
+            e_context["reply"] = reply
             e_context.action = EventAction.BREAK_PASS
             return
 
@@ -172,7 +179,7 @@ class MJBot:
                 return
             # 执行图片放大/变换操作
             reply = self.do_operate(mj_type, session_id, img_id, e_context, index)
-            e_context['reply'] = reply
+            e_context["reply"] = reply
             e_context.action = EventAction.BREAK_PASS
             return
 
@@ -185,7 +192,7 @@ class MJBot:
             img_id = clist[0]
             # 图片重新生成
             reply = self.do_operate(mj_type, session_id, img_id, e_context)
-            e_context['reply'] = reply
+            e_context["reply"] = reply
             e_context.action = EventAction.BREAK_PASS
         else:
             self._set_reply_text("暂不支持该命令", e_context)
@@ -219,8 +226,9 @@ class MJBot:
             else:
                 content += f"prompt: {prompt}"
             reply = Reply(ReplyType.INFO, content)
-            task = MJTask(id=task_id, status=Status.PENDING, raw_prompt=prompt, user_id=user_id,
-                          task_type=TaskType.GENERATE)
+            task = MJTask(
+                id=task_id, status=Status.PENDING, raw_prompt=prompt, user_id=user_id, task_type=TaskType.GENERATE
+            )
             # put to memory dict
             self.tasks[task.id] = task
             # asyncio.run_coroutine_threadsafe(self.check_task(task, e_context), self.event_loop)
@@ -233,8 +241,9 @@ class MJBot:
             return Reply(ReplyType.ERROR, "图片生成失败，请检查提示词参数或内容")
         return Reply(ReplyType.ERROR, "图片生成失败，请稍后再试")
 
-    def do_operate(self, task_type: TaskType, user_id: str, img_id: str, e_context: EventContext,
-                   index: int = None) -> Reply:
+    def do_operate(
+        self, task_type: TaskType, user_id: str, img_id: str, e_context: EventContext, index: int = None
+    ) -> Reply:
         logger.info(f"[MJ] image operate, task_type={task_type}, img_id={img_id}, index={index}")
         body = {"type": task_type.name, "img_id": img_id}
         if index:
@@ -275,8 +284,10 @@ class MJBot:
                 res = requests.get(url, headers=self.headers, timeout=8)
                 if res.status_code == 200:
                     res_json = res.json()
-                    logger.debug(f"[MJ] task check res sync, task_id={task.id}, status={res.status_code}, "
-                                 f"data={res_json.get('data')}, thread={threading.current_thread().name}")
+                    logger.debug(
+                        f"[MJ] task check res sync, task_id={task.id}, status={res.status_code}, "
+                        f"data={res_json.get('data')}, thread={threading.current_thread().name}"
+                    )
                     if res_json.get("data") and res_json.get("data").get("status") == Status.FINISHED.name:
                         # process success res
                         if self.tasks.get(task.id):
@@ -286,12 +297,12 @@ class MJBot:
                     max_retry_times -= 1
                 else:
                     res_json = res.json()
-                    logger.warn(f"[MJ] image check error, status_code={res.status_code}, res={res_json}")
+                    logger.warning(f"[MJ] image check error, status_code={res.status_code}, res={res_json}")
                     max_retry_times -= 20
             except Exception as e:
                 max_retry_times -= 20
-                logger.warn(e)
-        logger.warn("[MJ] end from poll")
+                logger.warning(e)
+        logger.warning("[MJ] end from poll")
         if self.tasks.get(task.id):
             self.tasks[task.id].status = Status.EXPIRED
 
@@ -319,7 +330,11 @@ class MJBot:
         # send info
         trigger_prefix = conf().get("plugin_trigger_prefix", "$")
         text = ""
-        if task.task_type == TaskType.GENERATE or task.task_type == TaskType.VARIATION or task.task_type == TaskType.RESET:
+        if (
+            task.task_type == TaskType.GENERATE
+            or task.task_type == TaskType.VARIATION
+            or task.task_type == TaskType.RESET
+        ):
             text = "🎨绘画完成!\n"
             if task.raw_prompt:
                 text += f"prompt: {task.raw_prompt}\n"
@@ -393,8 +408,10 @@ class MJBot:
         if not verbose:
             return help_text
         help_text += f" - 生成: {trigger_prefix}mj 描述词1, 描述词2.. \n - 放大: {trigger_prefix}mju 图片ID 图片序号\n - 变换: mjv 图片ID 图片序号\n - 重置: mjr 图片ID"
-        help_text += f"\n\n例如：\n\"{trigger_prefix}mj a little cat, white --ar 9:16\"\n\"{trigger_prefix}mju 11055927171882 2\""
-        help_text += f"\n\"{trigger_prefix}mjv 11055927171882 2\"\n\"{trigger_prefix}mjr 11055927171882\""
+        help_text += (
+            f'\n\n例如：\n"{trigger_prefix}mj a little cat, white --ar 9:16"\n"{trigger_prefix}mju 11055927171882 2"'
+        )
+        help_text += f'\n"{trigger_prefix}mjv 11055927171882 2"\n"{trigger_prefix}mjr 11055927171882"'
         return help_text
 
     def find_tasks_by_user_id(self, user_id) -> list:
@@ -428,6 +445,7 @@ class MJBot:
         base_enabled = self.config.get("enabled")
 
         return base_enabled or remote_enabled
+
 
 def _send(channel, reply: Reply, context, retry_cnt=0):
     try:

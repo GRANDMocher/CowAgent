@@ -11,8 +11,8 @@ from common.log import logger
 from config import conf
 from models.baidu.baidu_wenxin_session import BaiduWenxinSession
 
-class BaiduWenxinBot(Bot):
 
+class BaiduWenxinBot(Bot):
     def __init__(self):
         super().__init__()
         wenxin_model = conf().get("baidu_wenxin_model")
@@ -20,7 +20,7 @@ class BaiduWenxinBot(Bot):
         if self.prompt_enabled:
             self.prompt = conf().get("character_desc", "")
             if self.prompt == "":
-                logger.warn("[BAIDU] Although you enabled model prompt, character_desc is not specified.")
+                logger.warning("[BAIDU] Although you enabled model prompt, character_desc is not specified.")
         if wenxin_model is not None:
             wenxin_model = conf().get("baidu_wenxin_model") or "eb-instant"
         else:
@@ -53,7 +53,9 @@ class BaiduWenxinBot(Bot):
                         result["content"],
                     )
                     logger.debug(
-                        "[BAIDU] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(session.messages, session_id, reply_content, completion_tokens)
+                        "[BAIDU] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(
+                            session.messages, session_id, reply_content, completion_tokens
+                        )
                     )
 
                     if total_tokens == 0:
@@ -76,18 +78,25 @@ class BaiduWenxinBot(Bot):
         try:
             logger.info("[BAIDU] model={}".format(session.model))
             access_token = self.get_access_token()
-            if access_token == 'None':
-                logger.warn("[BAIDU] access token 获取失败")
+            if access_token == "None":
+                logger.warning("[BAIDU] access token 获取失败")
                 return {
                     "total_tokens": 0,
                     "completion_tokens": 0,
                     "content": 0,
-                    }
-            url = "https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat/" + session.model + "?access_token=" + access_token
-            headers = {
-                'Content-Type': 'application/json'
-            }
-            payload = {'messages': session.messages, 'system': self.prompt} if self.prompt_enabled else {'messages': session.messages}
+                }
+            url = (
+                "https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat/"
+                + session.model
+                + "?access_token="
+                + access_token
+            )
+            headers = {"Content-Type": "application/json"}
+            payload = (
+                {"messages": session.messages, "system": self.prompt}
+                if self.prompt_enabled
+                else {"messages": session.messages}
+            )
             response = requests.request("POST", url, headers=headers, data=json.dumps(payload), timeout=180)
             response_text = json.loads(response.text)
             logger.info(f"[BAIDU] response text={response_text}")
@@ -102,7 +111,7 @@ class BaiduWenxinBot(Bot):
             }
         except Exception as e:
             error = utils.scrub_secrets(e)
-            logger.warn("[BAIDU] Exception: {}".format(error))
+            logger.warning("[BAIDU] Exception: {}".format(error))
             self.sessions.clear_session(session.session_id)
             result = {"total_tokens": 0, "completion_tokens": 0, "content": "出错了: {}".format(error)}
             return result
@@ -113,5 +122,9 @@ class BaiduWenxinBot(Bot):
         :return: access_token，或是None(如果错误)
         """
         url = "https://aip.baidubce.com/oauth/2.0/token"
-        params = {"grant_type": "client_credentials", "client_id": conf().get("baidu_wenxin_api_key"), "client_secret": conf().get("baidu_wenxin_secret_key")}
+        params = {
+            "grant_type": "client_credentials",
+            "client_id": conf().get("baidu_wenxin_api_key"),
+            "client_secret": conf().get("baidu_wenxin_secret_key"),
+        }
         return str(requests.post(url, params=params, timeout=180).json().get("access_token"))

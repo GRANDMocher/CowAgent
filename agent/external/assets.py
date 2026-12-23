@@ -170,7 +170,10 @@ def session_context(spec) -> str:
 
 def _core_files(spec) -> List[str]:
     from agent.prompt.workspace import (
-        DEFAULT_AGENT_FILENAME, DEFAULT_RULE_FILENAME, DEFAULT_USER_FILENAME, load_context_files,
+        DEFAULT_AGENT_FILENAME,
+        DEFAULT_RULE_FILENAME,
+        DEFAULT_USER_FILENAME,
+        load_context_files,
         load_user_context_file,
     )
 
@@ -224,5 +227,7 @@ def _skills_context(agent_id: str) -> str:
         return ""
     if not listing:
         return ""
-    return ("Skills: when a skill's description matches the task, read the SKILL.md at its "
-            "<location> and follow it.\n" + listing)
+    return (
+        "Skills: when a skill's description matches the task, read the SKILL.md at its "
+        "<location> and follow it.\n" + listing
+    )

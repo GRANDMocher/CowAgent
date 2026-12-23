@@ -12,7 +12,6 @@ before, the handlers and the channel had to share a module to share a helper.
 
 import base64
 import contextlib
-import errno
 import hashlib
 import hmac
 import json
@@ -20,19 +19,19 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 import threading
 import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 import web
 
 from bridge.context import ContextType
 from channel.chat_message import ChatMessage
+from common.atomic_write import write_json_atomic
 from common.channel_registry import get_channel_manager
 from common.deployment import is_app_bundled
 from common.log import logger
@@ -133,16 +132,17 @@ def _read_config_file_for_write() -> dict:
     返回空覆盖层即可，避免把默认值写进用户文件。
     """
     override = active_config_override_path()
-    if override:
-        if os.path.exists(override):
-            with open(override, "r", encoding="utf-8-sig") as f:
-                data = json.load(f)
-                return data if isinstance(data, dict) else {}
-        return {}
-    config_path = os.path.join(get_data_root(), "config.json")
-    if os.path.exists(config_path):
+    config_path = override or os.path.join(get_data_root(), "config.json")
+    try:
         with open(config_path, "r", encoding="utf-8-sig") as f:
-            return json.load(f)
+            data = json.load(f)
+    except FileNotFoundError:
+        if override:
+            return {}
+    else:
+        if not isinstance(data, dict):
+            raise ValueError("Cannot update config.json: expected a JSON object")
+        return data
     seed = read_config_template()
     if seed and not is_app_bundled():
         # Same as load_config: a deployment that ran without config.json keeps full-access.
@@ -171,80 +171,12 @@ def _config_write_guard():
 
 
 def _write_config_file_for_write(config_path: str, data: dict) -> None:
-    """Write ``data`` to ``config_path`` without truncating the old file first.
-
-    Every console save reads config.json, changes a few keys and writes the whole
-    dict back. Writing straight into ``config_path`` truncates it before the new
-    bytes are there, so anything that fails while serialising -- a value json
-    cannot encode, a full disk, the process being killed -- leaves a half-written
-    file. That is worse here than for a cache: ``load_config`` treats an
-    unparseable user config as corruption, and on the desktop client the self-heal
-    path quarantines the file and replaces it with config-template.json, so every
-    API key, channel credential and custom provider goes with it. A source
-    deployment instead raises and never starts. Building the result beside the
-    file and replacing it means a failed save leaves whatever was there before.
-    """
-    # 个人管理请求写入该模拟用户自己的配置文件。
+    """Persist global or per-user settings with the shared atomic writer."""
     override = active_config_override_path()
     if override:
         config_path = override
         os.makedirs(os.path.dirname(config_path) or ".", exist_ok=True)
-    # Write through a symlinked config.json rather than replacing the link.
-    config_path = os.path.realpath(config_path)
-    # A unique temp name per save: the console handlers run on a thread pool
-    # without a lock, and a shared name would let two overlapping saves truncate
-    # and rename each other's file.
-    try:
-        fd, tmp_path = tempfile.mkstemp(
-            prefix=".config.", suffix=".tmp", dir=os.path.dirname(config_path) or "."
-        )
-    except PermissionError as e:
-        # A writable config.json in a directory that is not: nothing to rename
-        # beside it, so serialise fully first and write in place.
-        if not os.path.isfile(config_path):
-            raise
-        text = json.dumps(data, indent=4, ensure_ascii=False)
-        logger.warning(f"[WebChannel] Cannot create a temp file beside config.json ({e}), writing in place")
-        with open(config_path, "w", encoding="utf-8") as dst:
-            dst.write(text)
-            dst.flush()
-            os.fsync(dst.fileno())
-        return
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-        # mkstemp creates the file 0600 and os.replace swaps the inode, so carry
-        # over the mode config.json already had (e.g. a user-tightened 0600).
-        try:
-            os.chmod(tmp_path, os.stat(config_path).st_mode & 0o7777)
-        except OSError:
-            pass
-        try:
-            os.replace(tmp_path, config_path)
-        except OSError as e:
-            # Some targets cannot be renamed over even though they can be
-            # written: a single-file bind mount (EBUSY / EXDEV), or on Windows a
-            # file another handle still has open (PermissionError). The document
-            # is already fully serialised, so writing it in place can no longer
-            # leave a half-encoded file behind.
-            if not (isinstance(e, PermissionError) or e.errno in (errno.EBUSY, errno.EXDEV)):
-                raise
-            logger.warning(f"[WebChannel] Atomic replace of config.json failed ({e}), writing in place")
-            with open(tmp_path, "r", encoding="utf-8") as src:
-                text = src.read()
-            with open(config_path, "w", encoding="utf-8") as dst:
-                dst.write(text)
-                dst.flush()
-                os.fsync(dst.fileno())
-            os.remove(tmp_path)
-    except Exception:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
-        raise
+    write_json_atomic(config_path, data, private=True)
 
 
 def _get_web_password() -> str:
@@ -316,8 +248,7 @@ def _log_bind_failure(host: str, port: int, err: OSError):
         )
     elif winerror == 10048 or err_no in (48, 98):  # WSAEADDRINUSE / macOS / Linux
         logger.error(
-            f"[WebChannel] 端口 {port} 已被占用，可执行 `cow restart` 清理残留进程，"
-            f"或在 config.json 中修改 web_port"
+            f"[WebChannel] 端口 {port} 已被占用，可执行 `cow restart` 清理残留进程，或在 config.json 中修改 web_port"
         )
     else:
         logger.error(f"[WebChannel] 无法在 {host}:{port} 上启动服务: {err}")
@@ -423,8 +354,7 @@ _cookie_given_at: dict = {}
 def _set_auth_cookie(token: str) -> None:
     from channel.web.core import devices
 
-    web.setcookie("cow_auth_token", token, expires=_session_expire_seconds(),
-                  path="/", httponly=True, samesite="Lax")
+    web.setcookie("cow_auth_token", token, expires=_session_expire_seconds(), path="/", httponly=True, samesite="Lax")
     _cookie_given_at[devices.device_id_of(token)] = time.time()
 
 
@@ -507,9 +437,11 @@ def _require_auth():
             web.ctx.env.get("PATH_INFO", "?"),
             ", ".join(offered) or "none",
         )
-        raise web.HTTPError("401 Unauthorized",
-                            {"Content-Type": "application/json; charset=utf-8"},
-                            json.dumps({"status": "error", "message": "Unauthorized"}))
+        raise web.HTTPError(
+            "401 Unauthorized",
+            {"Content-Type": "application/json; charset=utf-8"},
+            json.dumps({"status": "error", "message": "Unauthorized"}),
+        )
 
 
 # Localized text for /cancel system replies. Web is the only channel that
@@ -526,15 +458,9 @@ def _steer_reply_text(status, lang: str) -> str:
 
     en = (lang or "").lower().startswith("en")
     messages = {
-        SteerStatus.ACCEPTED: (
-            "↪️ Active task redirected.", "↪️ 已引导当前任务。"
-        ),
-        SteerStatus.INACTIVE: (
-            "No active task to steer.", "当前没有可引导的任务。"
-        ),
-        SteerStatus.CLOSING: (
-            "The active task is already finishing.", "当前任务已结束，无法再引导。"
-        ),
+        SteerStatus.ACCEPTED: ("↪️ Active task redirected.", "↪️ 已引导当前任务。"),
+        SteerStatus.INACTIVE: ("No active task to steer.", "当前没有可引导的任务。"),
+        SteerStatus.CLOSING: ("The active task is already finishing.", "当前任务已结束，无法再引导。"),
         SteerStatus.AMBIGUOUS: (
             "Multiple tasks are active in this session; the steering target is ambiguous.",
             "当前会话有多个任务在运行，无法确定引导目标。",
@@ -543,15 +469,13 @@ def _steer_reply_text(status, lang: str) -> str:
             "Too many steering updates are pending; try again after the agent processes them.",
             "引导指令过多，请等待当前任务处理后再试。",
         ),
-        SteerStatus.INVALID: (
-            "Usage: /steer <instruction>", "用法：/steer <引导指令>"
-        ),
+        SteerStatus.INVALID: ("Usage: /steer <instruction>", "用法：/steer <引导指令>"),
     }
     english, chinese = messages[status]
     return english if en else chinese
 
 
-def _get_upload_dir(agent_id: str = None) -> str:
+def _get_upload_dir(agent_id: Optional[str] = None) -> str:
     from agent.registry import get_agent_registry
 
     workspace = get_agent_registry().get(agent_id).workspace
@@ -560,7 +484,7 @@ def _get_upload_dir(agent_id: str = None) -> str:
     return upload_dir
 
 
-def _get_workspace_root(session_id: str = None, agent_id: str = None) -> str:
+def _get_workspace_root(session_id: Optional[str] = None, agent_id: Optional[str] = None) -> str:
     """Resolve the working directory for this request.
 
     When a session has opened a project directory (or its channel instance has
@@ -572,6 +496,7 @@ def _get_workspace_root(session_id: str = None, agent_id: str = None) -> str:
     if session_id:
         try:
             from channel.channel_instances import resolve_project_dir
+
             project_dir = resolve_project_dir(session_id, agent_id)
             if project_dir:
                 return project_dir
@@ -601,22 +526,23 @@ def _attachment_refs(attachments, root: str) -> List[str]:
             # original instead of an uploaded copy. Naming the kind tells the
             # agent whether to `read` it or `ls` into it.
             label = (
-                i18n.t('工作空间目录', 'Workspace directory') if os.path.isdir(os.path.join(root, fpath))
-                else i18n.t('工作空间文件', 'Workspace file')
+                i18n.t("工作空间目录", "Workspace directory")
+                if os.path.isdir(os.path.join(root, fpath))
+                else i18n.t("工作空间文件", "Workspace file")
             )
         elif ftype == "image":
-            label = i18n.t('图片', 'Image')
+            label = i18n.t("图片", "Image")
         elif ftype == "video":
-            label = i18n.t('视频', 'Video')
+            label = i18n.t("视频", "Video")
         elif ftype == "directory":
-            label = i18n.t('目录', 'Directory')
+            label = i18n.t("目录", "Directory")
         else:
-            label = i18n.t('文件', 'File')
+            label = i18n.t("文件", "File")
         refs.append(f"[{label}: {fpath}]")
     return refs
 
 
-_SECRETS = {}
+_SECRETS: Dict[str, bytes] = {}
 _SECRETS_LOCK = threading.Lock()
 
 
@@ -697,9 +623,7 @@ def _build_preview_url(abs_path: str) -> str:
 # for every agent. Only *relative* refs are touched — absolute paths, http(s)
 # URLs, file:// and already-routed /api or /preview links are left untouched,
 # so nothing that worked before (including the default agent) changes.
-_MD_IMAGE_RE = re.compile(
-    r"(!\[[^\]]*\]\()((?:[^()\s]|\([^()\s]*\))+)(\s*(?:\"[^\"]*\")?\s*\))"
-)
+_MD_IMAGE_RE = re.compile(r"(!\[[^\]]*\]\()((?:[^()\s]|\([^()\s]*\))+)(\s*(?:\"[^\"]*\")?\s*\))")
 _HTML_IMG_SRC_RE = re.compile(r"(<img\b[^>]*?\bsrc=[\"'])([^\"']+)([\"'])", re.IGNORECASE)
 
 
@@ -761,7 +685,7 @@ def _rewrite_relative_media(content: str, workspace_root: str) -> str:
     return out
 
 
-def _build_artifact_payload(data: dict) -> dict:
+def _build_artifact_payload(data: dict) -> Optional[dict]:
     """Turn an agent `artifact` event into an SSE payload for the web clients."""
     file_path = data.get("path", "")
     if not file_path:
@@ -895,15 +819,14 @@ def _multipart_lists(max_parts: int) -> dict:
     multipart = getattr(getattr(web, "webapi", None), "multipart", None)
     env = web.ctx.env
     content_type = (env.get("CONTENT_TYPE") or "").lower()
-    if not hasattr(multipart, "parse_form_data") or not content_type.startswith("multipart/"):
+    if multipart is None or not hasattr(multipart, "parse_form_data") or not content_type.startswith("multipart/"):
         return {key: _ensure_list(value) for key, value in _raw_web_input().items()}
     forms, files = multipart.parse_form_data(
-        environ=env, ignore_errors=False, part_limit=max_parts,
+        environ=env,
+        ignore_errors=False,
+        part_limit=max_parts,
     )
-    return {
-        key: forms.getall(key) + files.getall(key)
-        for key in set(forms.keys()) | set(files.keys())
-    }
+    return {key: forms.getall(key) + files.getall(key) for key in set(forms.keys()) | set(files.keys())}
 
 
 def _first_value(params: dict, key: str, default=None):
@@ -914,13 +837,13 @@ def _first_value(params: dict, key: str, default=None):
 
 class WebMessage(ChatMessage):
     def __init__(
-            self,
-            msg_id,
-            content,
-            ctype=ContextType.TEXT,
-            from_user_id="User",
-            to_user_id="Chatgpt",
-            other_user_id="Chatgpt",
+        self,
+        msg_id,
+        content,
+        ctype=ContextType.TEXT,
+        from_user_id="User",
+        to_user_id="Chatgpt",
+        other_user_id="Chatgpt",
     ):
         self.msg_id = msg_id
         self.ctype = ctype
@@ -930,7 +853,7 @@ class WebMessage(ChatMessage):
         self.other_user_id = other_user_id
 
 
-def _request_agent_id(source) -> str:
+def _request_agent_id(source) -> Optional[str]:
     value = getattr(source, "agent_id", None)
     if value is None:
         value = getattr(source, "agent", None)
@@ -963,7 +886,7 @@ def _request_user_id() -> Optional[str]:
         return None
 
 
-def _scoped_agent_id(source) -> str:
+def _scoped_agent_id(source) -> Optional[str]:
     """The Agent a request is scoped to: its payload, or the URL's query string.
 
     Clients put ``agent_id`` in the query string and deliberately keep it out of
@@ -1077,12 +1000,14 @@ def _serve_allowed_roots() -> list:
     # Agents too. Their explicitly configured workspaces remain readable.
     try:
         from agent.registry import get_agent_registry
+
         for profile in get_agent_registry().list(include_disabled=True):
             roots.append(os.path.realpath(profile.workspace))
     except Exception:
         pass
     try:
         from agent.workspace import project_store
+
         for rec in project_store.list_recents():
             roots.append(os.path.realpath(rec["path"]))
     except Exception:

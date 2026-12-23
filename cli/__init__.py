@@ -24,5 +24,6 @@ def _read_version():
     except FileNotFoundError:
         return "0.0.0"
 
+
 _configure_console()
 __version__ = _read_version()

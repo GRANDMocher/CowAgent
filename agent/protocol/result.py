@@ -3,13 +3,12 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Dict, Any, Optional
-
-from agent.protocol.task import Task, TaskStatus
+from typing import Dict, Any, Optional
 
 
 class AgentActionType(Enum):
     """Enum representing different types of agent actions."""
+
     TOOL_USE = "tool_use"
     THINKING = "thinking"
     FINAL_ANSWER = "final_answer"
@@ -19,7 +18,7 @@ class AgentActionType(Enum):
 class ToolResult:
     """
     Represents the result of a tool use.
-    
+
     Attributes:
         tool_name: Name of the tool used
         input_params: Parameters passed to the tool
@@ -28,6 +27,7 @@ class ToolResult:
         error_message: Error message if the tool execution failed
         execution_time: Time taken to execute the tool
     """
+
     tool_name: str
     input_params: Dict[str, Any]
     output: Any
@@ -40,7 +40,7 @@ class ToolResult:
 class AgentAction:
     """
     Represents an action taken by an agent.
-    
+
     Attributes:
         id: Unique identifier for the action
         agent_id: ID of the agent that performed the action
@@ -50,6 +50,7 @@ class AgentAction:
         tool_result: Tool use details if action_type is TOOL_USE
         timestamp: When the action was performed
     """
+
     agent_id: str
     agent_name: str
     action_type: AgentActionType
@@ -71,6 +72,7 @@ class AgentResult:
         status: Status of the execution (success/error)
         error_message: Error message if execution failed
     """
+
     final_answer: str
     step_count: int
     status: str = "success"
@@ -85,10 +87,7 @@ class AgentResult:
     def error(cls, error_message: str, step_count: int = 0) -> "AgentResult":
         """Create an error result"""
         return cls(
-            final_answer=f"Error: {error_message}",
-            step_count=step_count,
-            status="error",
-            error_message=error_message
+            final_answer=f"Error: {error_message}", step_count=step_count, status="error", error_message=error_message
         )
 
     @property

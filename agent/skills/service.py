@@ -54,9 +54,7 @@ def normalize_skill_name(raw: Optional[str]) -> str:
     """
     slug = re.sub(r"[^a-z0-9]+", "-", (raw or "").strip().lower()).strip("-")[:64].rstrip("-")
     if not _SKILL_NAME_RE.match(slug):
-        raise ValueError(
-            f"skill name must contain latin letters or digits: {(raw or '').strip()!r}"
-        )
+        raise ValueError(f"skill name must contain latin letters or digits: {(raw or '').strip()!r}")
     return slug
 
 
@@ -77,8 +75,7 @@ def _plain_scalar_survives_yaml(value: str) -> bool:
 
 def _yaml_scalar(value: str) -> str:
     """A frontmatter value, quoted when a plain scalar would not survive YAML."""
-    if (not value or _YAML_NEEDS_QUOTING.search(value)
-            or not _plain_scalar_survives_yaml(value)):
+    if not value or _YAML_NEEDS_QUOTING.search(value) or not _plain_scalar_survives_yaml(value):
         # A JSON string is a valid YAML double-quoted scalar, escapes included.
         return json.dumps(value, ensure_ascii=False)
     return value
@@ -162,9 +159,7 @@ class SkillService:
             or stripped_dir == root
             or not stripped_dir.startswith(root_prefix)
         ):
-            raise ValueError(
-                f"skill name {name!r} must resolve to a subdirectory inside the skills directory"
-            )
+            raise ValueError(f"skill name {name!r} must resolve to a subdirectory inside the skills directory")
         return skill_dir
 
     def _contained_skill_dir(self, base_dir: str, name: str) -> str:
@@ -197,9 +192,7 @@ class SkillService:
         dest = os.path.realpath(os.path.join(root, rel_path.replace("\\", "/")))
         root = os.path.realpath(root)
         if not dest.startswith(root + os.sep):
-            raise ValueError(
-                f"invalid skill file path (path traversal detected): {rel_path!r}"
-            )
+            raise ValueError(f"invalid skill file path (path traversal detected): {rel_path!r}")
         return dest
 
     # ------------------------------------------------------------------
@@ -291,19 +284,21 @@ class SkillService:
                 is_dir = entry.is_dir(follow_symlinks=False)
                 kind = "directory" if is_dir else classify_kind(entry.name)
                 rel = f"{rel_prefix}{entry.name}"
-                files.append({
-                    "path": rel,
-                    "name": entry.name,
-                    "depth": depth,
-                    "is_dir": is_dir,
-                    "kind": kind,
-                    # Whether reading it as text is meaningful at all. An image
-                    # or a PDF is part of the skill and belongs in the tree, but
-                    # opening it in a text editor would only show mojibake.
-                    "text": (not is_dir) and (is_editable(kind) or kind == "file"),
-                    "size": 0 if is_dir else stat.st_size,
-                    "mtime": stat.st_mtime,
-                })
+                files.append(
+                    {
+                        "path": rel,
+                        "name": entry.name,
+                        "depth": depth,
+                        "is_dir": is_dir,
+                        "kind": kind,
+                        # Whether reading it as text is meaningful at all. An image
+                        # or a PDF is part of the skill and belongs in the tree, but
+                        # opening it in a text editor would only show mojibake.
+                        "text": (not is_dir) and (is_editable(kind) or kind == "file"),
+                        "size": 0 if is_dir else stat.st_size,
+                        "mtime": stat.st_mtime,
+                    }
+                )
                 if not is_dir:
                     continue
                 if depth + 1 > self.MAX_TREE_DEPTH:
@@ -351,9 +346,9 @@ class SkillService:
         result["editable"] = result["editable"] and not shipped
         return result
 
-    def write_content(self, name: str, content: str,
-                      expected_mtime: Optional[float] = None,
-                      path: Optional[str] = None) -> dict:
+    def write_content(
+        self, name: str, content: str, expected_mtime: Optional[float] = None, path: Optional[str] = None
+    ) -> dict:
         """
         Overwrite one of a skill's files.
 
@@ -372,8 +367,7 @@ class SkillService:
         # The frontmatter holds the name and description the skill list shows,
         # so an edit can change how this skill presents itself.
         self.manager.refresh_skills()
-        logger.info(f"[SkillService] write_content: skill '{name}' file '{rel}' "
-                    f"saved ({result['size']} bytes)")
+        logger.info(f"[SkillService] write_content: skill '{name}' file '{rel}' saved ({result['size']} bytes)")
         return result
 
     def _ships_with_install(self, skill) -> bool:
@@ -390,8 +384,7 @@ class SkillService:
         """
         if skill.source == "builtin":
             return True
-        shadowed = os.path.join(self.manager.builtin_dir,
-                                os.path.basename(skill.base_dir))
+        shadowed = os.path.join(self.manager.builtin_dir, os.path.basename(skill.base_dir))
         return os.path.isfile(os.path.join(shadowed, "SKILL.md"))
 
     def _skill(self, name: str):
@@ -494,8 +487,7 @@ class SkillService:
         skill_dir = os.path.realpath(self._safe_skill_dir(name))
         for loaded, entry in self.manager.skills.items():
             if os.path.realpath(entry.skill.base_dir) == skill_dir:
-                logger.warning(f"[SkillService] add: skill installed as '{name}' is named "
-                               f"'{loaded}' in its SKILL.md")
+                logger.warning(f"[SkillService] add: skill installed as '{name}' is named '{loaded}' in its SKILL.md")
                 return loaded
         return None
 
@@ -567,17 +559,14 @@ class SkillService:
                 # refusals as an uploaded one: path traversal, links, special
                 # files. Reading the format from the bytes also means a
                 # ``.tar.gz`` served under a ``.zip`` name still installs.
-                extract_archive(f.read(), extract_dir,
-                                max_files=self.MAX_UPLOAD_FILES,
-                                max_total_size=self.MAX_UPLOAD_TOTAL_SIZE)
+                extract_archive(
+                    f.read(), extract_dir, max_files=self.MAX_UPLOAD_FILES, max_total_size=self.MAX_UPLOAD_TOTAL_SIZE
+                )
 
             # Determine the actual content root.
             # If the zip has a single top-level directory, use its contents
             # so the skill folder is clean (no extra nesting).
-            top_items = [
-                item for item in os.listdir(extract_dir)
-                if not item.startswith(".")
-            ]
+            top_items = [item for item in os.listdir(extract_dir) if not item.startswith(".")]
             if len(top_items) == 1:
                 single = os.path.join(extract_dir, top_items[0])
                 if os.path.isdir(single):
@@ -626,10 +615,8 @@ class SkillService:
         try:
             # SKILL.md is what the form itself writes; an attachment of that
             # name would either lose the fields just filled in or shadow them.
-            bundled = self._write_uploads(tmp_dir, payload.get("files") or [],
-                                          skip=(SKILL_FILE,))
-            with open(os.path.join(tmp_dir, SKILL_FILE), "w",
-                      encoding="utf-8", newline="\n") as f:
+            bundled = self._write_uploads(tmp_dir, payload.get("files") or [], skip=(SKILL_FILE,))
+            with open(os.path.join(tmp_dir, SKILL_FILE), "w", encoding="utf-8", newline="\n") as f:
                 f.write(render_skill_md(name, description, payload.get("body")))
             os.rename(tmp_dir, skill_dir)
         except Exception:
@@ -638,12 +625,10 @@ class SkillService:
 
         self.manager.refresh_skills()
         self._set_display_name(name, title)
-        logger.info(f"[SkillService] create: skill '{name}' created "
-                    f"({len(bundled)} bundled file(s))")
+        logger.info(f"[SkillService] create: skill '{name}' created ({len(bundled)} bundled file(s))")
         return {"name": name, "files": bundled}
 
-    def _write_uploads(self, root: str, items: List[dict],
-                       skip: tuple = ()) -> List[str]:
+    def _write_uploads(self, root: str, items: List[dict], skip: tuple = ()) -> List[str]:
         """
         Write uploaded files under ``root``, keeping their relative paths.
 

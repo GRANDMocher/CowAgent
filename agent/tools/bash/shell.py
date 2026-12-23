@@ -1,4 +1,5 @@
 """Execution-host shell detection and PowerShell 7 script launch helpers."""
+
 import os
 import re
 import shutil
@@ -32,11 +33,24 @@ def detect_pwsh():
                 continue
             try:
                 probe = subprocess.run(
-                    [path, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
+                    [
+                        path,
+                        "-NoLogo",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "$PSVersionTable.PSVersion.ToString()",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    timeout=5,
                 )
                 version = probe.stdout.decode("utf-8", errors="replace").strip()
-                if probe.returncode == 0 and re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.\-]+)?", version) and int(version.split('.')[0]) >= 7:
+                if (
+                    probe.returncode == 0
+                    and re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.\-]+)?", version)
+                    and int(version.split(".")[0]) >= 7
+                ):
                     result = {"available": True, "version": version, "path": path}
                     break
             except (OSError, subprocess.SubprocessError):
@@ -53,7 +67,9 @@ def prepare_pwsh(command):
     """Return argv + owned temp file; never pass PowerShell through cmd.exe."""
     status = detect_pwsh()
     if not status["available"]:
-        raise RuntimeError("PowerShell 7 (pwsh) is unavailable on the execution host. Install it or select CMD in command settings.")
+        raise RuntimeError(
+            "PowerShell 7 (pwsh) is unavailable on the execution host. Install it or select CMD in command settings."
+        )
     # A file avoids cmd quoting/length limits. BOM makes Unicode source explicit.
     prefix = """$ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -75,10 +91,21 @@ try {
 """
     path = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".ps1", prefix="cow-bash-", encoding="utf-8-sig", delete=False) as script:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".ps1", prefix="cow-bash-", encoding="utf-8-sig", delete=False
+        ) as script:
             path = script.name
             script.write(prefix + command + "\n" + suffix)
-        return [status["path"], "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path], path
+        return [
+            status["path"],
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            path,
+        ], path
     except Exception:
         if path:
             try:

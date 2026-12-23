@@ -15,8 +15,10 @@ def _get_knowledge_dir():
 def _get_knowledge_enabled():
     try:
         import sys
+
         sys.path.insert(0, get_project_root())
         from config import conf
+
         return conf().get("knowledge", True)
     except Exception:
         return True
@@ -95,8 +97,10 @@ def _tree() -> str:
                     child = scan(path, ancestors=(*ancestors, canonical))
                     children.append((name, child))
         files = [
-            name for name in names
-            if name.lower().endswith(".md") and not name.startswith(".")
+            name
+            for name in names
+            if name.lower().endswith(".md")
+            and not name.startswith(".")
             and os.path.isfile(os.path.join(directory, name))
             and not (is_root and name == "index.md")
         ]

@@ -6,7 +6,13 @@ from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
 from models.codex.app_server import (
-    AppServer, CodexError, cached_account, cached_models, clear_model_cache, codex_home, refresh_models,
+    AppServer,
+    CodexError,
+    cached_account,
+    cached_models,
+    clear_model_cache,
+    codex_home,
+    refresh_models,
 )
 from models.codex.install import VERSION, InstallError, find_codex, install_codex
 
@@ -42,9 +48,12 @@ class CodexSetup:
         home = codex_home()
         models = cached_models()
         return {
-            **self._state, "installed": bool(find_codex(home)), "cli_version": VERSION,
+            **self._state,
+            "installed": bool(find_codex(home)),
+            "cli_version": VERSION,
             "signed_in": (home / "auth.json").is_file(),
-            "models_ready": bool(models), "models": models,
+            "models_ready": bool(models),
+            "models": models,
             "account": cached_account(),
         }
 
@@ -85,7 +94,9 @@ class CodexSetup:
     def _login(self):
         with AppServer(timeout=15 * 60, home=self._home) as server:
             result = server.request(
-                "account/login/start", {"type": "chatgptDeviceCode"}, preserve_events=True,
+                "account/login/start",
+                {"type": "chatgptDeviceCode"},
+                preserve_events=True,
             )
             login_id = result["loginId"]
             url = result["verificationUrl"]

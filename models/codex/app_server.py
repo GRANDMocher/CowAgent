@@ -16,12 +16,31 @@ from models.codex.install import find_codex
 # Pass network and OS settings needed by the CLI. CowAgent's API keys and
 # Codex auth/backend overrides are deliberately left in the parent process.
 _ENV_KEYS = {
-    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
-    "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMP", "TEMP", "TMPDIR",
-    "LANG", "LC_ALL", "LC_CTYPE", "TERM", "HTTP_PROXY", "HTTPS_PROXY",
-    "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "TMP",
+    "TEMP",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
 }
-_AUTH_OPTIONS = ('-c', 'cli_auth_credentials_store="file"')
+_AUTH_OPTIONS = ("-c", 'cli_auth_credentials_store="file"')
 _MODELS_CACHE = "cowagent-models.json"
 _ACCOUNT_CACHE = "cowagent-account.json"
 _REASONING_CACHE = "cowagent-reasoning.json"
@@ -104,9 +123,14 @@ def cached_reasoning_capability(model):
         if not values:
             return None
         default = entry.get("default")
-        return {"supported": True, "param": "reasoning_effort", "default": default if default in values else values[0],
-                "options": [{"value": v, "label": v} for v in values], "thinking_only": True,
-                "inherit_global": False}
+        return {
+            "supported": True,
+            "param": "reasoning_effort",
+            "default": default if default in values else values[0],
+            "options": [{"value": v, "label": v} for v in values],
+            "thinking_only": True,
+            "inherit_global": False,
+        }
     except (OSError, ValueError, AttributeError, TypeError):
         return None
 
@@ -124,7 +148,11 @@ def refresh_models():
             for entry in page["data"]:
                 if not entry.get("hidden") and entry.get("model"):
                     reasoning[entry["model"].lower()] = {
-                        "values": [v.get("reasoningEffort") for v in entry.get("supportedReasoningEfforts", []) if isinstance(v, dict)],
+                        "values": [
+                            v.get("reasoningEffort")
+                            for v in entry.get("supportedReasoningEfforts", [])
+                            if isinstance(v, dict)
+                        ],
                         "default": entry.get("defaultReasoningEffort"),
                     }
             cursor = page.get("nextCursor")
@@ -133,9 +161,13 @@ def refresh_models():
     models = list(dict.fromkeys(models))
     write_json_atomic(codex_home() / _MODELS_CACHE, models)
     write_json_atomic(codex_home() / _REASONING_CACHE, reasoning)
-    write_json_atomic(codex_home() / _ACCOUNT_CACHE, {
-        "email": account.get("email") or "", "plan": account.get("planType") or "",
-    })
+    write_json_atomic(
+        codex_home() / _ACCOUNT_CACHE,
+        {
+            "email": account.get("email") or "",
+            "plan": account.get("planType") or "",
+        },
+    )
     return models
 
 
@@ -159,16 +191,43 @@ class AppServer:
     def __enter__(self):
         executable, home, env = _launch_settings(self.home)
         self._process = subprocess.Popen(
-            [executable, *_AUTH_OPTIONS, "app-server", "--listen", "stdio://",
-             "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins",
-             "--disable", "hooks", "--disable", "image_generation",
-             "--disable", "browser_use", "--disable", "computer_use",
-             "--disable", "multi_agent", "--disable", "multi_agent_v2",
-             "-c", 'web_search="disabled"',
-             # Keep CowAgent functions visible even for Code Mode models.
-             "-c", f'features.code_mode.direct_only_tool_namespaces=["{TOOL_NAMESPACE}"]'],
-            cwd=home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+            [
+                executable,
+                *_AUTH_OPTIONS,
+                "app-server",
+                "--listen",
+                "stdio://",
+                "--disable",
+                "shell_tool",
+                "--disable",
+                "apps",
+                "--disable",
+                "plugins",
+                "--disable",
+                "hooks",
+                "--disable",
+                "image_generation",
+                "--disable",
+                "browser_use",
+                "--disable",
+                "computer_use",
+                "--disable",
+                "multi_agent",
+                "--disable",
+                "multi_agent_v2",
+                "-c",
+                'web_search="disabled"',
+                # Keep CowAgent functions visible even for Code Mode models.
+                "-c",
+                f'features.code_mode.direct_only_tool_namespaces=["{TOOL_NAMESPACE}"]',
+            ],
+            cwd=home,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
         )
         self._deadline = time.monotonic() + self.timeout
         self._reader = Thread(target=self._read_stdout, daemon=True)
@@ -176,10 +235,13 @@ class AppServer:
         self._stderr_reader = Thread(target=self._read_stderr, daemon=True)
         self._stderr_reader.start()
         try:
-            self.request("initialize", {
-                "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": "1.0.0"},
-                "capabilities": {"experimentalApi": True},
-            })
+            self.request(
+                "initialize",
+                {
+                    "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": "1.0.0"},
+                    "capabilities": {"experimentalApi": True},
+                },
+            )
             self._send({"method": "initialized"})
         except BaseException:
             self.__exit__(None, None, None)
@@ -251,10 +313,12 @@ class AppServer:
         return message
 
     def reject(self, message):
-        self._send({
-            "id": message["id"],
-            "error": {"code": -32601, "message": "This request is not supported by the CowAgent provider."},
-        })
+        self._send(
+            {
+                "id": message["id"],
+                "error": {"code": -32601, "message": "This request is not supported by the CowAgent provider."},
+            }
+        )
 
     def request(self, method, params, *, preserve_events=False):
         request_id = self._next_id

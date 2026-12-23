@@ -39,13 +39,13 @@ _RUNTIME_SWEEP_INTERVAL_SECONDS = 300
 def add_openai_compatible_support(bot_instance):
     """
     Dynamically add OpenAI-compatible tool calling support to a bot instance.
-    
+
     This allows any bot to gain tool calling capability without modifying its code,
     as long as it uses OpenAI-compatible API format.
-    
+
     Note: Some bots like ZHIPUAIBot have native tool calling support and don't need enhancement.
     """
-    if hasattr(bot_instance, 'call_with_tools'):
+    if hasattr(bot_instance, "call_with_tools"):
         # Bot already has tool calling support (e.g., ZHIPUAIBot)
         logger.debug(f"[AgentBridge] {type(bot_instance).__name__} already has native tool calling support")
         return bot_instance
@@ -62,19 +62,20 @@ def add_openai_compatible_support(bot_instance):
             from config import conf
 
             return {
-                'api_key': conf().get("open_ai_api_key"),
-                'api_base': conf().get("open_ai_api_base"),
-                'model': conf().get("model") or const.DEFAULT_MODEL,
-                'default_temperature': conf().get("temperature", 0.9),
-                'default_top_p': conf().get("top_p", 1.0),
-                'default_frequency_penalty': conf().get("frequency_penalty", 0.0),
-                'default_presence_penalty': conf().get("presence_penalty", 0.0),
+                "api_key": conf().get("open_ai_api_key"),
+                "api_base": conf().get("open_ai_api_base"),
+                "model": conf().get("model") or const.DEFAULT_MODEL,
+                "default_temperature": conf().get("temperature", 0.9),
+                "default_top_p": conf().get("top_p", 1.0),
+                "default_frequency_penalty": conf().get("frequency_penalty", 0.0),
+                "default_presence_penalty": conf().get("presence_penalty", 0.0),
             }
 
     # Change the bot's class to the enhanced version
     bot_instance.__class__ = EnhancedBot
     logger.info(
-        f"[AgentBridge] Enhanced {bot_instance.__class__.__bases__[0].__name__} with OpenAI-compatible tool calling")
+        f"[AgentBridge] Enhanced {bot_instance.__class__.__bases__[0].__name__} with OpenAI-compatible tool calling"
+    )
 
     return bot_instance
 
@@ -85,16 +86,24 @@ class AgentLLMModel(LLMModel):
     """
 
     _MODEL_BOT_TYPE_MAP = {
-        "wenxin": const.BAIDU, "wenxin-4": const.BAIDU,
-        "xunfei": const.XUNFEI, const.QWEN: const.QWEN_DASHSCOPE,
+        "wenxin": const.BAIDU,
+        "wenxin-4": const.BAIDU,
+        "xunfei": const.XUNFEI,
+        const.QWEN: const.QWEN_DASHSCOPE,
         const.QIANFAN: const.QIANFAN,
         const.MODELSCOPE: const.MODELSCOPE,
     }
     _MODEL_PREFIX_MAP = [
-        ("qwen", const.QWEN_DASHSCOPE), ("qwq", const.QWEN_DASHSCOPE), ("qvq", const.QWEN_DASHSCOPE),
-        ("gemini", const.GEMINI), ("glm", const.ZHIPU_AI), ("claude", const.CLAUDEAPI),
-        ("moonshot", const.MOONSHOT), ("kimi", const.MOONSHOT),
-        ("doubao", const.DOUBAO), ("deepseek", const.DEEPSEEK),
+        ("qwen", const.QWEN_DASHSCOPE),
+        ("qwq", const.QWEN_DASHSCOPE),
+        ("qvq", const.QWEN_DASHSCOPE),
+        ("gemini", const.GEMINI),
+        ("glm", const.ZHIPU_AI),
+        ("claude", const.CLAUDEAPI),
+        ("moonshot", const.MOONSHOT),
+        ("kimi", const.MOONSHOT),
+        ("doubao", const.DOUBAO),
+        ("deepseek", const.DEEPSEEK),
         ("ernie", const.QIANFAN),
         ("mimo-", const.MIMO),
     ]
@@ -140,12 +149,7 @@ class AgentLLMModel(LLMModel):
         # on something else.
         if self._fallback_model:
             return self._fallback_model
-        return (
-            self._session_model
-            or self._agent_model
-            or conf().get("model")
-            or const.DEFAULT_MODEL
-        )
+        return self._session_model or self._agent_model or conf().get("model") or const.DEFAULT_MODEL
 
     @model.setter
     def model(self, value):
@@ -177,8 +181,7 @@ class AgentLLMModel(LLMModel):
             # caller handed us the raw dict. Honor it rather than dropping the
             # user's backup model.
             raw_chain = [raw]
-        primary = (self._session_model or self._agent_model
-                   or conf().get("model") or const.DEFAULT_MODEL)
+        primary = self._session_model or self._agent_model or conf().get("model") or const.DEFAULT_MODEL
         chain = []
         # Seed the dedup with the primary's own route: its provider is
         # resolved first (the global model config carries none), so a link
@@ -331,8 +334,10 @@ class AgentLLMModel(LLMModel):
         is pinned or a fallback link already took over."""
         if not self._session_model or self._fallback_model:
             return False
-        logger.warning(f"[AgentLLMModel] pinned model {self._session_model} failed; "
-                       "using the Agent's own model for the rest of this run")
+        logger.warning(
+            f"[AgentLLMModel] pinned model {self._session_model} failed; "
+            "using the Agent's own model for the rest of this run"
+        )
         self.set_session_override(None, None)
         return True
 
@@ -343,6 +348,7 @@ class AgentLLMModel(LLMModel):
         override, then use_linkai, then the configured bot type), mapped back
         onto the UI provider ids the catalog is keyed by."""
         from models import model_catalog
+
         if self._session_provider:
             provider = self._session_provider
         elif conf().get("use_linkai", False) and conf().get("linkai_api_key"):
@@ -436,9 +442,10 @@ class AgentLLMModel(LLMModel):
     def bot(self):
         """Lazy load the bot, re-create when model or bot_type changes"""
         from models.bot_factory import create_bot
+
         cur_model = self.model
         cur_bot_type = self._resolve_bot_type(cur_model)
-        if self._bot is None or self._bot_model != cur_model or getattr(self, '_bot_type', None) != cur_bot_type:
+        if self._bot is None or self._bot_model != cur_model or getattr(self, "_bot_type", None) != cur_bot_type:
             # Hand the resolved type to create_bot as the credential provider
             # too. cur_bot_type already encodes the engaged fallback / session
             # override, and the bot must resolve api_key+api_base from *that*
@@ -457,57 +464,55 @@ class AgentLLMModel(LLMModel):
         try:
             # For non-streaming calls, we'll use the existing reply method
             # This is a simplified implementation
-            if hasattr(self.bot, 'call_with_tools'):
+            if hasattr(self.bot, "call_with_tools"):
                 # Use tool-enabled call if available
                 kwargs = {
-                    'messages': request.messages,
-                    'tools': getattr(request, 'tools', None),
-                    'stream': False,
-                    'model': self.model  # Pass model parameter
+                    "messages": request.messages,
+                    "tools": getattr(request, "tools", None),
+                    "stream": False,
+                    "model": self.model,  # Pass model parameter
                 }
                 # Only pass max_tokens if it's explicitly set
                 if request.max_tokens is not None:
-                    kwargs['max_tokens'] = request.max_tokens
+                    kwargs["max_tokens"] = request.max_tokens
 
                 # Extract system prompt if present
-                system_prompt = getattr(request, 'system', None)
+                system_prompt = getattr(request, "system", None)
                 if system_prompt:
-                    kwargs['system'] = system_prompt
+                    kwargs["system"] = system_prompt
 
                 # Pass context metadata to bot
-                channel_type = getattr(self, 'channel_type', None) or ''
+                channel_type = getattr(self, "channel_type", None) or ""
                 if channel_type:
-                    kwargs['channel_type'] = channel_type
-                session_id = getattr(self, 'session_id', None)
+                    kwargs["channel_type"] = channel_type
+                session_id = getattr(self, "session_id", None)
                 if session_id:
-                    kwargs['session_id'] = session_id
+                    kwargs["session_id"] = session_id
                 # Only bots that declare it get the agent id: others may pass
                 # unknown kwargs straight through to their provider.
-                agent_id = getattr(self, 'agent_id', None)
-                if agent_id and getattr(self.bot, 'accepts_agent_id', False):
-                    kwargs['agent_id'] = agent_id
+                agent_id = getattr(self, "agent_id", None)
+                if agent_id and getattr(self.bot, "accepts_agent_id", False):
+                    kwargs["agent_id"] = agent_id
 
                 # Thinking mode is a global toggle independent of the channel.
                 # IM channels (WeChat/WeCom/DingTalk/Feishu) won't render the
                 # reasoning trace, but still benefit from the higher answer
                 # quality the thinking pass produces.
                 from config import conf
+
                 thinking_enabled = bool(conf().get("enable_thinking", False))
                 # Some native-reasoning models reject disabled thinking or use
                 # effort as their only control, so they cannot follow the UI
                 # toggle literally.
                 if self._is_thinking_only_model():
                     thinking_enabled = True
-                kwargs['thinking'] = (
-                    {"type": "enabled"} if thinking_enabled
-                    else {"type": "disabled"}
-                )
+                kwargs["thinking"] = {"type": "enabled"} if thinking_enabled else {"type": "disabled"}
                 # Effort only shapes a thinking pass. Thinking-only models keep
                 # receiving it because they force thinking_enabled above.
                 if thinking_enabled:
                     effort = self._normalized_reasoning_effort()
                     if effort:
-                        kwargs['reasoning_effort'] = effort
+                        kwargs["reasoning_effort"] = effort
 
                 response = self.bot.call_with_tools(**kwargs)
                 return self._format_response(response)
@@ -515,89 +520,87 @@ class AgentLLMModel(LLMModel):
                 # Fallback to regular call
                 # This would need to be implemented based on your specific needs
                 raise NotImplementedError("Regular call not implemented yet")
-                
+
         except Exception as e:
             logger.error(f"AgentLLMModel call error: {e}")
             raise
-    
+
     def call_stream(self, request: LLMRequest):
         """
         Call the model with streaming using COW's bot infrastructure
         """
         try:
-            if hasattr(self.bot, 'call_with_tools'):
+            if hasattr(self.bot, "call_with_tools"):
                 # Use tool-enabled streaming call if available
                 # Extract system prompt if present
-                system_prompt = getattr(request, 'system', None)
+                system_prompt = getattr(request, "system", None)
 
                 # Build kwargs for call_with_tools
                 kwargs = {
-                    'messages': request.messages,
-                    'tools': getattr(request, 'tools', None),
-                    'stream': True,
-                    'model': self.model  # Pass model parameter
+                    "messages": request.messages,
+                    "tools": getattr(request, "tools", None),
+                    "stream": True,
+                    "model": self.model,  # Pass model parameter
                 }
 
                 # Only pass max_tokens if explicitly set, let the bot use its default
                 if request.max_tokens is not None:
-                    kwargs['max_tokens'] = request.max_tokens
+                    kwargs["max_tokens"] = request.max_tokens
 
                 # Add system prompt if present
                 if system_prompt:
-                    kwargs['system'] = system_prompt
+                    kwargs["system"] = system_prompt
 
                 # Pass context metadata to bot
-                channel_type = getattr(self, 'channel_type', None) or ''
+                channel_type = getattr(self, "channel_type", None) or ""
                 if channel_type:
-                    kwargs['channel_type'] = channel_type
-                session_id = getattr(self, 'session_id', None)
+                    kwargs["channel_type"] = channel_type
+                session_id = getattr(self, "session_id", None)
                 if session_id:
-                    kwargs['session_id'] = session_id
+                    kwargs["session_id"] = session_id
                 # Only bots that declare it get the agent id: others may pass
                 # unknown kwargs straight through to their provider.
-                agent_id = getattr(self, 'agent_id', None)
-                if agent_id and getattr(self.bot, 'accepts_agent_id', False):
-                    kwargs['agent_id'] = agent_id
+                agent_id = getattr(self, "agent_id", None)
+                if agent_id and getattr(self.bot, "accepts_agent_id", False):
+                    kwargs["agent_id"] = agent_id
 
                 # Thinking mode is a global toggle independent of the channel.
                 # IM channels (WeChat/WeCom/DingTalk/Feishu) won't render the
                 # reasoning trace, but still benefit from the higher answer
                 # quality the thinking pass produces.
                 from config import conf
+
                 thinking_enabled = bool(conf().get("enable_thinking", False))
                 # Keep streaming and non-streaming calls on the same provider
                 # contract for always-thinking models.
                 if self._is_thinking_only_model():
                     thinking_enabled = True
-                kwargs['thinking'] = (
-                    {"type": "enabled"} if thinking_enabled
-                    else {"type": "disabled"}
-                )
+                kwargs["thinking"] = {"type": "enabled"} if thinking_enabled else {"type": "disabled"}
                 # Effort only shapes a thinking pass. Thinking-only models keep
                 # receiving it because they force thinking_enabled above.
                 if thinking_enabled:
                     effort = self._normalized_reasoning_effort()
                     if effort:
-                        kwargs['reasoning_effort'] = effort
+                        kwargs["reasoning_effort"] = effort
 
                 stream = self.bot.call_with_tools(**kwargs)
-                
+
                 # Convert stream format to our expected format
                 for chunk in stream:
                     yield self._format_stream_chunk(chunk)
             else:
                 bot_type = type(self.bot).__name__
                 raise NotImplementedError(f"Bot {bot_type} does not support call_with_tools. Please add the method.")
-                
+
         except Exception as e:
             logger.error(f"AgentLLMModel call_stream error: {e}", exc_info=True)
             raise
-    
+
     def _format_response(self, response):
         """Format Claude response to our expected format"""
         # This would need to be implemented based on Claude's response format
         return response
-    
+
     def _format_stream_chunk(self, chunk):
         """Format Claude stream chunk to our expected format"""
         # This would need to be implemented based on Claude's stream format
@@ -630,20 +633,29 @@ def _chunk_as_agent_event(chunk) -> Optional[dict]:
         event_type = "message_update" if kind == "content" else "reasoning_update"
         return {"type": event_type, "data": {"delta": delta}}
     if kind == "tool_start":
-        return {"type": "tool_execution_start", "data": {
-            "tool_call_id": chunk.get("tool_id"), "tool_name": chunk.get("tool") or "tool",
-            "arguments": chunk.get("arguments") or {},
-        }}
+        return {
+            "type": "tool_execution_start",
+            "data": {
+                "tool_call_id": chunk.get("tool_id"),
+                "tool_name": chunk.get("tool") or "tool",
+                "arguments": chunk.get("arguments") or {},
+            },
+        }
     if kind == "tool_end":
         try:
             elapsed = float(str(chunk.get("elapsed") or "0").rstrip("s"))
         except ValueError:
             elapsed = 0.0
-        return {"type": "tool_execution_end", "data": {
-            "tool_call_id": chunk.get("tool_id"), "tool_name": chunk.get("tool") or "tool",
-            "status": chunk.get("status") or "success", "result": chunk.get("result") or "",
-            "execution_time": elapsed,
-        }}
+        return {
+            "type": "tool_execution_end",
+            "data": {
+                "tool_call_id": chunk.get("tool_id"),
+                "tool_name": chunk.get("tool") or "tool",
+                "status": chunk.get("status") or "success",
+                "result": chunk.get("result") or "",
+                "execution_time": elapsed,
+            },
+        }
     return None
 
 
@@ -652,7 +664,7 @@ class AgentBridge:
     Bridge class that integrates super Agent with COW
     Manages multiple agent instances per session for conversation isolation
     """
-    
+
     def __init__(self, bridge: Bridge):
         self.bridge = bridge
         from agent.registry import get_agent_registry
@@ -676,7 +688,7 @@ class AgentBridge:
         self.agent: Optional[Agent] = None
         self.scheduler_initialized = False
         self.scheduler_agent_ids = set()
-        
+
         # Create helper instances
         self.initializer = AgentInitializer(bridge, self)
 
@@ -684,6 +696,7 @@ class AgentBridge:
         # for the first user message. init_scheduler is idempotent.
         try:
             from agent.tools.scheduler.integration import init_scheduler
+
             for profile in self.agent_registry.list(include_disabled=False):
                 if profile.is_external:
                     continue
@@ -695,12 +708,14 @@ class AgentBridge:
 
         try:
             from agent.task.runner import ensure_runner
+
             ensure_runner(self)
         except Exception as e:
             logger.warning(f"[AgentBridge] Task runner init failed: {e}")
 
         try:
             from agent.assets.service import start as start_assets
+
             start_assets(self)
         except Exception as e:
             logger.warning(f"[AgentBridge] Asset history init failed: {e}")
@@ -708,26 +723,28 @@ class AgentBridge:
     def create_agent(self, system_prompt: str, tools: List = None, **kwargs) -> Agent:
         """
         Create the super agent with COW integration
-        
+
         Args:
             system_prompt: System prompt
             tools: List of tools (optional)
             **kwargs: Additional agent parameters
-            
+
         Returns:
             Agent instance
         """
         # Create LLM model that uses COW's bot infrastructure
         model = AgentLLMModel(self.bridge)
-        
+
         # Default tools if none provided
         if tools is None:
             # Use ToolManager to load all available tools
             from agent.tools import ToolManager
+
             tool_manager = ToolManager()
             tool_manager.load_tools()
 
             from agent.tools.tool_settings import disabled_tool_names
+
             disabled_tools = disabled_tool_names()
             tools = []
             workspace_dir = kwargs.get("workspace_dir")
@@ -742,7 +759,7 @@ class AgentBridge:
                         tools.append(tool)
                 except Exception as e:
                     logger.warning(f"[AgentBridge] Failed to load tool {tool_name}: {e}")
-        
+
         # Create agent instance
         agent = Agent(
             system_prompt=system_prompt,
@@ -766,13 +783,11 @@ class AgentBridge:
             logger.debug(f"[AgentBridge] SkillManager initialized with {len(agent.skill_manager.skills)} skills")
 
         return agent
-    
+
     def steer_session(self, session_id: str, instruction: str, agent_id: str = None):
         """Inject an explicit instruction into one active session."""
         logger.info(f"[AgentBridge] steer new instruction: session={session_id}, content={instruction}")
-        return get_steer_registry().submit(
-            self.scoped_session_key(session_id, agent_id), instruction
-        )
+        return get_steer_registry().submit(self.scoped_session_key(session_id, agent_id), instruction)
 
     def _resolve_agent_id(self, agent_id: str = None) -> str:
         return self.agent_registry.get(agent_id).id
@@ -798,6 +813,7 @@ class AgentBridge:
         """Return the session store owned by one agent workspace."""
         profile = self.agent_registry.get(agent_id)
         from agent.memory import get_conversation_store
+
         return get_conversation_store(profile.workspace)
 
     def _seed_team_members(self, session_id: str, host_agent_id: str, context: Context = None) -> None:
@@ -886,8 +902,7 @@ class AgentBridge:
             if cleaned:
                 session_prefs.set_prefs(session_id, host_agent_id, members=cleaned)
                 logger.info(
-                    f"[AgentBridge] Seeded team roster {cleaned} onto session "
-                    f"'{session_id}' owned by {host_agent_id}"
+                    f"[AgentBridge] Seeded team roster {cleaned} onto session '{session_id}' owned by {host_agent_id}"
                 )
                 self._retire_session_runtimes(session_id)
         except Exception as e:
@@ -911,8 +926,7 @@ class AgentBridge:
                 self.agents.pop(session_id, None)
         if retired:
             logger.info(
-                f"[AgentBridge] Retired {len(retired)} runtime(s) of session "
-                f"'{session_id}' after its roster changed"
+                f"[AgentBridge] Retired {len(retired)} runtime(s) of session '{session_id}' after its roster changed"
             )
 
     def _clean_team_members(self, members, host_agent_id: str) -> list:
@@ -960,15 +974,9 @@ class AgentBridge:
         try:
             profile = self.agent_registry.get(named, require_enabled=True)
         except Exception:
-            logger.warning(
-                f"[AgentBridge] Ignoring unknown addressee '{named}', "
-                f"answering as {host_agent_id}"
-            )
+            logger.warning(f"[AgentBridge] Ignoring unknown addressee '{named}', answering as {host_agent_id}")
             return host_agent_id
-        logger.info(
-            f"[AgentBridge] Turn addressed to {profile.id}; "
-            f"answering in {host_agent_id}'s conversation"
-        )
+        logger.info(f"[AgentBridge] Turn addressed to {profile.id}; answering in {host_agent_id}'s conversation")
         return profile.id
 
     def _peer_speaker(self, named: str, host_agent_id: str):
@@ -1000,8 +1008,14 @@ class AgentBridge:
             return None
 
     def _speak_on_peer(
-        self, query: str, session_id: str, host_agent_id: str, peer,
-        channel_type: str = "", show_output_limit_notice: bool = False, on_event=None,
+        self,
+        query: str,
+        session_id: str,
+        host_agent_id: str,
+        peer,
+        channel_type: str = "",
+        show_output_limit_notice: bool = False,
+        on_event=None,
         creator_user_id: str = "",
     ) -> Reply:
         """Let a teammate elsewhere answer this turn, as itself.
@@ -1048,6 +1062,7 @@ class AgentBridge:
             f"[AgentBridge] Turn addressed to peer {peer.id}; "
             f"answering in {owner.id}'s conversation, session={session_id}"
         )
+
         def forward(event) -> None:
             if not isinstance(event, dict) or event.get("type") != "chunk":
                 return
@@ -1082,7 +1097,10 @@ class AgentBridge:
 
                 content += output_limit_notice()
         self._persist_messages(
-            session_id, self._attribute_to_speaker(turn, peer.id), channel_type, owner.id,
+            session_id,
+            self._attribute_to_speaker(turn, peer.id),
+            channel_type,
+            owner.id,
             creator_user_id=creator_user_id,
         )
         reply = Reply(ReplyType.TEXT, content)
@@ -1205,8 +1223,7 @@ class AgentBridge:
         if not text or not labels:
             return text
         escaped = "|".join(
-            re.escape(label)
-            for label in sorted({label for label in labels if label}, key=len, reverse=True)
+            re.escape(label) for label in sorted({label for label in labels if label}, key=len, reverse=True)
         )
         if not escaped:
             return text
@@ -1230,15 +1247,19 @@ class AgentBridge:
             content = message.get("content")
             if isinstance(content, list) and content and content[0].get("type") == "text":
                 text = self._strip_speaker_prefix(content[0].get("text", ""), labels)
-                cleaned.append({
-                    **message,
-                    "content": [{**content[0], "text": text}, *content[1:]],
-                })
+                cleaned.append(
+                    {
+                        **message,
+                        "content": [{**content[0], "text": text}, *content[1:]],
+                    }
+                )
             elif isinstance(content, str):
-                cleaned.append({
-                    **message,
-                    "content": self._strip_speaker_prefix(content, labels),
-                })
+                cleaned.append(
+                    {
+                        **message,
+                        "content": self._strip_speaker_prefix(content, labels),
+                    }
+                )
             else:
                 cleaned.append(message)
         return cleaned
@@ -1261,11 +1282,7 @@ class AgentBridge:
         from common.utils import current_agent_run_id, set_agent_run_id
 
         try:
-            parent_run_id = str(
-                (context.get("parent_run_id") if context else "")
-                or current_agent_run_id()
-                or ""
-            )
+            parent_run_id = str((context.get("parent_run_id") if context else "") or current_agent_run_id() or "")
             run_id = str((context.get("run_id") if context else "") or "") or uuid.uuid4().hex
             store = self.get_conversation_store(agent_id)
             # An external system driving this work passes its own handle
@@ -1321,9 +1338,7 @@ class AgentBridge:
             return None
         resolved_agent_id = self._resolve_agent_id(agent_id)
         with self._agents_lock:
-            return self._agent_instances.get(
-                self._runtime_key(resolved_agent_id, session_id)
-            )
+            return self._agent_instances.get(self._runtime_key(resolved_agent_id, session_id))
 
     @staticmethod
     def _runtime_key(agent_id: str, session_id: str) -> Tuple[str, str]:
@@ -1369,9 +1384,7 @@ class AgentBridge:
     def _runtime_is_busy(self, agent_id: str, session_id: str, agent) -> bool:
         """Whether the runtime may still be in use by a run."""
         try:
-            scoped = self._cancel_key(
-                agent_id, session_id, self.agent_registry.default_agent_id
-            )
+            scoped = self._cancel_key(agent_id, session_id, self.agent_registry.default_agent_id)
             return get_cancel_registry().has_active(scoped)
         except Exception:
             return False
@@ -1424,10 +1437,7 @@ class AgentBridge:
                     continue
                 self._agent_instances.pop(key, None)
                 last_used.pop(key, None)
-                if (
-                    agent_id == self.agent_registry.default_agent_id
-                    and self.agents.get(session_id) is agent
-                ):
+                if agent_id == self.agent_registry.default_agent_id and self.agents.get(session_id) is agent:
                     self.agents.pop(session_id, None)
                 evicted.append(key)
         if evicted:
@@ -1460,7 +1470,7 @@ class AgentBridge:
     ) -> Optional[Agent]:
         """
         Get agent instance for the given session
-        
+
         Args:
             session_id: Session identifier (e.g., user_id). If None, returns
                 the workspace's default runtime instance.
@@ -1471,7 +1481,7 @@ class AgentBridge:
                 host's transcript instead of starting a private one.
             project_origin: Session id and owner id used to resolve the project
                 for a local delegation with its own private transcript.
-        
+
         Returns:
             Agent instance for this session
         """
@@ -1480,9 +1490,7 @@ class AgentBridge:
             if session_id is None:
                 agent = self._default_agents.get(resolved_agent_id)
                 if agent is None:
-                    agent = self.initializer.initialize_agent(
-                        session_id=None, agent_id=resolved_agent_id
-                    )
+                    agent = self.initializer.initialize_agent(session_id=None, agent_id=resolved_agent_id)
                     self._default_agents[resolved_agent_id] = agent
                 if resolved_agent_id == self.agent_registry.default_agent_id:
                     self.default_agent = agent
@@ -1530,9 +1538,7 @@ class AgentBridge:
         speaker's own turns keep their tool chains, and colleagues' replies are
         replayed as ``Name：`` user turns so ``assistant`` stays its own voice.
         """
-        if not session_id or not AgentInitializer._is_shared_conversation(
-            session_id, host_agent_id
-        ):
+        if not session_id or not AgentInitializer._is_shared_conversation(session_id, host_agent_id):
             return
         restore = getattr(self.initializer, "_restore_conversation_history", None)
         if restore is None:
@@ -1552,6 +1558,7 @@ class AgentBridge:
         fails the turn rather than silently writing into the workspace.
         """
         from channel.channel_instances import resolve_project_dir
+
         # The namespace is part of the conversation identity, so guests and
         # delegated turns resolve the same default without trusting message text.
         project_dir = resolve_project_dir(session_id, agent_id)
@@ -1612,13 +1619,9 @@ class AgentBridge:
         """Return an existing session agent without creating one."""
         resolved_agent_id = self._resolve_agent_id(agent_id)
         with self._agents_lock:
-            return self._agent_instances.get(
-                self._runtime_key(resolved_agent_id, session_id)
-            )
+            return self._agent_instances.get(self._runtime_key(resolved_agent_id, session_id))
 
-    def iter_agent_instances(
-        self, include_defaults: bool = True
-    ) -> Iterator[Tuple[str, Optional[str], Agent]]:
+    def iter_agent_instances(self, include_defaults: bool = True) -> Iterator[Tuple[str, Optional[str], Agent]]:
         """Snapshot all live instances as ``(agent_id, session_id, agent)``."""
         with self._agents_lock:
             defaults = list(self._default_agents.items()) if include_defaults else []
@@ -1682,9 +1685,7 @@ class AgentBridge:
         )
         return updated
 
-    def sync_session_messages_from_store(
-        self, session_id: str, agent_id: str = None
-    ) -> int:
+    def sync_session_messages_from_store(self, session_id: str, agent_id: str = None) -> int:
         """Reload an agent's in-memory ``messages`` list from the persistent
         conversation store.
 
@@ -1714,42 +1715,38 @@ class AgentBridge:
             # has for this session after deletion.
             remaining = store.load_messages(session_id, max_turns=10**6)
         except Exception as e:
-            logger.warning(
-                f"[AgentBridge] Failed to load messages for sync (session={session_id}): {e}"
-            )
+            logger.warning(f"[AgentBridge] Failed to load messages for sync (session={session_id}): {e}")
             return -1
         try:
             remaining = AgentInitializer._restored_history(remaining)
         except Exception as e:
             logger.warning(
-                f"[AgentBridge] Replaying tool calls failed for session={session_id}, "
-                f"syncing text only: {e}"
+                f"[AgentBridge] Replaying tool calls failed for session={session_id}, syncing text only: {e}"
             )
             remaining = AgentInitializer._filter_text_only_messages(remaining)
         with agent.messages_lock:
             agent.messages.clear()
             for msg in remaining:
-                agent.messages.append({
-                    "role": msg["role"],
-                    "content": msg["content"],
-                })
+                agent.messages.append(
+                    {
+                        "role": msg["role"],
+                        "content": msg["content"],
+                    }
+                )
             count = len(agent.messages)
-        logger.info(
-            f"[AgentBridge] Synced agent memory for session={session_id}, messages={count}"
-        )
+        logger.info(f"[AgentBridge] Synced agent memory for session={session_id}, messages={count}")
         return count
 
-    def agent_reply(self, query: str, context: Context = None, 
-                   on_event=None, clear_history: bool = False) -> Reply:
+    def agent_reply(self, query: str, context: Context = None, on_event=None, clear_history: bool = False) -> Reply:
         """
         Use super agent to reply to a query
-        
+
         Args:
             query: User query
             context: COW context (optional, contains session_id for user isolation)
             on_event: Event callback (optional)
             clear_history: Whether to clear conversation history
-            
+
         Returns:
             Reply object
         """
@@ -1777,13 +1774,13 @@ class AgentBridge:
             channel_type = (context.get("channel_type") or "") if context else ""
             background = bool(context and (context.get("is_scheduled_task") or context.get("is_task")))
             show_output_limit_notice = bool(
-                channel_type and channel_type not in ("web", "agent", "openai_api")
-                and not background and not context.get("is_delegated_task")
+                channel_type
+                and channel_type not in ("web", "agent", "openai_api")
+                and not background
+                and not context.get("is_delegated_task")
             )
             resolved_agent_id = (
-                self.route_context(context)
-                if context is not None
-                else self.agent_registry.default_agent_id
+                self.route_context(context) if context is not None else self.agent_registry.default_agent_id
             )
 
             # A team channel bot (e.g. a Feishu instance with members) carries
@@ -1806,8 +1803,12 @@ class AgentBridge:
             remote_speaker = self._peer_speaker(addressed, resolved_agent_id)
             if remote_speaker is not None:
                 reply = self._speak_on_peer(
-                    query, session_id, resolved_agent_id, remote_speaker,
-                    channel_type=channel_type, show_output_limit_notice=show_output_limit_notice,
+                    query,
+                    session_id,
+                    resolved_agent_id,
+                    remote_speaker,
+                    channel_type=channel_type,
+                    show_output_limit_notice=show_output_limit_notice,
                     on_event=context.get("on_event") if context else None,
                     creator_user_id=creator_user_id,
                 )
@@ -1818,12 +1819,13 @@ class AgentBridge:
             if speaker_agent_id == resolved_agent_id:
                 from agent import external
 
-                owner_engine = external.peer_for(
-                    self.agent_registry.get(resolved_agent_id, require_enabled=False)
-                )
+                owner_engine = external.peer_for(self.agent_registry.get(resolved_agent_id, require_enabled=False))
                 if owner_engine is not None:
                     return self._speak_on_peer(
-                        query, session_id, resolved_agent_id, owner_engine,
+                        query,
+                        session_id,
+                        resolved_agent_id,
+                        owner_engine,
                         channel_type=(context.get("channel_type") or "") if context else "",
                         on_event=context.get("on_event") if context else None,
                         creator_user_id=creator_user_id,
@@ -1836,9 +1838,7 @@ class AgentBridge:
             try:
                 if len(self.agent_registry.list()) > 1:
                     instance_id = (
-                        context.get("instance_id")
-                        or context.kwargs.get("instance_id")
-                        if context is not None else ""
+                        context.get("instance_id") or context.kwargs.get("instance_id") if context is not None else ""
                     )
                     via = f" | {instance_id}" if instance_id else ""
                     # The Agent that actually answers this turn is the speaker,
@@ -1854,17 +1854,13 @@ class AgentBridge:
                             f"in {owner.name}({owner.id})'s conversation{via}"
                         )
                     else:
-                        logger.info(
-                            f"[Routing] → 🤖 {speaker.name}({speaker.id}){via}"
-                        )
+                        logger.info(f"[Routing] → 🤖 {speaker.name}({speaker.id}){via}")
             except Exception:
                 pass
             # What the Agent is asked, once the addressing has been acted on.
             # Kept apart from `query`, which stays verbatim for the transcript.
             model_query = (
-                self._strip_address(query, speaker_agent_id)
-                if speaker_agent_id != resolved_agent_id
-                else query
+                self._strip_address(query, speaker_agent_id) if speaker_agent_id != resolved_agent_id else query
             )
 
             # Register a cancel token. Prefer per-turn request_id (web),
@@ -1891,9 +1887,7 @@ class AgentBridge:
                     token_key,
                     self.agent_registry.default_agent_id,
                 )
-                cancel_event = registry.register(
-                    token_key, session_id=scoped_session_id
-                )
+                cancel_event = registry.register(token_key, session_id=scoped_session_id)
 
             # Get agent for this session (will auto-initialize if needed)
             cached = self._has_runtime(speaker_agent_id, session_id)
@@ -1915,14 +1909,14 @@ class AgentBridge:
             # runtime built for this turn has only just restored it.
             if cached:
                 self._sync_shared_transcript(agent, session_id, resolved_agent_id)
-            
+
             # Create event handler for logging and channel communication
             event_handler = AgentEventHandler(context=context, original_callback=on_event)
-            
+
             # Filter tools based on context
             original_tools = agent.tools
             filtered_tools = original_tools
-            
+
             excluded_tools = excluded_tools_for(context)
             if excluded_tools and any(tool.name in excluded_tools for tool in agent.tools):
                 filtered_tools = [tool for tool in agent.tools if tool.name not in excluded_tools]
@@ -1940,18 +1934,20 @@ class AgentBridge:
                     if tool.name == "scheduler" and not context.get("is_scheduled_task"):
                         try:
                             from agent.tools.scheduler.integration import attach_scheduler_to_tool
+
                             attach_scheduler_to_tool(tool, context)
                         except Exception as e:
                             logger.warning(f"[AgentBridge] Failed to attach context to scheduler: {e}")
                     elif tool.name == "agent_delegate":
                         try:
                             from agent.tools.agent_delegate.agent_delegate import attach_agent_delegate_to_tool
+
                             attach_agent_delegate_to_tool(tool, self, context)
                         except Exception as e:
                             logger.warning(f"[AgentBridge] Failed to attach delegation context: {e}")
-            
+
             # Pass context metadata to model for downstream API requests
-            if context and hasattr(agent, 'model'):
+            if context and hasattr(agent, "model"):
                 agent.model.channel_type = context.get("channel_type", "")
                 agent.model.session_id = session_id or ""
                 agent.model.agent_id = speaker_agent_id
@@ -1970,26 +1966,21 @@ class AgentBridge:
             # the agent's own context manager handles that path.
             if session_id and session_id.startswith("scheduler_"):
                 from config import conf
-                scheduler_keep_turns = max(
-                    1, int(conf().get("agent_max_context_turns", 30)) // 5
-                )
+
+                scheduler_keep_turns = max(1, int(conf().get("agent_max_context_turns", 30)) // 5)
                 self._trim_in_memory_to_turns(agent, scheduler_keep_turns)
 
             # Open the run before anything is persisted, so both the user turn
             # and the reply are attributed to it and the work is addressable
             # while it is still in flight.
-            run_id, run_token, run_store = self._begin_run(
-                session_id, resolved_agent_id, context
-            )
+            run_id, run_token, run_store = self._begin_run(session_id, resolved_agent_id, context)
 
             # Eagerly persist the user message BEFORE running the agent so the
             # session and the user's bubble are immediately visible — even if
             # the user switches away or refreshes before the reply finishes.
             # The reply (assistant/tool messages) is appended step by step as
             # the run goes; later writes skip this already-stored user turn.
-            pre_persisted = self._pre_persist_user_message(
-                session_id, query, context, clear_history, resolved_agent_id
-            )
+            pre_persisted = self._pre_persist_user_message(session_id, query, context, clear_history, resolved_agent_id)
             if pre_persisted:
                 # Retry and edit address the turn by this seq. Announced now, so
                 # a client that stops the turn or sees it fail still has it.
@@ -2076,7 +2067,7 @@ class AgentBridge:
 
             # Persist what this run added beyond the steps already stored
             if writer is not None:
-                new_messages = list(getattr(agent, '_last_run_new_messages', []))
+                new_messages = list(getattr(agent, "_last_run_new_messages", []))
                 # The leading user turn was already persisted eagerly above;
                 # drop it here so it isn't stored twice.
                 if pre_persisted and new_messages and new_messages[0].get("role") == "user":
@@ -2084,7 +2075,7 @@ class AgentBridge:
                 writer.finish(new_messages)
 
             self.remember_context_usage(agent, session_id, resolved_agent_id)
-            
+
             # Post-message hot-reload: detect edits to ~/cow/mcp.json and
             # sync any new/removed MCP tools into the live agent in the
             # background. Off the critical path so user latency is unaffected;
@@ -2092,17 +2083,14 @@ class AgentBridge:
             self._schedule_mcp_hot_reload(agent)
 
             if isinstance(response, str):
-                response = self._strip_speaker_prefix(
-                    response, self._roster_speaker_labels()
-                )
+                response = self._strip_speaker_prefix(response, self._roster_speaker_labels())
 
             # Check if there are files to send (from send/read tool)
-            if hasattr(agent, 'stream_executor') and hasattr(agent.stream_executor, 'files_to_send'):
+            if hasattr(agent, "stream_executor") and hasattr(agent.stream_executor, "files_to_send"):
                 files_to_send = agent.stream_executor.files_to_send
                 if files_to_send:
                     logger.info(
-                        f"[AgentBridge] Sending {len(files_to_send)} file(s), "
-                        f"first={files_to_send[0].get('path')}"
+                        f"[AgentBridge] Sending {len(files_to_send)} file(s), first={files_to_send[0].get('path')}"
                     )
 
                     # Clear files_to_send for next request
@@ -2112,10 +2100,7 @@ class AgentBridge:
                     # files ride along and the channel sends them afterwards.
                     # Only the first carries the text, or it would repeat.
                     reply = self._create_file_reply(files_to_send[0], response, context)
-                    extras = [
-                        self._create_file_reply(f, "", context)
-                        for f in files_to_send[1:]
-                    ]
+                    extras = [self._create_file_reply(f, "", context) for f in files_to_send[1:]]
                     if extras:
                         reply.extra_replies = extras
                     reply.cancelled = run_status == "cancelled"
@@ -2126,7 +2111,7 @@ class AgentBridge:
             # from a completed answer by this.
             reply.cancelled = run_status == "cancelled"
             return reply
-            
+
         except Exception as e:
             logger.error(f"Agent reply error: {e}")
             run_status = "failed"
@@ -2160,11 +2145,12 @@ class AgentBridge:
                     from agent.tools.agent_delegate.agent_delegate import (
                         flush_delegation_records,
                     )
+
                     flush_delegation_records(self, session_id, resolved_agent_id)
             except Exception as e:
                 logger.debug(f"[AgentBridge] Delegation record flush skipped: {e}")
             self._end_run(run_store, run_id, run_token, run_status, run_error)
-    
+
     def _schedule_mcp_hot_reload(self, agent):
         """
         Fire-and-forget: detect mcp.json edits and reconcile the agent's
@@ -2182,29 +2168,24 @@ class AgentBridge:
                 tm.refresh_mcp_if_changed()
                 added, removed = tm.sync_mcp_into_agent(agent)
                 if added or removed:
-                    logger.info(
-                        f"[AgentBridge] Agent tools synced — "
-                        f"added={added}, removed={removed}"
-                    )
+                    logger.info(f"[AgentBridge] Agent tools synced — added={added}, removed={removed}")
             except Exception as e:
                 logger.warning(f"[AgentBridge] MCP hot-reload failed (non-fatal): {e}")
 
         # wrap carries the routed identity into the thread; without it this
         # would reload the default Agent's mcp.json and sync its tools into
         # whichever Agent actually served the message.
-        threading.Thread(
-            target=wrap(_run), daemon=True, name="mcp-hot-reload"
-        ).start()
+        threading.Thread(target=wrap(_run), daemon=True, name="mcp-hot-reload").start()
 
     def _create_file_reply(self, file_info: dict, text_response: str, context: Context = None) -> Reply:
         """
         Create a reply for sending files
-        
+
         Args:
             file_info: File metadata from read tool
             text_response: Text response from agent
             context: Context object
-            
+
         Returns:
             Reply object for file sending
         """
@@ -2231,7 +2212,7 @@ class AgentBridge:
             if text_response:
                 reply.text_content = text_response  # Store accompanying text
             return reply
-        
+
         # For all file types (document, video, audio), use FILE type
         if file_type in ["document", "video", "audio"]:
             file_url = _to_channel_url(file_path)
@@ -2243,7 +2224,7 @@ class AgentBridge:
             if text_response:
                 reply.text_content = text_response
             return reply
-        
+
         # For all other file types (tar.gz, zip, etc.), also use FILE type
         file_url = _to_channel_url(file_path)
         logger.info(f"[AgentBridge] Sending generic file: {file_url}")
@@ -2253,7 +2234,7 @@ class AgentBridge:
         if text_response:
             reply.text_content = text_response
         return reply
-    
+
     def _migrate_config_to_env(self, workspace_root: str):
         """
         Sync API keys from config.json to .env file.
@@ -2264,7 +2245,7 @@ class AgentBridge:
         """
         from config import conf
         import os
-        
+
         key_mapping = {
             "open_ai_api_key": "OPENAI_API_KEY",
             "open_ai_api_base": "OPENAI_API_BASE",
@@ -2272,22 +2253,22 @@ class AgentBridge:
             "claude_api_key": "CLAUDE_API_KEY",
             "linkai_api_key": "LINKAI_API_KEY",
         }
-        
+
         env_file = expand_path("~/.cow/.env")
-        
+
         # Read existing env vars (key -> value)
         existing_env_vars = {}
         if os.path.exists(env_file):
             try:
-                with open(env_file, 'r', encoding='utf-8') as f:
+                with open(env_file, "r", encoding="utf-8") as f:
                     for line in f:
                         line = line.strip()
-                        if line and not line.startswith('#') and '=' in line:
-                            key, val = line.split('=', 1)
+                        if line and not line.startswith("#") and "=" in line:
+                            key, val = line.split("=", 1)
                             existing_env_vars[key.strip()] = val.strip()
             except Exception as e:
                 logger.warning(f"[AgentBridge] Failed to read .env file: {e}")
-        
+
         # Sync config.json values into .env (add/update/remove)
         updated = False
         for config_key, env_key in key_mapping.items():
@@ -2314,16 +2295,16 @@ class AgentBridge:
                 env_dir = os.path.dirname(env_file)
                 os.makedirs(env_dir, exist_ok=True)
 
-                with open(env_file, 'w', encoding='utf-8') as f:
-                    f.write('# Environment variables for agent\n')
-                    f.write('# Auto-managed - synced from config.json on startup\n\n')
+                with open(env_file, "w", encoding="utf-8") as f:
+                    f.write("# Environment variables for agent\n")
+                    f.write("# Auto-managed - synced from config.json on startup\n\n")
                     for key, value in sorted(existing_env_vars.items()):
-                        f.write(f'{key}={value}\n')
+                        f.write(f"{key}={value}\n")
 
                 logger.info("[AgentBridge] Synced API keys from config.json to .env")
             except Exception as e:
                 logger.warning(f"[AgentBridge] Failed to sync API keys: {e}")
-    
+
     def _pre_persist_user_message(
         self,
         session_id: str,
@@ -2344,12 +2325,11 @@ class AgentBridge:
         if not session_id or not query:
             return False
         # Only real user turns: skip scheduler-injected / scheduled-task runs.
-        if session_id.startswith("scheduler_") or (
-            context and context.get("is_scheduled_task")
-        ):
+        if session_id.startswith("scheduler_") or (context and context.get("is_scheduled_task")):
             return False
         try:
             from config import conf
+
             if not conf().get("conversation_persistence", True):
                 return False
             store = self.get_conversation_store(agent_id)
@@ -2368,13 +2348,13 @@ class AgentBridge:
             # 仅在新建会话行时写入创建者；已有会话保持原记录。
             creator_user_id = (context.get("creator_user_id") or "") if context else ""
             return store.append_messages(
-                session_id, [user_msg], channel_type=channel_type,
+                session_id,
+                [user_msg],
+                channel_type=channel_type,
                 creator_user_id=creator_user_id,
             )
         except Exception as e:
-            logger.warning(
-                f"[AgentBridge] Failed to pre-persist user message for session={session_id}: {e}"
-            )
+            logger.warning(f"[AgentBridge] Failed to pre-persist user message for session={session_id}: {e}")
             return False
 
     def _latest_user_seq(self, session_id: str, agent_id: str = None) -> Optional[int]:
@@ -2407,6 +2387,7 @@ class AgentBridge:
             return True
         try:
             from config import conf
+
             if not conf().get("conversation_persistence", True):
                 return True
             # When deep-thinking display is disabled, strip "thinking" content
@@ -2436,12 +2417,15 @@ class AgentBridge:
         try:
             store = self.get_conversation_store(agent_id)
             stored = store.append_messages(
-                session_id, messages_to_store, channel_type=channel_type,
+                session_id,
+                messages_to_store,
+                channel_type=channel_type,
                 create_if_missing=create_if_missing,
                 creator_user_id=creator_user_id,
             )
             if stored:
                 from agent.protocol.artifact import index_message_artifacts
+
                 index_message_artifacts(store, session_id, messages_to_store, agent_id=agent_id)
             elif not create_if_missing:
                 logger.info(
@@ -2451,15 +2435,11 @@ class AgentBridge:
             # A deleted session is an intentional discard, not a retryable failure.
             return bool(stored) or not create_if_missing
         except Exception as e:
-            logger.warning(
-                f"[AgentBridge] Failed to persist messages for session={session_id}: {e}"
-            )
+            logger.warning(f"[AgentBridge] Failed to persist messages for session={session_id}: {e}")
             # Artifact indexing happens after the append committed; do not replay it.
             return bool(stored)
 
-    def remember_context_usage(
-        self, agent, session_id: str, agent_id: str = None
-    ) -> None:
+    def remember_context_usage(self, agent, session_id: str, agent_id: str = None) -> None:
         """Store the context usage a run ended on, so the chart survives a restart.
         Best-effort: never fails the turn."""
         if not session_id:
@@ -2509,6 +2489,7 @@ class AgentBridge:
         vast majority of tasks. An ellipsis marks the rare over-limit case.
         """
         from config import conf
+
         if not conf().get("scheduler_inject_to_session", True):
             return
         if not session_id or not content:
@@ -2528,9 +2509,7 @@ class AgentBridge:
         ]
 
         # Association is storage metadata, not a field in model messages.
-        persisted_messages = (
-            [dict(message, run_id=run_id) for message in messages] if run_id else messages
-        )
+        persisted_messages = [dict(message, run_id=run_id) for message in messages] if run_id else messages
 
         # Persist first so the new pair gets a stable seq, then prune old
         # scheduler pairs in DB, then sync the in-memory agent.messages buffer.
@@ -2547,10 +2526,7 @@ class AgentBridge:
                     f"for session={session_id} (keep_last_n={keep_last_n})"
                 )
         except Exception as e:
-            logger.warning(
-                f"[AgentBridge] Failed to prune scheduled messages "
-                f"for session={session_id}: {e}"
-            )
+            logger.warning(f"[AgentBridge] Failed to prune scheduled messages for session={session_id}: {e}")
 
         agent = self.get_cached_agent(session_id, agent_id=agent_id)
         if agent:
@@ -2560,8 +2536,7 @@ class AgentBridge:
                     self._prune_scheduled_in_memory(agent, keep_last_n)
             except Exception as e:
                 logger.warning(
-                    f"[AgentBridge] Failed to update in-memory scheduled output "
-                    f"for session={session_id}: {e}"
+                    f"[AgentBridge] Failed to update in-memory scheduled output for session={session_id}: {e}"
                 )
 
     _TASK_MARKER = "[TASK]"
@@ -2630,15 +2605,9 @@ class AgentBridge:
                 return False
             content = msg.get("content")
             if isinstance(content, list):
-                if any(
-                    isinstance(b, dict) and b.get("type") == "tool_result"
-                    for b in content
-                ):
+                if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
                     return False
-                return any(
-                    isinstance(b, dict) and b.get("type") == "text" and b.get("text")
-                    for b in content
-                )
+                return any(isinstance(b, dict) and b.get("type") == "text" and b.get("text") for b in content)
             if isinstance(content, str):
                 return bool(content.strip())
             return False
@@ -2660,8 +2629,7 @@ class AgentBridge:
             msgs.clear()
             msgs.extend(kept)
             logger.debug(
-                f"[AgentBridge] Trimmed in-memory messages to last "
-                f"{keep_turns} turns ({len(kept)} messages remain)"
+                f"[AgentBridge] Trimmed in-memory messages to last {keep_turns} turns ({len(kept)} messages remain)"
             )
 
     @classmethod
@@ -2734,8 +2702,7 @@ class AgentBridge:
                 cleaned.append(msg)
                 continue
             filtered_blocks = [
-                b for b in content
-                if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))
+                b for b in content if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))
             ]
             if len(filtered_blocks) == len(content):
                 cleaned.append(msg)
@@ -2760,10 +2727,8 @@ class AgentBridge:
         for msg in messages:
             content = msg.get("content") if isinstance(msg, dict) and msg.get("role") == "assistant" else None
             if not isinstance(content, list) or not any(
-                isinstance(b, dict) and (
-                    b.get("type") == "redacted_thinking"
-                    or (b.get("type") == "thinking" and "signature" in b)
-                )
+                isinstance(b, dict)
+                and (b.get("type") == "redacted_thinking" or (b.get("type") == "thinking" and "signature" in b))
                 for b in content
             ):
                 cleaned.append(msg)
@@ -2797,10 +2762,7 @@ class AgentBridge:
             if resolved_agent_id == self.agent_registry.default_agent_id:
                 self.agents.pop(session_id, None)
         if removed is not None:
-            logger.info(
-                f"[AgentBridge] Clearing session: agent={resolved_agent_id}, "
-                f"session={session_id}"
-            )
+            logger.info(f"[AgentBridge] Clearing session: agent={resolved_agent_id}, session={session_id}")
 
     def clear_agent(self, agent_id: str) -> int:
         """Evict every live runtime instance for one agent workspace."""
@@ -2814,7 +2776,7 @@ class AgentBridge:
                 self.agents.clear()
                 self.default_agent = None
         return len(keys)
-    
+
     def clear_all_sessions(self):
         """Clear all agent sessions"""
         with self._agents_lock:
@@ -2824,7 +2786,7 @@ class AgentBridge:
             self._default_agents.clear()
             self.agents.clear()
             self.default_agent = None
-    
+
     def refresh_all_skills(self) -> int:
         """
         Refresh skills and conditional tools in all agent instances after
@@ -2842,17 +2804,15 @@ class AgentBridge:
 
         # Each live agent reloads its own workspace .env, not just the one the
         # caller happens to be routed to.
-        for agent_id, session_id, agent in self.iter_agent_instances():
+        for _agent_id, _session_id, agent in self.iter_agent_instances():
             workspace_root = getattr(agent, "workspace_dir", None)
             env_file = str(workspace_env_file(base=workspace_root)) if workspace_root else None
             if env_file and env_file not in loaded_env_files and os.path.exists(env_file):
                 load_dotenv(env_file, override=True)
                 loaded_env_files.add(env_file)
-                logger.info(
-                    f"[AgentBridge] Reloaded environment variables from {env_file}"
-                )
+                logger.info(f"[AgentBridge] Reloaded environment variables from {env_file}")
             # Refresh skills
-            if hasattr(agent, 'skill_manager') and agent.skill_manager:
+            if hasattr(agent, "skill_manager") and agent.skill_manager:
                 agent.skill_manager.refresh_skills()
 
             # Refresh conditional tools (e.g. web_search depends on API keys)

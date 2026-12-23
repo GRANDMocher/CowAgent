@@ -59,7 +59,8 @@ def _turn_input(history):
     if history and history[-1].get("role") == "user":
         parts = history.pop()["content"]
         return [
-            {"type": "image", "url": part["image_url"]} if part["type"] == "input_image"
+            {"type": "image", "url": part["image_url"]}
+            if part["type"] == "input_image"
             else {"type": "text", "text": part["text"]}
             for part in parts
         ]
@@ -69,7 +70,8 @@ def _turn_input(history):
 def _usage(params):
     tokens = params["tokenUsage"]["total"]
     return {
-        "prompt_tokens": tokens["inputTokens"], "completion_tokens": tokens["outputTokens"],
+        "prompt_tokens": tokens["inputTokens"],
+        "completion_tokens": tokens["outputTokens"],
         "total_tokens": tokens["totalTokens"],
         "prompt_tokens_details": {"cached_tokens": tokens.get("cachedInputTokens", 0)},
     }
@@ -99,16 +101,19 @@ class CodexBot(Bot, OpenAICompatibleBot):
             choice = chunk["choices"][0]
             delta = choice["delta"]
             content.append(delta.get("content", ""))
-            tool_calls.extend({k: v for k, v in call.items() if k != "index"}
-                              for call in delta.get("tool_calls", []))
+            tool_calls.extend({k: v for k, v in call.items() if k != "index"} for call in delta.get("tool_calls", []))
             usage = chunk.get("usage", usage)
             finish = choice.get("finish_reason") or finish
         message = {"role": "assistant", "content": "".join(content)}
         if tool_calls:
             message["tool_calls"] = tool_calls
-        return {"model": model, "choices": [
-            {"index": 0, "message": message, "finish_reason": finish},
-        ], "usage": usage}
+        return {
+            "model": model,
+            "choices": [
+                {"index": 0, "message": message, "finish_reason": finish},
+            ],
+            "usage": usage,
+        }
 
     def _stream(self, messages, tools, options):
         model = options.get("model") or conf().get("model") or None
@@ -126,31 +131,48 @@ class CodexBot(Bot, OpenAICompatibleBot):
             name = function["name"]
             alias = _tool_alias(name)
             names[alias] = name
-            dynamic_tools.append({
-                "type": "function", "name": alias, "description": function.get("description") or "",
-                "inputSchema": function.get("parameters") or {"type": "object", "properties": {}},
-                "deferLoading": False,
-            })
+            dynamic_tools.append(
+                {
+                    "type": "function",
+                    "name": alias,
+                    "description": function.get("description") or "",
+                    "inputSchema": function.get("parameters") or {"type": "object", "properties": {}},
+                    "deferLoading": False,
+                }
+            )
         instructions = f"{_BASE_INSTRUCTIONS}\n\n{system}" if system else _BASE_INSTRUCTIONS
         try:
             idle = max(conf().get("request_timeout") or 0, _IDLE_TIMEOUT)
             with _MODEL_CALLS, AppServer(timeout=idle, idle=True) as server:
                 server.require_chatgpt()
-                result = server.request("thread/start", {
-                    "model": model, "modelProvider": "openai", "ephemeral": True,
-                    "approvalPolicy": "never", "sandbox": "read-only", "environments": [],
-                    "baseInstructions": instructions,
-                    "developerInstructions": _TOOL_EXECUTION_INSTRUCTIONS,
-                    # CowAgent supplies the workspace and permission context for its tools.
-                    "config": {
-                        "include_permissions_instructions": False,
-                        "include_environment_context": False,
+                result = server.request(
+                    "thread/start",
+                    {
+                        "model": model,
+                        "modelProvider": "openai",
+                        "ephemeral": True,
+                        "approvalPolicy": "never",
+                        "sandbox": "read-only",
+                        "environments": [],
+                        "baseInstructions": instructions,
+                        "developerInstructions": _TOOL_EXECUTION_INSTRUCTIONS,
+                        # CowAgent supplies the workspace and permission context for its tools.
+                        "config": {
+                            "include_permissions_instructions": False,
+                            "include_environment_context": False,
+                        },
+                        "dynamicTools": [
+                            {
+                                "type": "namespace",
+                                "name": TOOL_NAMESPACE,
+                                "description": "Tools executed by CowAgent.",
+                                "tools": dynamic_tools,
+                            }
+                        ]
+                        if dynamic_tools
+                        else [],
                     },
-                    "dynamicTools": [{
-                        "type": "namespace", "name": TOOL_NAMESPACE,
-                        "description": "Tools executed by CowAgent.", "tools": dynamic_tools,
-                    }] if dynamic_tools else [],
-                })
+                )
                 thread_id = result["thread"]["id"]
                 actual_model = result.get("model") or model
                 if history:
@@ -182,9 +204,7 @@ class CodexBot(Bot, OpenAICompatibleBot):
         while True:
             event = server.receive()
             method, params = event.get("method"), event.get("params") or {}
-            if params.get("threadId") != thread_id or (
-                "turnId" in params and params["turnId"] != turn_id
-            ):
+            if params.get("threadId") != thread_id or ("turnId" in params and params["turnId"] != turn_id):
                 if method and "id" in event:
                     server.reject(event)
                 continue
@@ -207,10 +227,15 @@ class CodexBot(Bot, OpenAICompatibleBot):
                             usage = _usage(more["params"])
                         elif more.get("method") and "id" in more:
                             server.reject(more)
-                    yield _chunk(model, {"tool_calls": [
-                        {"index": i, "type": "function", "id": "call_cow_" + uuid4().hex, "function": fn}
-                        for i, fn in enumerate(calls)
-                    ]})
+                    yield _chunk(
+                        model,
+                        {
+                            "tool_calls": [
+                                {"index": i, "type": "function", "id": "call_cow_" + uuid4().hex, "function": fn}
+                                for i, fn in enumerate(calls)
+                            ]
+                        },
+                    )
                     yield _chunk(model, finish="tool_calls", usage=usage)
                     return
             if method and "id" in event:

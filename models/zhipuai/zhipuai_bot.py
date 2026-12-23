@@ -62,7 +62,7 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
         # 初始化客户端，支持自定义 API base URL（例如智谱国际版 z.ai）
         api_key = conf().get("zhipu_ai_api_key")
         api_base = conf().get("zhipu_ai_api_base")
-        
+
         if api_base:
             self.client = ZhipuAiClient(api_key=api_key, base_url=api_base)
         else:
@@ -151,25 +151,25 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
             need_retry = retry_count < 2
             result = {"completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
             error_str = str(e).lower()
-            
+
             # Check error type by error message content
             if "rate" in error_str and "limit" in error_str:
-                logger.warn("[ZHIPU_AI] RateLimitError: {}".format(e))
+                logger.warning("[ZHIPU_AI] RateLimitError: {}".format(e))
                 result["content"] = "提问太快啦，请休息一下再问我吧"
                 if need_retry:
                     time.sleep(20)
             elif "timeout" in error_str or "timed out" in error_str:
-                logger.warn("[ZHIPU_AI] Timeout: {}".format(e))
+                logger.warning("[ZHIPU_AI] Timeout: {}".format(e))
                 result["content"] = "我没有收到你的消息"
                 if need_retry:
                     time.sleep(5)
             elif "api" in error_str and ("error" in error_str or "gateway" in error_str):
-                logger.warn("[ZHIPU_AI] APIError: {}".format(e))
+                logger.warning("[ZHIPU_AI] APIError: {}".format(e))
                 result["content"] = "请再问我一次"
                 if need_retry:
                     time.sleep(10)
             elif "connection" in error_str or "network" in error_str:
-                logger.warn("[ZHIPU_AI] ConnectionError: {}".format(e))
+                logger.warning("[ZHIPU_AI] ConnectionError: {}".format(e))
                 result["content"] = "我连接不到你的网络"
                 if need_retry:
                     time.sleep(5)
@@ -179,14 +179,12 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
                 self.sessions.clear_session(session.session_id)
 
             if need_retry:
-                logger.warn("[ZHIPU_AI] 第{}次重试".format(retry_count + 1))
+                logger.warning("[ZHIPU_AI] 第{}次重试".format(retry_count + 1))
                 return self.reply_text(session, args, retry_count + 1)
             else:
                 return result
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image using ZhipuAI OpenAI-compatible SDK.
 
         Multimodal chat models (e.g. glm-5.3-flash) accept image input directly,
@@ -199,13 +197,15 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
             response = self.client.chat.completions.create(
                 model=vision_model,
                 max_tokens=max_tokens,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": question},
-                        {"type": "image_url", "image_url": {"url": image_url}},
-                    ],
-                }],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ],
+                    }
+                ],
             )
             content = response.choices[0].message.content or ""
             usage = response.usage
@@ -225,60 +225,60 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
     def call_with_tools(self, messages, tools=None, stream=False, **kwargs):
         """
         Call ZhipuAI API with tool support for agent integration
-        
+
         This method handles:
         1. Format conversion (Claude format → ZhipuAI format)
         2. System prompt injection
         3. API calling with ZhipuAI SDK
         4. Tool stream support (tool_stream=True for GLM-4.7)
-        
+
         Args:
             messages: List of messages (may be in Claude format from agent)
             tools: List of tool definitions (may be in Claude format from agent)
             stream: Whether to use streaming
             **kwargs: Additional parameters (max_tokens, temperature, system, etc.)
-            
+
         Returns:
             Formatted response or generator for streaming
         """
         try:
             # Convert messages from Claude format to ZhipuAI format
             messages = self._convert_messages_to_zhipu_format(messages)
-            
+
             # Convert tools from Claude format to ZhipuAI format
             if tools:
                 tools = self._convert_tools_to_zhipu_format(tools)
-            
+
             # Handle system prompt
-            system_prompt = kwargs.get('system')
+            system_prompt = kwargs.get("system")
             if system_prompt:
                 # Add system message at the beginning if not already present
-                if not messages or messages[0].get('role') != 'system':
+                if not messages or messages[0].get("role") != "system":
                     messages = [{"role": "system", "content": system_prompt}] + messages
                 else:
                     # Replace existing system message
                     messages[0] = {"role": "system", "content": system_prompt}
-            
+
             # Build request parameters
             request_params = {
                 "model": kwargs.get("model", self.args.get("model", "glm-4")),
                 "messages": messages,
                 "temperature": kwargs.get("temperature", self.args.get("temperature", 0.9)),
                 "top_p": kwargs.get("top_p", self.args.get("top_p", 0.7)),
-                "stream": stream
+                "stream": stream,
             }
-            
+
             # Add max_tokens if specified
             if kwargs.get("max_tokens"):
                 request_params["max_tokens"] = kwargs["max_tokens"]
-            
+
             # Add tools if provided
             if tools:
                 request_params["tools"] = tools
                 # GLM-4.7 with zai-sdk supports tool_stream for streaming tool calls
                 if stream:
                     request_params["tool_stream"] = kwargs.get("tool_stream", True)
-            
+
             # GLM-5.3 (and later always-thinking GLMs) reject
             # thinking.type="disabled" with error 1210. They always think and
             # only accept reasoning_effort in low/high/max. Normalize here so an
@@ -302,31 +302,25 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
             elif "glm-4.7" in model_name:
                 # Enable thinking by default for GLM-4.7
                 request_params["thinking"] = {"type": "disabled"}
-            
+
             # Make API call with ZhipuAI SDK
             if stream:
                 return self._handle_stream_response(request_params)
             else:
                 return self._handle_sync_response(request_params)
-                
+
         except Exception as e:
             error_msg = str(e)
             logger.error(f"[ZHIPU_AI] call_with_tools error: {error_msg}")
             if stream:
+
                 def error_generator():
-                    yield {
-                        "error": True,
-                        "message": error_msg,
-                        "status_code": 500
-                    }
+                    yield {"error": True, "message": error_msg, "status_code": 500}
+
                 return error_generator()
             else:
-                return {
-                    "error": True,
-                    "message": error_msg,
-                    "status_code": 500
-                }
-    
+                return {"error": True, "message": error_msg, "status_code": 500}
+
     @staticmethod
     def _is_always_thinking_model(model_name: str) -> bool:
         """Whether the model always thinks and rejects thinking.type="disabled".
@@ -362,41 +356,39 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
         """Handle synchronous ZhipuAI API response"""
         try:
             response = self._create_completion(request_params)
-            
+
             # Convert ZhipuAI response to OpenAI-compatible format
             return {
                 "id": response.id,
                 "object": "chat.completion",
                 "created": response.created,
                 "model": response.model,
-                "choices": [{
-                    "index": 0,
-                    "message": {
-                        "role": response.choices[0].message.role,
-                        "content": response.choices[0].message.content,
-                        "tool_calls": self._convert_tool_calls_to_openai_format(
-                            getattr(response.choices[0].message, 'tool_calls', None)
-                        )
-                    },
-                    "finish_reason": response.choices[0].finish_reason
-                }],
-                "usage": _openai_usage(response.usage)
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": response.choices[0].message.role,
+                            "content": response.choices[0].message.content,
+                            "tool_calls": self._convert_tool_calls_to_openai_format(
+                                getattr(response.choices[0].message, "tool_calls", None)
+                            ),
+                        },
+                        "finish_reason": response.choices[0].finish_reason,
+                    }
+                ],
+                "usage": _openai_usage(response.usage),
             }
-            
+
         except Exception as e:
             logger.error(f"[ZHIPU_AI] sync response error: {e}")
-            return {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
-    
+            return {"error": True, "message": str(e), "status_code": 500}
+
     def _handle_stream_response(self, request_params):
         """Handle streaming ZhipuAI API response"""
         try:
             stream = self._create_completion(request_params)
             stream_usage = None  # Provider-reported token usage
-            
+
             # Stream chunks to caller, converting to OpenAI format
             for chunk in stream:
                 # ZhipuAI attaches usage to the final chunk (which may have an
@@ -410,122 +402,116 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
 
                 if not chunk.choices:
                     continue
-                
+
                 delta = chunk.choices[0].delta
-                
+
                 # Convert to OpenAI-compatible format
                 openai_chunk = {
                     "id": chunk.id,
                     "object": "chat.completion.chunk",
                     "created": chunk.created,
                     "model": chunk.model,
-                    "choices": [{
-                        "index": 0,
-                        "delta": {},
-                        "finish_reason": chunk.choices[0].finish_reason
-                    }]
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": chunk.choices[0].finish_reason}],
                 }
-                
+
                 # Add role if present
-                if hasattr(delta, 'role') and delta.role:
+                if hasattr(delta, "role") and delta.role:
                     openai_chunk["choices"][0]["delta"]["role"] = delta.role
-                
+
                 # Add content if present
-                if hasattr(delta, 'content') and delta.content:
+                if hasattr(delta, "content") and delta.content:
                     openai_chunk["choices"][0]["delta"]["content"] = delta.content
-                
+
                 # Add reasoning_content as separate field if present (GLM-5/GLM-4.7 thinking)
-                if hasattr(delta, 'reasoning_content') and delta.reasoning_content:
+                if hasattr(delta, "reasoning_content") and delta.reasoning_content:
                     openai_chunk["choices"][0]["delta"]["reasoning_content"] = delta.reasoning_content
-                
+
                 # Add tool_calls if present
-                if hasattr(delta, 'tool_calls') and delta.tool_calls:
+                if hasattr(delta, "tool_calls") and delta.tool_calls:
                     # For streaming, tool_calls need special handling
                     openai_tool_calls = []
                     for tc in delta.tool_calls:
                         tool_call_dict = {
-                            "index": getattr(tc, 'index', 0),
-                            "id": getattr(tc, 'id', None),
+                            "index": getattr(tc, "index", 0),
+                            "id": getattr(tc, "id", None),
                             "type": "function",
-                            "function": {}
+                            "function": {},
                         }
-                        
+
                         # Add function name if present
-                        if hasattr(tc, 'function') and hasattr(tc.function, 'name') and tc.function.name:
+                        if hasattr(tc, "function") and hasattr(tc.function, "name") and tc.function.name:
                             tool_call_dict["function"]["name"] = tc.function.name
-                        
+
                         # Add function arguments if present
-                        if hasattr(tc, 'function') and hasattr(tc.function, 'arguments') and tc.function.arguments:
+                        if hasattr(tc, "function") and hasattr(tc.function, "arguments") and tc.function.arguments:
                             tool_call_dict["function"]["arguments"] = tc.function.arguments
-                        
+
                         openai_tool_calls.append(tool_call_dict)
-                    
+
                     openai_chunk["choices"][0]["delta"]["tool_calls"] = openai_tool_calls
-                
+
                 yield openai_chunk
 
             # Emit a trailing usage-only chunk so the agent can record a real
             # prompt_tokens count for the context indicator.
             if stream_usage is not None:
                 yield {"choices": [], "usage": stream_usage}
-                
+
         except Exception as e:
             logger.error(f"[ZHIPU_AI] stream response error: {e}")
-            yield {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
-    
+            yield {"error": True, "message": str(e), "status_code": 500}
+
     def _convert_tools_to_zhipu_format(self, tools):
         """
         Convert tools from Claude format to ZhipuAI format
-        
+
         Claude format: {name, description, input_schema}
         ZhipuAI format: {type: "function", function: {name, description, parameters}}
         """
         if not tools:
             return None
-        
+
         zhipu_tools = []
         for tool in tools:
             # Check if already in ZhipuAI/OpenAI format
-            if 'type' in tool and tool['type'] == 'function':
+            if "type" in tool and tool["type"] == "function":
                 zhipu_tools.append(tool)
             else:
                 # Convert from Claude format
-                zhipu_tools.append({
-                    "type": "function",
-                    "function": {
-                        "name": tool.get("name"),
-                        "description": tool.get("description"),
-                        "parameters": tool.get("input_schema", {})
+                zhipu_tools.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": tool.get("name"),
+                            "description": tool.get("description"),
+                            "parameters": tool.get("input_schema", {}),
+                        },
                     }
-                })
-        
+                )
+
         return zhipu_tools
-    
+
     def _convert_messages_to_zhipu_format(self, messages):
         """
         Convert messages from Claude format to ZhipuAI format
-        
+
         Claude uses content blocks with types like 'tool_use', 'tool_result'
         ZhipuAI uses 'tool_calls' in assistant messages and 'tool' role for results
         """
         if not messages:
             return []
-        
+
         zhipu_messages = []
-        
+
         for msg in messages:
             role = msg.get("role")
             content = msg.get("content")
-            
+
             # Handle string content (already in correct format)
             if isinstance(content, str):
                 zhipu_messages.append(msg)
                 continue
-            
+
             # Handle list content (Claude format with content blocks)
             if isinstance(content, list):
                 # Check if this is a tool result message (user role with tool_result blocks)
@@ -533,48 +519,51 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
                     # Convert each tool_result block to a separate tool message
                     text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
                     for block in tool_result_blocks:
-                        zhipu_messages.append({
-                            "role": "tool",
-                            "tool_call_id": block.get("tool_use_id"),
-                            "content": block.get("content", "")
-                        })
+                        zhipu_messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": block.get("tool_use_id"),
+                                "content": block.get("content", ""),
+                            }
+                        )
                     # Text/images next to tool results (e.g. a steering message
                     # sent while tools ran, or a screenshot) follow them as a
                     # user message.
                     if text_parts or image_blocks:
-                        zhipu_messages.append({
-                            "role": "user",
-                            "content": tool_user_message_content(text_parts, image_blocks),
-                        })
-                
+                        zhipu_messages.append(
+                            {
+                                "role": "user",
+                                "content": tool_user_message_content(text_parts, image_blocks),
+                            }
+                        )
+
                 # Check if this is an assistant message with tool_use blocks
                 elif role == "assistant":
                     # Separate text content and tool_use blocks
                     text_parts = []
                     tool_calls = []
-                    
+
                     for block in content:
                         if block.get("type") == "text":
                             text_parts.append(block.get("text", ""))
                         elif block.get("type") == "tool_use":
-                            tool_calls.append({
-                                "id": block.get("id"),
-                                "type": "function",
-                                "function": {
-                                    "name": block.get("name"),
-                                    "arguments": json.dumps(block.get("input", {}))
+                            tool_calls.append(
+                                {
+                                    "id": block.get("id"),
+                                    "type": "function",
+                                    "function": {
+                                        "name": block.get("name"),
+                                        "arguments": json.dumps(block.get("input", {})),
+                                    },
                                 }
-                            })
-                    
+                            )
+
                     # Build ZhipuAI format assistant message
-                    zhipu_msg = {
-                        "role": "assistant",
-                        "content": " ".join(text_parts) if text_parts else None
-                    }
-                    
+                    zhipu_msg = {"role": "assistant", "content": " ".join(text_parts) if text_parts else None}
+
                     if tool_calls:
                         zhipu_msg["tool_calls"] = tool_calls
-                    
+
                     zhipu_messages.append(zhipu_msg)
                 else:
                     # Other list content, keep as is
@@ -582,23 +571,22 @@ class ZHIPUAIBot(Bot, ZhipuAIImage):
             else:
                 # Other formats, keep as is
                 zhipu_messages.append(msg)
-        
+
         return zhipu_messages
-    
+
     def _convert_tool_calls_to_openai_format(self, tool_calls):
         """Convert ZhipuAI tool_calls to OpenAI format"""
         if not tool_calls:
             return None
-        
+
         openai_tool_calls = []
         for tool_call in tool_calls:
-            openai_tool_calls.append({
-                "id": tool_call.id,
-                "type": "function",
-                "function": {
-                    "name": tool_call.function.name,
-                    "arguments": tool_call.function.arguments
+            openai_tool_calls.append(
+                {
+                    "id": tool_call.id,
+                    "type": "function",
+                    "function": {"name": tool_call.function.name, "arguments": tool_call.function.arguments},
                 }
-            })
-        
+            )
+
         return openai_tool_calls

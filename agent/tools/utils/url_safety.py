@@ -72,6 +72,7 @@ def _ssrf_protection_enabled() -> bool:
         return env.strip().lower() in ("1", "true", "yes", "on")
     try:
         from config import conf
+
         return bool(conf().get("web_security_ssrf_protection", False))
     except Exception:
         return False
@@ -103,10 +104,7 @@ def assert_public_ip(ip_str: str) -> None:
         return
     ip = ipaddress.ip_address(ip_str)
     if _is_blocked_ip(ip):
-        raise ValueError(
-            f"URL resolves to a non-public address ({ip_str}), "
-            f"request blocked for security"
-        )
+        raise ValueError(f"URL resolves to a non-public address ({ip_str}), request blocked for security")
 
 
 def _ip_literal(hostname: str):
@@ -151,10 +149,7 @@ def validate_url_safe(url: str) -> Optional[tuple]:
     ip = _ip_literal(hostname)
     if ip is not None:
         if _is_blocked_ip(ip):
-            raise ValueError(
-                f"URL resolves to a non-public address ({hostname}), "
-                f"request blocked for security"
-            )
+            raise ValueError(f"URL resolves to a non-public address ({hostname}), request blocked for security")
         if guard and guard["domains"] and not host_allowed(hostname, guard["domains"]):
             raise ValueError(f"Host {hostname} is not in the allowed domain list")
         return None
@@ -169,7 +164,7 @@ def validate_url_safe(url: str) -> Optional[tuple]:
     except socket.gaierror:
         raise ValueError(f"Cannot resolve hostname: {hostname}")
 
-    for family, _, _, _, sockaddr in addr_infos:
+    for _family, _, _, _, sockaddr in addr_infos:
         assert_public_ip(sockaddr[0])
     return tuple(dict.fromkeys(info[4][0] for info in addr_infos)) or None
 
@@ -244,8 +239,9 @@ def _get(url: str, addresses: Optional[tuple], **kwargs) -> "requests.Response":
 MAX_REDIRECTS = 10
 
 
-def safe_get(url: str, timeout: float = 30, headers: dict = None,
-             max_redirects: int = MAX_REDIRECTS, **kwargs) -> "requests.Response":
+def safe_get(
+    url: str, timeout: float = 30, headers: dict = None, max_redirects: int = MAX_REDIRECTS, **kwargs
+) -> "requests.Response":
     """Issue a GET request while re-validating every redirect hop (SSRF guard).
 
     Auto-redirect is disabled and each hop is followed manually, so the target

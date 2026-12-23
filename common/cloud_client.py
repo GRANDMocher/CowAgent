@@ -23,7 +23,16 @@ from common.atomic_write import write_json_atomic
 from common import publish
 from common.log import logger
 from linkai import LinkAIClient, PushMsg
-from config import conf, pconf, plugin_config, available_setting, write_plugin_config, get_data_root, get_weixin_credentials_path, drag_sensitive
+from config import (
+    conf,
+    pconf,
+    plugin_config,
+    available_setting,
+    write_plugin_config,
+    get_data_root,
+    get_weixin_credentials_path,
+    drag_sensitive,
+)
 from plugins import PluginManager
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -68,6 +77,7 @@ class AgentRegistryUnavailable(RuntimeError):
     transient server-side failure. It must be reported as an error, never as
     "no Agent was requested", which would answer with another Agent's data.
     """
+
 
 # Guest pages rendered by the console and answered by the guest runtime here.
 GUEST_MSG_TYPE = "GUEST"
@@ -156,9 +166,7 @@ def _make_peer_transport(send):
             )
             if not pending.done.wait(request.timeout_seconds + _PEER_GRACE_SECONDS):
                 self._forget(request.request_id)
-                return InvokeResult.failed(
-                    "timed out waiting for the teammate's answer", agent_id=request.target_id
-                )
+                return InvokeResult.failed("timed out waiting for the teammate's answer", agent_id=request.target_id)
             self._forget(request.request_id)
             return pending.result or InvokeResult.failed("no result received", agent_id=request.target_id)
 
@@ -184,15 +192,17 @@ def _make_peer_transport(send):
                 duration = float(body.get("duration") or 0)
             except (TypeError, ValueError):
                 duration = 0.0
-            pending.complete(InvokeResult(
-                status=str(body.get("status") or "failed"),
-                content=str(body.get("content") or ""),
-                error=str(body.get("error") or ""),
-                agent_id=str(body.get("agent_id") or ""),
-                agent_name=str(body.get("agent_name") or ""),
-                duration_seconds=duration,
-                output_truncated=body.get("output_truncated") is True,
-            ))
+            pending.complete(
+                InvokeResult(
+                    status=str(body.get("status") or "failed"),
+                    content=str(body.get("content") or ""),
+                    error=str(body.get("error") or ""),
+                    agent_id=str(body.get("agent_id") or ""),
+                    agent_name=str(body.get("agent_name") or ""),
+                    duration_seconds=duration,
+                    output_truncated=body.get("output_truncated") is True,
+                )
+            )
             return True
 
         def _forget(self, request_id: str) -> None:
@@ -206,16 +216,16 @@ def _make_peer_transport(send):
 # secret_key may be "" for single-token channels (e.g. telegram/discord).
 # For slack, appId carries bot_token and appSecret carries app_token.
 CREDENTIAL_MAP = {
-    "feishu":            ("feishu_app_id",          "feishu_app_secret"),
-    "dingtalk":          ("dingtalk_client_id",      "dingtalk_client_secret"),
-    "wecom_bot":         ("wecom_bot_id",            "wecom_bot_secret"),
-    "qq":                ("qq_app_id",               "qq_app_secret"),
-    "wechatmp":          ("wechatmp_app_id",         "wechatmp_app_secret"),
-    "wechatmp_service":  ("wechatmp_app_id",         "wechatmp_app_secret"),
-    "wechatcom_app":     ("wechatcomapp_agent_id",   "wechatcomapp_secret"),
-    "telegram":          ("telegram_token",          ""),
-    "slack":             ("slack_bot_token",         "slack_app_token"),
-    "discord":           ("discord_token",           ""),
+    "feishu": ("feishu_app_id", "feishu_app_secret"),
+    "dingtalk": ("dingtalk_client_id", "dingtalk_client_secret"),
+    "wecom_bot": ("wecom_bot_id", "wecom_bot_secret"),
+    "qq": ("qq_app_id", "qq_app_secret"),
+    "wechatmp": ("wechatmp_app_id", "wechatmp_app_secret"),
+    "wechatmp_service": ("wechatmp_app_id", "wechatmp_app_secret"),
+    "wechatcom_app": ("wechatcomapp_agent_id", "wechatcomapp_secret"),
+    "telegram": ("telegram_token", ""),
+    "slack": ("slack_bot_token", "slack_app_token"),
+    "discord": ("discord_token", ""),
 }
 
 
@@ -264,6 +274,7 @@ class CloudClient(LinkAIClient):
         if self._peer_transport is not None:
             try:
                 from agent.multiagent import set_transport
+
                 set_transport(self._peer_transport)
             except Exception as e:
                 logger.warning(f"[CloudClient] peer transport not installed: {e}")
@@ -293,6 +304,7 @@ class CloudClient(LinkAIClient):
                 from agent.skills.manager import SkillManager
                 from agent.skills.service import SkillService
                 from common.state_dir import skills_dir
+
                 manager = SkillManager(custom_dir=str(skills_dir()))
                 self._skill_service = SkillService(manager)
                 logger.debug("[CloudClient] SkillService initialised")
@@ -307,6 +319,7 @@ class CloudClient(LinkAIClient):
             try:
                 from agent.memory.service import MemoryService
                 from common.state_dir import state_root_str
+
                 self._memory_service = MemoryService(state_root_str())
                 logger.debug("[CloudClient] MemoryService initialised")
             except Exception as e:
@@ -320,6 +333,7 @@ class CloudClient(LinkAIClient):
             try:
                 from agent.knowledge.service import KnowledgeService
                 from common.state_dir import state_root_str
+
                 self._knowledge_service = KnowledgeService(state_root_str())
                 logger.debug("[CloudClient] KnowledgeService initialised")
             except Exception as e:
@@ -333,6 +347,7 @@ class CloudClient(LinkAIClient):
             try:
                 from agent.workspace.service import WorkspaceService
                 from common.state_dir import state_root_str
+
                 self._workspace_service = WorkspaceService(state_root_str())
                 logger.debug("[CloudClient] WorkspaceService initialised")
             except Exception as e:
@@ -346,6 +361,7 @@ class CloudClient(LinkAIClient):
             try:
                 from agent.chat.service import ChatService
                 from bridge.bridge import Bridge
+
                 agent_bridge = Bridge().get_agent_bridge()
                 self._chat_service = ChatService(agent_bridge)
                 logger.debug("[CloudClient] ChatService initialised")
@@ -359,6 +375,7 @@ class CloudClient(LinkAIClient):
         if self._session_service is None:
             try:
                 from agent.chat.session_service import SessionService
+
                 self._session_service = SessionService()
                 logger.debug("[CloudClient] SessionService initialised")
             except Exception as e:
@@ -437,8 +454,9 @@ class CloudClient(LinkAIClient):
 
         # Channel-specific app credentials (legacy single-channel path)
         current_channel_type = local_config.get("channel_type", "")
-        if self._set_channel_credentials(local_config, current_channel_type,
-                                         config.get("app_id"), config.get("app_secret")):
+        if self._set_channel_credentials(
+            local_config, current_channel_type, config.get("app_id"), config.get("app_secret")
+        ):
             need_restart_channel = True
 
         if config.get("admin_password"):
@@ -488,10 +506,7 @@ class CloudClient(LinkAIClient):
         # original single-connection path, byte-for-byte.
         instance_id = str(data.get("channelId") or "").strip()
         if instance_id:
-            logger.info(
-                f"[CloudClient] Channel action: {action}, "
-                f"channelType={channel_type}, id={instance_id}"
-            )
+            logger.info(f"[CloudClient] Channel action: {action}, channelType={channel_type}, id={instance_id}")
             if action == "channel_create":
                 self._handle_instance_create(instance_id, channel_type, data)
             elif action == "channel_update":
@@ -539,6 +554,7 @@ class CloudClient(LinkAIClient):
         try:
             from agent.admin import get_agent_admin_service
             from agent.registry import get_agent_registry
+
             current = get_agent_registry().get_addressed(agent_id, require_enabled=False)
             if all(getattr(current, k, None) == v for k, v in fields.items()):
                 return
@@ -555,6 +571,7 @@ class CloudClient(LinkAIClient):
         by the admin service."""
         try:
             from agent.admin import get_agent_admin_service
+
             service = get_agent_admin_service()
             service.delete_agent(agent_id)
             self._reload_agents(service, changed_agent_ids=[agent_id])
@@ -608,6 +625,7 @@ class CloudClient(LinkAIClient):
         # default agent rather than a new agent to create.
         try:
             from agent.registry import get_agent_registry
+
             get_agent_registry().get_addressed(agent_id, require_enabled=False)
             return True
         except Exception:
@@ -622,6 +640,7 @@ class CloudClient(LinkAIClient):
         otherwise answer on its old model until the process restarts."""
         try:
             from channel.web.api.agents import _reload_agent_runtime
+
             _reload_agent_runtime(service, changed_agent_ids=changed_agent_ids)
         except Exception as e:
             logger.warning(f"[CloudClient] agent runtime reload skipped: {e}")
@@ -750,8 +769,9 @@ class CloudClient(LinkAIClient):
             return True
         return waiting_counts and login_status in ("waiting_scan", "scanned")
 
-    def _apply_instance(self, instance_id: str, channel_type: str, data: dict,
-                        restart_waiting_login: bool = False) -> bool:
+    def _apply_instance(
+        self, instance_id: str, channel_type: str, data: dict, restart_waiting_login: bool = False
+    ) -> bool:
         """Persist one instance record and start it only when that matters.
 
         Returns True when the instance was (re)started. An identical record whose
@@ -776,25 +796,16 @@ class CloudClient(LinkAIClient):
         )
         if not self.channel_mgr:
             return False
-        unchanged = (
-            before is not None
-            and self._instance_signature(before) == self._instance_signature(inst)
-        )
+        unchanged = before is not None and self._instance_signature(before) == self._instance_signature(inst)
         if unchanged and self._instance_running(instance_id):
-            if channel_type in ("weixin", "wx") and self._weixin_needs_login(
-                    instance_id, restart_waiting_login):
+            if channel_type in ("weixin", "wx") and self._weixin_needs_login(instance_id, restart_waiting_login):
                 logger.info(
-                    f"[CloudClient] Channel instance '{instance_id}' not logged in, "
-                    f"restarting for a new QR code"
+                    f"[CloudClient] Channel instance '{instance_id}' not logged in, restarting for a new QR code"
                 )
             else:
-                logger.info(
-                    f"[CloudClient] Channel instance '{instance_id}' unchanged and running, skip restart"
-                )
+                logger.info(f"[CloudClient] Channel instance '{instance_id}' unchanged and running, skip restart")
                 return False
-        threading.Thread(
-            target=self._do_add_instance, args=(inst,), daemon=True
-        ).start()
+        threading.Thread(target=self._do_add_instance, args=(inst,), daemon=True).start()
         return True
 
     def _handle_instance_create(self, instance_id: str, channel_type: str, data: dict):
@@ -802,14 +813,13 @@ class CloudClient(LinkAIClient):
 
     def _handle_instance_update(self, instance_id: str, channel_type: str, data: dict):
         from channel.channel_instances import remove_instance
+
         enabled = data.get("enabled", "Y")
         if enabled == "N":
             # Disabling keeps the login so re-enabling does not need a new QR scan.
             remove_instance(conf(), instance_id)
             if self.channel_mgr:
-                threading.Thread(
-                    target=self._do_remove_channel, args=(instance_id,), daemon=True
-                ).start()
+                threading.Thread(target=self._do_remove_channel, args=(instance_id,), daemon=True).start()
             return
         # An update is the console's "connect" action: a Weixin instance still
         # waiting on an old code gets a fresh one.
@@ -866,9 +876,7 @@ class CloudClient(LinkAIClient):
                 # Bootstrapped legacy records (id == type) and instances the user
                 # created in the local console (``<type>-<hex>``) are not ours to
                 # delete; leaving a stray bot running beats killing a live one.
-                logger.info(
-                    f"[CloudClient] channel_sync keeps non-platform instance '{instance_id}'"
-                )
+                logger.info(f"[CloudClient] channel_sync keeps non-platform instance '{instance_id}'")
                 continue
             remove_instance(conf(), instance_id)
             removed += 1
@@ -877,24 +885,20 @@ class CloudClient(LinkAIClient):
                 # disabled one keeps the token so re-enabling needs no new QR scan.
                 self._remove_weixin_credentials(instance_id)
             if self.channel_mgr:
-                threading.Thread(
-                    target=self._do_remove_channel, args=(instance_id,), daemon=True
-                ).start()
+                threading.Thread(target=self._do_remove_channel, args=(instance_id,), daemon=True).start()
 
         logger.info(
-            f"[CloudClient] channel_sync done: desired={len(desired_ids)}, "
-            f"started={started}, removed={removed}"
+            f"[CloudClient] channel_sync done: desired={len(desired_ids)}, started={started}, removed={removed}"
         )
 
     def _handle_instance_delete(self, instance_id: str, channel_type: str, data: dict):
         from channel.channel_instances import remove_instance
+
         remove_instance(conf(), instance_id)
         if channel_type in ("weixin", "wx"):
             self._remove_weixin_credentials(instance_id)
         if self.channel_mgr:
-            threading.Thread(
-                target=self._do_remove_channel, args=(instance_id,), daemon=True
-            ).start()
+            threading.Thread(target=self._do_remove_channel, args=(instance_id,), daemon=True).start()
 
     def _do_add_instance(self, inst):
         """Start (or restart) one instance and report its status.
@@ -923,26 +927,21 @@ class CloudClient(LinkAIClient):
             # as the login progresses; a premature "connected" here would hide
             # the QR code the user still has to scan.
             if getattr(ch, "login_status", "") in ("waiting_scan", "scanned", "idle"):
-                logger.info(
-                    f"[CloudClient] Channel instance '{inst.instance_id}' awaits QR login, skip status"
-                )
+                logger.info(f"[CloudClient] Channel instance '{inst.instance_id}' awaits QR login, skip status")
                 return
         success, error = ch.wait_startup(timeout=3)
         if success:
-            logger.info(
-                f"[CloudClient] Channel instance '{inst.instance_id}' connected, reporting status"
-            )
+            logger.info(f"[CloudClient] Channel instance '{inst.instance_id}' connected, reporting status")
             self.send_channel_status(inst.channel_type, "connected", channel_id=inst.instance_id)
         else:
-            logger.warning(
-                f"[CloudClient] Channel instance '{inst.instance_id}' startup failed: {error}"
-            )
+            logger.warning(f"[CloudClient] Channel instance '{inst.instance_id}' startup failed: {error}")
             self.send_channel_status(inst.channel_type, "error", error, channel_id=inst.instance_id)
 
     def _handle_channel_create(self, channel_type: str, data: dict):
         local_config = conf()
         cred_changed = self._set_channel_credentials(
-            local_config, channel_type, data.get("appId"), data.get("appSecret"))
+            local_config, channel_type, data.get("appId"), data.get("appSecret")
+        )
         self._add_channel_type(local_config, channel_type)
         self._save_config_to_file(local_config)
 
@@ -955,26 +954,26 @@ class CloudClient(LinkAIClient):
             login_status = getattr(existing_ch, "login_status", "")
             if login_status != "logged_in":
                 skip_restart = False
-                logger.info(f"[CloudClient] Channel '{channel_type}' not logged in "
-                            f"(status={login_status}), forcing restart")
+                logger.info(
+                    f"[CloudClient] Channel '{channel_type}' not logged in (status={login_status}), forcing restart"
+                )
         if skip_restart:
-            logger.info(f"[CloudClient] Channel '{channel_type}' already running with same config, "
-                        "skip restart, reporting status only")
-            threading.Thread(
-                target=self._report_channel_startup, args=(channel_type,), daemon=True
-            ).start()
+            logger.info(
+                f"[CloudClient] Channel '{channel_type}' already running with same config, "
+                "skip restart, reporting status only"
+            )
+            threading.Thread(target=self._report_channel_startup, args=(channel_type,), daemon=True).start()
             return
 
-        threading.Thread(
-            target=self._do_add_channel, args=(channel_type,), daemon=True
-        ).start()
+        threading.Thread(target=self._do_add_channel, args=(channel_type,), daemon=True).start()
 
     def _handle_channel_update(self, channel_type: str, data: dict):
         local_config = conf()
         enabled = data.get("enabled", "Y")
 
         cred_changed = self._set_channel_credentials(
-            local_config, channel_type, data.get("appId"), data.get("appSecret"))
+            local_config, channel_type, data.get("appId"), data.get("appSecret")
+        )
         if enabled == "N":
             self._remove_channel_type(local_config, channel_type)
         else:
@@ -985,9 +984,7 @@ class CloudClient(LinkAIClient):
             return
 
         if enabled == "N":
-            threading.Thread(
-                target=self._do_remove_channel, args=(channel_type,), daemon=True
-            ).start()
+            threading.Thread(target=self._do_remove_channel, args=(channel_type,), daemon=True).start()
         else:
             existing_ch = self.channel_mgr.get_channel(channel_type)
             needs_restart = cred_changed or not existing_ch
@@ -995,14 +992,15 @@ class CloudClient(LinkAIClient):
                 login_status = getattr(existing_ch, "login_status", "")
                 if login_status != "logged_in":
                     needs_restart = True
-                    logger.info(f"[CloudClient] Channel '{channel_type}' not logged in "
-                                f"(status={login_status}), forcing restart")
+                    logger.info(
+                        f"[CloudClient] Channel '{channel_type}' not logged in (status={login_status}), forcing restart"
+                    )
             if existing_ch and not needs_restart:
-                logger.info(f"[CloudClient] Channel '{channel_type}' already running with same config, "
-                            "skip restart, reporting status only")
-                threading.Thread(
-                    target=self._report_channel_startup, args=(channel_type,), daemon=True
-                ).start()
+                logger.info(
+                    f"[CloudClient] Channel '{channel_type}' already running with same config, "
+                    "skip restart, reporting status only"
+                )
+                threading.Thread(target=self._report_channel_startup, args=(channel_type,), daemon=True).start()
             else:
                 threading.Thread(
                     target=self._do_restart_channel, args=(self.channel_mgr, channel_type), daemon=True
@@ -1018,9 +1016,7 @@ class CloudClient(LinkAIClient):
             self._remove_weixin_credentials()
 
         if self.channel_mgr:
-            threading.Thread(
-                target=self._do_remove_channel, args=(channel_type,), daemon=True
-            ).start()
+            threading.Thread(target=self._do_remove_channel, args=(channel_type,), daemon=True).start()
 
     @staticmethod
     def _remove_weixin_credentials(instance_id: str = ""):
@@ -1054,8 +1050,7 @@ class CloudClient(LinkAIClient):
     # channel credentials helpers
     # ------------------------------------------------------------------
     @staticmethod
-    def _set_channel_credentials(local_config: dict, channel_type: str,
-                                 app_id, app_secret) -> bool:
+    def _set_channel_credentials(local_config: dict, channel_type: str, app_id, app_secret) -> bool:
         """
         Write app_id / app_secret into the correct config keys for *channel_type*.
         Also syncs the values to environment variables (upper-cased key) so that
@@ -1149,6 +1144,7 @@ class CloudClient(LinkAIClient):
         if not self.client_id:
             return
         from linkai.api.client.client import ClientMsgType
+
         msg = self._build_package(ClientMsgType.CHANNEL_STATUS)
         msg["data"]["channelType"] = channel_type
         msg["data"]["status"] = status
@@ -1162,6 +1158,7 @@ class CloudClient(LinkAIClient):
         """Report QR code URL for a channel that requires scan-to-login."""
         if self.client_id:
             from linkai.api.client.client import ClientMsgType
+
             msg = self._build_package(ClientMsgType.CHANNEL_STATUS)
             msg["data"]["channelType"] = channel_type
             msg["data"]["status"] = "qrcode"
@@ -1192,8 +1189,7 @@ class CloudClient(LinkAIClient):
         if channel_type in ("weixin", "wx") and hasattr(ch, "login_status"):
             login_status = getattr(ch, "login_status", "")
             if login_status in ("waiting_scan", "scanned", "idle"):
-                logger.info(f"[CloudClient] Channel '{name}' is waiting for QR login, "
-                            "skip reporting connected")
+                logger.info(f"[CloudClient] Channel '{name}' is waiting for QR login, skip reporting connected")
                 return
 
         success, error = ch.wait_startup(timeout=3)
@@ -1247,6 +1243,7 @@ class CloudClient(LinkAIClient):
             from agent.skills.manager import SkillManager
             from agent.skills.service import SkillService
             from common.state_dir import skills_dir
+
             return SkillService(SkillManager(custom_dir=str(skills_dir(base=workspace))))
         except Exception as e:
             logger.error(f"[CloudClient] Failed to build SkillService for agent: {e}")
@@ -1295,6 +1292,7 @@ class CloudClient(LinkAIClient):
             return self.memory_service
         try:
             from agent.memory.service import MemoryService
+
             return MemoryService(workspace)
         except Exception as e:
             logger.error(f"[CloudClient] Failed to build MemoryService for agent: {e}")
@@ -1345,6 +1343,7 @@ class CloudClient(LinkAIClient):
             return self.knowledge_service
         try:
             from agent.knowledge.service import KnowledgeService
+
             return KnowledgeService(str(workspace))
         except Exception as e:
             logger.error(f"[CloudClient] Failed to build KnowledgeService for agent: {e}")
@@ -1397,6 +1396,7 @@ class CloudClient(LinkAIClient):
             return self.workspace_service
         try:
             from agent.workspace.service import WorkspaceService
+
             return WorkspaceService(str(workspace))
         except Exception as e:
             logger.error(f"[CloudClient] Failed to build WorkspaceService for agent: {e}")
@@ -1410,8 +1410,12 @@ class CloudClient(LinkAIClient):
         # The base client drops message types it does not know, GUEST
         # included, so it is routed here before falling through.
         if isinstance(msg, dict) and msg.get("type") == GUEST_MSG_TYPE:
-            threading.Thread(target=self._handle_guest, args=(msg.get("data") or {}, msg.get("requestId")),
-                             name="guest-request", daemon=True).start()
+            threading.Thread(
+                target=self._handle_guest,
+                args=(msg.get("data") or {}, msg.get("requestId")),
+                name="guest-request",
+                daemon=True,
+            ).start()
             return
         super()._dispatch_msg(msg)
 
@@ -1451,8 +1455,10 @@ class CloudClient(LinkAIClient):
         action = data.get("action", "")
         payload = data.get("payload") or {}
         # Visitors' messages are not logged.
-        logger.info(f"[CloudClient] on_guest: action={action}, slug={payload.get('slug', '')}, "
-                    f"session={str(payload.get('session_id') or '')[:8]}")
+        logger.info(
+            f"[CloudClient] on_guest: action={action}, slug={payload.get('slug', '')}, "
+            f"session={str(payload.get('session_id') or '')[:8]}"
+        )
         from agent.guest.actions import dispatch
 
         with _acting_user(payload.get("user_id") or data.get("user_id")):
@@ -1498,9 +1504,7 @@ class CloudClient(LinkAIClient):
             self._peer_transport.register_peers(peers)
         # Shared conversation: the roster on it and the teammate addressed for
         # this turn. Both optional; absent keeps the single-agent behaviour.
-        speaker_agent_id = self._resolve_member_id(
-            payload.get("speaker_agent_id") or payload.get("speakerAgentId")
-        )
+        speaker_agent_id = self._resolve_member_id(payload.get("speaker_agent_id") or payload.get("speakerAgentId"))
         members = payload.get("members")
         if isinstance(members, list):
             members = [m for m in (self._resolve_member_id(x) for x in members) if m]
@@ -1508,9 +1512,11 @@ class CloudClient(LinkAIClient):
             members = None
         if not session_id.startswith("session_"):
             session_id = f"session_{session_id}"
-        logger.info(f"[CloudClient] on_chat: session={session_id}, channel={channel_type}, "
-                    f"user_id={user_id}, agent_id={agent_id}, speaker={speaker_agent_id}, "
-                    f"members={members}, query={query[:80]}")
+        logger.info(
+            f"[CloudClient] on_chat: session={session_id}, channel={channel_type}, "
+            f"user_id={user_id}, agent_id={agent_id}, speaker={speaker_agent_id}, "
+            f"members={members}, query={query[:80]}"
+        )
 
         # Cancel / steer fast-path. These are NOT new agent turns — they act on
         # the run already in flight for this session. The web channel intercepts
@@ -1524,11 +1530,7 @@ class CloudClient(LinkAIClient):
             if handled:
                 return
         elif steer_flag or stripped.startswith("/steer"):
-            instruction = (
-                stripped[len("/steer"):].strip()
-                if stripped.startswith("/steer")
-                else stripped
-            )
+            instruction = stripped[len("/steer") :].strip() if stripped.startswith("/steer") else stripped
             self._handle_steer(session_id, instruction, send_chunk_fn, agent_id)
             return
 
@@ -1536,6 +1538,7 @@ class CloudClient(LinkAIClient):
             # Intercept cow/slash commands before the agent runs
             try:
                 from agent import plugin
+
                 result = plugin.dispatch_command(query, channel_type="console", session_id=session_id)
                 if result is not None:
                     send_chunk_fn({"chunk_type": "content", "delta": result, "segment_id": 0})
@@ -1544,6 +1547,7 @@ class CloudClient(LinkAIClient):
                 logger.warning(f"[CloudClient] plugin command failed: {e}")
             try:
                 from plugins import PluginManager
+
                 mgr = PluginManager()
                 instance = mgr.instances.get("COW_CLI")
                 if instance and hasattr(instance, "execute"):
@@ -1558,10 +1562,16 @@ class CloudClient(LinkAIClient):
             if svc is None:
                 raise RuntimeError("ChatService not available")
 
-            svc.run(query=query, session_id=session_id, channel_type=channel_type,
-                    send_chunk_fn=self._aliasing_sender(send_chunk_fn), agent_id=agent_id,
-                    speaker_agent_id=speaker_agent_id, members=members,
-                    show_output_limit_notice=True)
+            svc.run(
+                query=query,
+                session_id=session_id,
+                channel_type=channel_type,
+                send_chunk_fn=self._aliasing_sender(send_chunk_fn),
+                agent_id=agent_id,
+                speaker_agent_id=speaker_agent_id,
+                members=members,
+                show_output_limit_notice=True,
+            )
 
     #: Chunks that name a speaker, so the caller can attribute what follows.
     _SPEAKER_CHUNKS = ("speaker", "peer_start", "peer_end")
@@ -1569,10 +1579,12 @@ class CloudClient(LinkAIClient):
     def _aliasing_sender(self, send_chunk_fn):
         """Report the default agent to remote callers by its reserved alias,
         matching how they address it (see AgentRegistry.get_addressed)."""
+
         def send(chunk):
             if isinstance(chunk, dict) and chunk.get("chunk_type") in self._SPEAKER_CHUNKS:
                 chunk = {**chunk, "agent_id": self._alias_agent_id(chunk.get("agent_id"))}
             send_chunk_fn(chunk)
+
         return send
 
     @staticmethod
@@ -1580,6 +1592,7 @@ class CloudClient(LinkAIClient):
         """The default agent's id as seen from outside: the reserved alias."""
         try:
             from agent.registry import DEFAULT_AGENT_ALIAS, get_agent_registry
+
             if agent_id and agent_id == get_agent_registry().default_agent_id:
                 return DEFAULT_AGENT_ALIAS
         except Exception:
@@ -1596,6 +1609,7 @@ class CloudClient(LinkAIClient):
             return None
         try:
             from agent.registry import get_agent_registry
+
             return get_agent_registry().get_addressed(agent_id, require_enabled=False).id
         except Exception:
             logger.warning(f"[CloudClient] unknown agent id ignored: {agent_id}")
@@ -1610,6 +1624,7 @@ class CloudClient(LinkAIClient):
             return None
         try:
             from agent.registry import get_agent_registry
+
             return get_agent_registry().get_addressed(raw, require_enabled=False).id
         except Exception:
             pass
@@ -1655,6 +1670,7 @@ class CloudClient(LinkAIClient):
             return None
         try:
             from agent.registry import get_agent_registry
+
             registry = get_agent_registry()
         except Exception as e:
             raise AgentRegistryUnavailable(f"agent registry unavailable: {e}") from e
@@ -1673,13 +1689,13 @@ class CloudClient(LinkAIClient):
         except Exception:
             yield
             return
-        with identity_scope(agent_id=agent_id, user_id=(str(user_id) if user_id else None),
-                            session_id=session_id):
+        with identity_scope(agent_id=agent_id, user_id=(str(user_id) if user_id else None), session_id=session_id):
             yield
 
     def _agent_bridge(self):
         try:
             from bridge.bridge import Bridge
+
             return Bridge().get_agent_bridge()
         except Exception as e:
             logger.warning(f"[CloudClient] agent_bridge unavailable: {e}")
@@ -1694,6 +1710,7 @@ class CloudClient(LinkAIClient):
         if bridge is not None:
             try:
                 from agent.protocol import get_cancel_registry
+
                 key = bridge.scoped_session_key(session_id, agent_id)
                 cancelled = get_cancel_registry().cancel_session(key)
             except Exception as e:
@@ -1703,12 +1720,10 @@ class CloudClient(LinkAIClient):
         send_chunk_fn({"chunk_type": "content", "delta": msg, "segment_id": 0})
         return True
 
-    def _handle_steer(self, session_id: str, instruction: str, send_chunk_fn,
-                      agent_id: str = None) -> None:
+    def _handle_steer(self, session_id: str, instruction: str, send_chunk_fn, agent_id: str = None) -> None:
         """Inject a mid-run instruction into this session's active run."""
         if not instruction:
-            send_chunk_fn({"chunk_type": "content",
-                           "delta": "用法：/steer <要补充的指令>", "segment_id": 0})
+            send_chunk_fn({"chunk_type": "content", "delta": "用法：/steer <要补充的指令>", "segment_id": 0})
             return
         bridge = self._agent_bridge()
         status_val = None
@@ -1719,9 +1734,11 @@ class CloudClient(LinkAIClient):
             except Exception as e:
                 logger.warning(f"[CloudClient] steer failed: {e}")
         logger.info(f"[CloudClient] /steer: session={session_id}, status={status_val}")
-        msg = ("已把补充要求插入当前执行，员工会在下一步纳入。"
-               if status_val in ("accepted", "ACCEPTED", "queued")
-               else "当前没有正在执行的任务可插话，请直接发送新的要求。")
+        msg = (
+            "已把补充要求插入当前执行，员工会在下一步纳入。"
+            if status_val in ("accepted", "ACCEPTED", "queued")
+            else "当前没有正在执行的任务可插话，请直接发送新的要求。"
+        )
         send_chunk_fn({"chunk_type": "content", "delta": msg, "segment_id": 0})
 
     # ------------------------------------------------------------------
@@ -1729,8 +1746,11 @@ class CloudClient(LinkAIClient):
     # ------------------------------------------------------------------
     # Session-related actions handled via the HISTORY channel
     _SESSION_ACTIONS = {
-        "list_sessions", "delete_session", "rename_session",
-        "clear_context", "generate_title",
+        "list_sessions",
+        "delete_session",
+        "rename_session",
+        "clear_context",
+        "generate_title",
     }
 
     def on_history(self, data: dict) -> dict:
@@ -1765,8 +1785,7 @@ class CloudClient(LinkAIClient):
         """Delegate session actions to SessionService."""
         svc = self.session_service
         if svc is None:
-            return {"action": action, "code": 500,
-                    "message": "SessionService not available", "payload": None}
+            return {"action": action, "code": 500, "message": "SessionService not available", "payload": None}
         return svc.dispatch(action, payload)
 
     def _query_history(self, payload: dict) -> dict:
@@ -1795,6 +1814,7 @@ class CloudClient(LinkAIClient):
 
         try:
             from agent.memory.conversation_store import get_conversation_store
+
             # Scope the lookup to the requested agent's workspace so each agent
             # only sees its own history; None keeps the default-agent behaviour.
             workspace = self._agent_workspace(payload.get("agent_id") or payload.get("agentId"))
@@ -1833,7 +1853,9 @@ class CloudClient(LinkAIClient):
         """
         if self.channel_mgr:
             logger.info(f"[CloudClient] Restarting channel to '{new_channel_type}'...")
-            threading.Thread(target=self._do_restart_channel, args=(self.channel_mgr, new_channel_type), daemon=True).start()
+            threading.Thread(
+                target=self._do_restart_channel, args=(self.channel_mgr, new_channel_type), daemon=True
+            ).start()
         else:
             logger.warning("[CloudClient] ChannelManager not available, please restart the application manually")
 
@@ -1943,6 +1965,7 @@ def _claim_connection(deployment_id: str) -> bool:
         return True
     import re
     import tempfile
+
     safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", str(deployment_id))
     path = os.path.join(tempfile.gettempdir(), f"cow-console-{safe_id}.lock")
     try:
@@ -1953,6 +1976,7 @@ def _claim_connection(deployment_id: str) -> bool:
     try:
         if os.name == "nt":
             import msvcrt
+
             handle.seek(0)
             try:
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -1965,6 +1989,7 @@ def _claim_connection(deployment_id: str) -> bool:
                 return False
         else:
             import fcntl
+
             try:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
@@ -1996,7 +2021,12 @@ def start(channel, channel_mgr=None):
         return
 
     global chat_client
-    chat_client = CloudClient(api_key=conf().get("linkai_api_key"), host=conf().get("cloud_host", ""), port=conf().get("cloud_port"), channel=channel)
+    chat_client = CloudClient(
+        api_key=conf().get("linkai_api_key"),
+        host=conf().get("cloud_host", ""),
+        port=conf().get("cloud_port"),
+        channel=channel,
+    )
     chat_client.channel_mgr = channel_mgr
     chat_client.config = _build_config()
     chat_client.start()

@@ -55,8 +55,7 @@ class GuestRun:
 def file_url(share_token: str, slug: str, session_id: str, vpath: str) -> str:
     expires = int(time.time()) + FILE_LINK_TTL
     sig = store.sign_file(slug, session_id, vpath, expires)
-    return (f"/share/{share_token}/api/file?sid={session_id}&path={quote(vpath)}"
-            f"&exp={expires}&sig={sig}")
+    return f"/share/{share_token}/api/file?sid={session_id}&path={quote(vpath)}&exp={expires}&sig={sig}"
 
 
 def links(state: ShareState, session_id: str, guard: PathGuard, texts: Iterable[str]) -> Dict[str, str]:
@@ -112,10 +111,7 @@ class GuestPages:
         if now - self._last_ip_sweep < _IP_HITS_SWEEP_INTERVAL:
             return
         self._last_ip_sweep = now
-        self._ip_hits = {
-            ip: hits for ip, hits in self._ip_hits.items()
-            if hits and now - hits[-1] <= window
-        }
+        self._ip_hits = {ip: hits for ip, hits in self._ip_hits.items() if hits and now - hits[-1] <= window}
 
     def allow_ip(self, ip: str, limit: int, window: float = 60.0) -> bool:
         now = time.time()
@@ -129,8 +125,7 @@ class GuestPages:
             hits.append(now)
             return True
 
-    def start(self, state: ShareState, visitor_id: str, session_id: str, text: str,
-              attachments: List[str]) -> str:
+    def start(self, state: ShareState, visitor_id: str, session_id: str, text: str, attachments: List[str]) -> str:
         turn = get_service().begin(state, visitor_id, session_id, text, attachments)
         run = GuestRun(request_id=turn.id, slug=state.slug, session_id=session_id)
         now = time.time()
@@ -139,8 +134,7 @@ class GuestPages:
                 if old.finished and now - old.finished_at > RUN_RETENTION_SECONDS:
                     del self._runs[request_id]
             self._runs[run.request_id] = run
-        threading.Thread(target=self._run, args=(state, turn, run),
-                         name=f"guest-run-{state.slug}", daemon=True).start()
+        threading.Thread(target=self._run, args=(state, turn, run), name=f"guest-run-{state.slug}", daemon=True).start()
         return run.request_id
 
     def _run(self, state: ShareState, turn: GuestTurn, run: GuestRun) -> None:
@@ -156,11 +150,15 @@ class GuestPages:
             if result.failed:
                 run.publish({"type": "error", "reason": "run_failed"})
             else:
-                run.publish({
-                    "type": "done", "content": result.content, "status": result.status,
-                    "links": links(state, turn.session_id, turn.guard, _reply_texts(result.content, result.steps)),
-                    "timestamp": time.time(),
-                })
+                run.publish(
+                    {
+                        "type": "done",
+                        "content": result.content,
+                        "status": result.status,
+                        "links": links(state, turn.session_id, turn.guard, _reply_texts(result.content, result.steps)),
+                        "timestamp": time.time(),
+                    }
+                )
         except Exception as e:
             logger.warning(f"[GuestShare] Turn failed for {state.slug}/{turn.session_id}: {e}")
             run.publish({"type": "error", "reason": "run_failed"})
@@ -218,18 +216,26 @@ class GuestPages:
                 item["steps"] = record.get("steps") or []
                 item["status"] = record.get("status") or "done"
                 item["files"] = [
-                    dict(f, file_name=f.get("file_name") or f.get("name") or os.path.basename(f["path"]),
-                         url=link(f["path"]))
-                    for f in record.get("files") or [] if str(f.get("path") or "").startswith("/")
+                    dict(
+                        f,
+                        file_name=f.get("file_name") or f.get("name") or os.path.basename(f["path"]),
+                        url=link(f["path"]),
+                    )
+                    for f in record.get("files") or []
+                    if str(f.get("path") or "").startswith("/")
                 ]
                 texts.extend(_reply_texts(item["content"], item["steps"]))
             else:
                 attachments = []
                 for vpath in record.get("attachments") or []:
                     is_image = (mimetypes.guess_type(vpath)[0] or "").startswith("image/")
-                    attachments.append({"file_name": os.path.basename(vpath),
-                                        "file_type": "image" if is_image else "file",
-                                        "url": link(vpath)})
+                    attachments.append(
+                        {
+                            "file_name": os.path.basename(vpath),
+                            "file_type": "image" if is_image else "file",
+                            "url": link(vpath),
+                        }
+                    )
                 item["attachments"] = attachments
             messages.append(item)
         return {

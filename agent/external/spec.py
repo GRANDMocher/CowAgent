@@ -52,8 +52,11 @@ PRESETS: Dict[str, dict] = {
         # The adapter bundles Claude Code without putting `claude` on PATH.
         "login": "npx @anthropic-ai/claude-code",
         "env_keys": ["ANTHROPIC_API_KEY"],
-        "config_env": {"ANTHROPIC_API_KEY": "claude_api_key", "ANTHROPIC_BASE_URL": "claude_api_base",
-                       "ANTHROPIC_MODEL": "model"},
+        "config_env": {
+            "ANTHROPIC_API_KEY": "claude_api_key",
+            "ANTHROPIC_BASE_URL": "claude_api_base",
+            "ANTHROPIC_MODEL": "model",
+        },
         "model_prefix": "claude",
     },
     "codex": {
@@ -238,8 +241,13 @@ def spec_from_profile(profile) -> Optional[ExternalAgentSpec]:
     if not engine:
         return None
     raw = dict(engine)
-    raw.update(id=profile.id, name=profile.name, description=profile.description or "",
-               workspace=profile.workspace, user_id=profile.user_id or "")
+    raw.update(
+        id=profile.id,
+        name=profile.name,
+        description=profile.description or "",
+        workspace=profile.workspace,
+        user_id=profile.user_id or "",
+    )
     key = json.dumps(raw, sort_keys=True, default=str)
     with _spec_cache_lock:
         if key in _spec_cache:
@@ -278,6 +286,7 @@ def registry_specs() -> Dict[str, ExternalAgentSpec]:
 # ---------------------------------------------------------------------------
 # Editing an engine from the console
 # ---------------------------------------------------------------------------
+
 
 def normalise_engine(raw: Any) -> Dict[str, Any]:
     """An engine as the console submitted it, checked and trimmed to known keys.

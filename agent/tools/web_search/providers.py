@@ -81,8 +81,7 @@ class SearchProvider:
     def anonymous_enabled(self, config) -> bool:
         return bool(self.anonymous_field) and anonymous_opt_in(web_search_block(config).get(self.anonymous_field))
 
-    def search(self, tool, query: str, count: int, freshness: str, summary: bool,
-               args: Dict[str, Any]):
+    def search(self, tool, query: str, count: int, freshness: str, summary: bool, args: Dict[str, Any]):
         """Run one query. ``args`` is the full tool call, so a backend can read
         the ``params`` it declared."""
         call = [query, count]
@@ -109,20 +108,54 @@ KEENABLE_PARAMS: Dict[str, dict] = {
 
 
 PROVIDERS: Tuple[SearchProvider, ...] = (
-    SearchProvider("deepseek", "DeepSeek", config_key="deepseek_api_key", env="DEEPSEEK_API_KEY",
-                   accepts_freshness=True, accepts_summary=True),
-    SearchProvider("bocha", "Bocha", label_zh="博查", key_field="bocha_api_key", env="BOCHA_API_KEY",
-                   accepts_freshness=True, accepts_summary=True),
-    SearchProvider("qianfan", "ERNIE", label_zh="百度", config_key="qianfan_api_key",
-                   env="QIANFAN_API_KEY", accepts_freshness=True),
-    SearchProvider("zhipu", "GLM", label_zh="智谱", config_key="zhipu_ai_api_key", env="ZHIPUAI_API_KEY",
-                   accepts_freshness=True),
-    SearchProvider("cowagent", "CowAgent", config_key="cowagent_api_key", env="COWAGENT_API_KEY",
-                   accepts_freshness=True, accepts_summary=True),
-    SearchProvider("linkai", "LinkAI", config_key="linkai_api_key", env="LINKAI_API_KEY",
-                   accepts_freshness=True, accepts_summary=True),
-    SearchProvider("anysearch", "AnySearch", key_field="anysearch_api_key", env="ANYSEARCH_API_KEY",
-                   anonymous_field="anysearch_anonymous", accepts_freshness=True, accepts_summary=True),
+    SearchProvider(
+        "deepseek",
+        "DeepSeek",
+        config_key="deepseek_api_key",
+        env="DEEPSEEK_API_KEY",
+        accepts_freshness=True,
+        accepts_summary=True,
+    ),
+    SearchProvider(
+        "bocha",
+        "Bocha",
+        label_zh="博查",
+        key_field="bocha_api_key",
+        env="BOCHA_API_KEY",
+        accepts_freshness=True,
+        accepts_summary=True,
+    ),
+    SearchProvider(
+        "qianfan", "ERNIE", label_zh="百度", config_key="qianfan_api_key", env="QIANFAN_API_KEY", accepts_freshness=True
+    ),
+    SearchProvider(
+        "zhipu", "GLM", label_zh="智谱", config_key="zhipu_ai_api_key", env="ZHIPUAI_API_KEY", accepts_freshness=True
+    ),
+    SearchProvider(
+        "cowagent",
+        "CowAgent",
+        config_key="cowagent_api_key",
+        env="COWAGENT_API_KEY",
+        accepts_freshness=True,
+        accepts_summary=True,
+    ),
+    SearchProvider(
+        "linkai",
+        "LinkAI",
+        config_key="linkai_api_key",
+        env="LINKAI_API_KEY",
+        accepts_freshness=True,
+        accepts_summary=True,
+    ),
+    SearchProvider(
+        "anysearch",
+        "AnySearch",
+        key_field="anysearch_api_key",
+        env="ANYSEARCH_API_KEY",
+        anonymous_field="anysearch_anonymous",
+        accepts_freshness=True,
+        accepts_summary=True,
+    ),
     SearchProvider("serply", "Serply", key_field="serply_api_key", env="SERPLY_API_KEY"),
     SearchProvider("tavily", "Tavily", key_field="tavily_api_key", env="TAVILY_API_KEY"),
     SearchProvider("outcrawl", "Outcrawl", key_field="outcrawl_api_key", env="OUTCRAWL_API_KEY"),
@@ -132,12 +165,20 @@ PROVIDERS: Tuple[SearchProvider, ...] = (
     SearchProvider("olostep", "Olostep", key_field="olostep_api_key", env="OLOSTEP_API_KEY"),
     SearchProvider("searchapi", "SearchApi", key_field="searchapi_api_key", env="SEARCHAPI_API_KEY"),
     SearchProvider("searxng", "SearXNG", url_field="searxng_url", url_env="SEARXNG_URL"),
-    SearchProvider("keenable", "Keenable", key_field="keenable_api_key", env="KEENABLE_API_KEY",
-                   anonymous_field="keenable_anonymous", accepts_freshness=True, accepts_summary=True,
-                   params=KEENABLE_PARAMS),
+    SearchProvider(
+        "keenable",
+        "Keenable",
+        key_field="keenable_api_key",
+        env="KEENABLE_API_KEY",
+        anonymous_field="keenable_anonymous",
+        accepts_freshness=True,
+        accepts_summary=True,
+        params=KEENABLE_PARAMS,
+    ),
     SearchProvider("serpapi", "SerpApi", key_field="serpapi_api_key", env="SERPAPI_API_KEY"),
-    SearchProvider("tinyfish", "TinyFish", key_field="tinyfish_api_key", env="TINYFISH_API_KEY",
-                   accepts_freshness=True),
+    SearchProvider(
+        "tinyfish", "TinyFish", key_field="tinyfish_api_key", env="TINYFISH_API_KEY", accepts_freshness=True
+    ),
 )
 
 _BY_NAME = {p.name: p for p in PROVIDERS}

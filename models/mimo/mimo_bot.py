@@ -31,12 +31,8 @@ from common import const
 from common.log import logger
 from config import conf, load_config
 from models.bot import Bot
-from models.openai_compatible_bot import OpenAICompatibleBot
+from models.openai_compatible_bot import OpenAICompatibleBot, convert_reasoning_messages
 from models.session_manager import SessionManager
-from agent.protocol.message_utils import (
-    split_tool_result_content,
-    tool_user_message_content,
-)
 from .mimo_session import MimoSession
 
 DEFAULT_API_BASE = "https://api.xiaomimimo.com/v1"
@@ -155,15 +151,19 @@ class MimoBot(Bot, OpenAICompatibleBot):
             reply_content = self.reply_text(session, args=new_args)
             logger.debug(
                 "[MIMO] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(
-                    session.messages, session_id,
-                    reply_content["content"], reply_content["completion_tokens"],
+                    session.messages,
+                    session_id,
+                    reply_content["content"],
+                    reply_content["completion_tokens"],
                 )
             )
             if reply_content["completion_tokens"] == 0 and len(reply_content["content"]) > 0:
                 reply = Reply(ReplyType.ERROR, reply_content["content"])
             elif reply_content["completion_tokens"] > 0:
                 self.sessions.session_reply(
-                    reply_content["content"], session_id, reply_content["total_tokens"],
+                    reply_content["content"],
+                    session_id,
+                    reply_content["total_tokens"],
                 )
                 reply = Reply(ReplyType.TEXT, reply_content["content"])
             else:
@@ -316,10 +316,12 @@ class MimoBot(Bot, OpenAICompatibleBot):
             error_msg = str(e)
             logger.error(f"[MIMO] call_with_tools error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
 
             def error_generator():
                 yield {"error": True, "message": error_msg, "status_code": 500}
+
             return error_generator()
 
     # -------------------- streaming --------------------
@@ -351,8 +353,7 @@ class MimoBot(Bot, OpenAICompatibleBot):
                 if line.startswith(":"):
                     if time.monotonic() - last_data_at > STREAM_KEEPALIVE_MAX_SECONDS:
                         logger.error(
-                            f"[MIMO] Stream timeout: only keep-alive received for "
-                            f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
+                            f"[MIMO] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s"
                         )
                         yield {
                             "error": True,
@@ -382,7 +383,9 @@ class MimoBot(Bot, OpenAICompatibleBot):
 
                 if chunk.get("error"):
                     error_data = chunk["error"]
-                    error_msg = error_data.get("message", "Unknown error") if isinstance(error_data, dict) else str(error_data)
+                    error_msg = (
+                        error_data.get("message", "Unknown error") if isinstance(error_data, dict) else str(error_data)
+                    )
                     logger.error(f"[MIMO] stream error: {error_msg}")
                     yield {"error": True, "message": error_msg, "status_code": 500}
                     return
@@ -403,25 +406,29 @@ class MimoBot(Bot, OpenAICompatibleBot):
                 # 推理内容（思考模式）：单独 delta 透传给 agent_stream
                 if delta.get("reasoning_content"):
                     yield {
-                        "choices": [{
-                            "index": 0,
-                            "delta": {
-                                "role": "assistant",
-                                "reasoning_content": delta["reasoning_content"],
-                            },
-                            "finish_reason": None,
-                        }]
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "role": "assistant",
+                                    "reasoning_content": delta["reasoning_content"],
+                                },
+                                "finish_reason": None,
+                            }
+                        ]
                     }
 
                 if delta.get("content"):
                     yield {
-                        "choices": [{
-                            "index": 0,
-                            "delta": {
-                                "role": "assistant",
-                                "content": delta["content"],
-                            },
-                        }]
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "role": "assistant",
+                                    "content": delta["content"],
+                                },
+                            }
+                        ]
                     }
 
                 if "tool_calls" in delta and delta["tool_calls"]:
@@ -437,18 +444,22 @@ class MimoBot(Bot, OpenAICompatibleBot):
                             current_tool_calls[index]["arguments"] += tool_call_chunk["function"]["arguments"]
 
                         yield {
-                            "choices": [{
-                                "index": 0,
-                                "delta": {"tool_calls": [tool_call_chunk]},
-                            }]
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"tool_calls": [tool_call_chunk]},
+                                }
+                            ]
                         }
 
             final_chunk = {
-                "choices": [{
-                    "index": 0,
-                    "delta": {},
-                    "finish_reason": finish_reason,
-                }]
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {},
+                        "finish_reason": finish_reason,
+                    }
+                ]
             }
             if stream_usage is not None:
                 final_chunk["usage"] = stream_usage
@@ -460,6 +471,7 @@ class MimoBot(Bot, OpenAICompatibleBot):
         except Exception as e:
             logger.error(f"[MIMO] stream response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
         finally:
@@ -490,16 +502,20 @@ class MimoBot(Bot, OpenAICompatibleBot):
 
             # 推理内容包装成 thinking block，便于 agent 层持久化并在工具调用时回传
             if message.get("reasoning_content"):
-                response_data["content"].append({
-                    "type": "thinking",
-                    "thinking": message["reasoning_content"],
-                })
+                response_data["content"].append(
+                    {
+                        "type": "thinking",
+                        "thinking": message["reasoning_content"],
+                    }
+                )
 
             if message.get("content"):
-                response_data["content"].append({
-                    "type": "text",
-                    "text": message["content"],
-                })
+                response_data["content"].append(
+                    {
+                        "type": "text",
+                        "text": message["content"],
+                    }
+                )
 
             if message.get("tool_calls"):
                 for tool_call in message["tool_calls"]:
@@ -507,12 +523,14 @@ class MimoBot(Bot, OpenAICompatibleBot):
                         tool_input = json.loads(tool_call["function"]["arguments"])
                     except (json.JSONDecodeError, TypeError):
                         tool_input = {}
-                    response_data["content"].append({
-                        "type": "tool_use",
-                        "id": tool_call["id"],
-                        "name": tool_call["function"]["name"],
-                        "input": tool_input,
-                    })
+                    response_data["content"].append(
+                        {
+                            "type": "tool_use",
+                            "id": tool_call["id"],
+                            "name": tool_call["function"]["name"],
+                            "input": tool_input,
+                        }
+                    )
 
             if finish_reason == "tool_calls":
                 response_data["stop_reason"] = "tool_use"
@@ -529,153 +547,18 @@ class MimoBot(Bot, OpenAICompatibleBot):
         except Exception as e:
             logger.error(f"[MIMO] sync response error: {e}")
             import traceback
+
             logger.error(traceback.format_exc())
             yield {"error": True, "message": str(e), "status_code": 500}
 
     # -------------------- format conversion --------------------
 
     def _convert_messages_to_openai_format(self, messages):
-        """
-        将 Claude 格式（content blocks）转为 OpenAI 格式。
-
-        关键约束：MiMo 思考模式下，一旦历史包含 tool_calls 的 assistant 轮次，
-        所有后续 assistant 消息（含工具调用轮）必须回传 reasoning_content，
-        否则 API 返回 400。本地无 trace 时用空字符串回填，MiMo 接受字段存在
-        即可。
-        """
-        if not messages:
-            return []
-
-        has_tool_call_history = False
-        for msg in messages:
-            if msg.get("role") != "assistant":
-                continue
-            if msg.get("tool_calls"):
-                has_tool_call_history = True
-                break
-            content = msg.get("content")
-            if isinstance(content, list) and any(
-                isinstance(b, dict) and b.get("type") == "tool_use" for b in content
-            ):
-                has_tool_call_history = True
-                break
-
-        converted = []
-
-        for msg in messages:
-            role = msg.get("role")
-            content = msg.get("content")
-
-            if not isinstance(content, list):
-                if (
-                    role == "assistant"
-                    and isinstance(msg, dict)
-                    and has_tool_call_history
-                    and "reasoning_content" not in msg
-                ):
-                    patched = dict(msg)
-                    patched["reasoning_content"] = ""
-                    converted.append(patched)
-                else:
-                    converted.append(msg)
-                continue
-
-            if role == "user":
-                has_tool_result = any(
-                    isinstance(b, dict) and b.get("type") == "tool_result" for b in content
-                )
-                if has_tool_result:
-                    text_parts, tool_result_blocks, image_blocks = split_tool_result_content(content)
-                    for block in tool_result_blocks:
-                        tool_call_id = block.get("tool_use_id") or ""
-                        result_content = block.get("content", "")
-                        if not isinstance(result_content, str):
-                            result_content = json.dumps(result_content, ensure_ascii=False)
-                        converted.append({
-                            "role": "tool",
-                            "tool_call_id": tool_call_id,
-                            "content": result_content,
-                        })
-
-                    if text_parts or image_blocks:
-                        converted.append({
-                            "role": "user",
-                            "content": tool_user_message_content(text_parts, image_blocks),
-                        })
-                else:
-                    # 多模态原样保留（image_url / input_audio / video_url 等 block）
-                    converted.append(msg)
-
-            elif role == "assistant":
-                openai_msg = {"role": "assistant"}
-                text_parts = []
-                tool_calls = []
-                reasoning_parts = []
-
-                for block in content:
-                    if not isinstance(block, dict):
-                        continue
-                    btype = block.get("type")
-                    if btype == "text":
-                        text_parts.append(block.get("text", ""))
-                    elif btype == "tool_use":
-                        tool_calls.append({
-                            "id": block.get("id"),
-                            "type": "function",
-                            "function": {
-                                "name": block.get("name"),
-                                "arguments": json.dumps(block.get("input", {})),
-                            },
-                        })
-                    elif btype == "thinking":
-                        reasoning_parts.append(block.get("thinking", ""))
-
-                if text_parts:
-                    openai_msg["content"] = "\n".join(text_parts)
-                elif not tool_calls:
-                    openai_msg["content"] = ""
-
-                if tool_calls:
-                    openai_msg["tool_calls"] = tool_calls
-                    if not text_parts:
-                        openai_msg["content"] = None
-
-                if reasoning_parts:
-                    openai_msg["reasoning_content"] = "\n".join(reasoning_parts)
-                elif has_tool_call_history:
-                    openai_msg["reasoning_content"] = ""
-
-                converted.append(openai_msg)
-            else:
-                converted.append(msg)
-
-        return converted
-
-    def _convert_tools_to_openai_format(self, tools):
-        """工具定义 Claude 格式 → OpenAI 格式。"""
-        if not tools:
-            return None
-
-        converted = []
-        for tool in tools:
-            if "type" in tool and tool["type"] == "function":
-                converted.append(tool)
-            else:
-                converted.append({
-                    "type": "function",
-                    "function": {
-                        "name": tool.get("name"),
-                        "description": tool.get("description"),
-                        "parameters": tool.get("input_schema", {}),
-                    },
-                })
-        return converted
+        return convert_reasoning_messages(messages)
 
     # -------------------- vision --------------------
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """通过 MiMo OpenAI 兼容的 /chat/completions 端点进行图像理解。"""
         try:
             # 主模型若不支持视觉，自动切到 mimo-v2.6-pro
@@ -688,18 +571,22 @@ class MimoBot(Bot, OpenAICompatibleBot):
             payload = {
                 "model": vision_model,
                 "max_completion_tokens": max_tokens,
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": question},
-                        {"type": "image_url", "image_url": {"url": image_url}},
-                    ],
-                }],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ],
+                    }
+                ],
             }
             headers = self._build_headers()
             resp = requests.post(
                 f"{self.api_base}/chat/completions",
-                headers=headers, json=payload, timeout=180,
+                headers=headers,
+                json=payload,
+                timeout=180,
             )
             if resp.status_code != 200:
                 return {"error": True, "message": f"HTTP {resp.status_code}: {resp.text[:300]}"}

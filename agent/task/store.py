@@ -66,7 +66,7 @@ def task_id_from_session(session_id: Optional[str]) -> Optional[int]:
     sid = str(session_id or "")
     if not sid.startswith(TASK_SESSION_PREFIX):
         return None
-    tail = sid[len(TASK_SESSION_PREFIX):]
+    tail = sid[len(TASK_SESSION_PREFIX) :]
     return int(tail) if tail.isdigit() else None
 
 
@@ -155,10 +155,26 @@ _ADDED_INDEXES: tuple = (
 )
 
 _TASK_FIELDS = (
-    "agent_id", "title", "prompt", "status", "source", "schedule_id",
-    "origin", "session_id", "checkpoints", "notify_level", "pending_input",
-    "pending_display", "result", "error", "error_kind", "run_count", "created_at", "updated_at",
-    "started_at", "finished_at",
+    "agent_id",
+    "title",
+    "prompt",
+    "status",
+    "source",
+    "schedule_id",
+    "origin",
+    "session_id",
+    "checkpoints",
+    "notify_level",
+    "pending_input",
+    "pending_display",
+    "result",
+    "error",
+    "error_kind",
+    "run_count",
+    "created_at",
+    "updated_at",
+    "started_at",
+    "finished_at",
 )
 
 
@@ -253,12 +269,21 @@ class TaskStore:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        agent_id or "", (title or "").strip(), prompt or "", QUEUED,
-                        source, schedule_id or "",
+                        agent_id or "",
+                        (title or "").strip(),
+                        prompt or "",
+                        QUEUED,
+                        source,
+                        schedule_id or "",
                         json.dumps(origin or {}, ensure_ascii=False),
-                        json.dumps(list(checkpoints or []), ensure_ascii=False), notify_level,
-                        dedupe_key, int(parent_id or 0),
-                        (model or "").strip(), (provider or "").strip(), now, now,
+                        json.dumps(list(checkpoints or []), ensure_ascii=False),
+                        notify_level,
+                        dedupe_key,
+                        int(parent_id or 0),
+                        (model or "").strip(),
+                        (provider or "").strip(),
+                        now,
+                        now,
                     ),
                 )
                 task_id = cur.lastrowid
@@ -332,7 +357,7 @@ class TaskStore:
             conn = self._connect()
             try:
                 for i in range(0, len(ordered), 500):
-                    chunk = ordered[i:i + 500]
+                    chunk = ordered[i : i + 500]
                     marks = ",".join("?" * len(chunk))
                     rows = conn.execute(f"SELECT id FROM tasks WHERE id IN ({marks})", chunk).fetchall()
                     found.update(int(r[0]) for r in rows)
@@ -422,8 +447,7 @@ class TaskStore:
                 conn.close()
         return int(row[0] if row else 0)
 
-    def update_task(self, task_id: int, expect_status: Optional[Iterable[str]] = None,
-                    **fields) -> bool:
+    def update_task(self, task_id: int, expect_status: Optional[Iterable[str]] = None, **fields) -> bool:
         """Update a task; with ``expect_status`` only while it is in one of them.
 
         The status guard is what keeps two actors from both moving the same
@@ -454,8 +478,9 @@ class TaskStore:
             finally:
                 conn.close()
 
-    def append_pending_input(self, task_id: int, text: str, display: str = "",
-                             *, reopen_finished: bool = False) -> Optional[str]:
+    def append_pending_input(
+        self, task_id: int, text: str, display: str = "", *, reopen_finished: bool = False
+    ) -> Optional[str]:
         """Queue input and, for a user follow-up, reopen a task that just finished
         or whose reply the user stopped. A task still stopping takes none."""
         with self._lock:
@@ -466,9 +491,13 @@ class TaskStore:
                 if row is None or (reopen_finished and row["status"] == STOPPING):
                     return None
                 mode = "queued"
-                if reopen_finished and row["status"] == WAITING and not conn.execute(
-                        "SELECT 1 FROM approvals WHERE task_id = ? AND status = ? LIMIT 1",
-                        (task_id, PENDING)).fetchone():
+                if (
+                    reopen_finished
+                    and row["status"] == WAITING
+                    and not conn.execute(
+                        "SELECT 1 FROM approvals WHERE task_id = ? AND status = ? LIMIT 1", (task_id, PENDING)
+                    ).fetchone()
+                ):
                     # Waiting on the user, not an approval: this carries it on.
                     conn.execute("UPDATE tasks SET status = ? WHERE id = ?", (QUEUED, task_id))
                     mode = "reopened"
@@ -481,21 +510,34 @@ class TaskStore:
                         (QUEUED, json.dumps(origin, ensure_ascii=False), task_id),
                     )
                     mode = "reopened"
-                join = lambda cur, new: f"{cur}\n\n{new}" if cur else new
+
+                def join(cur, new):
+                    return f"{cur}\n\n{new}" if cur else new
+
                 conn.execute(
                     "UPDATE tasks SET pending_input = ?, pending_display = ?, updated_at = ? WHERE id = ?",
-                    (join(row["pending_input"] or "", text),
-                     join(row["pending_display"] or "", display or text),
-                     time.time(), task_id),
+                    (
+                        join(row["pending_input"] or "", text),
+                        join(row["pending_display"] or "", display or text),
+                        time.time(),
+                        task_id,
+                    ),
                 )
                 conn.commit()
                 return mode
             finally:
                 conn.close()
 
-    def complete_round(self, task_id: int, result: Optional[str], error: str = "",
-                       kind: str = "", cancelled: bool = False, *,
-                       read_on_done: bool = False) -> Optional[dict]:
+    def complete_round(
+        self,
+        task_id: int,
+        result: Optional[str],
+        error: str = "",
+        kind: str = "",
+        cancelled: bool = False,
+        *,
+        read_on_done: bool = False,
+    ) -> Optional[dict]:
         """Settle a round against the approvals and follow-ups present at commit time.
         A ``cancelled`` round (the user stopped its reply) waits for the user."""
         with self._lock:
@@ -534,9 +576,16 @@ class TaskStore:
                 conn.execute(
                     "UPDATE tasks SET status = ?, result = COALESCE(?, result), error = ?, "
                     "error_kind = ?, updated_at = ?, finished_at = ?, read_at = COALESCE(?, read_at) WHERE id = ?",
-                    (status, result, error[:2000] if status == FAILED else "",
-                     kind[:40] if status == FAILED else "",
-                     now, now if finished else 0, now if read_on_done and status == DONE else None, task_id),
+                    (
+                        status,
+                        result,
+                        error[:2000] if status == FAILED else "",
+                        kind[:40] if status == FAILED else "",
+                        now,
+                        now if finished else 0,
+                        now if read_on_done and status == DONE else None,
+                        task_id,
+                    ),
                 )
                 row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
                 conn.commit()
@@ -555,15 +604,17 @@ class TaskStore:
                 text = (row["pending_input"] if row else "") or ""
                 display = (row["pending_display"] if row else "") or ""
                 if text or display:
-                    conn.execute("UPDATE tasks SET pending_input = '', pending_display = '' WHERE id = ?",
-                                 (int(task_id),))
+                    conn.execute(
+                        "UPDATE tasks SET pending_input = '', pending_display = '' WHERE id = ?", (int(task_id),)
+                    )
                     conn.commit()
                 return text, display
             finally:
                 conn.close()
 
-    def claim_next(self, limit: int, scheduled: Optional[bool] = None, *,
-                   exclude_ids: Optional[set] = None) -> List[Dict[str, Any]]:
+    def claim_next(
+        self, limit: int, scheduled: Optional[bool] = None, *, exclude_ids: Optional[set] = None
+    ) -> List[Dict[str, Any]]:
         """Move up to ``limit`` queued tasks to running; only scheduled ones or
         only the rest when ``scheduled`` says so. A task that has run before
         goes first, since it is back in the queue because someone followed it
@@ -646,8 +697,7 @@ class TaskStore:
             [DONE, FAILED, time.time() - UNREAD_RESULT_DAYS * 86400, "silent"],
         )
 
-    def list_unread_results(self, limit: int = 30,
-                            before: Optional[Tuple[float, int]] = None) -> List[Dict[str, Any]]:
+    def list_unread_results(self, limit: int = 30, before: Optional[Tuple[float, int]] = None) -> List[Dict[str, Any]]:
         """Latest finished first; ``before`` is the ``finished_at, id`` of the last one seen."""
         where, params = self._unread_where()
         if before is not None:
@@ -694,9 +744,7 @@ class TaskStore:
         with self._lock:
             conn = self._connect()
             try:
-                rows = conn.execute(
-                    "SELECT status, COUNT(*) AS n FROM tasks GROUP BY status"
-                ).fetchall()
+                rows = conn.execute("SELECT status, COUNT(*) AS n FROM tasks GROUP BY status").fetchall()
             finally:
                 conn.close()
         counts = {s: 0 for s in TASK_STATUSES}
@@ -766,12 +814,18 @@ class TaskStore:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        int(task_id or 0), agent_id or "", session_id or "",
+                        int(task_id or 0),
+                        agent_id or "",
+                        session_id or "",
                         json.dumps(origin or {}, ensure_ascii=False),
-                        label or "", summary or "",
-                        json.dumps(list(options or []), ensure_ascii=False), note_hint or "",
-                        kind or "", json.dumps(payload or {}, ensure_ascii=False),
-                        PENDING, now,
+                        label or "",
+                        summary or "",
+                        json.dumps(list(options or []), ensure_ascii=False),
+                        note_hint or "",
+                        kind or "",
+                        json.dumps(payload or {}, ensure_ascii=False),
+                        PENDING,
+                        now,
                     ),
                 )
                 conn.commit()
@@ -786,9 +840,7 @@ class TaskStore:
         with self._lock:
             conn = self._connect()
             try:
-                row = conn.execute(
-                    "SELECT * FROM approvals WHERE id = ?", (int(approval_id),)
-                ).fetchone()
+                row = conn.execute("SELECT * FROM approvals WHERE id = ?", (int(approval_id),)).fetchone()
             finally:
                 conn.close()
         return self._approval_row(row)
@@ -828,9 +880,7 @@ class TaskStore:
         with self._lock:
             conn = self._connect()
             try:
-                return conn.execute(
-                    "SELECT COUNT(*) FROM approvals WHERE status = ?", (PENDING,)
-                ).fetchone()[0]
+                return conn.execute("SELECT COUNT(*) FROM approvals WHERE status = ?", (PENDING,)).fetchone()[0]
             finally:
                 conn.close()
 
@@ -847,7 +897,7 @@ class TaskStore:
             try:
                 found = set()
                 for start in range(0, len(ids), 500):
-                    chunk = ids[start:start + 500]
+                    chunk = ids[start : start + 500]
                     rows = conn.execute(
                         f"SELECT DISTINCT task_id FROM approvals WHERE status = ? "
                         f"AND task_id IN ({','.join('?' * len(chunk))})",
@@ -937,8 +987,7 @@ class TaskStore:
             finally:
                 conn.close()
 
-    def recent_decision(self, session_id: str, label: str,
-                        within_seconds: float = 1800) -> Optional[Dict[str, Any]]:
+    def recent_decision(self, session_id: str, label: str, within_seconds: float = 1800) -> Optional[Dict[str, Any]]:
         """The latest settled answer to this same question in this session.
 
         Lets a model that asks again after the user decided carry on with
@@ -978,4 +1027,3 @@ def get_task_store() -> TaskStore:
                 _store = TaskStore(path)
                 logger.debug(f"[Task] Store opened: {path}")
     return _store
-

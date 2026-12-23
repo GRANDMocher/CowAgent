@@ -8,7 +8,9 @@ import web
 from agent.tools.browser import browser_settings as settings
 from channel.web.api.config import _settings_save_lock
 from channel.web.core._common import (
-    _read_config_file_for_write, _require_auth, _write_config_file_for_write,
+    _read_config_file_for_write,
+    _require_auth,
+    _write_config_file_for_write,
 )
 from config import conf, get_data_root
 
@@ -57,8 +59,9 @@ class BrowserSettingsHandler:
         try:
             return json.dumps(_settings_payload(), ensure_ascii=False)
         except Exception:
-            return json.dumps({"status": "error", "code": "settings_unavailable",
-                               "message": "Unable to read browser settings"})
+            return json.dumps(
+                {"status": "error", "code": "settings_unavailable", "message": "Unable to read browser settings"}
+            )
 
     def POST(self):
         _require_auth()
@@ -66,9 +69,14 @@ class BrowserSettingsHandler:
         try:
             update = _parse_update(json.loads(web.data()))
         except (ValueError, TypeError) as e:
-            return json.dumps({"status": "error", "code": "invalid_request",
-                               "message": f"{e}: max_tabs is 1-{settings.MAX_TABS_CEILING}, "
-                                          f"idle_timeout is 0-{settings.IDLE_TIMEOUT_CEILING_S} seconds"})
+            return json.dumps(
+                {
+                    "status": "error",
+                    "code": "invalid_request",
+                    "message": f"{e}: max_tabs is 1-{settings.MAX_TABS_CEILING}, "
+                    f"idle_timeout is 0-{settings.IDLE_TIMEOUT_CEILING_S} seconds",
+                }
+            )
         try:
             with _settings_save_lock:
                 file_cfg = _read_config_file_for_write()
@@ -94,5 +102,4 @@ class BrowserSettingsHandler:
                 conf()["tools"] = live_tools
             return json.dumps(_settings_payload(), ensure_ascii=False)
         except Exception:
-            return json.dumps({"status": "error", "code": "save_failed",
-                               "message": "Unable to save browser settings"})
+            return json.dumps({"status": "error", "code": "save_failed", "message": "Unable to save browser settings"})

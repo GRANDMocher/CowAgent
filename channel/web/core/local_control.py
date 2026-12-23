@@ -72,7 +72,7 @@ def _from_this_machine(env: dict) -> bool:
         return False
     addr = (env.get("REMOTE_ADDR") or "").strip()
     if addr.startswith("::ffff:"):
-        addr = addr[len("::ffff:"):]
+        addr = addr[len("::ffff:") :]
     return addr == "::1" or addr.startswith("127.") or (bool(_host) and addr == _host)
 
 

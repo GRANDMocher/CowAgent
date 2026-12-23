@@ -53,6 +53,7 @@ class WechatComAppClient(WeChatClient):
 
     def _active_refresh(self):
         """启动主动刷新的后台线程"""
+
         def refresh_loop():
             # An Event rather than a bare sleep: close() has to be able to end
             # this thread, or every restarted channel leaves a poller behind.
@@ -61,11 +62,7 @@ class WechatComAppClient(WeChatClient):
                 self._refresh_stop.wait(TOKEN_REFRESH_CHECK_SECONDS)
 
         # 启动守护线程
-        threading.Thread(
-            target=refresh_loop,
-            daemon=True,
-            name="wechatcom_token_refresh_thread"
-        ).start()
+        threading.Thread(target=refresh_loop, daemon=True, name="wechatcom_token_refresh_thread").start()
 
     def close(self) -> None:
         """Stop the background refresher; the channel calls this on stop()."""

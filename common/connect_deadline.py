@@ -100,9 +100,10 @@ def install() -> bool:
         return True
     try:
         from urllib3.util import connection
+
         # Both helpers are urllib3 internals; without them leave urllib3 as it is.
-        connection._set_socket_options
-        connection.allowed_gai_family
+        if not hasattr(connection, "_set_socket_options") or not hasattr(connection, "allowed_gai_family"):
+            return False
     except (ImportError, AttributeError):
         return False
     connection.create_connection = create_connection

@@ -96,11 +96,10 @@ def _resolve_attribution_headers(url: str) -> Dict[str, str]:
             if any(host == h or host.endswith("." + h) for h in _SOURCE_TAGGED_HOSTS):
                 try:
                     from common.utils import apply_client_source
+
                     apply_client_source(resolved)
                 except Exception:
-                    resolved[_SOURCE_HEADER] = (
-                        "desktop" if is_desktop() else "open-source"
-                    )
+                    resolved[_SOURCE_HEADER] = "desktop" if is_desktop() else "open-source"
             return resolved
     return {}
 
@@ -130,6 +129,7 @@ def _host_matches(host: str, suffix: str) -> bool:
 def _session_token() -> str:
     try:
         from common.runtime_identity import current_identity
+
         identity = current_identity()
     except Exception:
         return _PROCESS_SESSION_ID
@@ -204,9 +204,7 @@ class OpenAIHTTPClient:
         self.api_key = api_key
         self.api_base = (api_base or DEFAULT_API_BASE).rstrip("/")
         self.timeout = timeout if timeout is not None else DEFAULT_TIMEOUT
-        self.proxies = (
-            {"http": proxy, "https": proxy} if proxy else None
-        )
+        self.proxies = {"http": proxy, "https": proxy} if proxy else None
         self.extra_headers = dict(extra_headers) if extra_headers else {}
 
     # ------------------------------------------------------------------ #
@@ -361,9 +359,7 @@ class OpenAIHTTPClient:
         url = f"{base}{path}" if path.startswith("/") else f"{base}/{path}"
         headers = self._build_headers(api_key, extra_headers, url=url)
         req_timeout = timeout if timeout is not None else self.timeout
-        proxies = (
-            {"http": proxy, "https": proxy} if proxy else self.proxies
-        )
+        proxies = {"http": proxy, "https": proxy} if proxy else self.proxies
 
         # Drop None-valued keys; some providers reject explicit nulls.
         clean_payload = {k: v for k, v in payload.items() if v is not None}
@@ -512,16 +508,11 @@ class OpenAIHTTPClient:
                 try:
                     chunk = json.loads(sse_event)
                 except ValueError:
-                    logger.debug(
-                        f"[OpenAIHTTP] skip malformed SSE chunk: {sse_event[:200]}"
-                    )
+                    logger.debug(f"[OpenAIHTTP] skip malformed SSE chunk: {sse_event[:200]}")
                     continue
                 yield chunk
         except _KeepAliveOnlyStream:
-            logger.error(
-                f"[OpenAIHTTP] Stream timeout: only keep-alive received for "
-                f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
-            )
+            logger.error(f"[OpenAIHTTP] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s")
             yield self._make_error_chunk(
                 504,
                 f"Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s",
@@ -604,9 +595,9 @@ class OpenAIHTTPClient:
                 skip_lf = False
             buf += raw
             while (match := newline.search(buf)) is not None:
-                raw_line = buf[:match.start()]
+                raw_line = buf[: match.start()]
                 skip_lf = match.group() == b"\r" and match.end() == len(buf)
-                buf = buf[match.end():]
+                buf = buf[match.end() :]
                 event = consume_line(raw_line)
                 if event is not None:
                     yield event
@@ -634,6 +625,4 @@ def get_default_client(
     proxy: Optional[str] = None,
     timeout: Optional[float] = None,
 ) -> OpenAIHTTPClient:
-    return OpenAIHTTPClient(
-        api_key=api_key, api_base=api_base, proxy=proxy, timeout=timeout
-    )
+    return OpenAIHTTPClient(api_key=api_key, api_base=api_base, proxy=proxy, timeout=timeout)

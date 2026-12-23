@@ -11,7 +11,5 @@ def create_translator(translator_type):
 
         return YoudaoTranslator()
     raise RuntimeError(
-        "unsupported translator type: {}, supported: {}".format(
-            translator_type, ", ".join(SUPPORTED_TRANSLATORS)
-        )
+        "unsupported translator type: {}, supported: {}".format(translator_type, ", ".join(SUPPORTED_TRANSLATORS))
     )

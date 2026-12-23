@@ -57,7 +57,7 @@ class SchedulerTool(BaseTool):
     """
     Tool for managing scheduled tasks (reminders, notifications, etc.)
     """
-    
+
     name: str = "scheduler"
     description: str = (
         "创建、查询和管理定时任务（提醒、周期性任务等）。\n\n"
@@ -84,20 +84,11 @@ class SchedulerTool(BaseTool):
             "action": {
                 "type": "string",
                 "enum": ["create", "list", "list_recipients", "get", "update", "delete", "enable", "disable"],
-                "description": "操作类型: create(创建), list(列表), get(查询), update(修改), delete(删除), enable(启用), disable(禁用)"
+                "description": "操作类型: create(创建), list(列表), get(查询), update(修改), delete(删除), enable(启用), disable(禁用)",
             },
-            "task_id": {
-                "type": "string",
-                "description": "任务ID (用于 get/update/delete/enable/disable 操作)"
-            },
-            "name": {
-                "type": "string",
-                "description": "任务名称 (用于 create/update 操作)"
-            },
-            "message": {
-                "type": "string",
-                "description": "固定消息内容 (与ai_task二选一)"
-            },
+            "task_id": {"type": "string", "description": "任务ID (用于 get/update/delete/enable/disable 操作)"},
+            "name": {"type": "string", "description": "任务名称 (用于 create/update 操作)"},
+            "message": {"type": "string", "description": "固定消息内容 (与ai_task二选一)"},
             "ai_task": {
                 "type": "string",
                 "description": (
@@ -105,70 +96,70 @@ class SchedulerTool(BaseTool):
                     "无需重复声明调度时间（由 schedule 决定）。"
                     "执行时看不到当前对话和之前的执行，描述需自包含，写清执行所需的信息和用户提过的要求。"
                     "达成某个条件后就不再需要执行的，写明该条件，执行时会自行结束任务。"
-                )
+                ),
             },
             "schedule_type": {
                 "type": "string",
                 "enum": ["cron", "interval", "once"],
-                "description": "调度类型 (用于 create/update 操作): cron(cron表达式), interval(固定间隔秒数), once(一次性)"
+                "description": "调度类型 (用于 create/update 操作): cron(cron表达式), interval(固定间隔秒数), once(一次性)",
             },
             "schedule_value": {
                 "type": "string",
-                "description": "调度值: cron表达式/间隔秒数/时间(+5s,+10m,+1h或ISO格式)"
+                "description": "调度值: cron表达式/间隔秒数/时间(+5s,+10m,+1h或ISO格式)",
             },
             "silent": {
                 "type": "boolean",
                 "default": False,
-                "description": "Silent mode (default false): when true, the task runs normally but its result is not pushed. Set true only when the user explicitly says they don't need the result; reminder, notification and broadcast tasks must keep it false"
+                "description": "Silent mode (default false): when true, the task runs normally but its result is not pushed. Set true only when the user explicitly says they don't need the result; reminder, notification and broadcast tasks must keep it false",
             },
             "channel_type": {
                 "type": "string",
-                "description": "Target channel type for a Web-created cross-channel task. Use list_recipients first."
+                "description": "Target channel type for a Web-created cross-channel task. Use list_recipients first.",
             },
             "instance_id": {
                 "type": "string",
-                "description": "The specific channel instance the recipient belongs to, as returned by list_recipients. Required when a channel type runs more than one instance; the same receiver on two instances is two different targets. Omit for a single-instance channel."
+                "description": "The specific channel instance the recipient belongs to, as returned by list_recipients. Required when a channel type runs more than one instance; the same receiver on two instances is two different targets. Omit for a single-instance channel.",
             },
             "timezone": {
                 "type": "string",
-                "description": "Optional IANA timezone (e.g. Asia/Shanghai) used for cron wall-clock times and naive ISO timestamps"
+                "description": "Optional IANA timezone (e.g. Asia/Shanghai) used for cron wall-clock times and naive ISO timestamps",
             },
             "receiver": {
                 "type": "string",
-                "description": "Trusted target receiver returned by list_recipients. It cannot be an arbitrary user ID."
+                "description": "Trusted target receiver returned by list_recipients. It cannot be an arbitrary user ID.",
             },
         },
-        "required": ["action"]
+        "required": ["action"],
     }
-    
+
     def __init__(self, config: dict = None):
         super().__init__()
         self.config = config or {}
-        
+
         # Will be set by agent bridge
         self.task_store = None
         self.recipient_store = None
         self.current_context = None
-    
+
     def execute(self, params: dict) -> ToolResult:
         """
         Execute scheduler operations
-        
+
         Args:
             params: Dictionary containing:
                 - action: Operation type (create/list/get/delete/enable/disable)
                 - Other parameters depending on action
-            
+
         Returns:
             ToolResult object
         """
         # Extract parameters
         action = params.get("action")
         kwargs = params
-        
+
         if not self.task_store:
             return ToolResult.fail("错误: 定时任务系统未初始化")
-        
+
         try:
             if action == "create":
                 result = self._create_task(**kwargs)
@@ -194,7 +185,7 @@ class SchedulerTool(BaseTool):
         except Exception as e:
             logger.error(f"[SchedulerTool] Error: {e}")
             return ToolResult.fail(f"操作失败: {str(e)}")
-    
+
     def _create_task(self, **kwargs) -> str:
         """Create a new scheduled task"""
         name = kwargs.get("name")
@@ -203,31 +194,31 @@ class SchedulerTool(BaseTool):
         schedule_type = kwargs.get("schedule_type")
         schedule_value = kwargs.get("schedule_value")
         timezone_name = kwargs.get("timezone")
-        
+
         # Validate required fields
         if not name:
             return _SchedulerError("错误: 缺少任务名称 (name)")
-        
+
         # Check that exactly one of message/ai_task is provided
         if not message and not ai_task:
             return _SchedulerError("错误: 必须提供 message（固定消息）或 ai_task（AI任务）之一")
         if message and ai_task:
             return _SchedulerError("错误: message 和 ai_task 只能提供其中一个")
-        
+
         if not schedule_type:
             return _SchedulerError("错误: 缺少调度类型 (schedule_type)")
         if not schedule_value:
             return _SchedulerError("错误: 缺少调度值 (schedule_value)")
-        
+
         # Validate schedule
         schedule = self._parse_schedule(schedule_type, schedule_value, timezone_name)
         if not schedule:
             return _SchedulerError(f"错误: 无效的调度配置 - type: {schedule_type}, value: {schedule_value}")
-        
+
         # Get context info for receiver
         if not self.current_context:
             return _SchedulerError("错误: 无法获取当前对话上下文")
-        
+
         context = self.current_context
 
         target_channel = kwargs.get("channel_type")
@@ -247,10 +238,10 @@ class SchedulerTool(BaseTool):
             target = self.recipient_store.get(target_instance, target_receiver)
             if not target:
                 return _SchedulerError("Error: target is not in the trusted recipient directory; use list_recipients")
-        
+
         # Create task
         task_id = str(uuid.uuid4())[:8]
-        
+
         # Capture the real chat session_id at task creation time so that scheduler
         # can later inject the delivered output into the user's actual conversation
         # (in group chats, session_id != receiver, e.g. "user_id:group_id" on feishu).
@@ -262,9 +253,7 @@ class SchedulerTool(BaseTool):
         # The instance to deliver back through: the target's own for a
         # cross-channel task, else this conversation's. Defaults to the channel
         # type so a legacy single-instance channel keeps resolving as before.
-        instance_id = (
-            target.get("instance_id") if target else context.get("instance_id")
-        ) or channel_type
+        instance_id = (target.get("instance_id") if target else context.get("instance_id")) or channel_type
 
         # Build action based on message or ai_task
         if message:
@@ -298,12 +287,12 @@ class SchedulerTool(BaseTool):
             # silent only applies to ai_task; fixed messages always deliver
             if kwargs.get("silent", False):
                 action["silent"] = True
-        
+
         # 针对钉钉单聊，额外存储 sender_staff_id
         msg = context.kwargs.get("msg")
-        if msg and hasattr(msg, 'sender_staff_id') and not context.get("isgroup", False):
+        if msg and hasattr(msg, "sender_staff_id") and not context.get("isgroup", False):
             action["dingtalk_sender_staff_id"] = msg.sender_staff_id
-        
+
         # The Agent this task runs as. Stored on the task (not implied by which
         # file it lives in) so the global scheduler can scope execution to it and
         # so re-binding a channel instance to a different Agent never moves data.
@@ -317,9 +306,9 @@ class SchedulerTool(BaseTool):
             "created_at": datetime.now().isoformat(),
             "updated_at": datetime.now().isoformat(),
             "schedule": schedule,
-            "action": action
+            "action": action,
         }
-        
+
         # Calculate initial next_run_at
         next_run = self._calculate_next_run(task_data)
         if next_run:
@@ -333,23 +322,21 @@ class SchedulerTool(BaseTool):
             # Compared in the task's own mode (aware UTC for a declared
             # zone, naive local otherwise) so a zoned task cannot raise
             # a naive/aware TypeError.
-            if schedule.get("type") == "once" and next_run <= scheduled_reference_time(
-                task_data, datetime.now()
-            ):
+            if schedule.get("type") == "once" and next_run <= scheduled_reference_time(task_data, datetime.now()):
                 return _SchedulerError(
                     f"错误: 定时时间已过去 - {schedule.get('run_at')}。"
                     "一次性任务只能安排在将来的时间，请改用一个将来的时间"
                     "或 +10m 这类相对时间。"
                 )
             task_data["next_run_at"] = next_run.isoformat()
-        
+
         # Save task
         self.task_store.add_task(task_data)
-        
+
         # Format response
         schedule_desc = self._format_schedule_description(schedule)
         receiver_desc = task_data["action"]["receiver_name"] or task_data["action"]["receiver"]
-        
+
         if message:
             content_desc = f"💬 固定消息: {message}"
         else:
@@ -358,7 +345,7 @@ class SchedulerTool(BaseTool):
         # Warn the user at creation time so a mistaken silent flag is easy to spot
         silent_desc = "\n🔇 静默模式: 执行后不会推送结果" if action.get("silent") else ""
         next_run_str = (
-            display_local(task_data["next_run_at"], task_timezone(task_data)).strftime('%Y-%m-%d %H:%M:%S')
+            display_local(task_data["next_run_at"], task_timezone(task_data)).strftime("%Y-%m-%d %H:%M:%S")
             if task_data.get("next_run_at")
             else "未知"
         )
@@ -374,7 +361,7 @@ class SchedulerTool(BaseTool):
             task_id,
             name,
         )
-    
+
     def _caller_agent_id(self) -> str:
         """The Agent this turn runs as, or "" when it cannot be determined.
 
@@ -412,23 +399,20 @@ class SchedulerTool(BaseTool):
     def _list_tasks(self, **kwargs) -> str:
         """List the calling Agent's tasks"""
         tasks = self.task_store.list_tasks(agent_id=self._caller_agent_id() or None)
-        
+
         if not tasks:
             return "📋 暂无定时任务"
-        
+
         lines = [f"📋 定时任务列表 (共 {len(tasks)} 个)\n"]
-        
+
         for task in tasks:
             status = "✅" if task.get("enabled", True) else "❌"
             schedule_desc = self._format_schedule_description(task.get("schedule", {}))
             next_run = task.get("next_run_at")
-            next_run_str = display_local(next_run, task_timezone(task)).strftime('%m-%d %H:%M') if next_run else "未知"
-            
-            lines.append(
-                f"{status} [{task['id']}] {task['name']}\n"
-                f"   ⏰ {schedule_desc} | 下次: {next_run_str}"
-            )
-        
+            next_run_str = display_local(next_run, task_timezone(task)).strftime("%m-%d %H:%M") if next_run else "未知"
+
+            lines.append(f"{status} [{task['id']}] {task['name']}\n   ⏰ {schedule_desc} | 下次: {next_run_str}")
+
         return "\n".join(lines)
 
     def _list_recipients(self, **kwargs) -> str:
@@ -449,7 +433,7 @@ class SchedulerTool(BaseTool):
                 f"instance_id={instance_id}, receiver={item['receiver']}"
             )
         return "\n".join(lines)
-    
+
     def _get_task(self, **kwargs) -> str:
         """Get task details"""
         task_id = kwargs.get("task_id")
@@ -465,14 +449,14 @@ class SchedulerTool(BaseTool):
         action = task.get("action", {})
         next_run = task.get("next_run_at")
         zone = task_timezone(task)
-        next_run_str = display_local(next_run, zone).strftime('%Y-%m-%d %H:%M:%S') if next_run else "未知"
+        next_run_str = display_local(next_run, zone).strftime("%Y-%m-%d %H:%M:%S") if next_run else "未知"
         last_run = task.get("last_run_at")
-        last_run_str = display_local(last_run, zone).strftime('%Y-%m-%d %H:%M:%S') if last_run else "从未执行"
+        last_run_str = display_local(last_run, zone).strftime("%Y-%m-%d %H:%M:%S") if last_run else "从未执行"
         if action.get("type") == "agent_task":
             content_line = f"AI任务: {action.get('task_description')}"
         else:
             content_line = f"消息: {action.get('content')}"
-        
+
         return (
             f"📋 任务详情\n\n"
             f"ID: {task['id']}\n"
@@ -546,8 +530,7 @@ class SchedulerTool(BaseTool):
             merged = dict(task, schedule=schedule)
             next_run = self._calculate_next_run(merged)
             if not next_run or (
-                schedule.get("type") == "once"
-                and next_run <= scheduled_reference_time(merged, datetime.now())
+                schedule.get("type") == "once" and next_run <= scheduled_reference_time(merged, datetime.now())
             ):
                 return _SchedulerError("错误: 新的调度时间无效或已过去，请换一个将来的时间")
             updates["schedule"] = schedule
@@ -575,7 +558,7 @@ class SchedulerTool(BaseTool):
             task_name,
             updated=True,
         )
-    
+
     def _delete_task(self, **kwargs) -> str:
         """Delete a task"""
         task_id = kwargs.get("task_id")
@@ -588,7 +571,7 @@ class SchedulerTool(BaseTool):
 
         self.task_store.delete_task(task_id)
         return f"✅ 任务 '{task['name']}' ({task_id}) 已删除"
-    
+
     def _enable_task(self, **kwargs) -> str:
         """Enable a task"""
         task_id = kwargs.get("task_id")
@@ -601,7 +584,7 @@ class SchedulerTool(BaseTool):
 
         self.task_store.enable_task(task_id, True)
         return f"✅ 任务 '{task['name']}' ({task_id}) 已启用"
-    
+
     def _disable_task(self, **kwargs) -> str:
         """Disable a task"""
         task_id = kwargs.get("task_id")
@@ -614,10 +597,8 @@ class SchedulerTool(BaseTool):
 
         self.task_store.enable_task(task_id, False)
         return f"✅ 任务 '{task['name']}' ({task_id}) 已禁用"
-    
-    def _parse_schedule(
-        self, schedule_type: str, schedule_value: str, timezone_name: str = None
-    ) -> Optional[dict]:
+
+    def _parse_schedule(self, schedule_type: str, schedule_value: str, timezone_name: str = None) -> Optional[dict]:
         """Parse and validate schedule configuration."""
         try:
             if timezone_name:
@@ -646,14 +627,13 @@ class SchedulerTool(BaseTool):
                 # Support relative times such as "+5s", "+10m", "+1h", "+1d".
                 if schedule_value.startswith("+"):
                     import re
+
                     # fullmatch, not match: a prefix match silently truncated
                     # "+1h30m" to "+1h" (firing an hour early) and "+30minutes"
                     # to "+30m"; malformed input must fail loudly instead.
-                    match = re.fullmatch(r'\+(\d+)([smhd])', schedule_value)
+                    match = re.fullmatch(r"\+(\d+)([smhd])", schedule_value)
                     if not match:
-                        logger.error(
-                            f"[SchedulerTool] Invalid relative time format: {schedule_value}"
-                        )
+                        logger.error(f"[SchedulerTool] Invalid relative time format: {schedule_value}")
                         return None
 
                     amount = int(match.group(1))
@@ -662,9 +642,7 @@ class SchedulerTool(BaseTool):
                     seconds_per_unit = {"s": 1, "m": 60, "h": 3600, "d": 86400}
                     if unit not in seconds_per_unit:
                         return None
-                    target_time = now + timedelta(
-                        seconds=seconds_per_unit[unit] * amount
-                    )
+                    target_time = now + timedelta(seconds=seconds_per_unit[unit] * amount)
 
                     schedule = {
                         "type": "once",
@@ -723,7 +701,7 @@ class SchedulerTool(BaseTool):
             # whole list/get down, or the user cannot even find it to delete it.
             return "未知"
         schedule_type = schedule.get("type")
-        
+
         if schedule_type == "cron":
             expr = schedule.get("expression", "")
             zone_name = schedule.get("timezone")
@@ -736,7 +714,7 @@ class SchedulerTool(BaseTool):
                 return "每30分钟"
             else:
                 return f"Cron: {expr} ({zone_name})" if zone_name else f"Cron: {expr}"
-        
+
         elif schedule_type == "interval":
             seconds = schedule.get("seconds", 0)
             # Name every unit, not just the largest: flooring to it reported a
@@ -748,7 +726,7 @@ class SchedulerTool(BaseTool):
                 if amount:
                     parts.append(f"{amount} {unit}")
             return f"每 {' '.join(parts) or f'{seconds} 秒'}"
-        
+
         elif schedule_type == "once":
             run_at = schedule.get("run_at", "")
             try:
@@ -757,9 +735,9 @@ class SchedulerTool(BaseTool):
                 return f"一次性 ({dt.strftime('%Y-%m-%d %H:%M')})"
             except Exception:
                 return "一次性"
-        
+
         return "未知"
-    
+
     def _get_receiver_name(self, context: Context) -> str:
         """Get receiver name from context"""
         try:

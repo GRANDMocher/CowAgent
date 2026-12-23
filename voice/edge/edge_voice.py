@@ -11,9 +11,8 @@ from voice.voice import Voice
 
 
 class EdgeVoice(Voice):
-
     def __init__(self):
-        '''
+        """
         # 普通话
         zh-CN-XiaoxiaoNeural
         zh-CN-XiaoyiNeural
@@ -32,7 +31,7 @@ class EdgeVoice(Voice):
         zh-TW-HsiaoChenNeural
         zh-TW-HsiaoYuNeural
         zh-TW-YunJheNeural
-        '''
+        """
         self.voice = "zh-CN-YunjianNeural"
 
     def voiceToText(self, voice_file):

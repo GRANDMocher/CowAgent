@@ -69,9 +69,21 @@ _PROC_ENVIRON_RE = re.compile(r"^/proc/(\d+|self|thread-self)/environ$")
 # .gitignore instead). Kept in sync with what rg would typically skip via a
 # project's .gitignore, so cross-backend results stay comparable.
 _SKIP_DIR_NAMES = {
-    ".git", "node_modules", "__pycache__", ".venv", "venv",
-    ".mypy_cache", ".pytest_cache", "dist", "build", ".next",
-    "target", "vendor", ".tox", "coverage", ".idea",
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".mypy_cache",
+    ".pytest_cache",
+    "dist",
+    "build",
+    ".next",
+    "target",
+    "vendor",
+    ".tox",
+    "coverage",
+    ".idea",
 }
 
 # PowerShell ends a single-quoted string at any of these, not only at the
@@ -105,7 +117,7 @@ def _brace_group(pattern: str):
         if class_start is not None:
             # A class may start with a literal ']', after optional negation.
             first_member = class_start + 1
-            if pattern[first_member:first_member + 1] in ("!", "^"):
+            if pattern[first_member : first_member + 1] in ("!", "^"):
                 first_member += 1
             if char == "]" and index > first_member:
                 class_start = None
@@ -121,7 +133,7 @@ def _brace_group(pattern: str):
                 start, commas = groups.pop()
                 if commas:
                     boundaries = [start] + commas + [index]
-                    alternatives = [pattern[a + 1:b] for a, b in zip(boundaries, boundaries[1:])]
+                    alternatives = [pattern[a + 1 : b] for a, b in zip(boundaries, boundaries[1:])]
                     return start, index, alternatives
     return None
 
@@ -139,7 +151,7 @@ def _expand_glob_braces(pattern: str) -> List[str]:
         start, end, alternatives = group
         if len(expanded) + len(pending) + len(alternatives) > MAX_GLOB_ALTERNATIVES:
             raise ValueError(f"file_glob exceeds {MAX_GLOB_ALTERNATIVES} expanded alternatives; use a narrower filter")
-        pending.extend(current[:start] + choice + current[end + 1:] for choice in reversed(alternatives))
+        pending.extend(current[:start] + choice + current[end + 1 :] for choice in reversed(alternatives))
     return list(dict.fromkeys(expanded))
 
 
@@ -173,10 +185,14 @@ def _matches_file_glob(relative_path: str, pattern: str) -> bool:
             return path_index == len(path_parts)
         segment = glob_parts[glob_index]
         if segment == "**":
-            return (match(path_index, glob_index + 1)
-                    or (path_index < len(path_parts) and match(path_index + 1, glob_index)))
-        return (path_index < len(path_parts) and fnmatch.fnmatch(path_parts[path_index], segment)
-                and match(path_index + 1, glob_index + 1))
+            return match(path_index, glob_index + 1) or (
+                path_index < len(path_parts) and match(path_index + 1, glob_index)
+            )
+        return (
+            path_index < len(path_parts)
+            and fnmatch.fnmatch(path_parts[path_index], segment)
+            and match(path_index + 1, glob_index + 1)
+        )
 
     return match(0, 0)
 
@@ -230,40 +246,37 @@ class SearchFiles(BaseTool):
         "properties": {
             "pattern": {
                 "type": "string",
-                "description": "Regex to search for inside files, or - when target='files' - a glob matched against the file name, e.g. '*.py' or '*report*'."
+                "description": "Regex to search for inside files, or - when target='files' - a glob matched against the file name, e.g. '*.py' or '*report*'.",
             },
             "target": {
                 "type": "string",
                 "enum": ["content", "files"],
-                "description": "'content' searches inside files (default); 'files' finds files by name."
+                "description": "'content' searches inside files (default); 'files' finds files by name.",
             },
             "path": {
                 "type": "string",
-                "description": "File or directory to search in (default: workspace root). Relative paths are based on the workspace directory."
+                "description": "File or directory to search in (default: workspace root). Relative paths are based on the workspace directory.",
             },
             "file_glob": {
                 "type": "string",
-                "description": "Glob to filter which files are searched, e.g. '*.py' or '*.{ts,tsx}' (default: all files)."
+                "description": "Glob to filter which files are searched, e.g. '*.py' or '*.{ts,tsx}' (default: all files).",
             },
             "output_mode": {
                 "type": "string",
                 "enum": ["content", "files", "count"],
-                "description": "content = matching lines with line numbers (default); files = only file paths that contain a match; count = number of matches per file."
+                "description": "content = matching lines with line numbers (default); files = only file paths that contain a match; count = number of matches per file.",
             },
-            "ignore_case": {
-                "type": "boolean",
-                "description": "Case-insensitive match (default false)."
-            },
+            "ignore_case": {"type": "boolean", "description": "Case-insensitive match (default false)."},
             "no_ignore": {
                 "type": "boolean",
-                "description": "When true, search everywhere: files ignored via .gitignore, plus dependency/build directories (node_modules, dist, vendor, .venv, ...) that are skipped by default. Default false."
+                "description": "When true, search everywhere: files ignored via .gitignore, plus dependency/build directories (node_modules, dist, vendor, .venv, ...) that are skipped by default. Default false.",
             },
             "max_results": {
                 "type": "integer",
-                "description": f"Maximum number of results to return (default: {DEFAULT_MAX_RESULTS}, capped at {MAX_RESULTS_CAP})."
-            }
+                "description": f"Maximum number of results to return (default: {DEFAULT_MAX_RESULTS}, capped at {MAX_RESULTS_CAP}).",
+            },
         },
-        "required": ["pattern"]
+        "required": ["pattern"],
     }
 
     def __init__(self, config: dict = None):
@@ -274,8 +287,9 @@ class SearchFiles(BaseTool):
         self._cow_dir = os.path.realpath(expand_path("~/.cow")).replace(os.sep, "/")
 
     # --------------------------------------------------------- file-name search
-    def _find_by_name(self, pattern: str, root: str, ignore_case: bool,
-                      no_ignore: bool, max_results: int) -> ToolResult:
+    def _find_by_name(
+        self, pattern: str, root: str, ignore_case: bool, no_ignore: bool, max_results: int
+    ) -> ToolResult:
         """Find files whose name matches a glob.
 
         Answers "where is that file?", which content search cannot: grepping for
@@ -348,16 +362,11 @@ class SearchFiles(BaseTool):
                 f"modified. Narrow `pattern` or `path`, or raise max_results."
             )
         if timed_out:
-            notices.append(
-                f"Search stopped after {self.timeout}s - results may be incomplete. "
-                f"Narrow `path`."
-            )
+            notices.append(f"Search stopped after {self.timeout}s - results may be incomplete. Narrow `path`.")
         if not files and not no_ignore:
             pruned = _pruned_dirs(root)
             if pruned:
-                notices.append(
-                    f"Skipped {', '.join(pruned)}. Use no_ignore=true to search them too."
-                )
+                notices.append(f"Skipped {', '.join(pruned)}. Use no_ignore=true to search them too.")
         if notices:
             payload["notice"] = " ".join(notices)
         return ToolResult.success(payload)
@@ -431,9 +440,14 @@ class SearchFiles(BaseTool):
             return self._find_by_name(pattern, root, ignore_case, no_ignore, max_results)
 
         opts = _SearchOptions(
-            pattern=pattern, root=root, file_glob=file_glob,
-            output_mode=output_mode, ignore_case=ignore_case,
-            no_ignore=no_ignore, max_results=max_results, deadline=time.monotonic() + self.timeout,
+            pattern=pattern,
+            root=root,
+            file_glob=file_glob,
+            output_mode=output_mode,
+            ignore_case=ignore_case,
+            no_ignore=no_ignore,
+            max_results=max_results,
+            deadline=time.monotonic() + self.timeout,
         )
 
         backend = self._pick_backend()
@@ -582,8 +596,10 @@ class SearchFiles(BaseTool):
         glob_filter = ""
         if opts.file_glob and opts.file_glob != "*":
             glob_filter = f"-Filter {_ps_quote(opts.file_glob)} "
-        prune = "" if opts.no_ignore else (
-            f"| Where-Object {{ $_.FullName -notmatch '\\\\({'|'.join(_SKIP_DIR_NAMES)})\\\\' }} "
+        prune = (
+            ""
+            if opts.no_ignore
+            else (f"| Where-Object {{ $_.FullName -notmatch '\\\\({'|'.join(_SKIP_DIR_NAMES)})\\\\' }} ")
         )
         script = (
             # Force UTF-8 on stdout so non-ASCII file names/content survive the
@@ -594,14 +610,18 @@ class SearchFiles(BaseTool):
             f"Get-ChildItem -LiteralPath {_ps_quote(opts.root)} -Recurse -File {glob_filter}"
             f"{prune}"
             f"| Select-String -Pattern {_ps_quote(opts.pattern)} {ci} "
-            f"| ForEach-Object {{ \"$($_.Path)`t$($_.LineNumber):$($_.Line)\" }}"
+            f'| ForEach-Object {{ "$($_.Path)`t$($_.LineNumber):$($_.Line)" }}'
         )
         cmd = [shell, "-NoProfile", "-NonInteractive", "-Command", script]
         remaining = max(0.1, opts.deadline - time.monotonic())
         try:
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, encoding="utf-8",
-                errors="replace", timeout=remaining,
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=remaining,
             )
         except subprocess.TimeoutExpired:
             return _BackendResult([], True)
@@ -616,9 +636,7 @@ class SearchFiles(BaseTool):
         # and its rows are worth having.
         if not rows and proc.returncode != 0:
             detail = (proc.stderr or "").strip().splitlines()
-            raise RuntimeError(
-                f"powershell exited {proc.returncode}: {detail[0] if detail else 'no output'}"
-            )
+            raise RuntimeError(f"powershell exited {proc.returncode}: {detail[0] if detail else 'no output'}")
         return _BackendResult(rows, False)
 
     def _parse_powershell(self, lines: List[str], opts: "_SearchOptions") -> List[dict]:
@@ -654,11 +672,14 @@ class SearchFiles(BaseTool):
         else:
             content_rows.sort(key=lambda r: (r["file"], r["line"]))
             rows = content_rows
-        return rows[:opts.max_results]
+        return rows[: opts.max_results]
 
     # ----------------------------------------------- external runner + parser
     def _run_external(
-        self, cmd: List[str], opts: "_SearchOptions", count_from_content: bool = False,
+        self,
+        cmd: List[str],
+        opts: "_SearchOptions",
+        count_from_content: bool = False,
     ) -> Tuple[List[dict], bool]:
         remaining = max(0.1, opts.deadline - time.monotonic())
         try:
@@ -677,7 +698,10 @@ class SearchFiles(BaseTool):
         return rows, False
 
     def _parse_null_output(
-        self, output: str, opts: "_SearchOptions", count_from_content: bool = False,
+        self,
+        output: str,
+        opts: "_SearchOptions",
+        count_from_content: bool = False,
     ) -> List[dict]:
         """Both external tools delimit filenames with NUL, never ':' or LF."""
         rows: List[dict] = []
@@ -725,7 +749,7 @@ class SearchFiles(BaseTool):
             rows.sort(key=lambda row: (row["file"], row["line"]))
         else:
             rows.sort(key=lambda row: row["file"])
-        return rows[:opts.max_results]
+        return rows[: opts.max_results]
 
     # ------------------------------------------------------- python fallback
     def _backend_python(self, opts: "_SearchOptions") -> "_BackendResult":
@@ -757,7 +781,14 @@ class SearchFiles(BaseTool):
                     return _BackendResult(self._python_finalize(rows, opts), False, pattern_timeout)
                 if time.monotonic() >= opts.deadline:
                     return _BackendResult(self._python_finalize(rows, opts), True, pattern_timeout)
-                if opts.file_glob and opts.file_glob != "*" and not any(_matches_file_glob(self._rel(os.path.join(dirpath, filename), root), pattern) for pattern in file_globs):
+                if (
+                    opts.file_glob
+                    and opts.file_glob != "*"
+                    and not any(
+                        _matches_file_glob(self._rel(os.path.join(dirpath, filename), root), pattern)
+                        for pattern in file_globs
+                    )
+                ):
                     continue
                 fp = os.path.join(dirpath, filename)
                 if self._is_credential_path(fp):
@@ -816,7 +847,7 @@ class SearchFiles(BaseTool):
             rows.sort(key=lambda r: (r["file"], r["line"]))
         else:
             rows.sort(key=lambda r: r["file"])
-        return rows[:opts.max_results]
+        return rows[: opts.max_results]
 
     # ------------------------------------------------------------- formatting
     def _format(self, outcome: "_BackendResult", opts: "_SearchOptions") -> ToolResult:
@@ -839,8 +870,7 @@ class SearchFiles(BaseTool):
                 )
         if outcome.timed_out:
             notices.append(
-                f"Search stopped after {self.timeout}s — results may be incomplete. "
-                f"Narrow `path` or `file_glob`."
+                f"Search stopped after {self.timeout}s — results may be incomplete. Narrow `path` or `file_glob`."
             )
         if outcome.pattern_timeout:
             notices.append(
@@ -854,9 +884,7 @@ class SearchFiles(BaseTool):
         if not rows and not opts.no_ignore:
             pruned = _pruned_dirs(opts.root)
             if pruned:
-                notices.append(
-                    f"Skipped {', '.join(pruned)}. Use no_ignore=true to search them too."
-                )
+                notices.append(f"Skipped {', '.join(pruned)}. Use no_ignore=true to search them too.")
         if notices:
             payload["notice"] = " ".join(notices)
         return ToolResult.success(payload)
@@ -864,6 +892,7 @@ class SearchFiles(BaseTool):
 
 class _BackendResult:
     """What a backend returns: rows plus the signals _format turns into notices."""
+
     __slots__ = ("rows", "timed_out", "pattern_timeout")
 
     def __init__(self, rows, timed_out=False, pattern_timeout=False):
@@ -874,11 +903,10 @@ class _BackendResult:
 
 class _SearchOptions:
     """Plain container for a single search invocation's resolved options."""
-    __slots__ = ("pattern", "root", "file_glob", "output_mode",
-                 "ignore_case", "no_ignore", "max_results", "deadline")
 
-    def __init__(self, pattern, root, file_glob, output_mode,
-                 ignore_case, no_ignore, max_results, deadline):
+    __slots__ = ("pattern", "root", "file_glob", "output_mode", "ignore_case", "no_ignore", "max_results", "deadline")
+
+    def __init__(self, pattern, root, file_glob, output_mode, ignore_case, no_ignore, max_results, deadline):
         self.pattern = pattern
         self.root = root
         self.file_glob = file_glob

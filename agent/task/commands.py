@@ -19,8 +19,7 @@ from common.log import logger
 
 from agent.task import store as st
 
-_APPROVE_RE = re.compile(
-    r"^(通过|批准|同意|approve)\s*#?(\d+)?(?:\s*(?:选项?|option)\s*(\d+))?\s*$", re.IGNORECASE)
+_APPROVE_RE = re.compile(r"^(通过|批准|同意|approve)\s*#?(\d+)?(?:\s*(?:选项?|option)\s*(\d+))?\s*$", re.IGNORECASE)
 _REJECT_RE = re.compile(r"^(驳回|拒绝|reject)(?:\s*#?(\d+))?(?:[\s,，:：]+(.*))?$", re.IGNORECASE | re.DOTALL)
 # Everyday words that count as a decision only with a number or a quoted card.
 _NEEDS_REF = frozenset({"同意", "拒绝"})
@@ -72,7 +71,7 @@ def own_text(text: str, quoted: str) -> str:
             block = wrapper.format(quoted)
             at = text.find(block)
             if at >= 0:
-                return (text[:at] + text[at + len(block):]).strip()
+                return (text[:at] + text[at + len(block) :]).strip()
     return text.strip()
 
 
@@ -84,7 +83,8 @@ def _belongs_to(item: dict, channel_type: str, receiver: str) -> bool:
 
 def _pending_for(channel_type: str, receiver: str) -> List[dict]:
     return [
-        a for a in st.get_task_store().list_approvals(status=st.PENDING, limit=500)
+        a
+        for a in st.get_task_store().list_approvals(status=st.PENDING, limit=500)
         if _belongs_to(a, channel_type, receiver)
     ]
 
@@ -104,8 +104,9 @@ def try_handle(text: str, channel_type: str, receiver: str, quoted: str = "") ->
     return _decide(decision, approval_id, note, channel_type, receiver, choice)
 
 
-def _decide(decision: str, approval_id: Optional[int], note: str,
-            channel_type: str, receiver: str, choice: Optional[int] = None) -> Optional[str]:
+def _decide(
+    decision: str, approval_id: Optional[int], note: str, channel_type: str, receiver: str, choice: Optional[int] = None
+) -> Optional[str]:
     try:
         mine = _pending_for(channel_type, receiver)
     except Exception as e:
@@ -116,9 +117,10 @@ def _decide(decision: str, approval_id: Optional[int], note: str,
             if not mine:
                 return None
             ids = "、".join(f"#{a['id']}" for a in mine[:10])
-            return i18n.t(f"有多项待审批（{ids}），请带上编号，例如「通过 {mine[0]['id']}」。",
-                          f"Several approvals are pending ({ids}); include the number, e.g. "
-                          f"\"approve {mine[0]['id']}\".")
+            return i18n.t(
+                f"有多项待审批（{ids}），请带上编号，例如「通过 {mine[0]['id']}」。",
+                f'Several approvals are pending ({ids}); include the number, e.g. "approve {mine[0]["id"]}".',
+            )
         target = mine[0]
     else:
         target = next((a for a in mine if a["id"] == approval_id), None)
@@ -138,10 +140,10 @@ def _decide(decision: str, approval_id: Optional[int], note: str,
     settled = outcome.get("approval") if isinstance(outcome, dict) else None
     picked = (settled or {}).get("choice") or ""
     if decision == "approve" and picked:
-        return i18n.t(f"已通过 #{target['id']}，选择「{picked}」，继续执行。",
-                      f"Approved #{target['id']} with \"{picked}\"; carrying on.")
+        return i18n.t(
+            f"已通过 #{target['id']}，选择「{picked}」，继续执行。",
+            f'Approved #{target["id"]} with "{picked}"; carrying on.',
+        )
     if decision == "approve":
         return i18n.t(f"已通过 #{target['id']}，继续执行。", f"Approved #{target['id']}; carrying on.")
-    return i18n.t(f"已驳回 #{target['id']}，会按你的意见调整。",
-                  f"Rejected #{target['id']}; adjusting per your note.")
-
+    return i18n.t(f"已驳回 #{target['id']}，会按你的意见调整。", f"Rejected #{target['id']}; adjusting per your note.")

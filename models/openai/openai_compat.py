@@ -25,11 +25,11 @@ from typing import Optional
 # Exception hierarchy (mirrors openai SDK names so call sites don't change)
 # --------------------------------------------------------------------------- #
 
+
 class OpenAIError(Exception):
     """Base exception for all OpenAI-compatible API errors."""
 
-    def __init__(self, message: str = "", status_code: Optional[int] = None,
-                 body=None):
+    def __init__(self, message: str = "", status_code: Optional[int] = None, body=None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -99,8 +99,8 @@ error = _ErrorModule()
 # HTTP -> exception mapping
 # --------------------------------------------------------------------------- #
 
-def map_http_error(status_code: Optional[int], message: str = "",
-                   body=None) -> OpenAIError:
+
+def map_http_error(status_code: Optional[int], message: str = "", body=None) -> OpenAIError:
     """Convert an HTTP status (+ optional message/body) to the right subclass.
 
     Used by HTTP-based bot wrappers so that downstream ``except RateLimitError``

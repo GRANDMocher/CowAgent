@@ -19,8 +19,8 @@ class RequestApprovalTool(BaseTool):
     name: str = "request_approval"
     description: str = (
         "Pause this background task and ask the user to approve before you go on. Use it "
-        "where the task or its checkpoints say to check with the user (\"ask me before "
-        "merging\", \"show me the summary first\"), and before anything consequential the "
+        'where the task or its checkpoints say to check with the user ("ask me before '
+        'merging", "show me the summary first"), and before anything consequential the '
         "user may not want. Put everything they need to decide in `details`; they may read "
         "it on a phone, away from this work. After calling it, end your turn with one line "
         "saying what you are waiting for: the task resumes with their decision and note. "
@@ -31,7 +31,7 @@ class RequestApprovalTool(BaseTool):
         "properties": {
             "title": {
                 "type": "string",
-                "description": "The decision, as a short question, e.g. \"Merge these 3 PRs?\" (under 40 characters).",
+                "description": 'The decision, as a short question, e.g. "Merge these 3 PRs?" (under 40 characters).',
             },
             "details": {
                 "type": "string",
@@ -46,7 +46,7 @@ class RequestApprovalTool(BaseTool):
                 "description": (
                     "Optional. When there is more than one way to go on, 2-4 of them as short "
                     "button labels (under 15 characters), recommended first, e.g. "
-                    "[\"Merge now\", \"Fix it, then merge\", \"Ask the author\"]. They replace the "
+                    '["Merge now", "Fix it, then merge", "Ask the author"]. They replace the '
                     "plain Approve button; the user can still reject with a note. Omit for a yes/no."
                 ),
             },
@@ -54,7 +54,7 @@ class RequestApprovalTool(BaseTool):
                 "type": "string",
                 "description": (
                     "Optional placeholder for the note box, saying what input would help, e.g. "
-                    "\"Anything to change in the comment?\""
+                    '"Anything to change in the comment?"'
                 ),
             },
         },

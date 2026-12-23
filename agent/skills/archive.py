@@ -48,17 +48,14 @@ def _check_within(root: str, name: str):
         raise ArchiveError("Archive contains path traversal, aborting.")
 
 
-def _check_limits(count: int, total_size: int,
-                  max_files: Optional[int], max_total_size: Optional[int]):
+def _check_limits(count: int, total_size: int, max_files: Optional[int], max_total_size: Optional[int]):
     if max_files is not None and count > max_files:
         raise ArchiveError(f"Archive has too many entries: at most {max_files} are accepted.")
     if max_total_size is not None and total_size > max_total_size:
         raise ArchiveError("Archive contents are too large.")
 
 
-def extract_zip(zf: zipfile.ZipFile, dest: str,
-                max_files: Optional[int] = None,
-                max_total_size: Optional[int] = None):
+def extract_zip(zf: zipfile.ZipFile, dest: str, max_files: Optional[int] = None, max_total_size: Optional[int] = None):
     """Extract a zip into ``dest``, refusing the entries described above."""
     root = os.path.realpath(dest)
     members = []
@@ -83,9 +80,7 @@ def extract_zip(zf: zipfile.ZipFile, dest: str,
     zf.extractall(dest, members=members)
 
 
-def extract_tar(tf: tarfile.TarFile, dest: str,
-                max_files: Optional[int] = None,
-                max_total_size: Optional[int] = None):
+def extract_tar(tf: tarfile.TarFile, dest: str, max_files: Optional[int] = None, max_total_size: Optional[int] = None):
     """Extract a tar into ``dest``, refusing the entries described above."""
     root = os.path.realpath(dest)
     members = []
@@ -105,9 +100,7 @@ def extract_tar(tf: tarfile.TarFile, dest: str,
     tf.extractall(dest, members=members)
 
 
-def extract_archive(content: bytes, dest: str,
-                    max_files: Optional[int] = None,
-                    max_total_size: Optional[int] = None):
+def extract_archive(content: bytes, dest: str, max_files: Optional[int] = None, max_total_size: Optional[int] = None):
     """Extract archive bytes into ``dest``, whichever format they are in.
 
     The format is sniffed from the content rather than taken from the file name:

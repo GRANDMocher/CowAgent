@@ -172,19 +172,20 @@ def mentions_hidden(text: str, cwd: Optional[str] = None) -> bool:
 # macOS: Seatbelt
 # ---------------------------------------------------------------------------
 
+
 def _sb_str(path: str) -> str:
     return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def seatbelt_profile(writable: Sequence[str], protected: Sequence[str], network: bool,
-                     hidden: Sequence[str] = ()) -> str:
+def seatbelt_profile(
+    writable: Sequence[str], protected: Sequence[str], network: bool, hidden: Sequence[str] = ()
+) -> str:
     """Allow everything, then take writes away except under ``writable``
     minus ``protected``, then take reads and writes of ``hidden`` away. The
     later, more specific rule wins in Seatbelt."""
     keep_out = "".join(f" (require-not (subpath {_sb_str(p)}))" for p in protected)
     roots = "".join(
-        f" (require-all (subpath {_sb_str(w)}){keep_out})" if keep_out else f" (subpath {_sb_str(w)})"
-        for w in writable
+        f" (require-all (subpath {_sb_str(w)}){keep_out})" if keep_out else f" (subpath {_sb_str(w)})" for w in writable
     )
     rules = [
         "(version 1)",
@@ -229,8 +230,9 @@ def _placeholders() -> Tuple[str, str, str]:
         return root, file, folder
 
 
-def bwrap_args(writable: Sequence[str], protected: Sequence[str], network: bool, cwd: Optional[str],
-               hidden: Sequence[str] = ()) -> List[str]:
+def bwrap_args(
+    writable: Sequence[str], protected: Sequence[str], network: bool, cwd: Optional[str], hidden: Sequence[str] = ()
+) -> List[str]:
     args = list(_BWRAP_BASE)
     if not network:
         args.append("--unshare-net")
@@ -262,14 +264,19 @@ def _bwrap_works(bwrap: str) -> bool:
             try:
                 probe = subprocess.run(
                     [bwrap, *_BWRAP_BASE, "--", "/bin/true"],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
                     timeout=10,
                 )
                 _bwrap_ok = probe.returncode == 0
                 if not _bwrap_ok:
                     reason = probe.stderr.decode(errors="replace").strip()[:200]
-                    _log_once("bwrap-probe", f"[Sandbox] bwrap is installed but cannot start ({reason}); "
-                                             "shell commands run without the sandbox")
+                    _log_once(
+                        "bwrap-probe",
+                        f"[Sandbox] bwrap is installed but cannot start ({reason}); "
+                        "shell commands run without the sandbox",
+                    )
             except Exception as e:
                 _bwrap_ok = False
                 _log_once("bwrap-probe", f"[Sandbox] bwrap probe failed ({e}); shell commands run without the sandbox")
@@ -279,6 +286,7 @@ def _bwrap_works(bwrap: str) -> bool:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
 
 def wrap(
     command: Union[str, List[str]],

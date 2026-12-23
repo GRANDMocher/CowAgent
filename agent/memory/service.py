@@ -118,12 +118,7 @@ class MemoryService:
         name = (filename or "").strip()
         if name == "MEMORY.md":
             raise ValueError("MEMORY.md cannot be deleted")
-        if (
-            not name
-            or "/" in name
-            or "\\" in name
-            or not name.endswith(".md")
-        ):
+        if not name or "/" in name or "\\" in name or not name.endswith(".md"):
             raise ValueError("invalid filename")
         path = self._resolve_path(name)
         if not os.path.isfile(path):

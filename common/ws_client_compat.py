@@ -18,8 +18,6 @@ def websocket_app_run_forever(ws: Any, **kwargs: Any) -> None:
             params = inspect.signature(ws.run_forever).parameters
         except (TypeError, ValueError):
             params = {}
-        if params and not any(
-            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-        ):
+        if params and not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
             kwargs = {k: v for k, v in kwargs.items() if k in params}
     ws.run_forever(**kwargs)

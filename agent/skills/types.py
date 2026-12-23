@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 @dataclass
 class SkillInstallSpec:
     """Specification for installing skill dependencies."""
+
     kind: str  # brew, pip, npm, download, etc.
     id: Optional[str] = None
     label: Optional[str] = None
@@ -28,6 +29,7 @@ class SkillInstallSpec:
 @dataclass
 class SkillMetadata:
     """Metadata for a skill from frontmatter."""
+
     always: bool = False  # Always include this skill
     default_enabled: bool = True  # Initial enabled state when first discovered
     skill_key: Optional[str] = None  # Override skill key
@@ -42,6 +44,7 @@ class SkillMetadata:
 @dataclass
 class Skill:
     """Represents a skill loaded from a markdown file."""
+
     name: str
     description: str
     file_path: str
@@ -55,6 +58,7 @@ class Skill:
 @dataclass
 class SkillEntry:
     """A skill with parsed metadata."""
+
     skill: Skill
     metadata: Optional[SkillMetadata] = None
     user_invocable: bool = True  # Can users invoke this skill directly
@@ -63,6 +67,7 @@ class SkillEntry:
 @dataclass
 class LoadSkillsResult:
     """Result of loading skills from a directory."""
+
     skills: List[Skill]
     diagnostics: List[str] = field(default_factory=list)
 
@@ -70,6 +75,7 @@ class LoadSkillsResult:
 @dataclass
 class SkillSnapshot:
     """Snapshot of skills for a specific run."""
+
     prompt: str  # Formatted prompt text
     skills: List[Dict[str, str]]  # List of skill info (name, primary_env)
     resolved_skills: List[Skill] = field(default_factory=list)

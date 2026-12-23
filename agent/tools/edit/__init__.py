@@ -1,3 +1,3 @@
 from .edit import Edit
 
-__all__ = ['Edit']
+__all__ = ["Edit"]

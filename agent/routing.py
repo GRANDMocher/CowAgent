@@ -44,9 +44,7 @@ class AgentRouter:
         try:
             return self.registry.get_addressed(agent_id).id
         except Exception as exc:
-            raise AgentUnavailableError(
-                f"{source} selected agent {agent_id!r}, which is missing or disabled"
-            ) from exc
+            raise AgentUnavailableError(f"{source} selected agent {agent_id!r}, which is missing or disabled") from exc
 
     def resolve(self, explicit_agent_id: str = None) -> str:
         """An explicit agent id if given and enabled, else the default agent."""
@@ -70,8 +68,7 @@ class AgentRouter:
                 return agent_id
             except AgentUnavailableError:
                 logger.warning(
-                    f"[Routing] channel instance bound Agent "
-                    f"{bound_agent_id!r} unavailable; falling back to default"
+                    f"[Routing] channel instance bound Agent {bound_agent_id!r} unavailable; falling back to default"
                 )
         agent_id = self.resolve(explicit_agent_id=explicit)
         context["agent_id"] = agent_id

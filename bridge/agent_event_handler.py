@@ -67,11 +67,15 @@ class AgentEventHandler:
 
         if tool_calls:
             if self.current_content.strip():
-                logger.info(f"💭 {self.current_content.strip()[:200]}{'...' if len(self.current_content) > 200 else ''}")
+                logger.info(
+                    f"💭 {self.current_content.strip()[:200]}{'...' if len(self.current_content) > 200 else ''}"
+                )
                 self._send_to_channel(self.current_content.strip())
         else:
             if self.current_content.strip():
-                logger.debug(f"💬 {self.current_content.strip()[:200]}{'...' if len(self.current_content) > 200 else ''}")
+                logger.debug(
+                    f"💬 {self.current_content.strip()[:200]}{'...' if len(self.current_content) > 200 else ''}"
+                )
             # Drain weixin buffer before final reply leaves chat_channel
             self._flush_merged_now()
 
@@ -116,6 +120,7 @@ class AgentEventHandler:
     def _do_send(self, message):
         try:
             from bridge.reply import Reply, ReplyType
+
             reply = Reply(ReplyType.TEXT, message)
             self.channel._send(reply, self.context)
         except Exception as e:

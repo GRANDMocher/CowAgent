@@ -70,8 +70,12 @@ def _json(data, status: str = None):
 
 def _fail(code: int, message: str, reason: str = ""):
     status = {
-        400: "400 Bad Request", 401: "401 Unauthorized", 403: "403 Forbidden",
-        404: "404 Not Found", 409: "409 Conflict", 413: "413 Payload Too Large",
+        400: "400 Bad Request",
+        401: "401 Unauthorized",
+        403: "403 Forbidden",
+        404: "404 Not Found",
+        409: "409 Conflict",
+        413: "413 Payload Too Large",
         429: "429 Too Many Requests",
     }.get(code, f"{code} Error")
     raise web.HTTPError(
@@ -228,15 +232,18 @@ class GuestPageHandler:
         brand = _page_brand(state)
         language = ((state.effective or {}).get("language") or "") if state is not None else ""
         html = template.render("templates/guest/page.html")
-        return (html.replace("{{COW_DEFAULT_LANG}}", i18n.get_language())
-                .replace("{{GUEST_LANG}}", language)
-                .replace("{{GUEST_BRAND}}", json.dumps(brand).replace("<", "\\u003c"))
-                .replace("{{GUEST_LOGO}}", brand["logo"] or "/assets/logo.jpg")
-                .replace("{{GUEST_ICON}}", brand["logo"] or "/assets/favicon.ico"))
+        return (
+            html.replace("{{COW_DEFAULT_LANG}}", i18n.get_language())
+            .replace("{{GUEST_LANG}}", language)
+            .replace("{{GUEST_BRAND}}", json.dumps(brand).replace("<", "\\u003c"))
+            .replace("{{GUEST_LOGO}}", brand["logo"] or "/assets/logo.jpg")
+            .replace("{{GUEST_ICON}}", brand["logo"] or "/assets/favicon.ico")
+        )
 
 
 _LAUNCHER_ICON = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "guest", "launcher.jpg")
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "guest", "launcher.jpg"
+)
 
 
 class GuestLogoHandler:
@@ -257,18 +264,20 @@ class GuestInfoHandler:
     def GET(self, share_token):
         state = _load_share(share_token, require_active=False)
         cfg = state.effective
-        return _json({
-            "status": "success",
-            "available": state.active,
-            "reason": "" if state.active else state.status,
-            "name": cfg.get("name") or "",
-            "welcome": cfg.get("welcome") or "",
-            "suggested_questions": cfg.get("suggested_questions") or [],
-            "password_required": bool((cfg.get("access") or {}).get("password_required")),
-            "upload": "write" in (cfg.get("tools") or []) or "read" in (cfg.get("tools") or []),
-            "max_upload_mb": int((cfg.get("limits") or {}).get("max_upload_mb") or 20),
-            "voice": _asr_available(),
-        })
+        return _json(
+            {
+                "status": "success",
+                "available": state.active,
+                "reason": "" if state.active else state.status,
+                "name": cfg.get("name") or "",
+                "welcome": cfg.get("welcome") or "",
+                "suggested_questions": cfg.get("suggested_questions") or [],
+                "password_required": bool((cfg.get("access") or {}).get("password_required")),
+                "upload": "write" in (cfg.get("tools") or []) or "read" in (cfg.get("tools") or []),
+                "max_upload_mb": int((cfg.get("limits") or {}).get("max_upload_mb") or 20),
+                "voice": _asr_available(),
+            }
+        )
 
 
 class GuestSessionHandler:
@@ -285,8 +294,7 @@ class GuestSessionHandler:
         if previous:
             visitor_id = store.verify_token(previous, state.slug, state.session_ttl())
             if visitor_id:
-                return _json({"status": "success", "token": store.issue_token(state.slug, visitor_id),
-                              "resumed": True})
+                return _json({"status": "success", "token": store.issue_token(state.slug, visitor_id), "resumed": True})
 
         if (state.effective.get("access") or {}).get("password_required"):
             wait = login_limiter.locked_for(state.slug, client)
@@ -363,7 +371,10 @@ class GuestMessageHandler:
             attachments = []
         try:
             request_id = pages.start(
-                state, visitor_id, session_id, str(data.get("text") or ""),
+                state,
+                visitor_id,
+                session_id,
+                str(data.get("text") or ""),
                 [str(a) for a in attachments if isinstance(a, str)],
             )
         except GuestError as e:
@@ -435,11 +446,16 @@ class GuestUploadHandler:
         except GuestError as e:
             _fail(e.code, e.message, e.reason)
         is_image = (mimetypes.guess_type(vpath)[0] or "").startswith("image/")
-        return _json({
-            "status": "success", "path": vpath, "name": os.path.basename(vpath), "size": len(content),
-            "file_type": "image" if is_image else "file",
-            "url": file_url(state.share_token, state.slug, session_id, vpath),
-        })
+        return _json(
+            {
+                "status": "success",
+                "path": vpath,
+                "name": os.path.basename(vpath),
+                "size": len(content),
+                "file_type": "image" if is_image else "file",
+                "url": file_url(state.share_token, state.slug, session_id, vpath),
+            }
+        )
 
 
 class GuestVoiceHandler:
@@ -523,8 +539,7 @@ class GuestFileHandler:
         name = os.path.basename(real)
         inline = mime in _INLINE_TYPES
         web.header("Content-Type", mime if inline else "application/octet-stream")
-        web.header("Content-Disposition",
-                   f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}")
+        web.header("Content-Disposition", f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}")
         web.header("X-Content-Type-Options", "nosniff")
         web.header("Content-Security-Policy", "sandbox; default-src 'none'")
         web.header("Cache-Control", "private, max-age=3600")
@@ -581,14 +596,16 @@ class GuestSharesHandler:
         except Exception as e:
             logger.debug(f"[GuestShare] Model catalog unavailable: {e}")
             models = []
-        return _json({
-            "status": "success",
-            "feature": feature,
-            "shares": shares,
-            "skills": available_skills(),
-            "references": reference_suggestions(),
-            "models": models,
-        })
+        return _json(
+            {
+                "status": "success",
+                "feature": feature,
+                "shares": shares,
+                "skills": available_skills(),
+                "references": reference_suggestions(),
+                "models": models,
+            }
+        )
 
     def POST(self):
         _require_auth()
@@ -733,25 +750,44 @@ class GuestShareLogHandler:
 
 
 GUEST_URLS = (
-    '/share/([A-Za-z0-9_-]{16,64})/?', 'GuestPageHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/info', 'GuestInfoHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/logo', 'GuestLogoHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/session', 'GuestSessionHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/sessions', 'GuestConversationsHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/sessions/([a-f0-9]{36})', 'GuestConversationHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/sessions/([a-f0-9]{36})/clear', 'GuestClearHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/voice', 'GuestVoiceHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/history', 'GuestHistoryHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/message', 'GuestMessageHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/stream', 'GuestStreamHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/cancel', 'GuestCancelHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/upload', 'GuestUploadHandler',
-    '/share/([A-Za-z0-9_-]{16,64})/api/file', 'GuestFileHandler',
-    '/api/guest-shares', 'GuestSharesHandler',
-    '/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})', 'GuestShareHandler',
-    '/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/(confirm|reset-link|password|disable|enable)',
-    'GuestShareActionHandler',
-    '/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logo', 'GuestShareLogoHandler',
-    '/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logs', 'GuestShareLogsHandler',
-    '/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logs/([a-f0-9]{1,64})', 'GuestShareLogHandler',
+    "/share/([A-Za-z0-9_-]{16,64})/?",
+    "GuestPageHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/info",
+    "GuestInfoHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/logo",
+    "GuestLogoHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/session",
+    "GuestSessionHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/sessions",
+    "GuestConversationsHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/sessions/([a-f0-9]{36})",
+    "GuestConversationHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/sessions/([a-f0-9]{36})/clear",
+    "GuestClearHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/voice",
+    "GuestVoiceHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/history",
+    "GuestHistoryHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/message",
+    "GuestMessageHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/stream",
+    "GuestStreamHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/cancel",
+    "GuestCancelHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/upload",
+    "GuestUploadHandler",
+    "/share/([A-Za-z0-9_-]{16,64})/api/file",
+    "GuestFileHandler",
+    "/api/guest-shares",
+    "GuestSharesHandler",
+    "/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})",
+    "GuestShareHandler",
+    "/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/(confirm|reset-link|password|disable|enable)",
+    "GuestShareActionHandler",
+    "/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logo",
+    "GuestShareLogoHandler",
+    "/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logs",
+    "GuestShareLogsHandler",
+    "/api/guest-shares/([a-z0-9][a-z0-9_-]{0,39})/logs/([a-f0-9]{1,64})",
+    "GuestShareLogHandler",
 )

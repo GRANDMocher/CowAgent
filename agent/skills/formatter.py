@@ -9,19 +9,19 @@ from agent.skills.types import Skill, SkillEntry
 def format_skills_for_prompt(skills: List[Skill]) -> str:
     """
     Format skills for inclusion in a system prompt.
-    
+
     Uses XML format per Agent Skills standard.
     Skills with disable_model_invocation=True are excluded.
-    
+
     :param skills: List of skills to format
     :return: Formatted prompt text
     """
     # Filter out skills that should not be invoked by the model
     visible_skills = [s for s in skills if not s.disable_model_invocation]
-    
+
     if not visible_skills:
         return ""
-    
+
     lines = [
         "",
         "<available_skills>",
@@ -34,16 +34,16 @@ def format_skills_for_prompt(skills: List[Skill]) -> str:
         lines.append(f"    <location>{_escape_xml(skill.file_path)}</location>")
         lines.append(f"    <base_dir>{_escape_xml(skill.base_dir)}</base_dir>")
         lines.append("  </skill>")
-    
+
     lines.append("</available_skills>")
-    
+
     return "\n".join(lines)
 
 
 def format_skill_entries_for_prompt(entries: List[SkillEntry]) -> str:
     """
     Format skill entries for inclusion in a system prompt.
-    
+
     :param entries: List of skill entries to format
     :return: Formatted prompt text
     """
@@ -70,8 +70,7 @@ def format_unavailable_skills_for_prompt(
     lines = [
         "",
         "<unavailable_skills>",
-        "The following skills are installed but not yet ready. "
-        "Guide the user to complete the setup when relevant.",
+        "The following skills are installed but not yet ready. Guide the user to complete the setup when relevant.",
     ]
 
     for entry in entries:
@@ -107,21 +106,23 @@ def _extract_setup_hint(skill: Skill) -> str:
         return ""
 
     import re
-    match = re.search(r'^##\s+Setup\s*\n(.*?)(?=\n##\s|\Z)', content, re.MULTILINE | re.DOTALL)
+
+    match = re.search(r"^##\s+Setup\s*\n(.*?)(?=\n##\s|\Z)", content, re.MULTILINE | re.DOTALL)
     if not match:
         return ""
 
     setup_text = match.group(1).strip()
-    lines = setup_text.split('\n')
-    hint_lines = [l.strip() for l in lines[:6] if l.strip()]
-    return ' '.join(hint_lines)[:300]
+    lines = setup_text.split("\n")
+    hint_lines = [line.strip() for line in lines[:6] if line.strip()]
+    return " ".join(hint_lines)[:300]
 
 
 def _escape_xml(text: str) -> str:
     """Escape XML special characters."""
-    return (text
-            .replace('&', '&amp;')
-            .replace('<', '&lt;')
-            .replace('>', '&gt;')
-            .replace('"', '&quot;')
-            .replace("'", '&apos;'))
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )

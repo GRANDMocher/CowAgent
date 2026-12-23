@@ -105,40 +105,55 @@ def _print_qr(text: str) -> None:
 
 
 @click.command()
-@click.option("--url", "url", default="",
-              help="Address other devices reach this server at, e.g. http://203.0.113.5:9899")
+@click.option(
+    "--url", "url", default="", help="Address other devices reach this server at, e.g. http://203.0.113.5:9899"
+)
 @click.option("--no-wait", is_flag=True, help="Print the code and exit without waiting")
 def pair(url, no_wait):
     """Connect another device to this instance."""
     get_cli_language()
     from common import i18n
+
     _t = i18n.t
 
     info = _read_runtime()
     if info is None:
-        click.echo(click.style(_t(
-            "CowAgent 没有在运行，或未启用网页控制台。先用 cow start 启动。",
-            "CowAgent isn't running, or its web console is off. Start it with `cow start`."), fg="red"))
+        click.echo(
+            click.style(
+                _t(
+                    "CowAgent 没有在运行，或未启用网页控制台。先用 cow start 启动。",
+                    "CowAgent isn't running, or its web console is off. Start it with `cow start`.",
+                ),
+                fg="red",
+            )
+        )
         sys.exit(1)
 
     try:
         res = _call(info, "POST", "/api/pairing", {"base_url": url.strip()})
     except _Unreachable as e:
-        click.echo(click.style(_t(f"无法连接到运行中的实例：{e}",
-                                  f"Couldn't reach the running instance: {e}"), fg="red"))
+        click.echo(
+            click.style(_t(f"无法连接到运行中的实例：{e}", f"Couldn't reach the running instance: {e}"), fg="red")
+        )
         sys.exit(1)
 
     if res.get("status") != "success":
         if res.get("reason") == "local_only":
-            click.echo(click.style(_t(
-                "这个实例只监听 127.0.0.1，其他设备连不上。\n"
-                "在 config.json 中设置 web_password（设置后默认监听所有网卡），然后执行 cow restart。",
-                "This instance only listens on 127.0.0.1, so no other device can reach it.\n"
-                "Set web_password in config.json (it then listens on all interfaces) and run `cow restart`."),
-                fg="yellow"))
+            click.echo(
+                click.style(
+                    _t(
+                        "这个实例只监听 127.0.0.1，其他设备连不上。\n"
+                        "在 config.json 中设置 web_password（设置后默认监听所有网卡），然后执行 cow restart。",
+                        "This instance only listens on 127.0.0.1, so no other device can reach it.\n"
+                        "Set web_password in config.json (it then listens on all interfaces) and run `cow restart`.",
+                    ),
+                    fg="yellow",
+                )
+            )
         else:
-            click.echo(click.style(res.get("message") or _t("创建配对码失败", "Couldn't create a pairing code"),
-                                   fg="red"))
+            click.echo(
+                click.style(res.get("message") or _t("创建配对码失败", "Couldn't create a pairing code"), fg="red")
+            )
         sys.exit(1)
 
     urls = res.get("urls") or []
@@ -151,29 +166,47 @@ def pair(url, no_wait):
     click.echo("")
     click.echo(click.style(_t(f"让其他设备连接 · {title}", f"Let another device connect · {title}"), bold=True))
     _print_qr(res.get("link") or "")
-    click.echo(_t("  在另一台设备的「连接其他设备」中输入，或打开上面的链接：",
-                  "  Enter on the other device under \"Connect to a device\", or open the link above:"))
+    click.echo(
+        _t(
+            "  在另一台设备的「连接其他设备」中输入，或打开上面的链接：",
+            '  Enter on the other device under "Connect to a device", or open the link above:',
+        )
+    )
     label_addr, label_code = _t("地址", "Address"), _t("配对码", "Code")
     width = max(_width(label_addr), _width(label_code)) + 2
     for i, address in enumerate(urls):
         click.echo("    " + _pad(label_addr if i == 0 else "", width) + address)
-    click.echo("    " + _pad(label_code, width) + click.style(res.get("code") or "", bold=True)
-               + click.style(_t(f"   {minutes} 分钟内有效，只能使用一次",
-                                f"   valid for {minutes} min, single use"), dim=True))
+    click.echo(
+        "    "
+        + _pad(label_code, width)
+        + click.style(res.get("code") or "", bold=True)
+        + click.style(_t(f"   {minutes} 分钟内有效，只能使用一次", f"   valid for {minutes} min, single use"), dim=True)
+    )
     click.echo(click.style(_t("  链接：", "  Link: ") + (res.get("link") or ""), dim=True))
 
     if _only_private(urls):
         click.echo("")
-        click.echo(click.style(_t(
-            "  这些地址只在同一局域网内可用。设备从别处连接时，用 --url 指定公网地址，"
-            "或在 config.json 中设置 web_public_url。",
-            "  These addresses only work on the same network. For a device elsewhere, pass --url "
-            "with the public address, or set web_public_url in config.json."), fg="yellow"))
+        click.echo(
+            click.style(
+                _t(
+                    "  这些地址只在同一局域网内可用。设备从别处连接时，用 --url 指定公网地址，"
+                    "或在 config.json 中设置 web_public_url。",
+                    "  These addresses only work on the same network. For a device elsewhere, pass --url "
+                    "with the public address, or set web_public_url in config.json.",
+                ),
+                fg="yellow",
+            )
+        )
     if not res.get("password_set"):
-        click.echo(click.style(_t(
-            "  未设置 web_password：能访问这个地址的人都能使用控制台，建议先设置密码。",
-            "  No web_password is set: anyone who can reach this address can use the console. "
-            "Set one first."), fg="yellow"))
+        click.echo(
+            click.style(
+                _t(
+                    "  未设置 web_password：能访问这个地址的人都能使用控制台，建议先设置密码。",
+                    "  No web_password is set: anyone who can reach this address can use the console. Set one first.",
+                ),
+                fg="yellow",
+            )
+        )
 
     if no_wait:
         return
@@ -190,12 +223,18 @@ def pair(url, no_wait):
                 device = state.get("device") or {}
                 name = device.get("name") or _t("新设备", "New device")
                 click.echo(click.style(_t(f"✓ 已连接：{name}", f"✓ Connected: {name}"), fg="green"))
-                click.echo(_t("  可在 设置 → 设备 中查看或移除。",
-                              "  Review or remove it under Settings > Devices."))
+                click.echo(_t("  可在 设置 → 设备 中查看或移除。", "  Review or remove it under Settings > Devices."))
                 return
             if state.get("state") == "expired":
-                click.echo(click.style(_t("配对码已过期，重新执行 cow pair 获取新的。",
-                                          "The code expired. Run `cow pair` again for a new one."), fg="yellow"))
+                click.echo(
+                    click.style(
+                        _t(
+                            "配对码已过期，重新执行 cow pair 获取新的。",
+                            "The code expired. Run `cow pair` again for a new one.",
+                        ),
+                        fg="yellow",
+                    )
+                )
                 sys.exit(1)
     except KeyboardInterrupt:
         click.echo("")

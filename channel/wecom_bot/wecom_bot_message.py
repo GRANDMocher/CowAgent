@@ -37,7 +37,7 @@ def _guess_ext_from_bytes(data: bytes) -> str:
     if not data or len(data) < 8:
         return ""
     for sig, ext in MAGIC_SIGNATURES:
-        if data[:len(sig)] == sig:
+        if data[: len(sig)] == sig:
             if ext == ".webp" and data[8:12] != b"WEBP":
                 continue
             if ext == ".mp4":
@@ -210,6 +210,7 @@ class WecomBotMessage(ChatMessage):
                     logger.info(f"[WecomBot] File downloaded: {final_path}")
                 except Exception as e:
                     logger.error(f"[WecomBot] Failed to download file: {e}")
+
             self._prepare_fn = _download_file
 
         elif msg_type == "video":
@@ -228,6 +229,7 @@ class WecomBotMessage(ChatMessage):
                     logger.info(f"[WecomBot] Video downloaded: {self.content}")
                 except Exception as e:
                     logger.error(f"[WecomBot] Failed to download video: {e}")
+
             self._prepare_fn = _download_video
 
         else:

@@ -28,14 +28,11 @@ Every field is optional. Absent means "follow the global setting".
 
 from __future__ import annotations
 
-import json
-import os
 import threading
 import time
 from typing import Dict, Optional
 
-from common.atomic_write import write_json_atomic
-from common.log import logger
+from agent.workspace._session_store import load_store, save_store, session_key as _session_key
 
 # ``members`` is the roster of a team conversation: the Agent ids the session's
 # owner may hand work to. Here rather than in a table of its own for the same
@@ -53,36 +50,30 @@ def _store_file() -> str:
     return str(shared_root() / "session_prefs.json")
 
 
-def _load() -> Dict:
-    path = _store_file()
-    if not os.path.isfile(path):
-        return {"sessions": {}}
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f) or {}
-    except Exception as e:
-        logger.warning(f"[SessionPrefs] Could not read {path}: {e}")
-        return {"sessions": {}}
-    if not isinstance(data, dict):
-        return {"sessions": {}}
-    if not isinstance(data.get("sessions"), dict):
-        data["sessions"] = {}
-    return data
+def _load(*, for_update: bool = False) -> Dict:
+    return load_store(_store_file(), for_update=for_update)
 
 
 def _save(data: Dict) -> None:
-    path = _store_file()
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        write_json_atomic(path, data, indent=2)
-    except Exception as e:
-        logger.warning(f"[SessionPrefs] Could not write {path}: {e}")
-        raise
+    save_store(_store_file(), data)
 
 
-def _session_key(session_id: str, agent_id: Optional[str]) -> str:
-    """Namespace by agent so identical session ids across Agents don't collide."""
-    return f"{agent_id or 'default'}::{session_id}"
+def _members(entry) -> list:
+    """Ignore malformed rosters without hiding other sessions or model pins."""
+    raw = entry.get("members") if isinstance(entry, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [member for member in raw if isinstance(member, str) and member.strip()]
+
+
+def _pinned_fields(entry) -> Dict:
+    if not isinstance(entry, dict):
+        return {}
+    prefs = {k: entry[k] for k in _FIELDS if k != "members" and entry.get(k)}
+    members = _members(entry)
+    if members:
+        prefs["members"] = members
+    return prefs
 
 
 def get_prefs(session_id: str, agent_id: Optional[str] = None) -> Dict:
@@ -92,9 +83,7 @@ def get_prefs(session_id: str, agent_id: Optional[str] = None) -> Dict:
     with _lock:
         data = _load()
         entry = data["sessions"].get(_session_key(session_id, agent_id))
-    if not isinstance(entry, dict):
-        return {}
-    return {k: entry[k] for k in _FIELDS if entry.get(k)}
+    return _pinned_fields(entry)
 
 
 def members_index() -> Dict[tuple, list]:
@@ -109,11 +98,12 @@ def members_index() -> Dict[tuple, list]:
         data = _load()
     index: Dict[tuple, list] = {}
     for key, entry in data["sessions"].items():
-        if not isinstance(entry, dict) or not entry.get("members"):
+        members = _members(entry)
+        if not members:
             continue
         agent_id, _, session_id = str(key).partition("::")
         if session_id:
-            index[(agent_id, session_id)] = list(entry["members"])
+            index[(agent_id, session_id)] = members
     return index
 
 
@@ -132,7 +122,7 @@ def set_prefs(
 
     key = _session_key(session_id, agent_id)
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         entry = data["sessions"].get(key)
         entry = dict(entry) if isinstance(entry, dict) else {}
 
@@ -145,7 +135,7 @@ def set_prefs(
             else:
                 entry[field] = value.strip() if isinstance(value, str) else value
 
-        result = {k: entry[k] for k in _FIELDS if entry.get(k)}
+        result = _pinned_fields(entry)
         if result:
             data["sessions"][key] = {**result, "ts": time.time()}
         else:
@@ -161,7 +151,7 @@ def forget_session(session_id: str, agent_id: Optional[str] = None) -> None:
         return
     key = _session_key(session_id, agent_id)
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         if data["sessions"].pop(key, None) is not None:
             _save(data)
 
@@ -185,7 +175,7 @@ def forget_agent(agent_id: str) -> None:
         return
     owner_prefix = f"{agent_id}::"
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         sessions = data["sessions"]
         changed = False
 
@@ -194,7 +184,7 @@ def forget_agent(agent_id: str) -> None:
             changed = True
 
         for key, entry in list(sessions.items()):
-            if not isinstance(entry, dict) or not entry.get("members"):
+            if not isinstance(entry, dict) or not isinstance(entry.get("members"), list):
                 continue
             members = [m for m in entry["members"] if m != agent_id]
             if len(members) == len(entry["members"]):

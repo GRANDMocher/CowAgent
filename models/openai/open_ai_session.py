@@ -48,10 +48,14 @@ class OpenAISession(Session):
                     cur_tokens = len(str(self))
                 break
             elif len(self.messages) == 1 and self.messages[0]["role"] == "user":
-                logger.warn("user question exceed max_tokens. total_tokens={}".format(cur_tokens))
+                logger.warning("user question exceed max_tokens. total_tokens={}".format(cur_tokens))
                 break
             else:
-                logger.debug("max_tokens={}, total_tokens={}, len(conversation)={}".format(max_tokens, cur_tokens, len(self.messages)))
+                logger.debug(
+                    "max_tokens={}, total_tokens={}, len(conversation)={}".format(
+                        max_tokens, cur_tokens, len(self.messages)
+                    )
+                )
                 break
             if precise:
                 cur_tokens = self.calc_tokens()

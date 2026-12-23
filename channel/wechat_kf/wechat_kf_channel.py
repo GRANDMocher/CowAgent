@@ -13,6 +13,7 @@ Differences from `channel/wechatcom/` (企微自建应用):
        request must specify both `touser` and `open_kfid`); wechatpy has
        no native helper, so we call the HTTP endpoint directly.
 """
+
 import io
 import os
 import threading
@@ -51,9 +52,7 @@ from config import conf
 try:
     from voice.audio_convert import any_to_amr, split_audio
 except ImportError as e:  # voice features optional
-    logger.debug(
-        "[wechat_kf] import voice.audio_convert failed, voice will be disabled: {}".format(e)
-    )
+    logger.debug("[wechat_kf] import voice.audio_convert failed, voice will be disabled: {}".format(e))
 
 MAX_UTF8_LEN = 2048
 KF_API_BASE = "https://qyapi.weixin.qq.com/cgi-bin/kf"
@@ -62,6 +61,7 @@ _MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024
 _MAX_REMOTE_VIDEO_BYTES = 10 * 1024 * 1024
 _MAX_REMOTE_FILE_BYTES = 20 * 1024 * 1024
 _MAX_REMOTE_MEDIA_SECONDS = 60
+
 
 @singleton
 class WechatKfChannel(ChatChannel):
@@ -74,11 +74,7 @@ class WechatKfChannel(ChatChannel):
         self.token = conf().get("wechat_kf_token")
         self.aes_key = conf().get("wechat_kf_aes_key")
         self._http_server = None
-        logger.info(
-            "[wechat_kf] Initializing WeCom customer-service channel, corp_id: {}".format(
-                self.corp_id
-            )
-        )
+        logger.info("[wechat_kf] Initializing WeCom customer-service channel, corp_id: {}".format(self.corp_id))
         self.crypto = WeChatCrypto(self.token, self.aes_key, self.corp_id)
         # Use the stock wechatpy WeChatClient so that the access_token is
         # cached and only refreshed when actually expired (~2h). The local
@@ -90,18 +86,14 @@ class WechatKfChannel(ChatChannel):
 
         # Persist sync_msg cursor under the user's home dir by default,
         # so it survives `tmp/` cleanups and cwd changes across restarts.
-        cursor_path = os.path.expanduser(
-            conf().get("wechat_kf_cursor_path") or "~/.wechat_kf_cursors.json"
-        )
+        cursor_path = os.path.expanduser(conf().get("wechat_kf_cursor_path") or "~/.wechat_kf_cursors.json")
         self.cursor_store = CursorStore(cursor_path)
 
         # WeCom requires the callback HTTP response to return within ~5s,
         # otherwise it retries the same notification. sync_msg pulling
         # can easily exceed that, so we dispatch it to a background pool
         # and let `Query.POST` reply success immediately.
-        self._callback_executor = ThreadPoolExecutor(
-            max_workers=4, thread_name_prefix="wxkf-cb"
-        )
+        self._callback_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="wxkf-cb")
         # Per-open_kfid lock: serialize sync_msg for the same kf account
         # so that callback retries (or rapid-fire events) don't race on
         # the same cursor and produce duplicate replies.
@@ -154,9 +146,14 @@ class WechatKfChannel(ChatChannel):
             if path_or_url.startswith("file://"):
                 with open(path_or_url[7:], "rb") as f:
                     return io.BytesIO(f.read())
-            return io.BytesIO(download_bytes(
-                path_or_url, max_bytes, timeout=(5, 30), max_seconds=_MAX_REMOTE_MEDIA_SECONDS,
-            ))
+            return io.BytesIO(
+                download_bytes(
+                    path_or_url,
+                    max_bytes,
+                    timeout=(5, 30),
+                    max_seconds=_MAX_REMOTE_MEDIA_SECONDS,
+                )
+            )
         except (requests.RequestException, OSError, ValueError) as e:
             logger.warning("[wechat_kf] cannot load media: {}".format(type(e).__name__))
             return None
@@ -180,9 +177,7 @@ class WechatKfChannel(ChatChannel):
             reply_text = remove_markdown_symbol(reply.content)
             texts = split_string_by_utf8_length(reply_text, MAX_UTF8_LEN)
             if len(texts) > 1:
-                logger.info(
-                    "[wechat_kf] text too long, split into {} parts".format(len(texts))
-                )
+                logger.info("[wechat_kf] text too long, split into {} parts".format(len(texts)))
             # `_post_send_msg` reports a rejection as `errcode` in the body, not
             # as an exception, so a loop that ignores it tells the caller the
             # answer went out. The scheduler reads a silent return as
@@ -196,18 +191,19 @@ class WechatKfChannel(ChatChannel):
                 resp = self._send_text(external_userid, open_kfid, text)
                 if isinstance(resp, dict) and resp.get("errcode"):
                     rejected += 1
-                    reason = "errcode={} errmsg={}".format(
-                        resp.get("errcode"), resp.get("errmsg", ""))
+                    reason = "errcode={} errmsg={}".format(resp.get("errcode"), resp.get("errmsg", ""))
                 if i != len(texts) - 1:
                     time.sleep(0.5)
             if rejected == len(texts):
                 raise RuntimeError(
-                    "[wechat_kf] all {} text part(s) rejected for {}: {}".format(
-                        len(texts), external_userid, reason))
+                    "[wechat_kf] all {} text part(s) rejected for {}: {}".format(len(texts), external_userid, reason)
+                )
             if rejected:
                 logger.error(
                     "[wechat_kf] {}/{} text part(s) rejected for {}: {}".format(
-                        rejected, len(texts), external_userid, reason))
+                        rejected, len(texts), external_userid, reason
+                    )
+                )
             logger.info("[wechat_kf] Do send text to {}: {}".format(receiver, reply_text))
 
         elif reply.type == ReplyType.VOICE:
@@ -311,8 +307,11 @@ class WechatKfChannel(ChatChannel):
                 time.sleep(0.3)
             local_path = file_path[7:] if file_path.startswith("file://") else file_path
             is_remote = local_path.startswith(("http://", "https://"))
-            name = getattr(reply, "file_name", "") or os.path.basename(
-                urlparse(local_path).path if is_remote else local_path) or "file"
+            name = (
+                getattr(reply, "file_name", "")
+                or os.path.basename(urlparse(local_path).path if is_remote else local_path)
+                or "file"
+            )
             try:
                 if is_remote:
                     storage = self._read_media(local_path, _MAX_REMOTE_FILE_BYTES)
@@ -407,11 +406,7 @@ class WechatKfChannel(ChatChannel):
                     if not kf_msg.content or not os.path.exists(kf_msg.content):
                         raise FileNotFoundError(kf_msg.content or "<empty path>")
                     file_cache.add(session_id, kf_msg.content, file_type=ftype)
-                    logger.info(
-                        "[wechat_kf] {} cached for session {}: {}".format(
-                            ftype, session_id, kf_msg.content
-                        )
-                    )
+                    logger.info("[wechat_kf] {} cached for session {}: {}".format(ftype, session_id, kf_msg.content))
                 except Exception as e:
                     logger.warning(f"[wechat_kf] cache {ftype} failed: {e}")
                 continue
@@ -473,8 +468,9 @@ class WechatKfChannel(ChatChannel):
                 break
             next_cursor = cursor_after
         logger.info(
-            "[wechat_kf] first-start bootstrap finished for open_kfid={}, "
-            "skipped {} historical messages".format(open_kfid, total_skipped)
+            "[wechat_kf] first-start bootstrap finished for open_kfid={}, skipped {} historical messages".format(
+                open_kfid, total_skipped
+            )
         )
 
     def _pull_messages(self, token: str, open_kfid: str, next_cursor: Optional[str]) -> tuple:
@@ -505,9 +501,7 @@ class WechatKfChannel(ChatChannel):
 
         if collected:
             collected = _dedup_image_text_pair(collected)
-        logger.info(
-            "[wechat_kf] pulled {} messages for open_kfid={}".format(len(collected), open_kfid)
-        )
+        logger.info("[wechat_kf] pulled {} messages for open_kfid={}".format(len(collected), open_kfid))
         return collected, last_cursor
 
     def _call_sync_msg(self, token: str, open_kfid: str, cursor: str) -> Optional[dict]:
@@ -562,52 +556,64 @@ class WechatKfChannel(ChatChannel):
         return resp
 
     def _send_text(self, external_userid: str, open_kfid: str, content: str) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "text",
-            "text": {"content": content},
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "text",
+                "text": {"content": content},
+            }
+        )
 
     def _send_image(self, external_userid: str, open_kfid: str, media_id: str) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "image",
-            "image": {"media_id": media_id},
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "image",
+                "image": {"media_id": media_id},
+            }
+        )
 
     def _send_voice(self, external_userid: str, open_kfid: str, media_id: str) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "voice",
-            "voice": {"media_id": media_id},
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "voice",
+                "voice": {"media_id": media_id},
+            }
+        )
 
     def _send_video(self, external_userid: str, open_kfid: str, media_id: str) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "video",
-            "video": {"media_id": media_id},
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "video",
+                "video": {"media_id": media_id},
+            }
+        )
 
     def _send_file(self, external_userid: str, open_kfid: str, media_id: str) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "file",
-            "file": {"media_id": media_id},
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "file",
+                "file": {"media_id": media_id},
+            }
+        )
 
     def _send_link(self, external_userid: str, open_kfid: str, link_data: dict) -> dict:
-        return self._post_send_msg({
-            "touser": external_userid,
-            "open_kfid": open_kfid,
-            "msgtype": "link",
-            "link": link_data,
-        })
+        return self._post_send_msg(
+            {
+                "touser": external_userid,
+                "open_kfid": open_kfid,
+                "msgtype": "link",
+                "link": link_data,
+            }
+        )
 
 
 def _dedup_image_text_pair(messages: list) -> list:
@@ -676,17 +682,13 @@ class Query:
         msg_type = (root.findtext("MsgType") or "").strip()
         event = (root.findtext("Event") or "").strip()
         if msg_type != "event" or event != "kf_msg_or_event":
-            logger.debug(
-                f"[wechat_kf] ignored callback msg_type={msg_type}, event={event}"
-            )
+            logger.debug(f"[wechat_kf] ignored callback msg_type={msg_type}, event={event}")
             return "success"
 
         token = root.findtext("Token") or ""
         open_kfid = root.findtext("OpenKfId") or ""
         if not token or not open_kfid:
-            logger.warning(
-                f"[wechat_kf] callback missing token or open_kfid: {decrypted}"
-            )
+            logger.warning(f"[wechat_kf] callback missing token or open_kfid: {decrypted}")
             return "success"
 
         # Hand off to a background worker — WeCom requires the callback

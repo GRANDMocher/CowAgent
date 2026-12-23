@@ -86,10 +86,15 @@ class PathGuard:
             if not os.path.exists(path):
                 continue
             name = _safe_name(os.path.basename(path.rstrip("/\\")), taken)
-            mounts.append(Mount(
-                f"/data/{name}", os.path.realpath(path), check_private=True, raw=os.path.abspath(path),
-                note=ref.get("note") or "",
-            ))
+            mounts.append(
+                Mount(
+                    f"/data/{name}",
+                    os.path.realpath(path),
+                    check_private=True,
+                    raw=os.path.abspath(path),
+                    note=ref.get("note") or "",
+                )
+            )
         taken = set()
         for skill_name, skill_dir in (skill_dirs or {}).items():
             if not os.path.isdir(skill_dir):
@@ -103,12 +108,18 @@ class PathGuard:
         return next(m.real for m in self.mounts if m.vpath == WORK)
 
     def describe(self) -> List[Dict[str, object]]:
-        return [{"path": m.vpath, "writable": m.writable, "note": m.note}
-                for m in sorted(self.mounts, key=lambda m: m.vpath)]
+        return [
+            {"path": m.vpath, "writable": m.writable, "note": m.note}
+            for m in sorted(self.mounts, key=lambda m: m.vpath)
+        ]
 
     def _available(self) -> str:
-        names = sorted({m.vpath if not m.vpath.startswith(("/data/", "/skills/")) else m.vpath.rsplit("/", 1)[0]
-                        for m in self.mounts})
+        names = sorted(
+            {
+                m.vpath if not m.vpath.startswith(("/data/", "/skills/")) else m.vpath.rsplit("/", 1)[0]
+                for m in self.mounts
+            }
+        )
         return ", ".join(names)
 
     def to_vpath(self, path: str) -> str:
@@ -134,7 +145,7 @@ class PathGuard:
             raise GuestPathError(f"Path not available: {path}. Use paths under {self._available()}.")
         if write and not mount.writable:
             raise GuestPathError(f"{mount.vpath} is read-only. Write files under {WORK} instead.")
-        rel = vpath[len(mount.vpath):].lstrip("/")
+        rel = vpath[len(mount.vpath) :].lstrip("/")
         if rel and mount.is_file:
             raise GuestPathError(f"Path not available: {path}.")
         candidate = os.path.join(mount.real, *rel.split("/")) if rel else mount.real

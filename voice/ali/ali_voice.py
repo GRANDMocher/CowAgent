@@ -8,6 +8,7 @@ Description:
 ali voice service
 
 """
+
 import json
 import os
 import re
@@ -44,7 +45,7 @@ class AliVoice(Voice):
             self.access_key_id = conf().get("qwen_access_key_id") or config.get("access_key_id")
             self.access_key_secret = conf().get("qwen_access_key_secret") or config.get("access_key_secret")
         except Exception as e:
-            logger.warn("AliVoice init failed: %s, ignore " % e)
+            logger.warning("AliVoice init failed: %s, ignore " % e)
 
     def textToVoice(self, text):
         """
@@ -54,8 +55,12 @@ class AliVoice(Voice):
         :return: 返回一个Reply对象，其中包含转换得到的语音文件或错误信息。
         """
         # 清除文本中的非中文、非英文和非基本字符
-        text = re.sub(r'[^\u4e00-\u9fa5\u3040-\u30FF\uAC00-\uD7AFa-zA-Z0-9'
-                      r'äöüÄÖÜáéíóúÁÉÍÓÚàèìòùÀÈÌÒÙâêîôûÂÊÎÔÛçÇñÑ，。！？,.]', '', text)
+        text = re.sub(
+            r"[^\u4e00-\u9fa5\u3040-\u30FF\uAC00-\uD7AFa-zA-Z0-9"
+            r"äöüÄÖÜáéíóúÁÉÍÓÚàèìòùÀÈÌÒÙâêîôûÂÊÎÔÛçÇñÑ，。！？,.]",
+            "",
+            text,
+        )
         try:
             # 提取有效的token
             token_id = self.get_valid_token()
@@ -121,9 +126,7 @@ class AliVoice(Voice):
                 # error page is not JSON at all. Both reached callers as a bare
                 # KeyError/JSONDecodeError with the response body nowhere in the
                 # message, so there was no way to tell a bad key from an outage.
-                raise RuntimeError(
-                    "unexpected Aliyun token response: {!r}".format(token_str[:200])
-                ) from e
+                raise RuntimeError("unexpected Aliyun token response: {!r}".format(token_str[:200])) from e
             logger.debug(f"新获取的阿里云token：{self.token}")
         else:
             logger.debug("使用缓存的token")

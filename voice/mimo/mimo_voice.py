@@ -12,6 +12,7 @@
 - https://platform.xiaomimimo.com/docs/zh-CN/usage-guide/speech-recognition
 - https://platform.xiaomimimo.com/docs/zh-CN/usage-guide/speech-synthesis-v2.5
 """
+
 import base64
 import datetime
 import os
@@ -66,13 +67,17 @@ class MimoVoice(Voice):
             model = conf().get("voice_to_text_model") or DEFAULT_ASR_MODEL
             payload = {
                 "model": model,
-                "messages": [{
-                    "role": "user",
-                    "content": [{
-                        "type": "input_audio",
-                        "input_audio": {"data": f"data:{mime};base64,{audio_b64}"},
-                    }],
-                }],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "input_audio",
+                                "input_audio": {"data": f"data:{mime};base64,{audio_b64}"},
+                            }
+                        ],
+                    }
+                ],
                 "asr_options": {"language": "auto"},
             }
             headers = {
@@ -177,14 +182,15 @@ class MimoVoice(Voice):
                 return Reply(ReplyType.ERROR, "语音合成失败，请稍后再试")
 
             file_name = (
-                TmpDir().path() + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-                + str(random.randint(0, 1000)) + ".wav"
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + ".wav"
             )
             with open(file_name, "wb") as f:
                 f.write(audio_bytes)
             logger.info(
-                f"[MimoVoice] textToVoice model={model} voice={voice_id} "
-                f"file={file_name} bytes={len(audio_bytes)}"
+                f"[MimoVoice] textToVoice model={model} voice={voice_id} file={file_name} bytes={len(audio_bytes)}"
             )
             return Reply(ReplyType.VOICE, file_name)
         except Exception as e:

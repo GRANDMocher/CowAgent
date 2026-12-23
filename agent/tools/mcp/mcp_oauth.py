@@ -192,6 +192,7 @@ def _http_post_json(url: str, payload: dict, timeout: int = 20) -> dict:
 # Discovery (RFC 9728 + RFC 8414)
 # ------------------------------------------------------------------
 
+
 def _origin(url: str) -> str:
     p = urllib.parse.urlparse(url)
     return f"{p.scheme}://{p.netloc}"
@@ -253,7 +254,7 @@ def _parse_resource_metadata_url(www_authenticate: str) -> Optional[str]:
     idx = www_authenticate.find(marker)
     if idx < 0:
         return None
-    rest = www_authenticate[idx + len(marker):].strip()
+    rest = www_authenticate[idx + len(marker) :].strip()
     if rest.startswith('"'):
         end = rest.find('"', 1)
         return rest[1:end] if end > 0 else None
@@ -285,8 +286,7 @@ def _issuer_metadata(base: str, asm: Optional[dict]) -> Optional[dict]:
     own_issuer = own.get("issuer") if own else None
     if not isinstance(own_issuer, str) or own_issuer.rstrip("/") != issuer.rstrip("/"):
         logger.warning(
-            f"[MCP-OAuth] Metadata at {base} names issuer {issuer}, "
-            f"which does not publish matching metadata itself"
+            f"[MCP-OAuth] Metadata at {base} names issuer {issuer}, which does not publish matching metadata itself"
         )
         return None
     return own
@@ -310,6 +310,7 @@ def _fetch_as_metadata(base: str) -> Optional[dict]:
 # PKCE
 # ------------------------------------------------------------------
 
+
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
@@ -324,11 +325,13 @@ def _make_pkce() -> tuple:
 # OAuthHandler: per-server OAuth state machine
 # ------------------------------------------------------------------
 
+
 class OAuthHandler:
     """Drives the OAuth flow and token lifecycle for a single MCP server."""
 
-    def __init__(self, server_name: str, resource_url: str, redirect_uri: str,
-                 scope: str = "", client_name: str = "CowAgent"):
+    def __init__(
+        self, server_name: str, resource_url: str, redirect_uri: str, scope: str = "", client_name: str = "CowAgent"
+    ):
         self.server_name = server_name
         self.resource_url = resource_url
         self.redirect_uri = redirect_uri
@@ -347,15 +350,18 @@ class OAuthHandler:
     # --- persistence -------------------------------------------------
 
     def _persist(self) -> None:
-        save_server_record(self.server_name, {
-            "resource_url": self.resource_url,
-            "metadata": self.metadata,
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-            "access_token": self.access_token,
-            "refresh_token": self.refresh_token,
-            "expires_at": self.expires_at,
-        })
+        save_server_record(
+            self.server_name,
+            {
+                "resource_url": self.resource_url,
+                "metadata": self.metadata,
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+                "access_token": self.access_token,
+                "refresh_token": self.refresh_token,
+                "expires_at": self.expires_at,
+            },
+        )
 
     # --- token access ------------------------------------------------
 
@@ -409,8 +415,7 @@ class OAuthHandler:
         reg_endpoint = self.metadata.get("registration_endpoint")
         if not reg_endpoint:
             logger.warning(
-                f"[MCP-OAuth:{self.server_name}] No registration_endpoint; "
-                f"DCR unavailable. Provide client_id manually."
+                f"[MCP-OAuth:{self.server_name}] No registration_endpoint; DCR unavailable. Provide client_id manually."
             )
             return False
         payload = {

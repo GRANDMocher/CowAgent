@@ -29,7 +29,9 @@ def build_scheduler_card(tasks: Iterable[dict]) -> Dict[str, Any]:
     elements: List[Dict[str, Any]] = []
 
     if not task_list:
-        elements.append({"tag": "markdown", "content": i18n.t("当前会话暂无定时任务。", "No scheduled tasks in this chat.")})
+        elements.append(
+            {"tag": "markdown", "content": i18n.t("当前会话暂无定时任务。", "No scheduled tasks in this chat.")}
+        )
     else:
         for index, task in enumerate(task_list[:_MAX_TASKS]):
             if index:
@@ -101,9 +103,7 @@ def build_scheduler_card(tasks: Iterable[dict]) -> Dict[str, Any]:
     }
 
 
-def handle_scheduler_action(
-    value: Dict[str, Any], task_store: Any, allowed_receivers: Set[str]
-) -> Dict[str, Any]:
+def handle_scheduler_action(value: Dict[str, Any], task_store: Any, allowed_receivers: Set[str]) -> Dict[str, Any]:
     """Apply an owned scheduler action and return a Feishu callback response."""
     if value.get("cowagent") != "scheduler":
         return {}
@@ -174,4 +174,3 @@ def _button(
             "receiver": receiver,
         },
     }
-

@@ -87,8 +87,13 @@ class AssetService:
         # that device last described them. Kept in the settings, so a restart
         # shows them before its first round reaches that device.
         group = self.settings().get("group")
-        self.state = {"syncing": False, "last_sync_at": 0, "error": "", "reason": "",
-                      "group": group if isinstance(group, dict) else None}
+        self.state = {
+            "syncing": False,
+            "last_sync_at": 0,
+            "error": "",
+            "reason": "",
+            "group": group if isinstance(group, dict) else None,
+        }
 
     # ------------------------------------------------------------ settings
 
@@ -260,8 +265,13 @@ class AssetService:
             data = self.settings()
             self.state["syncing"] = True
             joining = data.get("mode") in (MODE_KERNEL, MODE_GIT) and not data.get("joined")
-            result = sync_round(self.repo, remote, joining=joining,
-                                remote_name=data.get("remote_name") or "", on_applied=self._on_applied)
+            result = sync_round(
+                self.repo,
+                remote,
+                joining=joining,
+                remote_name=data.get("remote_name") or "",
+                on_applied=self._on_applied,
+            )
             self.state.update(last_sync_at=int(time.time()), error="", reason="")
             synced = True
             self._retrying = False
@@ -298,8 +308,11 @@ class AssetService:
 
         data, cred = self.settings(), self._credential()
         try:
-            resp = requests.get((data.get("url") or "").rstrip("/") + "/api/assets/peers",
-                                auth=(cred.get("username") or "cow", cred.get("password") or ""), timeout=10)
+            resp = requests.get(
+                (data.get("url") or "").rstrip("/") + "/api/assets/peers",
+                auth=(cred.get("username") or "cow", cred.get("password") or ""),
+                timeout=10,
+            )
             body = resp.json()
         except Exception as e:
             logger.debug(f"[Assets] Could not read the sync group: {e}")
@@ -330,13 +343,20 @@ class AssetService:
         devices = []
         for d in hub_devices():
             a = view["devices"].get(d["id"], {})
-            devices.append({
-                "id": d["id"], "instance_id": d.get("instance_id") or "", "name": d.get("name") or "",
-                "platform": d.get("platform") or "other", "online": bool(d.get("online")),
-                "last_seen_at": d.get("last_seen_at") or 0,
-                "up_at": a.get("up_at", 0), "up_files": a.get("up_files", 0),
-                "down_at": a.get("down_at", 0), "down_files": a.get("down_files", 0),
-            })
+            devices.append(
+                {
+                    "id": d["id"],
+                    "instance_id": d.get("instance_id") or "",
+                    "name": d.get("name") or "",
+                    "platform": d.get("platform") or "other",
+                    "online": bool(d.get("online")),
+                    "last_seen_at": d.get("last_seen_at") or 0,
+                    "up_at": a.get("up_at", 0),
+                    "up_files": a.get("up_files", 0),
+                    "down_at": a.get("down_at", 0),
+                    "down_files": a.get("down_files", 0),
+                }
+            )
         by_id = {d["id"]: d for d in devices}
         events = []
         for e in view["events"]:
@@ -346,8 +366,7 @@ class AssetService:
             events.append({**e, "name": d["name"], "instance_id": d["instance_id"]})
             if len(events) >= 12:
                 break
-        return {"hub": {"id": device_id, "name": name, "platform": "desktop"},
-                "devices": devices, "events": events}
+        return {"hub": {"id": device_id, "name": name, "platform": "desktop"}, "devices": devices, "events": events}
 
     def _on_applied(self, result) -> None:
         if result.changed:
@@ -374,9 +393,7 @@ class AssetService:
             if prefix is None or not (workspace / "knowledge").is_dir():
                 continue
             try:
-                KnowledgeService(
-                    str(workspace), knowledge_dir=str(workspace / "knowledge")
-                ).rebuild_index_md()
+                KnowledgeService(str(workspace), knowledge_dir=str(workspace / "knowledge")).rebuild_index_md()
             except Exception as e:
                 logger.warning(f"[Assets] Could not rebuild {path}: {e}")
         self.kick()
@@ -420,8 +437,11 @@ class AssetService:
             "conflicts": pending,
         }
         if mode in (MODE_KERNEL, MODE_GIT):
-            out["remote"] = {"url": _strip_auth(data.get("url") or ""), "name": data.get("remote_name") or "",
-                             "id": data.get("remote_id") or ""}
+            out["remote"] = {
+                "url": _strip_auth(data.get("url") or ""),
+                "name": data.get("remote_name") or "",
+                "id": data.get("remote_id") or "",
+            }
         if mode == MODE_HUB:
             out["group"] = self.group()
         elif mode == MODE_KERNEL:
@@ -476,9 +496,11 @@ class AssetService:
         if not urls or not code:
             raise SyncError("Enter the address and the pairing code", "invalid")
         device_id, name = _identity()
-        body = {"code": code, "scope": "sync",
-                "device": {"name": name, "platform": "desktop", "app_version": _version(),
-                           "instance_id": device_id}}
+        body = {
+            "code": code,
+            "scope": "sync",
+            "device": {"name": name, "platform": "desktop", "app_version": _version(), "instance_id": device_id},
+        }
         last_error = None
         for base in urls:
             try:
@@ -504,11 +526,17 @@ class AssetService:
                 _sign_out(base, data.get("token") or "")
                 raise SyncError("That is this device", "self")
             self._save_credential({"username": "cow", "password": data.get("token") or ""})
-            self._save_settings({
-                "mode": MODE_KERNEL, "url": base, "remote_name": instance.get("name") or "",
-                "remote_id": instance.get("id") or "", "consolidate": False, "joined": False,
-                "since": int(time.time()),
-            })
+            self._save_settings(
+                {
+                    "mode": MODE_KERNEL,
+                    "url": base,
+                    "remote_name": instance.get("name") or "",
+                    "remote_id": instance.get("id") or "",
+                    "consolidate": False,
+                    "joined": False,
+                    "since": int(time.time()),
+                }
+            )
             logger.info(f"[Assets] Joined sync with {instance.get('name') or base}")
             self.state.update(error="", reason="")
             self.kick()
@@ -529,11 +557,17 @@ class AssetService:
         remote = Remote(url, username or ("git" if token else ""), token or "")
         head = remote.head()
         self._save_credential({"username": username or ("git" if token else ""), "password": token or ""})
-        self._save_settings({
-            "mode": MODE_GIT, "url": _strip_auth(url), "remote_name": _git_name(url),
-            # The first device in the repository consolidates.
-            "consolidate": head is None, "joined": head is None, "since": int(time.time()),
-        })
+        self._save_settings(
+            {
+                "mode": MODE_GIT,
+                "url": _strip_auth(url),
+                "remote_name": _git_name(url),
+                # The first device in the repository consolidates.
+                "consolidate": head is None,
+                "joined": head is None,
+                "since": int(time.time()),
+            }
+        )
         logger.info(f"[Assets] Syncing with git repository {_strip_auth(url)}")
         self.state.update(error="", reason="")
         self.kick()
@@ -559,8 +593,11 @@ class AssetService:
             try:
                 import requests
 
-                requests.post(data.get("url", "").rstrip("/") + "/api/assets/leave",
-                              auth=(cred.get("username") or "cow", cred.get("password") or ""), timeout=10)
+                requests.post(
+                    data.get("url", "").rstrip("/") + "/api/assets/leave",
+                    auth=(cred.get("username") or "cow", cred.get("password") or ""),
+                    timeout=10,
+                )
             except Exception:
                 pass
         self._save_settings(None)
@@ -596,8 +633,9 @@ def _parse_join(link: str, url: str, code: str):
     link = (link or "").strip()
     if link.startswith("cowagent://"):
         query = parse_qs(urlsplit(link).query)
-        return [u.rstrip("/") for u in query.get("u", []) if u.startswith(("http://", "https://"))], \
-            (query.get("c") or [""])[0]
+        return [u.rstrip("/") for u in query.get("u", []) if u.startswith(("http://", "https://"))], (
+            query.get("c") or [""]
+        )[0]
     url = (url or link).strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
         url = "http://" + url

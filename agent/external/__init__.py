@@ -62,8 +62,7 @@ def peer_for(profile):
     from agent.multiagent import PeerAgent
 
     ensure_installed()
-    return PeerAgent(id=profile.id, name=profile.name or profile.id,
-                     description=profile.description or "")
+    return PeerAgent(id=profile.id, name=profile.name or profile.id, description=profile.description or "")
 
 
 def external_profile(agent_id: Optional[str]):

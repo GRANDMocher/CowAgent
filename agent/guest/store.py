@@ -323,7 +323,7 @@ def update_entry(slug: str, **changes) -> Dict[str, Any]:
     with _db(write=True) as conn:
         row = _share_row(conn, slug)
         if row is None:
-            entry = {
+            entry: Dict[str, Any] = {
                 "share_token": secrets.token_urlsafe(18),
                 "password_hash": "",
                 "epoch": 1,
@@ -336,19 +336,26 @@ def update_entry(slug: str, **changes) -> Dict[str, Any]:
             entry = _entry_of(row)
         entry.update(copy.deepcopy(changes))
         values = (
-            entry["share_token"], entry["password_hash"], int(entry["epoch"] or 1),
+            entry["share_token"],
+            entry["password_hash"],
+            int(entry["epoch"] or 1),
             json.dumps(entry["confirmed"], ensure_ascii=False) if entry["confirmed"] is not None else "",
-            float(entry["confirmed_at"] or 0), 1 if entry["disabled"] else 0, float(entry["created_at"] or now), now,
+            float(entry["confirmed_at"] or 0),
+            1 if entry["disabled"] else 0,
+            float(entry["created_at"] or now),
+            now,
         )
         if row is None:
             conn.execute(
                 "INSERT INTO guest_shares (share_token, password_hash, epoch, confirmed, confirmed_at, disabled,"
-                " created_at, updated_at, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", values + (slug,),
+                " created_at, updated_at, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                values + (slug,),
             )
         else:
             conn.execute(
                 "UPDATE guest_shares SET share_token = ?, password_hash = ?, epoch = ?, confirmed = ?,"
-                " confirmed_at = ?, disabled = ?, created_at = ?, updated_at = ? WHERE id = ?", values + (row["id"],),
+                " confirmed_at = ?, disabled = ?, created_at = ?, updated_at = ? WHERE id = ?",
+                values + (row["id"],),
             )
     return entry
 
@@ -365,8 +372,9 @@ def find_by_share_token(share_token: str) -> Optional[str]:
     if not share_token:
         return None
     with _db() as conn:
-        rows = conn.execute("SELECT slug, share_token FROM guest_shares WHERE share_token = ? ORDER BY id",
-                            (share_token,)).fetchall()
+        rows = conn.execute(
+            "SELECT slug, share_token FROM guest_shares WHERE share_token = ? ORDER BY id", (share_token,)
+        ).fetchall()
     for row in rows:
         if constant_time_equals(row["share_token"] or "", share_token):
             return row["slug"]
@@ -428,11 +436,13 @@ def _unb64(text: str) -> str:
 def _scope(entry: Dict[str, Any]) -> str:
     # The password hash and share token are part of what is signed, so
     # changing either retires every token issued against the old value.
-    return "|".join([
-        str(entry.get("epoch") or 1),
-        entry.get("share_token") or "",
-        entry.get("password_hash") or "",
-    ])
+    return "|".join(
+        [
+            str(entry.get("epoch") or 1),
+            entry.get("share_token") or "",
+            entry.get("password_hash") or "",
+        ]
+    )
 
 
 def _sign(*parts: str) -> str:
@@ -538,8 +548,9 @@ def _bump_usage(slug: str, visitor_id: str, questions: int = 0, tokens: int = 0)
 
 def tokens_today(slug: str) -> int:
     with _db() as conn:
-        row = conn.execute("SELECT COALESCE(SUM(tokens), 0) AS n FROM guest_usage WHERE slug = ? AND day = ?",
-                           (slug, _today())).fetchone()
+        row = conn.execute(
+            "SELECT COALESCE(SUM(tokens), 0) AS n FROM guest_usage WHERE slug = ? AND day = ?", (slug, _today())
+        ).fetchone()
     return int(row["n"])
 
 
@@ -583,7 +594,8 @@ def _one_line(text: str, limit: int) -> str:
 
 def _session_row(conn: sqlite3.Connection, slug: str, session_id: str) -> Optional[sqlite3.Row]:
     return conn.execute(
-        "SELECT * FROM guest_sessions WHERE session_id = ? AND slug = ? ORDER BY id LIMIT 1", (session_id, slug),
+        "SELECT * FROM guest_sessions WHERE session_id = ? AND slug = ? ORDER BY id LIMIT 1",
+        (session_id, slug),
     ).fetchone()
 
 
@@ -599,15 +611,24 @@ def append_message(slug: str, session_id: str, record: Dict[str, Any], *, visito
     with _db(write=True) as conn:
         conn.execute(
             "INSERT INTO guest_messages (slug, session_id, role, content, extras, tokens, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)", (slug, session_id, role, content, extras, tokens, ts),
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (slug, session_id, role, content, extras, tokens, ts),
         )
         row = _session_row(conn, slug, session_id)
         if row is None:
             conn.execute(
                 "INSERT INTO guest_sessions (slug, session_id, visitor_id, title, last_question, questions,"
                 " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (slug, session_id, visitor_id, _one_line(content, _TITLE_LEN) if asked else "",
-                 _one_line(content, 200) if asked else "", 1 if asked else 0, ts, ts),
+                (
+                    slug,
+                    session_id,
+                    visitor_id,
+                    _one_line(content, _TITLE_LEN) if asked else "",
+                    _one_line(content, 200) if asked else "",
+                    1 if asked else 0,
+                    ts,
+                    ts,
+                ),
             )
         elif asked:
             conn.execute(
@@ -684,10 +705,18 @@ def visitor_sessions(slug: str, visitor_id: str, limit: int = 100) -> List[Dict[
         rows = conn.execute(
             "SELECT session_id, title, created_at, updated_at FROM guest_sessions"
             " WHERE slug = ? AND visitor_id = ? AND deleted_at = 0 AND questions > 0"
-            " ORDER BY updated_at DESC LIMIT ?", (slug, visitor_id, int(limit)),
+            " ORDER BY updated_at DESC LIMIT ?",
+            (slug, visitor_id, int(limit)),
         ).fetchall()
-    return [{"session_id": r["session_id"], "title": r["title"], "updated_at": r["updated_at"],
-             "created_at": r["created_at"]} for r in rows]
+    return [
+        {
+            "session_id": r["session_id"],
+            "title": r["title"],
+            "updated_at": r["updated_at"],
+            "created_at": r["created_at"],
+        }
+        for r in rows
+    ]
 
 
 def list_sessions(slug: str, limit: int = 200) -> List[Dict[str, Any]]:
@@ -695,11 +724,20 @@ def list_sessions(slug: str, limit: int = 200) -> List[Dict[str, Any]]:
     with _db() as conn:
         rows = conn.execute(
             "SELECT session_id, last_question, questions, created_at, updated_at, deleted_at FROM guest_sessions"
-            " WHERE slug = ? ORDER BY updated_at DESC LIMIT ?", (slug, int(limit)),
+            " WHERE slug = ? ORDER BY updated_at DESC LIMIT ?",
+            (slug, int(limit)),
         ).fetchall()
-    return [{"session_id": r["session_id"], "last": r["last_question"][:120], "questions": r["questions"],
-             "created_at": r["created_at"], "updated_at": r["updated_at"], "deleted": bool(r["deleted_at"])}
-            for r in rows]
+    return [
+        {
+            "session_id": r["session_id"],
+            "last": r["last_question"][:120],
+            "questions": r["questions"],
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+            "deleted": bool(r["deleted_at"]),
+        }
+        for r in rows
+    ]
 
 
 # --- contacts ----------------------------------------------------------------
@@ -708,17 +746,29 @@ def list_sessions(slug: str, limit: int = 200) -> List[Dict[str, Any]]:
 # "user" or "group"; ``receiver`` is where a push reaches the contact, empty
 # for someone only ever seen inside a group.
 
-def _contact_row(conn: sqlite3.Connection, instance_id: str, kind: str, column: str,
-                 value: str) -> Optional[sqlite3.Row]:
+
+def _contact_row(
+    conn: sqlite3.Connection, instance_id: str, kind: str, column: str, value: str
+) -> Optional[sqlite3.Row]:
     return conn.execute(
         f"SELECT * FROM guest_contacts WHERE instance_id = ? AND {column} = ? AND kind = ? ORDER BY id LIMIT 1",
         (instance_id, value, kind),
     ).fetchone()
 
 
-def touch_contact(source: str, instance_id: str, *, external_id: str = "", kind: str = "user",
-                  name: str = "", avatar: str = "", receiver: str = "", session_id: str = "",
-                  count: bool = False, user_id: str = "") -> Optional[Dict[str, Any]]:
+def touch_contact(
+    source: str,
+    instance_id: str,
+    *,
+    external_id: str = "",
+    kind: str = "user",
+    name: str = "",
+    avatar: str = "",
+    receiver: str = "",
+    session_id: str = "",
+    count: bool = False,
+    user_id: str = "",
+) -> Optional[Dict[str, Any]]:
     """Record that a contact was seen and return its row.
 
     Without ``external_id`` the contact is found by ``receiver`` (falling back
@@ -736,14 +786,26 @@ def touch_contact(source: str, instance_id: str, *, external_id: str = "", kind:
         if external_id:
             row = _contact_row(conn, instance_id, kind, "external_id", external_id)
         else:
-            row = (_contact_row(conn, instance_id, kind, "receiver", receiver)
-                   or _contact_row(conn, instance_id, kind, "external_id", receiver))
+            row = _contact_row(conn, instance_id, kind, "receiver", receiver) or _contact_row(
+                conn, instance_id, kind, "external_id", receiver
+            )
         if row is None:
             cur = conn.execute(
                 "INSERT INTO guest_contacts (source, instance_id, kind, external_id, name, avatar, receiver,"
                 " session_id, messages, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (source, instance_id, kind, external_id or receiver, name, avatar, receiver, session_id,
-                 1 if count else 0, now, now),
+                (
+                    source,
+                    instance_id,
+                    kind,
+                    external_id or receiver,
+                    name,
+                    avatar,
+                    receiver,
+                    session_id,
+                    1 if count else 0,
+                    now,
+                    now,
+                ),
             )
             row_id = cur.lastrowid
         else:
@@ -754,8 +816,19 @@ def touch_contact(source: str, instance_id: str, *, external_id: str = "", kind:
                 " receiver = CASE WHEN ? = '' THEN receiver ELSE ? END,"
                 " session_id = CASE WHEN ? = '' THEN session_id ELSE ? END,"
                 " messages = messages + ?, last_seen = ? WHERE id = ?",
-                (name, name, avatar, avatar, receiver, receiver, session_id, session_id,
-                 1 if count else 0, now, row_id),
+                (
+                    name,
+                    name,
+                    avatar,
+                    avatar,
+                    receiver,
+                    receiver,
+                    session_id,
+                    session_id,
+                    1 if count else 0,
+                    now,
+                    row_id,
+                ),
             )
         if user_id:
             conn.execute("UPDATE guest_contacts SET user_id = ? WHERE id = ?", (user_id, row_id))
@@ -773,15 +846,17 @@ def update_contact_profile(contact_id: int, *, name: str = "", avatar: str = "")
         )
 
 
-def set_contact_alias(instance_id: str, external_id: str, kind: str, *, alias: str,
-                      alias_avatar: str) -> Optional[Dict[str, Any]]:
+def set_contact_alias(
+    instance_id: str, external_id: str, kind: str, *, alias: str, alias_avatar: str
+) -> Optional[Dict[str, Any]]:
     """The name and avatar the owner gave a contact; empty falls back to the channel's."""
     with _db(write=True) as conn:
         row = _contact_row(conn, instance_id, kind, "external_id", external_id)
         if row is None:
             return None
-        conn.execute("UPDATE guest_contacts SET alias = ?, alias_avatar = ? WHERE id = ?",
-                     (alias, alias_avatar, row["id"]))
+        conn.execute(
+            "UPDATE guest_contacts SET alias = ?, alias_avatar = ? WHERE id = ?", (alias, alias_avatar, row["id"])
+        )
         out = conn.execute("SELECT * FROM guest_contacts WHERE id = ?", (row["id"],)).fetchone()
     return dict(out)
 
@@ -801,10 +876,12 @@ def contact_by_receiver(instance_id: str, receiver: str) -> Optional[Dict[str, A
     return dict(row) if row else None
 
 
-def list_contacts(instance_id: Optional[str] = None, *, source: str = "", reachable: bool = False,
-                  limit: int = 1000) -> List[Dict[str, Any]]:
+def list_contacts(
+    instance_id: Optional[str] = None, *, source: str = "", reachable: bool = False, limit: int = 1000
+) -> List[Dict[str, Any]]:
     """Contacts, most recently seen first; ``reachable`` keeps those a push can reach."""
-    sql, args = "SELECT * FROM guest_contacts WHERE 1 = 1", []
+    sql = "SELECT * FROM guest_contacts WHERE 1 = 1"
+    args: List[Any] = []
     if instance_id is not None:
         sql += " AND instance_id = ?"
         args.append(instance_id)
@@ -825,8 +902,7 @@ def contact_sources() -> List[str]:
         return [row[0] for row in conn.execute("SELECT DISTINCT source FROM guest_contacts ORDER BY source")]
 
 
-def set_contact_role(source: str, instance_id: str, external_id: str, role: str,
-                     name: str = "") -> Dict[str, Any]:
+def set_contact_role(source: str, instance_id: str, external_id: str, role: str, name: str = "") -> Dict[str, Any]:
     """Give a person a role on one channel instance, adding them if unseen."""
     external_id = str(external_id or "").strip()
     now = time.time()
@@ -857,6 +933,7 @@ def contacts_with_role(instance_id: str, role: str) -> List[Dict[str, Any]]:
 
 # --- channel access ----------------------------------------------------------
 
+
 def channel_access(instance_id: str) -> Dict[str, str]:
     """``others`` is "" (as before), "guest" (answered in a sandbox set up by
     ``guest``, a JSON object) or "blocked"."""
@@ -880,7 +957,8 @@ def set_channel_access(instance_id: str, others: str, guest: str = "") -> Dict[s
     now = time.time()
     with _db(write=True) as conn:
         row = conn.execute(
-            "SELECT id FROM guest_channel_access WHERE instance_id = ? ORDER BY id LIMIT 1", (instance_id,),
+            "SELECT id FROM guest_channel_access WHERE instance_id = ? ORDER BY id LIMIT 1",
+            (instance_id,),
         ).fetchone()
         if row is None:
             conn.execute(
@@ -888,6 +966,8 @@ def set_channel_access(instance_id: str, others: str, guest: str = "") -> Dict[s
                 (instance_id, others, guest, now),
             )
         else:
-            conn.execute("UPDATE guest_channel_access SET others = ?, guest = ?, updated_at = ? WHERE id = ?",
-                         (others, guest, now, row["id"]))
+            conn.execute(
+                "UPDATE guest_channel_access SET others = ?, guest = ?, updated_at = ? WHERE id = ?",
+                (others, guest, now, row["id"]),
+            )
     return {"others": others, "guest": guest}

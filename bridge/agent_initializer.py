@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from agent.protocol import Agent
 from agent.tools import ToolManager
 from common.log import logger
-from common.utils import expand_path
+from common.utils import expand_path, message_text
 
 # Module-level lock to serialize scheduler init across concurrent sessions
 _scheduler_init_lock = threading.Lock()
@@ -58,14 +58,19 @@ def _interruption_note(tool_uses: List[dict]) -> str:
     for block in tool_uses[-_INTERRUPTED_TOOLS_LISTED:]:
         args = block.get("input") if isinstance(block.get("input"), dict) else {}
         shown = ", ".join(
-            f"{key}={str(value)[:80]}" for key, value in list(args.items())[:3]
+            f"{key}={str(value)[:80]}"
+            for key, value in list(args.items())[:3]
             if isinstance(value, (str, int, float, bool))
         )
         calls.append(f"- {block.get('name', 'tool')}({shown})")
     skipped = len(tool_uses) - len(calls)
     head = f"Tool calls already made ({skipped} earlier ones not listed):" if skipped else "Tool calls already made:"
     return (
-        note + "\n" + head + "\n" + "\n".join(calls)
+        note
+        + "\n"
+        + head
+        + "\n"
+        + "\n".join(calls)
         + "\nThese calls really ran; pick up from where they left off instead of starting over."
     )
 
@@ -81,6 +86,7 @@ def configured_runtime_limits() -> Tuple[int, Optional[int]]:
     window we can't infer.
     """
     from config import conf
+
     max_steps = conf().get("agent_max_steps", 100)
     try:
         max_context_tokens = int(conf().get("agent_max_context_tokens", 0) or 0)
@@ -93,11 +99,11 @@ class AgentInitializer:
     """
     Handles agent initialization including:
     - Workspace setup
-    - Memory system initialization  
+    - Memory system initialization
     - Tool loading
     - System prompt building
     """
-    
+
     _daily_flush_lock = threading.Lock()
     _daily_flush_started = False
     _daily_flush_initializer = None
@@ -105,14 +111,14 @@ class AgentInitializer:
     def __init__(self, bridge, agent_bridge):
         """
         Initialize agent initializer
-        
+
         Args:
             bridge: COW bridge instance
             agent_bridge: AgentBridge instance (for create_agent method)
         """
         self.bridge = bridge
         self.agent_bridge = agent_bridge
-    
+
     def initialize_agent(
         self,
         session_id: Optional[str] = None,
@@ -121,7 +127,7 @@ class AgentInitializer:
     ) -> Agent:
         """
         Initialize agent for a session
-        
+
         Args:
             session_id: Session ID (None for default agent)
             agent_id: Agent profile identifier. Omit for the configured default.
@@ -129,7 +135,7 @@ class AgentInitializer:
                 ``agent_id``. A conversation belongs to the session rather than
                 to whoever happens to be answering, so a guest reads the host's
                 transcript and roster instead of starting a private one.
-        
+
         Returns:
             Initialized agent instance
         """
@@ -148,37 +154,39 @@ class AgentInitializer:
                 host_profile = registry.get(host_agent_id, require_enabled=False)
             except Exception as e:
                 logger.warning(
-                    f"[AgentInitializer] Unknown conversation host "
-                    f"'{host_agent_id}', falling back to {profile.id}: {e}"
+                    f"[AgentInitializer] Unknown conversation host '{host_agent_id}', falling back to {profile.id}: {e}"
                 )
-        
+
         # Migrate API keys
         self._migrate_config_to_env(workspace_root)
-        
+
         # Load environment variables
         self._load_env_file()
-        
+
         # Initialize workspace
         from agent.prompt import ensure_workspace, load_context_files, PromptBuilder
+
         ensure_workspace(workspace_root, create_templates=True, kind=profile.kind)
-        
+
         if session_id is None:
             logger.info(f"[AgentInitializer] Workspace initialized at: {workspace_root}")
-        
+
         # Setup memory system
         memory_manager, memory_tools = self._setup_memory_system(workspace_root, session_id)
-        
+
         # Load tools (filtered to what this Agent's profile allows)
         tools = self._load_tools(
-            workspace_root, memory_manager, memory_tools, session_id, host_profile.id,
+            workspace_root,
+            memory_manager,
+            memory_tools,
+            session_id,
+            host_profile.id,
             tool_selection=profile.tools,
         )
-        
+
         # Initialize scheduler if needed
-        self._initialize_scheduler(
-            tools, session_id, workspace_root=workspace_root, agent_id=profile.id
-        )
-        
+        self._initialize_scheduler(tools, session_id, workspace_root=workspace_root, agent_id=profile.id)
+
         # Load context files: 智能体工作区文件 + 该用户个人目录下的 USER.md
         context_files = load_context_files(workspace_root)
         if profile.kind != "avatar":
@@ -188,19 +196,17 @@ class AgentInitializer:
             if user_profile is not None:
                 # USER.md 属于用户而非智能体：插在 AGENT.md 之后、RULE.md 之前。
                 context_files.insert(1 if context_files else 0, user_profile)
-        
+
         # Initialize skill manager
         skill_manager = self._initialize_skill_manager(workspace_root, session_id)
-        
+
         # Build system prompt
         prompt_builder = PromptBuilder(workspace_dir=workspace_root, language="zh")
         runtime_info = self._get_runtime_info(workspace_root)
         runtime_info["agent_id"] = profile.id
         runtime_info["agent_name"] = profile.name
-        runtime_info["_get_teammates"] = self._teammates_getter(
-            session_id, profile.id, host_profile.id
-        )
-        
+        runtime_info["_get_teammates"] = self._teammates_getter(session_id, profile.id, host_profile.id)
+
         system_prompt = prompt_builder.build(
             tools=tools,
             context_files=context_files,
@@ -208,8 +214,9 @@ class AgentInitializer:
             memory_manager=memory_manager,
             runtime_info=runtime_info,
         )
-        
+
         from config import conf
+
         max_steps, max_context_tokens = configured_runtime_limits()
 
         # Create agent
@@ -225,11 +232,11 @@ class AgentInitializer:
             runtime_info=runtime_info,  # Pass runtime_info for dynamic time updates
             user_id=profile.user_id if profile.kind != "avatar" else None,
         )
-        
+
         # Attach memory manager and share LLM model for summarization
         if memory_manager:
             agent.memory_manager = memory_manager
-            if hasattr(agent, 'model') and agent.model:
+            if hasattr(agent, "model") and agent.model:
                 memory_manager.flush_manager.llm_model = agent.model
 
         agent.agent_id = profile.id
@@ -256,9 +263,7 @@ class AgentInitializer:
 
         # Restore persisted conversation history for this session
         if session_id:
-            self._restore_conversation_history(
-                agent, session_id, host_profile.workspace, host_profile.id
-            )
+            self._restore_conversation_history(agent, session_id, host_profile.workspace, host_profile.id)
 
         # Start daily memory flush timer (once, on first agent init regardless of session)
         self._start_daily_flush_timer()
@@ -283,6 +288,7 @@ class AgentInitializer:
         _shared_history).
         """
         from config import conf
+
         if not conf().get("conversation_persistence", True):
             return
 
@@ -291,9 +297,8 @@ class AgentInitializer:
 
         try:
             from agent.memory import get_conversation_store
-            store = get_conversation_store(
-                transcript_workspace or agent.workspace_dir
-            )
+
+            store = get_conversation_store(transcript_workspace or agent.workspace_dir)
             max_turns = conf().get("agent_max_context_turns", 30)
             # Restore honours the session's context boundary (cleared history is
             # never brought back). Regular chats restore about a third of the
@@ -309,9 +314,7 @@ class AgentInitializer:
                 restore_turns = max(3, max_turns // 2)
             else:
                 restore_turns = max(3, max_turns // 3)
-            saved = store.load_messages(
-                session_id, max_turns=restore_turns, with_authors=shared
-            )
+            saved = store.load_messages(session_id, max_turns=restore_turns, with_authors=shared)
             if saved:
                 # Nothing of a solo session is running while its agent is being
                 # built, so a turn there without an answer was cut off.
@@ -337,10 +340,7 @@ class AgentInitializer:
                         f"for session={session_id}"
                     )
         except Exception as e:
-            logger.warning(
-                f"[AgentInitializer] Failed to restore conversation history for "
-                f"session={session_id}: {e}"
-            )
+            logger.warning(f"[AgentInitializer] Failed to restore conversation history for session={session_id}: {e}")
 
     @staticmethod
     def _is_shared_conversation(session_id: str, host_agent_id: str) -> bool:
@@ -470,8 +470,10 @@ class AgentInitializer:
 
         def own(turn) -> bool:
             replies = turn["messages"][1:]
-            return bool(reader_agent_id) and bool(replies) and all(
-                message.get("agent_id") == reader_agent_id for message in replies
+            return (
+                bool(reader_agent_id)
+                and bool(replies)
+                and all(message.get("agent_id") == reader_agent_id for message in replies)
             )
 
         own_indices = [index for index, turn in enumerate(turns) if own(turn)]
@@ -504,9 +506,7 @@ class AgentInitializer:
         if cut_off:
             turns = [{"messages": AgentInitializer._closed_turn(t["messages"])} for t in turns]
         recent = set(range(max(0, len(turns) - _RESTORE_TOOL_TURNS), len(turns)))
-        return AgentInitializer._rebuild_turns(
-            turns, recent, AgentInitializer._filter_text_only_messages
-        )
+        return AgentInitializer._rebuild_turns(turns, recent, AgentInitializer._filter_text_only_messages)
 
     @staticmethod
     def _closed_turn(messages: list) -> list:
@@ -525,10 +525,12 @@ class AgentInitializer:
         while len(kept) > 1 and kept[-1].get("role") == "assistant":
             kept.pop()
         made = [block for message in kept for block in calls(message)]
-        return kept + [{
-            "role": "assistant",
-            "content": [{"type": "text", "text": _interruption_note(made)}],
-        }]
+        return kept + [
+            {
+                "role": "assistant",
+                "content": [{"type": "text", "text": _interruption_note(made)}],
+            }
+        ]
 
     @staticmethod
     def _rebuild_turns(turns: list, recent: set, flatten) -> list:
@@ -543,10 +545,7 @@ class AgentInitializer:
         rebuilt: list = []
         flat: list = []
         for index, turn in enumerate(turns):
-            kept = (
-                AgentInitializer._restorable_turn(turn["messages"])
-                if index in recent else None
-            )
+            kept = AgentInitializer._restorable_turn(turn["messages"]) if index in recent else None
             if kept is None:
                 flat.extend(turn["messages"])
                 continue
@@ -592,19 +591,23 @@ class AgentInitializer:
                 elif kind == "tool_use":
                     if not block.get("id") or not block.get("name"):
                         return None
-                    blocks.append({
-                        **block,
-                        "id": _UNSAFE_TOOL_ID_CHARS.sub("_", str(block["id"])),
-                        "input": AgentInitializer._clip_tool_input(block.get("input")),
-                    })
+                    blocks.append(
+                        {
+                            **block,
+                            "id": _UNSAFE_TOOL_ID_CHARS.sub("_", str(block["id"])),
+                            "input": AgentInitializer._clip_tool_input(block.get("input")),
+                        }
+                    )
                 elif kind == "tool_result":
                     if not block.get("tool_use_id"):
                         return None
-                    blocks.append({
-                        **block,
-                        "tool_use_id": _UNSAFE_TOOL_ID_CHARS.sub("_", str(block["tool_use_id"])),
-                        "content": AgentInitializer._clip_tool_result(block.get("content")),
-                    })
+                    blocks.append(
+                        {
+                            **block,
+                            "tool_use_id": _UNSAFE_TOOL_ID_CHARS.sub("_", str(block["tool_use_id"])),
+                            "content": AgentInitializer._clip_tool_result(block.get("content")),
+                        }
+                    )
             if blocks:
                 kept.append({"role": role, "content": blocks})
 
@@ -661,8 +664,7 @@ class AgentInitializer:
             text = json.dumps(content, ensure_ascii=False)
         if len(text) > _RESTORE_TOOL_RESULT_MAX_CHARS:
             text = (
-                text[:_RESTORE_TOOL_RESULT_MAX_CHARS]
-                + f"\n\n[Historical output truncated: {len(text)} -> "
+                text[:_RESTORE_TOOL_RESULT_MAX_CHARS] + f"\n\n[Historical output truncated: {len(text)} -> "
                 f"{_RESTORE_TOOL_RESULT_MAX_CHARS} chars]"
             )
         return text
@@ -709,38 +711,23 @@ class AgentInitializer:
         its own, attributed to whoever wrote it.
         """
 
-        def _extract_text(content) -> str:
-            if isinstance(content, str):
-                return content.strip()
-            if isinstance(content, list):
-                parts = [
-                    b.get("text", "")
-                    for b in content
-                    if isinstance(b, dict) and b.get("type") == "text"
-                ]
-                return "\n".join(p for p in parts if p).strip()
-            return ""
-
         def _is_real_user_msg(msg: dict) -> bool:
             """True for actual user input, False for tool_result or internal hints."""
             if msg.get("role") != "user":
                 return False
             content = msg.get("content")
             if isinstance(content, list):
-                has_tool_result = any(
-                    isinstance(b, dict) and b.get("type") == "tool_result"
-                    for b in content
-                )
+                has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                 if has_tool_result:
                     return False
-            text = _extract_text(content)
+            text = message_text(content)
             return bool(text)
 
         def _delegated_turn(block: dict):
             """The teammate's reply carried by an ``agent_delegate`` result."""
             raw = block.get("content")
             if isinstance(raw, list):
-                raw = _extract_text(raw)
+                raw = message_text(raw)
             if not isinstance(raw, str) or not raw.strip():
                 return None
             try:
@@ -780,11 +767,9 @@ class AgentInitializer:
                         and block.get("name") == "agent_delegate"
                     ):
                         handed_off.add(block.get("id"))
-                text = _extract_text(content)
+                text = message_text(content)
                 if text:
-                    current_turn["assistants"].append(
-                        (text, msg.get("agent_id") or "", False)
-                    )
+                    current_turn["assistants"].append((text, msg.get("agent_id") or "", False))
                 continue
             # A tool_result rides on a ``user`` message. Only a hand-off is
             # lifted out of one; every other result stays discarded.
@@ -803,13 +788,10 @@ class AgentInitializer:
         # Build result: one user msg + one assistant msg per turn
         filtered = []
         for turn in turns:
-            user_text = _extract_text(turn["user"].get("content"))
+            user_text = message_text(turn["user"].get("content"))
             if not user_text:
                 continue
-            filtered.append({
-                "role": "user",
-                "content": [{"type": "text", "text": user_text}]
-            })
+            filtered.append({"role": "user", "content": [{"type": "text", "text": user_text}]})
             if not turn["assistants"]:
                 continue
             # The speaker's intermediate thoughts are still dropped — only its
@@ -827,29 +809,30 @@ class AgentInitializer:
                 filtered.append(reply)
 
         return filtered
-    
+
     def _load_env_file(self):
         """Load environment variables from .env file"""
         env_file = expand_path("~/.cow/.env")
         if os.path.exists(env_file):
             try:
                 from dotenv import load_dotenv
+
                 load_dotenv(env_file, override=True)
             except ImportError:
                 logger.warning("[AgentInitializer] python-dotenv not installed")
             except Exception as e:
                 logger.warning(f"[AgentInitializer] Failed to load .env file: {e}")
-    
+
     def _setup_memory_system(self, workspace_root: str, session_id: Optional[str] = None):
         """
         Setup memory system
-        
+
         Returns:
             (memory_manager, memory_tools) tuple
         """
         memory_manager = None
         memory_tools = []
-        
+
         try:
             from agent.memory import MemoryManager, MemoryConfig, register_memory_config
             from agent.tools import MemorySearchTool, MemoryGetTool
@@ -883,28 +866,21 @@ class AgentInitializer:
             # owning where every Agent's memory is written.
             register_memory_config(memory_config)
 
-            embedding_provider = self._init_embedding_provider(
-                memory_config, session_id=session_id
-            )
+            embedding_provider = self._init_embedding_provider(memory_config, session_id=session_id)
 
             reranker = self._init_reranker()
 
-            memory_manager = MemoryManager(
-                memory_config, embedding_provider=embedding_provider, reranker=reranker
-            )
+            memory_manager = MemoryManager(memory_config, embedding_provider=embedding_provider, reranker=reranker)
             self._sync_memory(memory_manager, session_id)
 
-            memory_tools = [
-                MemorySearchTool(memory_manager),
-                MemoryGetTool(memory_manager)
-            ]
-            
+            memory_tools = [MemorySearchTool(memory_manager), MemoryGetTool(memory_manager)]
+
             if session_id is None:
                 logger.info("[AgentInitializer] Memory system initialized")
-        
+
         except Exception as e:
             logger.warning(f"[AgentInitializer] Memory system not available: {e}")
-        
+
         return memory_manager, memory_tools
 
     def _init_embedding_provider(self, memory_config, session_id: Optional[str] = None):
@@ -919,6 +895,7 @@ class AgentInitializer:
              Initialize the requested vendor.
         """
         from agent.memory import create_default_embedding_provider
+
         return create_default_embedding_provider()
 
     def _init_reranker(self):
@@ -929,6 +906,7 @@ class AgentInitializer:
         session init path.
         """
         from agent.memory.reranker import create_default_reranker
+
         return create_default_reranker()
 
     def _sync_memory(self, memory_manager, session_id: Optional[str] = None):
@@ -973,11 +951,17 @@ class AgentInitializer:
                     with _memory_sync_lock:
                         _memory_sync_inflight.discard(workspace_key)
 
-        threading.Thread(
-            target=_run, daemon=True, name="memory-sync"
-        ).start()
-    
-    def _load_tools(self, workspace_root: str, memory_manager, memory_tools: List, session_id: Optional[str] = None, host_agent_id: Optional[str] = None, tool_selection=None):
+        threading.Thread(target=_run, daemon=True, name="memory-sync").start()
+
+    def _load_tools(
+        self,
+        workspace_root: str,
+        memory_manager,
+        memory_tools: List,
+        session_id: Optional[str] = None,
+        host_agent_id: Optional[str] = None,
+        tool_selection=None,
+    ):
         """Load all tools allowed for this Agent.
 
         ``tool_selection`` mirrors the profile's ``tools`` field: ``None`` means
@@ -990,15 +974,16 @@ class AgentInitializer:
         tool_manager.load_tools()
 
         from agent.tools.tool_settings import disabled_tool_names
+
         disabled_tools = disabled_tool_names()
         selected_tools = None if tool_selection is None else set(tool_selection)
         tools = []
-        file_config = {
-            "cwd": workspace_root,
-            "workspace_root": workspace_root,
-            "memory_manager": memory_manager
-        } if memory_manager else {"cwd": workspace_root, "workspace_root": workspace_root}
-        
+        file_config = (
+            {"cwd": workspace_root, "workspace_root": workspace_root, "memory_manager": memory_manager}
+            if memory_manager
+            else {"cwd": workspace_root, "workspace_root": workspace_root}
+        )
+
         for tool_name in tool_manager.tool_classes.keys():
             try:
                 # 全局能力页关闭的内置工具不再装配给任何 Agent。
@@ -1012,6 +997,7 @@ class AgentInitializer:
                 # Skip web_search if no API key is available
                 if tool_name == "web_search":
                     from agent.tools.web_search.web_search import WebSearch
+
                     if not WebSearch.is_available():
                         logger.debug("[AgentInitializer] WebSearch skipped - no search provider configured")
                         continue
@@ -1019,26 +1005,21 @@ class AgentInitializer:
                 if tool_name == "agent_delegate":
                     delegation = conf().get("agent_delegation", {})
                     enabled = delegation is not False and (
-                        not isinstance(delegation, dict)
-                        or delegation.get("enabled", True)
+                        not isinstance(delegation, dict) or delegation.get("enabled", True)
                     )
                     # Delegation only makes sense once a conversation actually has
                     # teammates in it, so it is the conversation's roster that
                     # decides — not how many Agents this instance defines, which
                     # says nothing about teammates reached over the transport.
-                    shared = self._is_shared_conversation(
-                        session_id or "", host_agent_id or ""
-                    )
+                    shared = self._is_shared_conversation(session_id or "", host_agent_id or "")
                     if not enabled or not shared:
-                        logger.debug(
-                            "[AgentInitializer] agent_delegate skipped - "
-                            "needs a conversation with teammates"
-                        )
+                        logger.debug("[AgentInitializer] agent_delegate skipped - needs a conversation with teammates")
                         continue
 
                 # Special handling for EnvConfig tool
                 if tool_name == "env_config":
                     from agent.tools import EnvConfig
+
                     tool = EnvConfig({"agent_bridge": self.agent_bridge})
                 else:
                     tool = tool_manager.create_tool(tool_name)
@@ -1049,32 +1030,39 @@ class AgentInitializer:
                     # config.json's `tools.<name>` section) instead of replacing
                     # it, otherwise per-tool user configs (e.g. browser.cdp_endpoint)
                     # would be silently dropped.
-                    if tool_name in ['read', 'write', 'edit', 'bash', 'python', 'search_files', 'ls', 'web_fetch', 'send', 'browser']:
-                        merged_config = dict(getattr(tool, 'config', None) or {})
+                    if tool_name in [
+                        "read",
+                        "write",
+                        "edit",
+                        "bash",
+                        "python",
+                        "search_files",
+                        "ls",
+                        "web_fetch",
+                        "send",
+                        "browser",
+                    ]:
+                        merged_config = dict(getattr(tool, "config", None) or {})
                         merged_config.update(file_config)
                         tool.config = merged_config
-                        tool.cwd = merged_config.get("cwd", getattr(tool, 'cwd', None))
-                        if hasattr(tool, 'timeout'):
+                        tool.cwd = merged_config.get("cwd", getattr(tool, "cwd", None))
+                        if hasattr(tool, "timeout"):
                             # create_tool() builds the instance before tool_configs is
                             # merged in, so a config-derived .timeout is frozen at its
                             # __init__-time default; re-derive it here like cwd above,
                             # for any tool that has one (not name-gated to grep,
                             # so a future tool with a .timeout attribute isn't missed).
-                            tool.timeout = merged_config.get("timeout", getattr(tool, 'timeout', None))
-                        if 'memory_manager' in merged_config:
-                            tool.memory_manager = merged_config['memory_manager']
+                            tool.timeout = merged_config.get("timeout", getattr(tool, "timeout", None))
+                        if "memory_manager" in merged_config:
+                            tool.memory_manager = merged_config["memory_manager"]
                         # Re-derive config-derived attributes that were set during
                         # __init__ (before tool.config was populated from user config).
                         # bash is the only tool with such attributes (default_timeout,
                         # safety_mode); the general pattern works for any tool.
-                        if hasattr(tool, 'default_timeout'):
-                            tool.default_timeout = merged_config.get(
-                                "timeout", tool.default_timeout
-                            )
-                        if hasattr(tool, 'safety_mode'):
-                            tool.safety_mode = merged_config.get(
-                                "safety_mode", tool.safety_mode
-                            )
+                        if hasattr(tool, "default_timeout"):
+                            tool.default_timeout = merged_config.get("timeout", tool.default_timeout)
+                        if hasattr(tool, "safety_mode"):
+                            tool.safety_mode = merged_config.get("safety_mode", tool.safety_mode)
                     tools.append(tool)
             except Exception as e:
                 logger.warning(f"[AgentInitializer] Failed to load tool {tool_name}: {e}")
@@ -1086,12 +1074,11 @@ class AgentInitializer:
                 tools.append(mcp_tool)
             if session_id is None:
                 names = [name for name, _ in mcp_tools_snapshot]
-                logger.info(
-                    f"[AgentInitializer] Added {len(names)} MCP tool(s): {names}"
-                )
+                logger.info(f"[AgentInitializer] Added {len(names)} MCP tool(s): {names}")
 
         # Add tools provided by enabled plugins
         from agent import plugin
+
         plugin_tools = plugin.plugin_tools()
         if plugin_tools:
             known = {t.name for t in tools}
@@ -1102,12 +1089,12 @@ class AgentInitializer:
             tools.extend(memory_tools)
             if session_id is None:
                 logger.info(f"[AgentInitializer] Added {len(memory_tools)} memory tools")
-        
+
         if session_id is None:
             logger.info(f"[AgentInitializer] Loaded {len(tools)} tools: {[t.name for t in tools]}")
-        
+
         return tools
-    
+
     def _initialize_scheduler(
         self,
         tools: List,
@@ -1126,6 +1113,7 @@ class AgentInitializer:
                 if agent_id not in self.agent_bridge.scheduler_agent_ids:
                     try:
                         from agent.tools.scheduler.integration import init_scheduler
+
                         if init_scheduler(
                             self.agent_bridge,
                             workspace_root=workspace_root,
@@ -1134,27 +1122,20 @@ class AgentInitializer:
                             self.agent_bridge.scheduler_agent_ids.add(agent_id)
                             self.agent_bridge.scheduler_initialized = True
                             if session_id is None:
-                                logger.info(
-                                    f"[AgentInitializer] Scheduler initialized "
-                                    f"for agent={agent_id}"
-                                )
+                                logger.info(f"[AgentInitializer] Scheduler initialized for agent={agent_id}")
                     except Exception as e:
                         logger.warning(f"[AgentInitializer] Failed to initialize scheduler: {e}")
-        
+
         # Inject scheduler dependencies
         if agent_id in self.agent_bridge.scheduler_agent_ids:
             try:
                 from agent.tools.scheduler.integration import get_task_store, get_scheduler_service
                 from agent.tools import SchedulerTool
                 from config import conf
-                
-                task_store = get_task_store(
-                    workspace_root=workspace_root, agent_id=agent_id
-                )
-                scheduler_service = get_scheduler_service(
-                    workspace_root=workspace_root, agent_id=agent_id
-                )
-                
+
+                task_store = get_task_store(workspace_root=workspace_root, agent_id=agent_id)
+                scheduler_service = get_scheduler_service(workspace_root=workspace_root, agent_id=agent_id)
+
                 for tool in tools:
                     if isinstance(tool, SchedulerTool):
                         tool.task_store = task_store
@@ -1172,20 +1153,19 @@ class AgentInitializer:
                         tool.config["agent_id"] = agent_id
             except Exception as e:
                 logger.warning(f"[AgentInitializer] Failed to inject scheduler dependencies: {e}")
-    
+
     def _initialize_skill_manager(self, workspace_root: str, session_id: Optional[str] = None):
         """Initialize skill manager"""
         try:
             from agent.skills import build_skill_manager
+
             return build_skill_manager(workspace_dir=workspace_root)
         except Exception as e:
             logger.warning(f"[AgentInitializer] Failed to initialize SkillManager: {e}")
             return None
 
     @staticmethod
-    def _teammates_getter(
-        session_id: Optional[str], agent_id: str, host_agent_id: Optional[str] = None
-    ):
+    def _teammates_getter(session_id: Optional[str], agent_id: str, host_agent_id: Optional[str] = None):
         """Resolve this conversation's roster lazily, on each prompt build.
 
         A closure rather than a resolved list: the Agent instance is cached per
@@ -1212,9 +1192,7 @@ class AgentInitializer:
                 registry = get_agent_registry()
                 roster = []
                 for member_id in [host_id, *members]:
-                    if member_id == agent_id or any(
-                        item["id"] == member_id for item in roster
-                    ):
+                    if member_id == agent_id or any(item["id"] == member_id for item in roster):
                         continue
                     # Local Agent or one reached over the installed transport;
                     # a member that was archived since is simply no longer on
@@ -1228,7 +1206,7 @@ class AgentInitializer:
                 return []
 
         return resolve
-    
+
     def _get_runtime_info(self, workspace_root: str):
         """Get runtime information with dynamic time support"""
         from config import conf
@@ -1249,10 +1227,12 @@ class AgentInitializer:
             "_get_model": get_model,
             "_get_device": get_device,
             "workspace": workspace_root,
-            "channel": ", ".join(conf().get("channel_type")) if isinstance(conf().get("channel_type"), list) else conf().get("channel_type", "unknown"),
-            "_get_current_time": current_time_info  # Dynamic time function
+            "channel": ", ".join(conf().get("channel_type"))
+            if isinstance(conf().get("channel_type"), list)
+            else conf().get("channel_type", "unknown"),
+            "_get_current_time": current_time_info,  # Dynamic time function
         }
-    
+
     def _migrate_config_to_env(self, workspace_root: str):
         """Migrate API keys from config.json to .env file"""
         from agent.tools.env_config.env_config import ENV_FILE_LOCK
@@ -1271,22 +1251,22 @@ class AgentInitializer:
             "claude_api_key": "CLAUDE_API_KEY",
             "linkai_api_key": "LINKAI_API_KEY",
         }
-        
+
         env_file = expand_path("~/.cow/.env")
-        
+
         # Read existing env vars (key -> value)
         existing_env_vars = {}
         if os.path.exists(env_file):
             try:
-                with open(env_file, 'r', encoding='utf-8') as f:
+                with open(env_file, "r", encoding="utf-8") as f:
                     for line in f:
                         line = line.strip()
-                        if line and not line.startswith('#') and '=' in line:
-                            key, val = line.split('=', 1)
+                        if line and not line.startswith("#") and "=" in line:
+                            key, val = line.split("=", 1)
                             existing_env_vars[key.strip()] = val.strip()
             except Exception as e:
                 logger.warning(f"[AgentInitializer] Failed to read .env file: {e}")
-        
+
         # Sync config.json values into .env (add/update/remove)
         updated = False
         for config_key, env_key in key_mapping.items():
@@ -1315,12 +1295,12 @@ class AgentInitializer:
                 # Readers run concurrently (every bash call loads this file), so
                 # it must never be seen truncated or half-written.
                 lines = [
-                    '# Environment variables for agent',
-                    '# Auto-managed - synced from config.json on startup',
-                    '',
+                    "# Environment variables for agent",
+                    "# Auto-managed - synced from config.json on startup",
+                    "",
                 ]
-                lines.extend(f'{key}={value}' for key, value in sorted(existing_env_vars.items()))
-                write_text_atomic(env_file, '\n'.join(lines) + '\n')
+                lines.extend(f"{key}={value}" for key, value in sorted(existing_env_vars.items()))
+                write_text_atomic(env_file, "\n".join(lines) + "\n")
                 try:
                     os.chmod(env_file, 0o600)
                 except OSError:
@@ -1364,6 +1344,7 @@ class AgentInitializer:
 
         def _daily_flush_loop():
             import random
+
             last_run_date = None  # Track last successful run date to prevent same-day re-trigger
             while True:
                 try:
@@ -1373,7 +1354,9 @@ class AgentInitializer:
                     target, wait_seconds = AgentInitializer._next_daily_flush_target(
                         now, last_run_date, jitter_min, jitter_sec
                     )
-                    logger.info(f"[DailyFlush] Next flush at {target.strftime('%Y-%m-%d %H:%M:%S')} (in {wait_seconds/3600:.1f}h)")
+                    logger.info(
+                        f"[DailyFlush] Next flush at {target.strftime('%Y-%m-%d %H:%M:%S')} (in {wait_seconds / 3600:.1f}h)"
+                    )
                     time.sleep(wait_seconds)
 
                     AgentInitializer._daily_flush_initializer._flush_all_agents()
@@ -1412,9 +1395,7 @@ class AgentInitializer:
             try:
                 if not agent.memory_manager:
                     continue
-                dream_candidates.setdefault(
-                    agent.agent_id, agent.memory_manager.flush_manager
-                )
+                dream_candidates.setdefault(agent.agent_id, agent.memory_manager.flush_manager)
                 with agent.messages_lock:
                     messages = list(agent.messages)
                 if not messages:
@@ -1440,9 +1421,6 @@ class AgentInitializer:
             try:
                 result = dream_candidate.deep_dream()
                 if result:
-                    logger.info(
-                        f"[DeepDream] Memory distillation completed for "
-                        f"agent={agent_id}"
-                    )
+                    logger.info(f"[DeepDream] Memory distillation completed for agent={agent_id}")
             except Exception as e:
                 logger.warning(f"[DeepDream] Failed for agent={agent_id}: {e}")

@@ -42,8 +42,8 @@ class SyncError(Exception):
 @dataclass
 class Conflict:
     path: str
-    kept: str            # "ours", "theirs", "both" when two separate files were put together,
-                         # or "apart" when two separate files were left as this device has it
+    kept: str  # "ours", "theirs", "both" when two separate files were put together,
+    # or "apart" when two separate files were left as this device has it
     kept_device: str
     other_device: str
     other_mode: int
@@ -143,6 +143,7 @@ class Remote:
 
 # ---------------------------------------------------------------- merging
 
+
 def _templates() -> set:
     """The files a fresh install writes: on either side of a merge, one of
     these yields to a real edit instead of counting as a conflict."""
@@ -230,10 +231,16 @@ def merge_entries(repo: AssetRepo, local: bytes, remote: bytes, joining: bool) -
         # Sections are put together only in notes; two scripts or configs spliced would break.
         if b is None and (manifest.is_identity(path) or not path.endswith(".md")):
             result[path] = o
-            conflicts.append(Conflict(
-                path=path, kept="apart", kept_device=repo.last_change(local, path)[1],
-                other_device=repo.last_change(remote, path)[1], other_mode=t[0], other_sha=t[1],
-            ))
+            conflicts.append(
+                Conflict(
+                    path=path,
+                    kept="apart",
+                    kept_device=repo.last_change(local, path)[1],
+                    other_device=repo.last_change(remote, path)[1],
+                    other_mode=t[0],
+                    other_sha=t[1],
+                )
+            )
             continue
         if b is None:
             together = union_sections(ob, tb)
@@ -246,11 +253,17 @@ def merge_entries(repo: AssetRepo, local: bytes, remote: bytes, joining: bool) -
                 elif policy == "ask":
                     ours_device = repo.last_change(local, path)[1]
                     theirs_device = repo.last_change(remote, path)[1]
-                    conflicts.append(Conflict(
-                        path=path, kept="both", kept_device=ours_device, other_device=theirs_device,
-                        other_mode=t[0], other_sha=t[1],
-                        versions=[(ours_device, o[0], o[1]), (theirs_device, t[0], t[1])],
-                    ))
+                    conflicts.append(
+                        Conflict(
+                            path=path,
+                            kept="both",
+                            kept_device=ours_device,
+                            other_device=theirs_device,
+                            other_mode=t[0],
+                            other_sha=t[1],
+                            versions=[(ours_device, o[0], o[1]), (theirs_device, t[0], t[1])],
+                        )
+                    )
                 continue
         bb = repo.blob(b[1]) if b else None
         merged, conflicted = merge_text(bb, ob, tb, union=(policy in ("grow", "regenerated")))
@@ -271,17 +284,26 @@ def merge_entries(repo: AssetRepo, local: bytes, remote: bytes, joining: bool) -
             kept, other = (kept[0], _store(repo, kept_text)), (other[0], _store(repo, other_text))
         result[path] = kept
         if policy == "ask":
-            conflicts.append(Conflict(
-                path=path, kept="ours" if keep_ours else "theirs",
-                kept_device=ours_device if keep_ours else theirs_device,
-                other_device=theirs_device if keep_ours else ours_device,
-                other_mode=other[0], other_sha=other[1],
-            ))
+            conflicts.append(
+                Conflict(
+                    path=path,
+                    kept="ours" if keep_ours else "theirs",
+                    kept_device=ours_device if keep_ours else theirs_device,
+                    other_device=theirs_device if keep_ours else ours_device,
+                    other_mode=other[0],
+                    other_sha=other[1],
+                )
+            )
     return result, conflicts, rebuild
 
 
-def sync_round(repo: AssetRepo, remote: Remote, joining: bool = False, remote_name: str = "",
-               on_applied: Optional[Callable[[RoundResult], None]] = None) -> RoundResult:
+def sync_round(
+    repo: AssetRepo,
+    remote: Remote,
+    joining: bool = False,
+    remote_name: str = "",
+    on_applied: Optional[Callable[[RoundResult], None]] = None,
+) -> RoundResult:
     """One full round; retried when the remote moves underneath it.
     ``on_applied`` hears about files written and conflicts settled as soon
     as they are on disk, before the push that may still fail."""
@@ -293,8 +315,9 @@ def sync_round(repo: AssetRepo, remote: Remote, joining: bool = False, remote_na
     raise SyncError("The remote kept changing", "busy")
 
 
-def _round(repo: AssetRepo, remote: Remote, joining: bool, remote_name: str,
-           on_applied: Callable[[RoundResult], None]) -> RoundResult:
+def _round(
+    repo: AssetRepo, remote: Remote, joining: bool, remote_name: str, on_applied: Callable[[RoundResult], None]
+) -> RoundResult:
     out = RoundResult()
     repo.snapshot()
     remote_head = remote.fetch(repo)
@@ -338,5 +361,13 @@ def _round(repo: AssetRepo, remote: Remote, joining: bool, remote_name: str,
     return out
 
 
-__all__ = ["Remote", "SyncError", "RemoteMoved", "LocalChanged", "sync_round", "merge_entries",
-           "Conflict", "RoundResult"]
+__all__ = [
+    "Remote",
+    "SyncError",
+    "RemoteMoved",
+    "LocalChanged",
+    "sync_round",
+    "merge_entries",
+    "Conflict",
+    "RoundResult",
+]

@@ -179,10 +179,7 @@ class RecipientStore:
                 # written one after a crash is enough). A contact that was not
                 # recorded is re-added by that channel's next message; a
                 # directory that was erased is not recoverable.
-                logger.warning(
-                    f"[Scheduler] recipient directory could not be read, not "
-                    f"overwriting: {self.store_path}"
-                )
+                logger.warning(f"[Scheduler] recipient directory could not be read, not overwriting: {self.store_path}")
                 return dict(entry)
             key = self._key(instance_id, receiver)
             previous = recipients.get(key)

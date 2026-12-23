@@ -69,8 +69,12 @@ def protected_paths() -> List[str]:
         from agent.workspace import project_store, session_prefs
 
         base = str(shared_root())
-        paths += [os.path.join(base, "mcp.json"), os.path.join(base, ".env"),
-                  session_prefs._store_file(), project_store._store_file()]
+        paths += [
+            os.path.join(base, "mcp.json"),
+            os.path.join(base, ".env"),
+            session_prefs._store_file(),
+            project_store._store_file(),
+        ]
     except Exception:
         pass
     return paths
@@ -168,11 +172,10 @@ def build_prompt(spec: ExternalAgentSpec, request: InvokeRequest, session: Exter
     if session.prompts or session.resumed:
         # It already saw everything up to its own last reply.
         last_own = max(
-            (i for i, h in enumerate(history)
-             if h.get("role") == "assistant" and h.get("agent_id") == spec.id),
+            (i for i, h in enumerate(history) if h.get("role") == "assistant" and h.get("agent_id") == spec.id),
             default=-1,
         )
-        history = history[last_own + 1:]
+        history = history[last_own + 1 :]
     history = history[-_HISTORY_ENTRIES:]
     lines: List[str] = []
     budget = _HISTORY_CHARS
@@ -196,8 +199,12 @@ class _SessionPool:
     """``on_retire`` is called with each session stopped for good (cleared,
     idle, evicted), but not with those still running at exit."""
 
-    def __init__(self, max_sessions: int = MAX_SESSIONS, idle_seconds: float = IDLE_SECONDS,
-                 on_retire: Optional[Callable[[ExternalSession], None]] = None):
+    def __init__(
+        self,
+        max_sessions: int = MAX_SESSIONS,
+        idle_seconds: float = IDLE_SECONDS,
+        on_retire: Optional[Callable[[ExternalSession], None]] = None,
+    ):
         self.max_sessions = max_sessions
         self.idle_seconds = idle_seconds
         self.on_retire = on_retire
@@ -215,8 +222,15 @@ class _SessionPool:
                 except Exception as e:
                     logger.warning(f"[ExternalAgent] {session.spec.id}: after-session step failed: {e}")
 
-    def acquire(self, spec: ExternalAgentSpec, root: str, mode: str, cwd: str,
-                factory: Callable[[], ExternalSession], context: Optional[str] = None) -> ExternalSession:
+    def acquire(
+        self,
+        spec: ExternalAgentSpec,
+        root: str,
+        mode: str,
+        cwd: str,
+        factory: Callable[[], ExternalSession],
+        context: Optional[str] = None,
+    ) -> ExternalSession:
         key = (spec.id, root or "")
         retired: List[ExternalSession] = []
         with self._lock:
@@ -268,8 +282,7 @@ class _SessionPool:
     def reap(self, now: Optional[float] = None) -> None:
         now = time.monotonic() if now is None else now
         with self._lock:
-            stale = [k for k, s in self._sessions.items()
-                     if not s.busy and now - s.last_used > self.idle_seconds]
+            stale = [k for k, s in self._sessions.items() if not s.busy and now - s.last_used > self.idle_seconds]
             retired = [self._sessions.pop(k) for k in stale]
         self._retire(retired)
 
@@ -286,13 +299,23 @@ class _SessionPool:
             return len(self._sessions)
 
 
-def _new_session(spec: ExternalAgentSpec, mode: str, cwd: str, root: str, context: str,
-                 write_roots: Optional[List[str]] = None) -> ExternalSession:
+def _new_session(
+    spec: ExternalAgentSpec, mode: str, cwd: str, root: str, context: str, write_roots: Optional[List[str]] = None
+) -> ExternalSession:
     from agent.external import assets, tools
 
-    return ExternalSession(spec, mode, cwd, child_env(spec), protected_paths(), root=root,
-                           context=context, tools=tools.bridge(), memory_root=assets.memory_root(spec),
-                           write_roots=write_roots)
+    return ExternalSession(
+        spec,
+        mode,
+        cwd,
+        child_env(spec),
+        protected_paths(),
+        root=root,
+        context=context,
+        tools=tools.bridge(),
+        memory_root=assets.memory_root(spec),
+        write_roots=write_roots,
+    )
 
 
 def _inside(path: str, root: str) -> bool:
@@ -346,8 +369,7 @@ class ExternalAgentTransport(PeerTransport):
     def invoke(self, request: InvokeRequest, on_event=None) -> InvokeResult:
         spec = self.specs().get(request.target_id)
         if spec is None:
-            return InvokeResult.failed(f"External agent '{request.target_id}' is not configured",
-                                       request.target_id)
+            return InvokeResult.failed(f"External agent '{request.target_id}' is not configured", request.target_id)
         if request.mode == MODE_CLEAR:
             self.pool.discard(spec.id, request.root_session_id)
             return InvokeResult(status="done", agent_id=spec.id, agent_name=spec.name)
@@ -356,8 +378,10 @@ class ExternalAgentTransport(PeerTransport):
         mode = effective_mode(spec, request.permission_mode)
         try:
             cwd = default_cwd(spec, request)
-            logger.info(f"[ExternalAgent] -> {spec.id} on {spec.preset or os.path.basename(spec.command[0])} "
-                        f"({request.mode}, conversation={request.root_session_id}, mode={mode}, cwd={cwd})")
+            logger.info(
+                f"[ExternalAgent] -> {spec.id} on {spec.preset or os.path.basename(spec.command[0])} "
+                f"({request.mode}, conversation={request.root_session_id}, mode={mode}, cwd={cwd})"
+            )
             from agent.external import assets
 
             # Read every turn, so an edited persona or a new memory reaches it
@@ -371,7 +395,10 @@ class ExternalAgentTransport(PeerTransport):
             if profile_dir and os.path.isdir(profile_dir) and not _inside(profile_dir, cwd):
                 extra_roots.append(profile_dir)
             session = self.pool.acquire(
-                spec, request.root_session_id, mode, cwd,
+                spec,
+                request.root_session_id,
+                mode,
+                cwd,
                 factory=lambda: _new_session(spec, mode, cwd, request.root_session_id, context, extra_roots),
                 context=context,
             )
@@ -405,26 +432,35 @@ class ExternalAgentTransport(PeerTransport):
             return self._failed(spec, turn, f"{spec.name} declined the request", started)
         content = turn.content() or f"({spec.name} finished without a reply: {stop_reason})"
         if turn.denied:
-            content += "\n\nNot allowed by the permission mode:\n" + "\n".join(
-                f"- {d}" for d in turn.denied[:5]
-            )
+            content += "\n\nNot allowed by the permission mode:\n" + "\n".join(f"- {d}" for d in turn.denied[:5])
         session.record(request.task, content)
-        files = list(dict.fromkeys(
-            f for root, before in files_before.items() for f in files_changed_in_dir(root, before)
-        ))
+        files = list(
+            dict.fromkeys(f for root, before in files_before.items() for f in files_changed_in_dir(root, before))
+        )
         duration = time.monotonic() - started
-        logger.info(f"[ExternalAgent] <- {spec.id} done in {duration:.1f}s "
-                    f"(stop={stop_reason}, {len(content)} chars, {len(files)} files)")
-        return InvokeResult(status="done", content=content, agent_id=spec.id, agent_name=spec.name,
-                            duration_seconds=duration, messages=turn.messages(content), files=files)
+        logger.info(
+            f"[ExternalAgent] <- {spec.id} done in {duration:.1f}s "
+            f"(stop={stop_reason}, {len(content)} chars, {len(files)} files)"
+        )
+        return InvokeResult(
+            status="done",
+            content=content,
+            agent_id=spec.id,
+            agent_name=spec.name,
+            duration_seconds=duration,
+            messages=turn.messages(content),
+            files=files,
+        )
 
     @staticmethod
     def _failed(spec: ExternalAgentSpec, turn: Turn, error: str, started: float) -> InvokeResult:
-        logger.warning(f"[ExternalAgent] <- {spec.id} failed in {time.monotonic() - started:.1f}s: "
-                       f"{error.splitlines()[0] if error else ''}")
+        logger.warning(
+            f"[ExternalAgent] <- {spec.id} failed in {time.monotonic() - started:.1f}s: "
+            f"{error.splitlines()[0] if error else ''}"
+        )
         partial = turn.content()
         if partial:
-            error += f"\n\nPartial output:\n{partial[-_HISTORY_CHARS // 4:]}"
+            error += f"\n\nPartial output:\n{partial[-_HISTORY_CHARS // 4 :]}"
         result = InvokeResult.failed(error, spec.id, spec.name)
         result.duration_seconds = time.monotonic() - started
         return result

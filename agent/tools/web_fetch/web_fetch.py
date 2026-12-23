@@ -95,6 +95,7 @@ def _match_document_content_type(content_type: str) -> str:
             return suffix
     return ""
 
+
 _CHARSET_RE = re.compile(r'charset\s*=\s*["\']?\s*([\w\-]+)', re.IGNORECASE)
 _META_CHARSET_RE = re.compile(rb'<meta[^>]+charset\s*=\s*["\']?\s*([\w\-]+)', re.IGNORECASE)
 _META_HTTP_EQUIV_RE = re.compile(
@@ -113,13 +114,21 @@ _BROWSER_CHARSETS = {
     for codec, labels in (
         ("gb18030", "chinese csgb2312 csiso58gb231280 gb2312 gb_2312 gb_2312-80 gbk iso-ir-58 x-gbk"),
         ("cp932", "csshiftjis ms932 ms_kanji shift-jis shift_jis sjis windows-31j x-sjis"),
-        ("cp949", "cseuckr csksc56011987 euc-kr iso-ir-149 korean ks_c_5601-1987 ks_c_5601-1989 ksc5601 "
-                  "ksc_5601 windows-949"),
+        (
+            "cp949",
+            "cseuckr csksc56011987 euc-kr iso-ir-149 korean ks_c_5601-1987 ks_c_5601-1989 ksc5601 ksc_5601 windows-949",
+        ),
         ("big5hkscs", "big5 big5-hkscs cn-big5 csbig5 x-x-big5"),
-        ("cp1252", "ansi_x3.4-1968 ascii cp1252 cp819 csisolatin1 ibm819 iso-8859-1 iso-ir-100 iso8859-1 "
-                   "iso88591 iso_8859-1 iso_8859-1:1987 l1 latin1 us-ascii windows-1252 x-cp1252"),
-        ("cp1254", "cp1254 csisolatin5 iso-8859-9 iso-ir-148 iso8859-9 iso88599 iso_8859-9 iso_8859-9:1989 "
-                   "l5 latin5 windows-1254 x-cp1254"),
+        (
+            "cp1252",
+            "ansi_x3.4-1968 ascii cp1252 cp819 csisolatin1 ibm819 iso-8859-1 iso-ir-100 iso8859-1 "
+            "iso88591 iso_8859-1 iso_8859-1:1987 l1 latin1 us-ascii windows-1252 x-cp1252",
+        ),
+        (
+            "cp1254",
+            "cp1254 csisolatin5 iso-8859-9 iso-ir-148 iso8859-9 iso88599 iso_8859-9 iso_8859-9:1989 "
+            "l5 latin5 windows-1254 x-cp1254",
+        ),
         ("cp874", "dos-874 iso-8859-11 iso8859-11 iso885911 tis-620 windows-874"),
     )
     for label in labels.split()
@@ -222,13 +231,51 @@ class _PageTextParser(HTMLParser):
     their source resolves to an http(s) URL against ``base_url``.
     """
 
-    _BLOCK_TAGS = frozenset({
-        "address", "article", "aside", "blockquote", "caption", "center",
-        "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption",
-        "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
-        "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section",
-        "summary", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
-    })
+    _BLOCK_TAGS = frozenset(
+        {
+            "address",
+            "article",
+            "aside",
+            "blockquote",
+            "caption",
+            "center",
+            "dd",
+            "details",
+            "dialog",
+            "div",
+            "dl",
+            "dt",
+            "fieldset",
+            "figcaption",
+            "figure",
+            "footer",
+            "form",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "hr",
+            "li",
+            "main",
+            "nav",
+            "ol",
+            "p",
+            "pre",
+            "section",
+            "summary",
+            "table",
+            "tbody",
+            "td",
+            "tfoot",
+            "th",
+            "thead",
+            "tr",
+            "ul",
+        }
+    )
 
     def __init__(self, base_url: str = ""):
         # Decode character references once, in text rather than in markup.
@@ -258,8 +305,14 @@ class _PageTextParser(HTMLParser):
         if (attrs.get("width") or "").strip() in ("0", "1") or (attrs.get("height") or "").strip() in ("0", "1"):
             return
         # Lazy-loaded images keep the real source in a data attribute.
-        src = next((v.strip() for v in (attrs.get("src"), attrs.get("data-src"), attrs.get("data-original"))
-                    if v and v.strip() and not v.strip().lower().startswith("data:")), "")
+        src = next(
+            (
+                v.strip()
+                for v in (attrs.get("src"), attrs.get("data-src"), attrs.get("data-original"))
+                if v and v.strip() and not v.strip().lower().startswith("data:")
+            ),
+            "",
+        )
         if not src:
             return
         url = urljoin(self.base_url, src) if self.base_url else src
@@ -324,12 +377,9 @@ class WebFetch(BaseTool):
     params: dict = {
         "type": "object",
         "properties": {
-            "url": {
-                "type": "string",
-                "description": "The HTTP/HTTPS URL to fetch (web page or document file link)"
-            }
+            "url": {"type": "string", "description": "The HTTP/HTTPS URL to fetch (web page or document file link)"}
         },
-        "required": ["url"]
+        "required": ["url"],
     }
 
     def __init__(self, config: dict = None):
@@ -393,6 +443,7 @@ class WebFetch(BaseTool):
             )
 
         from agent.tools.web_search.web_search import deepseek_tools_url
+
         endpoint = deepseek_tools_url(conf().get("deepseek_api_base"), "fetch")
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -412,7 +463,9 @@ class WebFetch(BaseTool):
         if resp.status_code == 401:
             return ToolResult.fail("Error: Invalid DeepSeek API key.")
         if resp.status_code == 402:
-            return ToolResult.fail("Error: DeepSeek API — insufficient balance. Top up at https://platform.deepseek.com")
+            return ToolResult.fail(
+                "Error: DeepSeek API — insufficient balance. Top up at https://platform.deepseek.com"
+            )
         if resp.status_code == 403:
             return ToolResult.fail("Error: DeepSeek Fetch rejected the URL (security policy).")
         if resp.status_code == 404:
@@ -470,7 +523,9 @@ class WebFetch(BaseTool):
         if resp.status_code == 401:
             return ToolResult.fail("Error: Invalid Olostep API key.")
         if resp.status_code == 402:
-            return ToolResult.fail("Error: Olostep API key is invalid or out of credits. Check https://www.olostep.com/dashboard")
+            return ToolResult.fail(
+                "Error: Olostep API key is invalid or out of credits. Check https://www.olostep.com/dashboard"
+            )
         if resp.status_code == 429:
             return ToolResult.fail("Error: Olostep API rate limit reached.")
         if resp.status_code == 504:
@@ -491,9 +546,14 @@ class WebFetch(BaseTool):
     def _fetch_serpapi(self, url: str) -> ToolResult:
         key = serpapi.api_key(conf())
         try:
-            data = serpapi.request_json({"engine": "extract", "url": url}, key,
-                                        connect_timeout=DEFAULT_TIMEOUT, read_timeout=SERPAPI_EXTRACT_READ_TIMEOUT,
-                                        max_bytes=MAX_FILE_SIZE, read_seconds=PAGE_READ_SECONDS)
+            data = serpapi.request_json(
+                {"engine": "extract", "url": url},
+                key,
+                connect_timeout=DEFAULT_TIMEOUT,
+                read_timeout=SERPAPI_EXTRACT_READ_TIMEOUT,
+                max_bytes=MAX_FILE_SIZE,
+                read_seconds=PAGE_READ_SECONDS,
+            )
         except serpapi.SerpApiError as e:
             return ToolResult.fail(f"Error: {e}")
 
@@ -520,8 +580,8 @@ class WebFetch(BaseTool):
             marker = "\n[Content truncated]"
             # Markdown paragraphs can be a single long line. Keep a valid UTF-8
             # prefix of it rather than discarding the entire paragraph.
-            prefix = encoded[:DEFAULT_MAX_BYTES - len(marker)].decode("utf-8", errors="ignore")
-            output = "\n".join(prefix.split("\n", DEFAULT_MAX_LINES - 1)[:DEFAULT_MAX_LINES - 1]) + marker
+            prefix = encoded[: DEFAULT_MAX_BYTES - len(marker)].decode("utf-8", errors="ignore")
+            output = "\n".join(prefix.split("\n", DEFAULT_MAX_LINES - 1)[: DEFAULT_MAX_LINES - 1]) + marker
         return ToolResult.success(output)
 
     def _fetch_tinyfish(self, url: str) -> ToolResult:
@@ -530,9 +590,16 @@ class WebFetch(BaseTool):
         key = tinyfish.api_key(conf())
         payload = {"urls": [url], "format": "markdown", "per_url_timeout_ms": TINYFISH_PAGE_TIMEOUT_MS}
         try:
-            data = tinyfish.request_json("POST", tinyfish.FETCH_URL, key, payload=payload,
-                                         connect_timeout=DEFAULT_TIMEOUT, read_timeout=TINYFISH_READ_TIMEOUT,
-                                         max_bytes=MAX_FILE_SIZE, read_seconds=PAGE_READ_SECONDS)
+            data = tinyfish.request_json(
+                "POST",
+                tinyfish.FETCH_URL,
+                key,
+                payload=payload,
+                connect_timeout=DEFAULT_TIMEOUT,
+                read_timeout=TINYFISH_READ_TIMEOUT,
+                max_bytes=MAX_FILE_SIZE,
+                read_seconds=PAGE_READ_SECONDS,
+            )
         except tinyfish.TinyFishError as e:
             return ToolResult.fail(f"Error: {e}")
 
@@ -565,8 +632,8 @@ class WebFetch(BaseTool):
             return ToolResult.fail("Error: Invalid Unicode in TinyFish Fetch response.")
         if len(encoded) > DEFAULT_MAX_BYTES or output.count("\n") >= DEFAULT_MAX_LINES:
             marker = "\n[Content truncated]"
-            prefix = encoded[:DEFAULT_MAX_BYTES - len(marker)].decode("utf-8", errors="ignore")
-            output = "\n".join(prefix.split("\n", DEFAULT_MAX_LINES - 1)[:DEFAULT_MAX_LINES - 1]) + marker
+            prefix = encoded[: DEFAULT_MAX_BYTES - len(marker)].decode("utf-8", errors="ignore")
+            output = "\n".join(prefix.split("\n", DEFAULT_MAX_LINES - 1)[: DEFAULT_MAX_LINES - 1]) + marker
         return ToolResult.success(output)
 
     # ---- Safe request helper ----
@@ -621,9 +688,7 @@ class WebFetch(BaseTool):
             try:
                 body = read_response(response, MAX_FILE_SIZE, max_seconds=PAGE_READ_SECONDS)
             except MediaTooLargeError:
-                return ToolResult.fail(
-                    f"Error: File too large (>{format_size(MAX_FILE_SIZE)}), download aborted"
-                )
+                return ToolResult.fail(f"Error: File too large (>{format_size(MAX_FILE_SIZE)}), download aborted")
             except requests.Timeout:
                 return ToolResult.fail(f"Error: Reading {parsed.netloc} took longer than {PAGE_READ_SECONDS}s")
             # .content and .text decode these bytes instead of draining the spent stream.
@@ -647,8 +712,9 @@ class WebFetch(BaseTool):
 
     # ---- Document fetching ----
 
-    def _fetch_document(self, url: str, suffix: Optional[str] = None,
-                        response: Optional[requests.Response] = None) -> ToolResult:
+    def _fetch_document(
+        self, url: str, suffix: Optional[str] = None, response: Optional[requests.Response] = None
+    ) -> ToolResult:
         """Download or reuse a document response and extract its text content."""
         try:
             suffix = suffix or _get_url_suffix(url)
@@ -714,7 +780,9 @@ class WebFetch(BaseTool):
             header = f"[Document: {filename} | Size: {format_size(file_size)} | Saved to: {local_path}]\n\n"
 
             if truncation.truncated:
-                header += f"[Content truncated: showing {truncation.output_lines} of {truncation.total_lines} lines]\n\n"
+                header += (
+                    f"[Content truncated: showing {truncation.output_lines} of {truncation.total_lines} lines]\n\n"
+                )
 
             return ToolResult.success(header + result_text)
         finally:
@@ -755,6 +823,7 @@ class WebFetch(BaseTool):
     def _parse_word(self, file_path: str) -> str:
         """Extract text from Word documents (.docx)."""
         from common.office_text import docx_blocks
+
         return "\n\n".join(text for text in docx_blocks(file_path) if text.strip())
 
     def _parse_text(self, file_path: str, charset: Optional[str] = None) -> str:
@@ -780,11 +849,10 @@ class WebFetch(BaseTool):
         try:
             import openpyxl
         except ImportError:
-            raise ImportError(
-                "openpyxl library is required for .xlsx parsing. Install with: pip install openpyxl"
-            )
+            raise ImportError("openpyxl library is required for .xlsx parsing. Install with: pip install openpyxl")
 
         from common.office_text import spreadsheet_sheets
+
         result_parts = []
         with spreadsheet_sheets(file_path, openpyxl.load_workbook) as sheets:
             for name, sheet_rows in sheets:
@@ -797,6 +865,7 @@ class WebFetch(BaseTool):
     def _parse_ppt(self, file_path: str) -> str:
         """Extract text from PowerPoint files (.ppt/.pptx)."""
         from common.office_text import pptx_slides
+
         slides = pptx_slides(file_path)
         text_parts = []
 
@@ -855,7 +924,7 @@ class WebFetch(BaseTool):
         if not basename or basename == "/":
             basename = "downloaded_file"
         # Sanitize: keep only safe chars
-        basename = re.sub(r'[^\w.\-]', '_', basename)
+        basename = re.sub(r"[^\w.\-]", "_", basename)
         short_id = uuid.uuid4().hex[:8]
         return f"{short_id}_{basename}"
 

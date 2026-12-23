@@ -28,9 +28,7 @@ _TEMPORAL_DECAY_FLOOR = 0.7
 _RRF_K = 60
 # Daily diary files: memory/YYYY-MM-DD.md and the per-user
 # memory/users/<id>/YYYY-MM-DD.md.
-_DIARY_DATE_RE = re.compile(
-    r'^memory/(?:users/[^/]+/)?(\d{4})-(\d{2})-(\d{2})\.md$'
-)
+_DIARY_DATE_RE = re.compile(r"^memory/(?:users/[^/]+/)?(\d{4})-(\d{2})-(\d{2})\.md$")
 # Memory subdirectories used by removed features (dream diary and
 # self-evolution). Deleted once per workspace init so stale files cannot
 # linger or be re-indexed by sync().
@@ -79,11 +77,7 @@ def _purge_retired_memory_dirs(workspace_dir: Path) -> None:
         try:
             for user_dir in users_dir.iterdir():
                 if user_dir.is_dir():
-                    targets.extend(
-                        user_dir / name
-                        for name in _RETIRED_MEMORY_DIRS
-                        if name != ".evolution_backups"
-                    )
+                    targets.extend(user_dir / name for name in _RETIRED_MEMORY_DIRS if name != ".evolution_backups")
         except OSError:
             pass
 
@@ -98,9 +92,7 @@ def _purge_retired_memory_dirs(workspace_dir: Path) -> None:
             shutil.rmtree(target)
             logger.info(f"[MemoryManager] Removed retired memory directory: {target}")
         except (OSError, ValueError) as e:
-            logger.warning(
-                f"[MemoryManager] Could not remove retired memory directory {target}: {e}"
-            )
+            logger.warning(f"[MemoryManager] Could not remove retired memory directory {target}: {e}")
 
 
 def _index_rel_path(file_path: Path, roots: Sequence[Tuple[Path, str]]) -> Optional[str]:
@@ -139,16 +131,16 @@ def _index_rel_path(file_path: Path, roots: Sequence[Tuple[Path, str]]) -> Optio
 class MemoryManager:
     """
     Memory manager with hybrid search capabilities
-    
+
     Provides long-term memory for agents with vector and keyword search
     """
-    
+
     def __init__(
         self,
         config: Optional[MemoryConfig] = None,
         embedding_provider: Optional[EmbeddingProvider] = None,
         llm_model: Optional[Any] = None,
-        reranker: Optional[Reranker] = None
+        reranker: Optional[Reranker] = None,
     ):
         """
         Initialize memory manager
@@ -160,17 +152,16 @@ class MemoryManager:
             reranker: Reranker that reorders search candidates (optional)
         """
         self.config = config or get_default_memory_config()
-        
+
         # Initialize storage
         db_path = self.config.get_db_path()
         self.storage = MemoryStorage(db_path, snippet_max_chars=self.config.snippet_max_chars)
-        
+
         # Initialize chunker
         self.chunker = TextChunker(
-            max_tokens=self.config.chunk_max_tokens,
-            overlap_tokens=self.config.chunk_overlap_tokens
+            max_tokens=self.config.chunk_max_tokens, overlap_tokens=self.config.chunk_overlap_tokens
         )
-        
+
         # Embedding provider is owned by the caller (agent_initializer is the
         # canonical entry point and handles legacy/explicit + state validation).
         # When None is passed, memory degrades to keyword-only search instead
@@ -179,9 +170,8 @@ class MemoryManager:
         self.embedding_provider = embedding_provider
         if self.embedding_provider is None:
             from common.log import logger
-            logger.info(
-                "[MemoryManager] No embedding provider; memory will use keyword search only"
-            )
+
+            logger.info("[MemoryManager] No embedding provider; memory will use keyword search only")
 
         # Cache for query embeddings (avoids redundant API calls within a session)
         self._embedding_cache = EmbeddingCache()
@@ -191,16 +181,13 @@ class MemoryManager:
 
         # Initialize memory flush manager
         workspace_dir = self.config.get_workspace()
-        self.flush_manager = MemoryFlushManager(
-            workspace_dir=workspace_dir,
-            llm_model=llm_model
-        )
-        
+        self.flush_manager = MemoryFlushManager(workspace_dir=workspace_dir, llm_model=llm_model)
+
         # Ensure workspace directories exist
         self._init_workspace()
-        
+
         self._dirty = False
-    
+
     def _init_workspace(self):
         """Initialize workspace directories"""
         workspace_dir = self.config.get_workspace()
@@ -208,10 +195,10 @@ class MemoryManager:
 
         memory_dir = self.config.get_memory_dir()
         memory_dir.mkdir(parents=True, exist_ok=True)
-        
+
         # Create default memory files
         create_memory_files_if_needed(workspace_dir)
-    
+
     async def search(
         self,
         query: str,
@@ -224,7 +211,7 @@ class MemoryManager:
     ) -> List[SearchResult]:
         """
         Search memory with hybrid search (vector + keyword)
-        
+
         Args:
             query: Search query
             user_id: User ID for scoped search
@@ -236,7 +223,7 @@ class MemoryManager:
 
         Undated files (MEMORY.md, knowledge pages) are never dropped by the
         date range, so core memory stays reachable whatever range is given.
-            
+
         Returns:
             List of search results sorted by relevance
         """
@@ -245,21 +232,21 @@ class MemoryManager:
         candidates = max(max_results * 2, _DATE_RANGE_CANDIDATES) if date_range else max_results * 2
         # min_score=0 means "no threshold", so only None takes the default.
         min_score = self.config.min_score if min_score is None else min_score
-        
+
         # Determine scopes
         scopes = []
         if include_shared:
             scopes.append("shared")
         if user_id:
             scopes.append("user")
-        
+
         if not scopes:
             return []
-        
+
         # Sync if needed
         if self.config.sync_on_search and self._dirty:
             await self.sync()
-        
+
         from common.log import logger
 
         # Perform vector search (if embedding provider available).
@@ -268,7 +255,7 @@ class MemoryManager:
         if self.embedding_provider:
             try:
                 provider_name = type(self.embedding_provider).__name__
-                model_name = getattr(self.embedding_provider, 'model', '')
+                model_name = getattr(self.embedding_provider, "model", "")
                 cached = self._embedding_cache.get(query, provider_name, model_name)
                 if cached is not None:
                     query_embedding = cached
@@ -279,32 +266,22 @@ class MemoryManager:
                     query_embedding=query_embedding,
                     user_id=user_id,
                     scopes=scopes,
-                    limit=candidates  # Get more candidates for merging
+                    limit=candidates,  # Get more candidates for merging
                 )
                 logger.info(f"[MemoryManager] Vector search found {len(vector_results)} results for query: {query}")
             except Exception as e:
-                logger.error(
-                    f"[MemoryManager] Vector search failed, falling back to keyword-only: {e}"
-                )
+                logger.error(f"[MemoryManager] Vector search failed, falling back to keyword-only: {e}")
 
         # Perform keyword search (also runs as fallback when vector failed)
-        keyword_results = self.storage.search_keyword(
-            query=query,
-            user_id=user_id,
-            scopes=scopes,
-            limit=candidates
-        )
+        keyword_results = self.storage.search_keyword(query=query, user_id=user_id, scopes=scopes, limit=candidates)
         logger.info(f"[MemoryManager] Keyword search found {len(keyword_results)} results for query: {query}")
 
         # Merge results
         merged = self._merge_results(
-            vector_results,
-            keyword_results,
-            self.config.vector_weight,
-            self.config.keyword_weight
+            vector_results, keyword_results, self.config.vector_weight, self.config.keyword_weight
         )
         if date_range:
-            merged = self._filter_date_range(merged, date_from, date_to)[:max_results * 4]
+            merged = self._filter_date_range(merged, date_from, date_to)[: max_results * 4]
 
         # min_score is a cutoff on the fused score, so it is applied before
         # rerank; the reranker only reorders the candidates that pass it.
@@ -322,14 +299,12 @@ class MemoryManager:
         # the search.
         if top and self._hit_boost_enabled():
             try:
-                self.storage.record_hits(
-                    [MemoryManager._fusion_key(r) for r in top]
-                )
+                self.storage.record_hits([MemoryManager._fusion_key(r) for r in top])
             except Exception as e:
                 logger.warning(f"[MemoryManager] Hit write-back failed: {e}")
 
         return top
-    
+
     def _get_workspace_dir(self) -> Optional[Path]:
         config = getattr(self, "config", None)
         if config is not None:
@@ -344,7 +319,7 @@ class MemoryManager:
         scope: str = "shared",
         source: str = "memory",
         path: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None
+        metadata: Optional[Dict[str, Any]] = None,
     ):
         """
         Add new memory content
@@ -364,7 +339,7 @@ class MemoryManager:
 
         generated = not path
         if generated:
-            content_hash = hashlib.md5(content.encode('utf-8')).hexdigest()[:8]
+            content_hash = hashlib.md5(content.encode("utf-8")).hexdigest()[:8]
             if user_id and scope == "user":
                 path = f"memory/users/{user_id}/memory_{content_hash}.md"
             else:
@@ -423,19 +398,21 @@ class MemoryManager:
             chunk_id = self._generate_chunk_id(path, chunk.start_line, chunk.end_line, chunk.part)
             chunk_hash = MemoryStorage.compute_hash(chunk.text)
 
-            memory_chunks.append(MemoryChunk(
-                id=chunk_id,
-                user_id=user_id,
-                scope=scope,
-                source=source,
-                path=path,
-                start_line=chunk.start_line,
-                end_line=chunk.end_line,
-                text=chunk.text,
-                embedding=embedding,
-                hash=chunk_hash,
-                metadata=metadata
-            ))
+            memory_chunks.append(
+                MemoryChunk(
+                    id=chunk_id,
+                    user_id=user_id,
+                    scope=scope,
+                    source=source,
+                    path=path,
+                    start_line=chunk.start_line,
+                    end_line=chunk.end_line,
+                    text=chunk.text,
+                    embedding=embedding,
+                    hash=chunk_hash,
+                    metadata=metadata,
+                )
+            )
 
         self.storage.delete_by_path(path)
         self.storage.save_chunks_batch(memory_chunks)
@@ -446,7 +423,7 @@ class MemoryManager:
             mtime=mtime,
             size=size,
         )
-    
+
     async def sync(self, force: bool = False):
         self.sync_files(force=force)
 
@@ -488,7 +465,7 @@ class MemoryManager:
         if memory_dir.exists():
             for file_path in memory_dir.rglob("*.md"):
                 rel_parts = file_path.relative_to(workspace_dir).parts
-                if any(part.startswith('.') for part in rel_parts):
+                if any(part.startswith(".") for part in rel_parts):
                     continue
                 # Leftover files from retired features stay out of the index
                 # even if the directory could not be removed during init.
@@ -513,6 +490,7 @@ class MemoryManager:
 
         from common import state_dir
         from config import conf
+
         knowledge_dir: Optional[Path] = None
         if conf().get("knowledge", True):
             # Resolve through state_dir so an Agent without its own knowledge/
@@ -569,7 +547,7 @@ class MemoryManager:
             # still counts as scanned and keeps the rows it already has.
             scanned.setdefault(source, set()).add(rel_path)
             try:
-                content = file_path.read_text(encoding='utf-8')
+                content = file_path.read_text(encoding="utf-8")
             except Exception as e:
                 if force:
                     raise
@@ -582,22 +560,24 @@ class MemoryManager:
                 continue
             # Markdown files (memory + knowledge) get structure-aware chunking;
             # anything else (rare) falls back to the plain char splitter.
-            if file_path.suffix.lower() == '.md':
+            if file_path.suffix.lower() == ".md":
                 chunks = self.chunker.chunk_markdown(content)
             else:
                 chunks = self.chunker.chunk_text(content)
             if not chunks and previous_hash is None:
                 continue
-            pending.append({
-                "file_path": file_path,
-                "rel_path": rel_path,
-                "source": source,
-                "scope": scope,
-                "user_id": user_id,
-                "file_hash": file_hash,
-                "chunks": chunks,
-                "texts": [c.text for c in chunks],
-            })
+            pending.append(
+                {
+                    "file_path": file_path,
+                    "rel_path": rel_path,
+                    "source": source,
+                    "scope": scope,
+                    "user_id": user_id,
+                    "file_hash": file_hash,
+                    "chunks": chunks,
+                    "texts": [c.text for c in chunks],
+                }
+            )
 
         # Reconcile before the early return below: an index full of stale rows
         # is exactly the case where nothing changed and `pending` is empty.
@@ -629,10 +609,7 @@ class MemoryManager:
                 except Exception as e:
                     logger.warning(f"[MemoryManager] Cannot drop stale entry {stale_path}: {e}")
             if dropped:
-                logger.info(
-                    f"[MemoryManager] Dropped {dropped} stale {source} "
-                    f"entries that are no longer on disk"
-                )
+                logger.info(f"[MemoryManager] Dropped {dropped} stale {source} entries that are no longer on disk")
 
         if not pending and not force:
             self._dirty = False
@@ -655,13 +632,16 @@ class MemoryManager:
         else:
             try:
                 all_embeddings = self.embedding_provider.embed_batch(all_texts)
-                if force and (len(all_embeddings) != len(all_texts)
-                              or any(vector is None or len(vector) == 0 for vector in all_embeddings)):
+                if force and (
+                    len(all_embeddings) != len(all_texts)
+                    or any(vector is None or len(vector) == 0 for vector in all_embeddings)
+                ):
                     raise ValueError("Rebuild needs one nonempty embedding per chunk")
             except Exception as e:
                 if force:
                     raise
                 from common.log import logger
+
                 logger.error(
                     f"[MemoryManager] Batch embedding failed for {len(all_texts)} "
                     f"chunks across {len(pending)} files: {e}. "
@@ -677,7 +657,7 @@ class MemoryManager:
         cursor = 0
         for entry in pending:
             n = len(entry["texts"])
-            entry_embeddings = all_embeddings[cursor:cursor + n]
+            entry_embeddings = all_embeddings[cursor : cursor + n]
             cursor += n
 
             rel_path = entry["rel_path"]
@@ -685,19 +665,21 @@ class MemoryManager:
             for chunk, embedding in zip(entry["chunks"], entry_embeddings):
                 chunk_id = self._generate_chunk_id(rel_path, chunk.start_line, chunk.end_line, chunk.part)
                 chunk_hash = MemoryStorage.compute_hash(chunk.text)
-                memory_chunks.append(MemoryChunk(
-                    id=chunk_id,
-                    user_id=entry["user_id"],
-                    scope=entry["scope"],
-                    source=entry["source"],
-                    path=rel_path,
-                    start_line=chunk.start_line,
-                    end_line=chunk.end_line,
-                    text=chunk.text,
-                    embedding=embedding,
-                    hash=chunk_hash,
-                    metadata=None,
-                ))
+                memory_chunks.append(
+                    MemoryChunk(
+                        id=chunk_id,
+                        user_id=entry["user_id"],
+                        scope=entry["scope"],
+                        source=entry["source"],
+                        path=rel_path,
+                        start_line=chunk.start_line,
+                        end_line=chunk.end_line,
+                        text=chunk.text,
+                        embedding=embedding,
+                        hash=chunk_hash,
+                        metadata=None,
+                    )
+                )
             stat = entry["file_path"].stat()
             if force:
                 replacement_chunks.extend(memory_chunks)
@@ -723,9 +705,7 @@ class MemoryManager:
             )
 
         if force:
-            removed = self.storage.replace_index(
-                replacement_chunks, replacement_files, TextChunker.CHUNKER_VERSION
-            )
+            removed = self.storage.replace_index(replacement_chunks, replacement_files, TextChunker.CHUNKER_VERSION)
             self._dirty = False
             return removed
 
@@ -736,9 +716,7 @@ class MemoryManager:
         # stays unstamped and /memory status will suggest a rebuild.
         if files_before == 0:
             try:
-                self.storage.set_meta(
-                    "chunker_version", str(TextChunker.CHUNKER_VERSION)
-                )
+                self.storage.set_meta("chunker_version", str(TextChunker.CHUNKER_VERSION))
             except Exception:
                 pass
 
@@ -776,40 +754,39 @@ class MemoryManager:
         if success:
             self._dirty = True
         return success
-    
+
     def get_status(self) -> Dict[str, Any]:
         """Get memory status"""
         stats = self.storage.get_stats()
         return {
-            'chunks': stats['chunks'],
-            'files': stats['files'],
-            'workspace': str(self.config.get_workspace()),
-            'dirty': self._dirty,
-            'embedding_enabled': self.embedding_provider is not None,
-            'embedding_provider': self.config.embedding_provider if self.embedding_provider else 'disabled',
-            'embedding_model': self.config.embedding_model if self.embedding_provider else 'N/A',
-            'search_mode': 'hybrid (vector + keyword)' if self.embedding_provider else 'keyword only (FTS5)',
-            'rerank_enabled': self.reranker is not None,
+            "chunks": stats["chunks"],
+            "files": stats["files"],
+            "workspace": str(self.config.get_workspace()),
+            "dirty": self._dirty,
+            "embedding_enabled": self.embedding_provider is not None,
+            "embedding_provider": self.config.embedding_provider if self.embedding_provider else "disabled",
+            "embedding_model": self.config.embedding_model if self.embedding_provider else "N/A",
+            "search_mode": "hybrid (vector + keyword)" if self.embedding_provider else "keyword only (FTS5)",
+            "rerank_enabled": self.reranker is not None,
         }
-    
+
     def mark_dirty(self):
         """Mark memory as dirty (needs sync)"""
         self._dirty = True
-    
+
     def close(self):
         """Close memory manager and release resources"""
         self.storage.close()
-    
+
     # Helper methods
-    
-    def _generate_chunk_id(self, path: str, start_line: int, end_line: int,
-                           part: int = 0) -> str:
+
+    def _generate_chunk_id(self, path: str, start_line: int, end_line: int, part: int = 0) -> str:
         """Generate unique chunk ID; `part` separates the pieces of one split line."""
         content = f"{path}:{start_line}:{end_line}"
         if part:
             content += f":{part}"
-        return hashlib.md5(content.encode('utf-8')).hexdigest()
-    
+        return hashlib.md5(content.encode("utf-8")).hexdigest()
+
     @staticmethod
     def _filter_date_range(
         results: List[SearchResult],
@@ -821,8 +798,7 @@ class MemoryManager:
         for r in results:
             day = _diary_date(str(r.path))
             if day is not None and (
-                (date_from is not None and day < date_from)
-                or (date_to is not None and day > date_to)
+                (date_from is not None and day < date_from) or (date_to is not None and day > date_to)
             ):
                 continue
             kept.append(r)
@@ -832,11 +808,11 @@ class MemoryManager:
     def _compute_temporal_decay(path: str, half_life_days: float = 30.0) -> float:
         """
         Compute temporal decay multiplier for dated memory files.
-        
+
         Exponential decay based on file date.
         MEMORY.md and non-dated files are "evergreen" (no decay, multiplier=1.0).
         Daily files like memory/2025-03-01.md decay based on age.
-        
+
         Formula: multiplier = floor + (1 - floor) * exp(-ln2/half_life * age_in_days)
 
         The floor keeps recency a tie-breaker rather than a filter: without it
@@ -844,7 +820,7 @@ class MemoryManager:
         relevance, and old events become unreachable.
         """
         import math
-        
+
         # Normalize legacy backslash paths so the anchor below also matches
         # paths produced on Windows checkouts.
         normalized = path.replace("\\", "/")
@@ -857,21 +833,19 @@ class MemoryManager:
         match = _DIARY_DATE_RE.match(normalized)
         if not match:
             return 1.0  # evergreen: MEMORY.md, knowledge pages, handoffs...
-        
+
         try:
-            file_date = date(
-                int(match.group(1)), int(match.group(2)), int(match.group(3))
-            )
+            file_date = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
             age_days = (now_in_timezone().date() - file_date).days
             if age_days <= 0:
                 return 1.0
-            
+
             decay_lambda = math.log(2) / half_life_days
             floor = _TEMPORAL_DECAY_FLOOR
             return floor + (1.0 - floor) * math.exp(-decay_lambda * age_days)
         except (ValueError, OverflowError):
             return 1.0
-    
+
     @staticmethod
     def _normalize_weights(vector_weight: float, keyword_weight: float) -> tuple:
         """Clamp fusion weights into a valid (non-negative, finite) pair.
@@ -938,7 +912,7 @@ class MemoryManager:
         vector_results: List[SearchResult],
         keyword_results: List[SearchResult],
         vector_weight: float,
-        keyword_weight: float
+        keyword_weight: float,
     ) -> List[SearchResult]:
         """Merge vector and keyword search results with temporal decay.
 
@@ -950,10 +924,7 @@ class MemoryManager:
         vector_weight, keyword_weight = self._normalize_weights(vector_weight, keyword_weight)
         vector_rrf = self._rrf_scores(vector_results, vector_weight)
         keyword_rrf = self._rrf_scores(keyword_results, keyword_weight)
-        best = (
-            (vector_weight if vector_rrf else 0.0)
-            + (keyword_weight if keyword_rrf else 0.0)
-        ) / (_RRF_K + 1)
+        best = ((vector_weight if vector_rrf else 0.0) + (keyword_weight if keyword_rrf else 0.0)) / (_RRF_K + 1)
         if best <= 0:
             return []
 
@@ -971,25 +942,23 @@ class MemoryManager:
             # Apply temporal decay for dated memory files
             combined_score *= self._compute_temporal_decay(result.path)
 
-            merged_results.append(SearchResult(
-                path=result.path,
-                start_line=result.start_line,
-                end_line=result.end_line,
-                score=combined_score,
-                snippet=result.snippet,
-                source=result.source,
-                user_id=result.user_id,
-                chunk_id=getattr(result, "chunk_id", None),
-            ))
+            merged_results.append(
+                SearchResult(
+                    path=result.path,
+                    start_line=result.start_line,
+                    end_line=result.end_line,
+                    score=combined_score,
+                    snippet=result.snippet,
+                    source=result.source,
+                    user_id=result.user_id,
+                    chunk_id=getattr(result, "chunk_id", None),
+                )
+            )
 
         merged_results.sort(key=lambda r: r.score, reverse=True)
         return merged_results
 
-    def _rerank(
-        self,
-        query: str,
-        results: List[SearchResult]
-    ) -> List[SearchResult]:
+    def _rerank(self, query: str, results: List[SearchResult]) -> List[SearchResult]:
         """Reorder candidates by the reranker's relevance scores.
 
         Replaces each candidate's fused score with the reranker's score (still
@@ -1005,9 +974,7 @@ class MemoryManager:
         try:
             scores = self.reranker.rerank(query, [r.snippet for r in results])
             if len(scores) != len(results):
-                raise ValueError(
-                    f"expected {len(results)} scores, got {len(scores)}"
-                )
+                raise ValueError(f"expected {len(results)} scores, got {len(scores)}")
         except Exception as e:
             logger.warning(f"[MemoryManager] Rerank failed, keeping fused order: {e}")
             return results
@@ -1015,16 +982,18 @@ class MemoryManager:
         reranked = []
         for result, score in zip(results, scores):
             decayed = score * self._compute_temporal_decay(result.path)
-            reranked.append(SearchResult(
-                path=result.path,
-                start_line=result.start_line,
-                end_line=result.end_line,
-                score=decayed,
-                snippet=result.snippet,
-                source=result.source,
-                user_id=result.user_id,
-                chunk_id=getattr(result, "chunk_id", None),
-            ))
+            reranked.append(
+                SearchResult(
+                    path=result.path,
+                    start_line=result.start_line,
+                    end_line=result.end_line,
+                    score=decayed,
+                    snippet=result.snippet,
+                    source=result.source,
+                    user_id=result.user_id,
+                    chunk_id=getattr(result, "chunk_id", None),
+                )
+            )
 
         reranked.sort(key=lambda r: r.score, reverse=True)
         return reranked
@@ -1042,10 +1011,7 @@ class MemoryManager:
         weight, cap = self._hit_boost_params()
         return weight > 0 and cap > 1.0
 
-    def _apply_hit_boost(
-        self,
-        results: List[SearchResult]
-    ) -> List[SearchResult]:
+    def _apply_hit_boost(self, results: List[SearchResult]) -> List[SearchResult]:
         """Nudge chunks that were retrieved often (and recently) up the ranking.
 
         The multiplier is ``1 + w*log2(1 + hits)`` plus a same-sized recency
@@ -1085,23 +1051,23 @@ class MemoryManager:
         now = time.time()
         boosted = []
         for result in results:
-            hits, last_hit_at = stats.get(
-                MemoryManager._fusion_key(result), (0, None)
-            )
+            hits, last_hit_at = stats.get(MemoryManager._fusion_key(result), (0, None))
             factor = 1.0 + weight * math.log2(1.0 + max(0, int(hits or 0)))
             if last_hit_at:
                 age_days = max(0.0, (now - float(last_hit_at)) / 86400.0)
                 factor += weight * math.exp(-age_days / 7.0)
-            boosted.append(SearchResult(
-                path=result.path,
-                start_line=result.start_line,
-                end_line=result.end_line,
-                score=result.score * min(factor, cap),
-                chunk_id=getattr(result, "chunk_id", None),
-                snippet=result.snippet,
-                source=result.source,
-                user_id=result.user_id
-            ))
+            boosted.append(
+                SearchResult(
+                    path=result.path,
+                    start_line=result.start_line,
+                    end_line=result.end_line,
+                    score=result.score * min(factor, cap),
+                    chunk_id=getattr(result, "chunk_id", None),
+                    snippet=result.snippet,
+                    source=result.source,
+                    user_id=result.user_id,
+                )
+            )
 
         boosted.sort(key=lambda r: r.score, reverse=True)
         return boosted

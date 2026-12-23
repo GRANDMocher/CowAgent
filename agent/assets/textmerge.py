@@ -20,8 +20,9 @@ def _matches(base: Sequence[str], other: Sequence[str]) -> Dict[int, int]:
     return out
 
 
-def merge3(base: Sequence[str], ours: Sequence[str], theirs: Sequence[str],
-           union: bool = False, prefer: str = "ours") -> Tuple[List[str], bool]:
+def merge3(
+    base: Sequence[str], ours: Sequence[str], theirs: Sequence[str], union: bool = False, prefer: str = "ours"
+) -> Tuple[List[str], bool]:
     """Merge two edits of ``base``; returns the lines and whether a conflict
     was left. A conflicting stretch takes the ``prefer`` side's lines, and
     everything else either side changed is kept. With ``union`` a conflict
@@ -60,8 +61,9 @@ def merge3(base: Sequence[str], ours: Sequence[str], theirs: Sequence[str],
     return out, conflicted
 
 
-def merge_text(base: Optional[bytes], ours: bytes, theirs: bytes,
-               union: bool = False, prefer: str = "ours") -> Tuple[Optional[bytes], bool]:
+def merge_text(
+    base: Optional[bytes], ours: bytes, theirs: bytes, union: bool = False, prefer: str = "ours"
+) -> Tuple[Optional[bytes], bool]:
     """``merge3`` on UTF-8 text. ``(None, True)`` when any side is not text."""
     try:
         texts = [(base or b"").decode("utf-8"), ours.decode("utf-8"), theirs.decode("utf-8")]

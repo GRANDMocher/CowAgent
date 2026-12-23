@@ -55,10 +55,21 @@ _SAFE_NAME_RE = re.compile(r"[^\w.\- ()\u4e00-\u9fff]+")
 EventSink = Callable[[Dict[str, Any]], None]
 # Agent events a chat channel may render as they come (typing cards). Files
 # and reasoning stay out: a visitor's files come back with the reply.
-_CHANNEL_EVENTS = frozenset({
-    "agent_start", "turn_start", "turn_end", "message_start", "message_update", "message_end",
-    "tool_execution_start", "tool_execution_end", "agent_cancelled", "agent_end", "error",
-})
+_CHANNEL_EVENTS = frozenset(
+    {
+        "agent_start",
+        "turn_start",
+        "turn_end",
+        "message_start",
+        "message_update",
+        "message_end",
+        "tool_execution_start",
+        "tool_execution_end",
+        "agent_cancelled",
+        "agent_end",
+        "error",
+    }
+)
 
 
 class GuestError(Exception):
@@ -177,8 +188,9 @@ class GuestSession:
         return self.turn is not None and not self.turn.finished
 
 
-_SCRIPT_EXTS = frozenset({".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php",
-                          ".go", ".ps1", ".bat", ".cmd"})
+_SCRIPT_EXTS = frozenset(
+    {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php", ".go", ".ps1", ".bat", ".cmd"}
+)
 
 
 _SHELL_BLOCK_RE = re.compile(r"^\s*```(?:bash|sh|shell|zsh|console)\b", re.MULTILINE)
@@ -191,8 +203,9 @@ def _shared_skills() -> Dict[str, Any]:
 
     builtin = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "skills")
     try:
-        return SkillLoader().load_all_skills(builtin_dir=builtin, custom_dir=str(state_dir.skills_dir()),
-                                             use_cache=True)
+        return SkillLoader().load_all_skills(
+            builtin_dir=builtin, custom_dir=str(state_dir.skills_dir()), use_cache=True
+        )
     except Exception as e:
         logger.warning(f"[GuestShare] Could not load shared skills: {e}")
         return {}
@@ -234,11 +247,14 @@ def _needs_shell(entry: Any) -> bool:
 
 def available_skills() -> List[Dict[str, Any]]:
     """The installed skills an owner may offer on a page, for the console."""
-    return [{
-        "name": name,
-        "description": " ".join((entry.skill.description or "").split())[:200],
-        "needs_shell": _needs_shell(entry),
-    } for name, entry in sorted(_shared_skills().items())]
+    return [
+        {
+            "name": name,
+            "description": " ".join((entry.skill.description or "").split())[:200],
+            "needs_shell": _needs_shell(entry),
+        }
+        for name, entry in sorted(_shared_skills().items())
+    ]
 
 
 def reference_suggestions() -> List[Dict[str, str]]:
@@ -250,8 +266,11 @@ def reference_suggestions() -> List[Dict[str, str]]:
     try:
         from agent.registry import get_agent_registry
 
-        roots += [(p.name or p.id, os.path.join(p.workspace, "knowledge"))
-                  for p in get_agent_registry().list(include_disabled=False) if p.workspace]
+        roots += [
+            (p.name or p.id, os.path.join(p.workspace, "knowledge"))
+            for p in get_agent_registry().list(include_disabled=False)
+            if p.workspace
+        ]
     except Exception as e:
         logger.warning(f"[GuestShare] Could not list Agent knowledge bases: {e}")
     out: List[Dict[str, str]] = []
@@ -261,10 +280,16 @@ def reference_suggestions() -> List[Dict[str, str]]:
         if key in seen or not os.path.isdir(root):
             continue
         seen.add(key)
-        dirs = [root] + [os.path.join(root, name) for name in sorted(os.listdir(root))
-                         if not name.startswith(".") and os.path.isdir(os.path.join(root, name))]
-        out += [{"path": d, "agent": agent, "category": "" if d == root else os.path.basename(d)}
-                for d in dirs if policy.reference_problem(d) is None]
+        dirs = [root] + [
+            os.path.join(root, name)
+            for name in sorted(os.listdir(root))
+            if not name.startswith(".") and os.path.isdir(os.path.join(root, name))
+        ]
+        out += [
+            {"path": d, "agent": agent, "category": "" if d == root else os.path.basename(d)}
+            for d in dirs
+            if policy.reference_problem(d) is None
+        ]
     return out
 
 
@@ -287,12 +312,14 @@ def _skill_entries(state: ShareState) -> List[Dict[str, str]]:
     out = []
     for name in sorted(entries):
         skill = entries[name]
-        out.append({
-            "name": skill.name,
-            "description": (skill.description or "").replace("\n", " ")[:500],
-            "dir": skill.base_dir,
-            "file": os.path.basename(skill.file_path),
-        })
+        out.append(
+            {
+                "name": skill.name,
+                "description": (skill.description or "").replace("\n", " ")[:500],
+                "dir": skill.base_dir,
+                "file": os.path.basename(skill.file_path),
+            }
+        )
     return out
 
 
@@ -310,11 +337,16 @@ def _prompt_language(cfg: Dict[str, Any]) -> str:
 
 
 def _fingerprint(state: ShareState, skills: List[Dict[str, str]]) -> str:
-    payload = json.dumps({
-        "cfg": state.effective,
-        "md": state.profile.guest_md,
-        "skills": skills,
-    }, sort_keys=True, ensure_ascii=False, default=str)
+    payload = json.dumps(
+        {
+            "cfg": state.effective,
+            "md": state.profile.guest_md,
+            "skills": skills,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -327,7 +359,7 @@ def _since_clear(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for i in range(len(records) - 1, -1, -1):
         record = records[i]
         if record.get("role") == "event" and record.get("event") == store.EVENT_CLEAR:
-            return records[i + 1:]
+            return records[i + 1 :]
     return records
 
 
@@ -373,7 +405,7 @@ class GuestService:
         base = store.sessions_dir(slug)
         path = os.path.join(base, session_id)
         if not os.path.isdir(path) and store.is_page_session_id(session_id):
-            path = os.path.join(base, session_id[:store.VISITOR_ID_LEN])
+            path = os.path.join(base, session_id[: store.VISITOR_ID_LEN])
         os.makedirs(os.path.join(path, "uploads"), exist_ok=True)
         return path
 
@@ -383,8 +415,9 @@ class GuestService:
             session = self._sessions.get(key)
             if session is None:
                 session = GuestSession(slug=slug, session_id=session_id)
-                session.turns = sum(1 for r in _since_clear(store.read_messages(slug, session_id, 5000))
-                                    if r.get("role") == "user")
+                session.turns = sum(
+                    1 for r in _since_clear(store.read_messages(slug, session_id, 5000)) if r.get("role") == "user"
+                )
                 self._sessions[key] = session
             session.last_active = time.time()
             return session
@@ -412,16 +445,20 @@ class GuestService:
         tools = build_guest_tools(cfg, guard)
         mounts = guard.describe()
         memory = _visitor_memory(guard) if any(t.name in ("write", "edit") for t in tools) else None
-        skill_list = [{
-            "name": s["name"],
-            "description": s["description"],
-            "location": f"{guard.virtual_of(s['dir']) or '/skills/' + s['name']}/{s['file']}",
-        } for s in skills]
+        skill_list = [
+            {
+                "name": s["name"],
+                "description": s["description"],
+                "location": f"{guard.virtual_of(s['dir']) or '/skills/' + s['name']}/{s['file']}",
+            }
+            for s in skills
+        ]
         language = _prompt_language(cfg)
         is_en = language == "en"
         notices = [
             "You cannot run shell commands, scripts or code in this conversation."
-            if is_en else "本对话中不能执行 shell 命令、脚本或代码。"
+            if is_en
+            else "本对话中不能执行 shell 命令、脚本或代码。"
         ]
         model = AgentLLMModel(Bridge())
         _apply_model(model, cfg)
@@ -455,8 +492,11 @@ class GuestService:
     def _restored_messages(slug: str, session_id: str) -> List[Dict[str, Any]]:
         """The last few turns of a session from its transcript, text only, so
         a conversation survives a restart without replaying tool calls."""
-        records = [r for r in _since_clear(store.read_messages(slug, session_id, 2000))
-                   if r.get("role") in ("user", "assistant")]
+        records = [
+            r
+            for r in _since_clear(store.read_messages(slug, session_id, 2000))
+            if r.get("role") in ("user", "assistant")
+        ]
         messages: List[Dict[str, Any]] = []
         for record in records:
             text = str(record.get("content") or "").strip()
@@ -470,7 +510,7 @@ class GuestService:
             messages.pop(0)
         if messages and messages[-1]["role"] == "user":
             messages.pop()
-        return messages[-RESTORE_TURNS * 2:]
+        return messages[-RESTORE_TURNS * 2 :]
 
     # --- limits --------------------------------------------------------------
 
@@ -485,19 +525,23 @@ class GuestService:
             raise GuestError(429, "This conversation has reached its length limit. Start a new one.", "max_turns")
         daily = int(limits.get("daily_tokens") or 0)
         if daily and store.tokens_today(state.slug) >= daily:
-            raise GuestError(429, "This page has reached today's usage limit. Please come back tomorrow.", "daily_quota")
+            raise GuestError(
+                429, "This page has reached today's usage limit. Please come back tomorrow.", "daily_quota"
+            )
         questions = int(limits.get("daily_messages") or 0)
         if questions and store.questions_today(state.slug, visitor_id) >= questions:
-            raise GuestError(429, "You have reached today's question limit. Please come back tomorrow.",
-                             "visitor_quota")
+            raise GuestError(
+                429, "You have reached today's question limit. Please come back tomorrow.", "visitor_quota"
+            )
         running = sum(1 for t in self._turns.values() if t.slug == state.slug)
         if running >= int(limits.get("max_concurrent") or MAX_CONCURRENT_RUNS_PER_PROFILE):
             raise GuestError(429, "The assistant is busy right now, please retry shortly.", "busy")
 
     # --- turns ---------------------------------------------------------------
 
-    def begin(self, state: ShareState, visitor_id: str, session_id: str, text: str,
-              attachments: Iterable[str] = ()) -> GuestTurn:
+    def begin(
+        self, state: ShareState, visitor_id: str, session_id: str, text: str, attachments: Iterable[str] = ()
+    ) -> GuestTurn:
         """Check and reserve a turn, and record the visitor's message.
         ``attachments`` are virtual paths in the conversation's own files.
         Every turn begun must be passed to ``execute``."""
@@ -535,22 +579,29 @@ class GuestService:
                 listing = "\n".join(f"- {p}" for p in vpaths)
                 message = f"{text}\n\n[Uploaded files]\n{listing}".strip()
             turn = GuestTurn(
-                id=uuid.uuid4().hex, state=state, visitor_id=visitor_id, session_id=session_id,
-                message=message, agent=agent, guard=guard,
+                id=uuid.uuid4().hex,
+                state=state,
+                visitor_id=visitor_id,
+                session_id=session_id,
+                message=message,
+                agent=agent,
+                guard=guard,
                 timeout=int((state.effective.get("limits") or {}).get("run_timeout_seconds") or 300),
             )
             self._turns[turn.id] = turn
             session.turn = turn
         try:
-            store.append_message(state.slug, session_id, {"role": "user", "content": text, "attachments": vpaths},
-                                 visitor_id=visitor_id)
+            store.append_message(
+                state.slug, session_id, {"role": "user", "content": text, "attachments": vpaths}, visitor_id=visitor_id
+            )
         except Exception:
             self._release(turn)
             raise
         return turn
 
-    def execute(self, turn: GuestTurn, on_event: Optional[EventSink] = None,
-                on_agent_event: Optional[EventSink] = None) -> TurnResult:
+    def execute(
+        self, turn: GuestTurn, on_event: Optional[EventSink] = None, on_agent_event: Optional[EventSink] = None
+    ) -> TurnResult:
         """Run a turn to the end, store the reply and return it. Blocks for
         as long as the Agent works; ``on_event`` sees its progress as plain
         events, ``on_agent_event`` as Agent events in their virtual form."""
@@ -567,15 +618,22 @@ class GuestService:
             if session is not None:
                 session.last_active = time.time()
 
-    def run_turn(self, state: ShareState, visitor_id: str, session_id: str, text: str,
-                 attachments: Iterable[str] = (), on_event: Optional[EventSink] = None,
-                 on_agent_event: Optional[EventSink] = None) -> TurnResult:
+    def run_turn(
+        self,
+        state: ShareState,
+        visitor_id: str,
+        session_id: str,
+        text: str,
+        attachments: Iterable[str] = (),
+        on_event: Optional[EventSink] = None,
+        on_agent_event: Optional[EventSink] = None,
+    ) -> TurnResult:
         """``begin`` and ``execute`` in one call, for front ends that wait."""
-        return self.execute(self.begin(state, visitor_id, session_id, text, attachments),
-                            on_event, on_agent_event)
+        return self.execute(self.begin(state, visitor_id, session_id, text, attachments), on_event, on_agent_event)
 
-    def _execute(self, turn: GuestTurn, on_event: Optional[EventSink],
-                 on_agent_event: Optional[EventSink] = None) -> TurnResult:
+    def _execute(
+        self, turn: GuestTurn, on_event: Optional[EventSink], on_agent_event: Optional[EventSink] = None
+    ) -> TurnResult:
         trace = _Trace()
         errors: List[str] = []
         timer = threading.Timer(turn.timeout, turn.cancel_event.set)
@@ -584,10 +642,11 @@ class GuestService:
         response = ""
         status = "done"
         try:
-            response = turn.agent.run_stream(user_message=turn.message,
-                                             on_event=self._tracker(turn, trace, errors, on_event,
-                                                                    on_agent_event),
-                                             cancel_event=turn.cancel_event)
+            response = turn.agent.run_stream(
+                user_message=turn.message,
+                on_event=self._tracker(turn, trace, errors, on_event, on_agent_event),
+                cancel_event=turn.cancel_event,
+            )
         except Exception as e:
             status = "failed"
             errors.append(str(e))
@@ -608,17 +667,35 @@ class GuestService:
         if status == "cancelled":
             # The stop marker is for the model's history; front ends show their own.
             reply = _CANCEL_MARKER_RE.sub("", reply).strip() or trace.text.strip()
-        result = TurnResult(content=reply, status=status, files=trace.files, steps=trace.steps,
-                            tokens=tokens, error=errors[0][:2000] if errors else "")
-        record = {"role": "assistant", "content": reply, "steps": trace.steps, "files": trace.files,
-                  "tokens": tokens, "status": status}
+        result = TurnResult(
+            content=reply,
+            status=status,
+            files=trace.files,
+            steps=trace.steps,
+            tokens=tokens,
+            error=errors[0][:2000] if errors else "",
+        )
+        record = {
+            "role": "assistant",
+            "content": reply,
+            "steps": trace.steps,
+            "files": trace.files,
+            "tokens": tokens,
+            "status": status,
+        }
         if result.error:
             record["error"] = result.error
         store.append_message(turn.slug, turn.session_id, record, visitor_id=turn.visitor_id)
         return result
 
-    def _tracker(self, turn: GuestTurn, trace: "_Trace", errors: List[str],
-                 on_event: Optional[EventSink], on_agent_event: Optional[EventSink] = None) -> EventSink:
+    def _tracker(
+        self,
+        turn: GuestTurn,
+        trace: "_Trace",
+        errors: List[str],
+        on_event: Optional[EventSink],
+        on_agent_event: Optional[EventSink] = None,
+    ) -> EventSink:
         """Agent events -> the turn's trace and plain progress events, the
         shape the console's stream uses. Reasoning is not passed on, and every
         path in tool arguments and results is turned into its virtual form."""
@@ -662,8 +739,12 @@ class GuestService:
                 return
             if file_type == "file" and (mimetypes.guess_type(real)[0] or "").startswith("image/"):
                 file_type = "image"
-            item = {"file_name": file_name or os.path.basename(real), "path": vpath,
-                    "file_type": file_type, "size": os.path.getsize(real)}
+            item = {
+                "file_name": file_name or os.path.basename(real),
+                "path": vpath,
+                "file_type": file_type,
+                "size": os.path.getsize(real),
+            }
             trace.files.append(item)
             emit(dict(item, type="file"))
 
@@ -698,12 +779,14 @@ class GuestService:
                 trace.text = ""
                 arguments = virtual(data.get("arguments") or {})
                 trace.arguments[data.get("tool_call_id")] = arguments
-                emit({
-                    "type": "tool_start",
-                    "tool_call_id": data.get("tool_call_id"),
-                    "tool": data.get("tool_name") or "tool",
-                    "arguments": arguments,
-                })
+                emit(
+                    {
+                        "type": "tool_start",
+                        "tool_call_id": data.get("tool_call_id"),
+                        "tool": data.get("tool_name") or "tool",
+                        "arguments": arguments,
+                    }
+                )
             elif kind == "tool_execution_end":
                 name = data.get("tool_name") or "tool"
                 arguments = trace.arguments.pop(data.get("tool_call_id"), {})
@@ -712,22 +795,26 @@ class GuestService:
                     result = result[:MAX_TOOL_RESULT_CHARS] + "…"
                 ok = data.get("status") == "success"
                 exec_time = round(float(data.get("execution_time") or 0), 2)
-                trace.steps.append({
-                    "type": "tool",
-                    "name": name,
-                    "arguments": arguments,
-                    "result": result,
-                    "is_error": not ok,
-                    "execution_time": exec_time,
-                })
-                emit({
-                    "type": "tool_end",
-                    "tool_call_id": data.get("tool_call_id"),
-                    "tool": name,
-                    "status": "success" if ok else "error",
-                    "result": result,
-                    "execution_time": exec_time,
-                })
+                trace.steps.append(
+                    {
+                        "type": "tool",
+                        "name": name,
+                        "arguments": arguments,
+                        "result": result,
+                        "is_error": not ok,
+                        "execution_time": exec_time,
+                    }
+                )
+                emit(
+                    {
+                        "type": "tool_end",
+                        "tool_call_id": data.get("tool_call_id"),
+                        "tool": name,
+                        "status": "success" if ok else "error",
+                        "result": result,
+                        "execution_time": exec_time,
+                    }
+                )
                 if ok and name in ("write", "edit"):
                     add_file(str((arguments or {}).get("path") or ""), "file")
             elif kind == "file_to_send":
@@ -757,8 +844,9 @@ class GuestService:
             session = self._session(state.slug, session_id)
             if session.busy:
                 raise GuestError(409, "A reply is still in progress.", "busy")
-            store.append_message(state.slug, session_id, {"role": "event", "event": store.EVENT_CLEAR},
-                                 visitor_id=visitor_id)
+            store.append_message(
+                state.slug, session_id, {"role": "event", "event": store.EVENT_CLEAR}, visitor_id=visitor_id
+            )
             session.turns = 0
             if session.agent is not None:
                 session.agent.messages = []
@@ -852,7 +940,7 @@ class GuestService:
             return
         for slug in slugs:
             if slug.startswith(CHANNEL_SLUG_PREFIX):
-                state = channel_guest_state(slug[len(CHANNEL_SLUG_PREFIX):])
+                state = channel_guest_state(slug[len(CHANNEL_SLUG_PREFIX) :])
             else:
                 state = resolve(slug)
             ttl = state.session_ttl() if state else 0

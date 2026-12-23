@@ -10,7 +10,6 @@ full-screen capture.
 """
 
 import ctypes
-import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent.tools.desktop.desktop_service import (
@@ -95,9 +94,7 @@ class _WinApi:
 
         k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
         k32.OpenProcess.restype = wt.HANDLE
-        k32.QueryFullProcessImageNameW.argtypes = [
-            wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)
-        ]
+        k32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
         k32.QueryFullProcessImageNameW.restype = wt.BOOL
         k32.CloseHandle.argtypes = [wt.HANDLE]
         k32.CloseHandle.restype = wt.BOOL
@@ -113,15 +110,18 @@ class _WinApi:
         g32.DeleteDC.argtypes = [wt.HDC]
         g32.DeleteDC.restype = wt.BOOL
         g32.GetDIBits.argtypes = [
-            wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT,
-            ctypes.c_void_p, ctypes.c_void_p, wt.UINT,
+            wt.HDC,
+            wt.HBITMAP,
+            wt.UINT,
+            wt.UINT,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wt.UINT,
         ]
         g32.GetDIBits.restype = ctypes.c_int
 
         if self.dwmapi is not None:
-            self.dwmapi.DwmGetWindowAttribute.argtypes = [
-                wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD
-            ]
+            self.dwmapi.DwmGetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD]
             self.dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
 
     # ------------------------------------------------------------------
@@ -152,17 +152,13 @@ class _WinApi:
         self.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if not pid.value:
             return ""
-        handle = self.kernel32.OpenProcess(
-            _PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value
-        )
+        handle = self.kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
         if not handle:
             return ""
         try:
             size = self.wt.DWORD(32768)
             buf = ctypes.create_unicode_buffer(size.value)
-            if not self.kernel32.QueryFullProcessImageNameW(
-                handle, 0, buf, ctypes.byref(size)
-            ):
+            if not self.kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
                 return ""
             return buf.value
         finally:
@@ -208,11 +204,16 @@ class _WinApi:
         # Use the visible frame only when it sits inside the Win32 window rect
         # we render from; PrintWindow draws the full rect, so the offset is
         # needed to line the two up.
-        if not visible or visible[2] <= 0 or visible[3] <= 0 or not (
-            visible[0] >= full[0]
-            and visible[1] >= full[1]
-            and visible[0] + visible[2] <= full[0] + full[2]
-            and visible[1] + visible[3] <= full[1] + full[3]
+        if (
+            not visible
+            or visible[2] <= 0
+            or visible[3] <= 0
+            or not (
+                visible[0] >= full[0]
+                and visible[1] >= full[1]
+                and visible[0] + visible[2] <= full[0] + full[2]
+                and visible[1] + visible[3] <= full[1] + full[3]
+            )
         ):
             visible = full
 
@@ -255,6 +256,7 @@ def _parse_hwnd(value) -> int:
 # Public backend API
 # ----------------------------------------------------------------------
 
+
 def list_windows(workspace_root: str) -> List[Dict[str, Any]]:
     """Visible windows whose owning executable is under ``workspace_root``."""
     api = _api()
@@ -283,16 +285,13 @@ def list_windows(workspace_root: str) -> List[Dict[str, Any]]:
     return found
 
 
-def capture_region(workspace_root: str, window_id: str,
-                   x: int, y: int, width: int, height: int) -> Dict[str, Any]:
+def capture_region(workspace_root: str, window_id: str, x: int, y: int, width: int, height: int) -> Dict[str, Any]:
     """Capture a region inside a workspace window (never the whole screen)."""
     api = _api()
     hwnd = _parse_hwnd(window_id)
 
     if not api.user32.IsWindow(hwnd):
-        raise DesktopError(
-            f"Window {window_id} was not found; it may have closed. Call list_windows again."
-        )
+        raise DesktopError(f"Window {window_id} was not found; it may have closed. Call list_windows again.")
     if not api.user32.IsWindowVisible(hwnd) or api.user32.IsIconic(hwnd):
         raise DesktopError(
             f"Window {window_id} is hidden or minimized; restore it first, then call list_windows again."
@@ -300,9 +299,7 @@ def capture_region(workspace_root: str, window_id: str,
 
     window, full = api.inspect_window(hwnd)
     if not window or not full:
-        raise DesktopError(
-            f"Window {window_id} could not be inspected; call list_windows again."
-        )
+        raise DesktopError(f"Window {window_id} could not be inspected; call list_windows again.")
     if not path_within_workspace(window["executable"], workspace_root):
         raise DesktopError(
             f"Window {window_id} ({window.get('title') or 'untitled'}) belongs to "
@@ -344,8 +341,7 @@ def capture_region(workspace_root: str, window_id: str,
     return {"image": image, "window": window, "region": region}
 
 
-def _grab_printwindow(api: _WinApi, hwnd: int, full_w: int, full_h: int,
-                      crop_box: Tuple[int, int, int, int]):
+def _grab_printwindow(api: _WinApi, hwnd: int, full_w: int, full_h: int, crop_box: Tuple[int, int, int, int]):
     """Render the window via PrintWindow and return the cropped region image."""
     from PIL import Image
 
@@ -393,7 +389,10 @@ def _grab_printwindow(api: _WinApi, hwnd: int, full_w: int, full_h: int,
         bmi.biBitCount = 32
         bmi.biCompression = _BI_RGB
         got = gdi32.GetDIBits(
-            hdc_window, hbmp, 0, full_h,
+            hdc_window,
+            hbmp,
+            0,
+            full_h,
             ctypes.cast(buf, ctypes.c_void_p),
             ctypes.cast(ctypes.byref(bmi), ctypes.c_void_p),
             0,

@@ -1,11 +1,14 @@
 """
 channel factory
 """
+
 from common import const
 from .channel import Channel
 
 
-def create_channel(channel_type, instance_id="", bound_agent_id="", credentials=None, members=None, peers=None) -> Channel:
+def create_channel(
+    channel_type, instance_id="", bound_agent_id="", credentials=None, members=None, peers=None
+) -> Channel:
     """
     create a channel instance
 
@@ -60,49 +63,64 @@ def _build_channel(channel_type, multi_instance) -> Channel:
     ch = Channel()
     if channel_type == "terminal":
         from channel.terminal.terminal_channel import TerminalChannel
+
         ch = TerminalChannel()
-    elif channel_type == 'web':
+    elif channel_type == "web":
         from channel.web.web_channel import WebChannel
+
         ch = WebChannel()
     elif channel_type == "wechatmp":
         from channel.wechatmp.wechatmp_channel import WechatMPChannel
+
         ch = WechatMPChannel(passive_reply=True)
     elif channel_type == "wechatmp_service":
         from channel.wechatmp.wechatmp_channel import WechatMPChannel
+
         ch = WechatMPChannel(passive_reply=False)
     elif channel_type == "wechatcom_app":
         from channel.wechatcom.wechatcomapp_channel import WechatComAppChannel
+
         ch = WechatComAppChannel()
     elif channel_type == const.WECHAT_KF:
         from channel.wechat_kf.wechat_kf_channel import WechatKfChannel
+
         ch = WechatKfChannel()
     elif channel_type == const.FEISHU:
         from channel.feishu.feishu_channel import FeiShuChanel
+
         ch = _fresh(FeiShuChanel) if multi_instance else FeiShuChanel()
     elif channel_type == const.DINGTALK:
         from channel.dingtalk.dingtalk_channel import DingTalkChanel
+
         ch = _fresh(DingTalkChanel) if multi_instance else DingTalkChanel()
     elif channel_type == const.WECOM_BOT:
         from channel.wecom_bot.wecom_bot_channel import WecomBotChannel
+
         ch = _fresh(WecomBotChannel) if multi_instance else WecomBotChannel()
     elif channel_type == const.QQ:
         from channel.qq.qq_channel import QQChannel
+
         ch = _fresh(QQChannel) if multi_instance else QQChannel()
     elif channel_type == const.TELEGRAM:
         from channel.telegram.telegram_channel import TelegramChannel
+
         ch = _fresh(TelegramChannel) if multi_instance else TelegramChannel()
     elif channel_type == const.SLACK:
         from channel.slack.slack_channel import SlackChannel
+
         ch = _fresh(SlackChannel) if multi_instance else SlackChannel()
     elif channel_type == const.DISCORD:
         from channel.discord.discord_channel import DiscordChannel
+
         ch = _fresh(DiscordChannel) if multi_instance else DiscordChannel()
     elif channel_type in (const.WEIXIN, "wx"):
         from channel.weixin.weixin_channel import WeixinChannel
+
         ch = _fresh(WeixinChannel) if multi_instance else WeixinChannel()
         channel_type = const.WEIXIN
     else:
         from agent import plugin
+
         factory = plugin.channel_factory(channel_type)
         if factory is None:
             raise RuntimeError(f"unsupported channel_type: {channel_type!r}")

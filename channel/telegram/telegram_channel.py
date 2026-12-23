@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 
 from bridge.context import Context, ContextType
 from bridge.reply import Reply, ReplyType
-from channel.chat_channel import ChatChannel, check_prefix
+from channel.chat_channel import ChatChannel
 from channel.chat_message import safe_filename
 from channel.telegram.telegram_markdown import CAPTION_LIMIT, to_telegram_html
 from channel.telegram.telegram_message import TelegramMessage
@@ -100,10 +100,7 @@ class TelegramChannel(ChatChannel):
                 filters,
             )
         except ImportError:
-            err = (
-                "[Telegram] python-telegram-bot is not installed. "
-                "Run: pip install python-telegram-bot"
-            )
+            err = "[Telegram] python-telegram-bot is not installed. Run: pip install python-telegram-bot"
             logger.error(err)
             self.report_startup_error(err)
             return
@@ -147,13 +144,7 @@ class TelegramChannel(ChatChannel):
 
         # Media uploads (photo/voice/video/document) over a proxy can be slow,
         # bump read/write/connect/pool timeouts.
-        builder = (
-            builder
-            .read_timeout(60)
-            .write_timeout(120)
-            .connect_timeout(30)
-            .pool_timeout(30)
-        )
+        builder = builder.read_timeout(60).write_timeout(120).connect_timeout(30).pool_timeout(30)
 
         application = builder.build()
         self._application = application
@@ -175,6 +166,7 @@ class TelegramChannel(ChatChannel):
         if conf().get("telegram_register_commands", True):
             try:
                 from telegram import BotCommand
+
                 cmds = [BotCommand(name, desc) for name, desc in TELEGRAM_BOT_COMMANDS]
                 await self._bot.set_my_commands(cmds)
                 logger.info(f"[Telegram] Registered {len(cmds)} bot commands")
@@ -270,8 +262,10 @@ class TelegramChannel(ChatChannel):
         """Fast-path: /cancel calls cancel_session directly without going through agent."""
         try:
             from agent.protocol import get_cancel_registry
+
             session_id = self._compute_session_id(update)
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=getattr(self, "bound_agent_id", "") or None,
@@ -348,6 +342,7 @@ class TelegramChannel(ChatChannel):
 
             # File cache: standalone media goes into cache, the next text query attaches them
             from channel.file_cache import get_file_cache
+
             file_cache = get_file_cache()
             session_id = self._compute_session_id(update)
 
@@ -395,6 +390,7 @@ class TelegramChannel(ChatChannel):
                 context["telegram_chat_id"] = chat.id
                 context["telegram_reply_to_msg_id"] = message.message_id if is_group else None
                 from agent.team_addressing import stamp_speaker_from_channel
+
                 stamp_speaker_from_channel(self, context, tg_msg.content)
                 self.produce(context)
             logger.debug(f"[Telegram] received: type={ctype}, content={str(tg_msg.content)[:80]}")
@@ -417,8 +413,10 @@ class TelegramChannel(ChatChannel):
 
         if message.voice or message.audio:
             audio_obj = message.voice or message.audio
-            suffix = ".ogg" if message.voice else (
-                "." + (audio_obj.mime_type.split("/")[-1] if getattr(audio_obj, "mime_type", "") else "mp3")
+            suffix = (
+                ".ogg"
+                if message.voice
+                else ("." + (audio_obj.mime_type.split("/")[-1] if getattr(audio_obj, "mime_type", "") else "mp3"))
             )
             path = await self._download_file(audio_obj.file_id, suffix=suffix)
             return (ContextType.VOICE, path, caption) if path else (None, None, "")
@@ -509,7 +507,7 @@ class TelegramChannel(ChatChannel):
         for ent in list(message.entities or []) + list(message.caption_entities or []):
             if ent.type == "mention":
                 src = message.text or message.caption or ""
-                if src[ent.offset: ent.offset + ent.length].lower() == bot_at:
+                if src[ent.offset : ent.offset + ent.length].lower() == bot_at:
                     return True
         return False
 
@@ -538,41 +536,7 @@ class TelegramChannel(ChatChannel):
     # ------------------------------------------------------------------
 
     def _compose_context(self, ctype: ContextType, content, **kwargs):
-        context = Context(ctype, content)
-        context.kwargs = kwargs
-        if "channel_type" not in context:
-            context["channel_type"] = self.channel_type
-        self.stamp_instance_context(context)
-        if "origin_ctype" not in context:
-            context["origin_ctype"] = ctype
-
-        cmsg = context["msg"]
-        if cmsg.is_group:
-            if conf().get("group_shared_session", True):
-                context["session_id"] = cmsg.other_user_id
-            else:
-                context["session_id"] = f"{cmsg.from_user_id}:{cmsg.other_user_id}"
-        else:
-            context["session_id"] = cmsg.from_user_id
-        context["receiver"] = cmsg.other_user_id
-
-        if ctype == ContextType.TEXT:
-            img_match_prefix = check_prefix(content, conf().get("image_create_prefix"))
-            if img_match_prefix:
-                content = content.replace(img_match_prefix, "", 1)
-                context.type = ContextType.IMAGE_CREATE
-            else:
-                context.type = ContextType.TEXT
-            context.content = (content or "").strip()
-            if "desire_rtype" not in context and conf().get("always_reply_voice"):
-                context["desire_rtype"] = ReplyType.VOICE
-        elif ctype == ContextType.VOICE:
-            if "desire_rtype" not in context and (
-                conf().get("voice_reply_voice") or conf().get("always_reply_voice")
-            ):
-                context["desire_rtype"] = ReplyType.VOICE
-
-        return context
+        return self._compose_filtered_context(ctype, content, **kwargs)
 
     # ------------------------------------------------------------------
     # Outbound: ChatChannel.send -> Telegram API
@@ -598,8 +562,11 @@ class TelegramChannel(ChatChannel):
             return
 
         downloaded = None
-        if reply.type in (ReplyType.FILE, ReplyType.VIDEO) and isinstance(reply.content, str) \
-                and reply.content.startswith(("http://", "https://")):
+        if (
+            reply.type in (ReplyType.FILE, ReplyType.VIDEO)
+            and isinstance(reply.content, str)
+            and reply.content.startswith(("http://", "https://"))
+        ):
             reply, downloaded = self._download_file_reply(reply)
             if reply is None:
                 return
@@ -631,8 +598,7 @@ class TelegramChannel(ChatChannel):
         url_path = urlparse(url).path
         path = state_dir.tmp_file("telegram_file", os.path.splitext(url_path)[1] or ".bin")
         try:
-            download_to_file(url, path, MAX_FILE_BYTES, timeout=60,
-                             max_seconds=_MAX_REMOTE_FILE_SECONDS, guarded=True)
+            download_to_file(url, path, MAX_FILE_BYTES, timeout=60, max_seconds=_MAX_REMOTE_FILE_SECONDS, guarded=True)
         except Exception as e:
             logger.error(f"[Telegram] failed to fetch remote file: {type(e).__name__}")
             remove_download(path)
@@ -650,6 +616,7 @@ class TelegramChannel(ChatChannel):
     async def _send_with_retry(self, send_fn, *, label: str):
         """Run a single Telegram API call with retries for transient network errors."""
         from telegram.error import BadRequest, NetworkError, TimedOut
+
         last_err = None
         for attempt in range(self._SEND_RETRIES + 1):
             try:
@@ -737,19 +704,23 @@ class TelegramChannel(ChatChannel):
             url = str(content)
             if url.startswith("file://"):
                 local = url[7:]
+
                 # Open inside the lambda so each retry gets a fresh stream
                 async def _send_local_photo():
                     with open(local, "rb") as f:
                         return await self._bot.send_photo(
-                            chat_id=chat_id, photo=f,
+                            chat_id=chat_id,
+                            photo=f,
                             reply_to_message_id=reply_to_msg_id,
                             allow_sending_without_reply=True,
                         )
+
                 await self._send_with_retry(_send_local_photo, label="send_photo(file)")
             else:
                 await self._send_with_retry(
                     lambda: self._bot.send_photo(
-                        chat_id=chat_id, photo=url,
+                        chat_id=chat_id,
+                        photo=url,
                         reply_to_message_id=reply_to_msg_id,
                         allow_sending_without_reply=True,
                     ),
@@ -758,13 +729,16 @@ class TelegramChannel(ChatChannel):
 
         elif rtype == ReplyType.VOICE:
             local = content[7:] if isinstance(content, str) and content.startswith("file://") else content
+
             async def _send_voice():
                 with open(local, "rb") as f:
                     return await self._bot.send_voice(
-                        chat_id=chat_id, voice=f,
+                        chat_id=chat_id,
+                        voice=f,
                         reply_to_message_id=reply_to_msg_id,
                         allow_sending_without_reply=True,
                     )
+
             await self._send_with_retry(_send_voice, label="send_voice")
 
         elif rtype in (ReplyType.FILE, ReplyType.VIDEO):
@@ -772,9 +746,9 @@ class TelegramChannel(ChatChannel):
             local = content[7:] if isinstance(content, str) and content.startswith("file://") else content
             # File replies may carry an accompanying text caption
             caption = getattr(reply, "text_content", None) or None
-            is_video = rtype == ReplyType.VIDEO or (isinstance(local, str) and local.lower().endswith(
-                (".mp4", ".mov", ".avi", ".mkv", ".webm")
-            ))
+            is_video = rtype == ReplyType.VIDEO or (
+                isinstance(local, str) and local.lower().endswith((".mp4", ".mov", ".avi", ".mkv", ".webm"))
+            )
 
             # Captions are capped far below a message, and an oversized one
             # fails the upload itself. Anything too long follows separately.
@@ -791,13 +765,19 @@ class TelegramChannel(ChatChannel):
                 with open(local, "rb") as f:
                     if is_video:
                         return await self._bot.send_video(
-                            chat_id=chat_id, video=f, caption=cap, parse_mode=mode,
+                            chat_id=chat_id,
+                            video=f,
+                            caption=cap,
+                            parse_mode=mode,
                             filename=file_name,
                             reply_to_message_id=reply_to_msg_id,
                             allow_sending_without_reply=True,
                         )
                     return await self._bot.send_document(
-                        chat_id=chat_id, document=f, caption=cap, parse_mode=mode,
+                        chat_id=chat_id,
+                        document=f,
+                        caption=cap,
+                        parse_mode=mode,
                         filename=file_name,
                         reply_to_message_id=reply_to_msg_id,
                         allow_sending_without_reply=True,
@@ -821,7 +801,8 @@ class TelegramChannel(ChatChannel):
             # Fallback: send as plain text
             await self._send_with_retry(
                 lambda: self._bot.send_message(
-                    chat_id=chat_id, text=str(content),
+                    chat_id=chat_id,
+                    text=str(content),
                     reply_to_message_id=reply_to_msg_id,
                     allow_sending_without_reply=True,
                 ),

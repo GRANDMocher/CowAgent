@@ -149,10 +149,7 @@ def delegation_record_messages(
     target_name = getattr(target, "name", "") or target_id
     author_id = target_id if status == "done" else (source_id or target_id)
     preview = _task_preview(task)
-    marker = (
-        f"{_DELEGATION_RECORD_MARKER} {source_name}({source_id}) → "
-        f"{target_name}({target_id}) · {status}"
-    )
+    marker = f"{_DELEGATION_RECORD_MARKER} {source_name}({source_id}) → {target_name}({target_id}) · {status}"
     if preview:
         marker += f" · {preview}"
     return [
@@ -163,12 +160,12 @@ def delegation_record_messages(
         },
         {
             "role": "assistant",
-            "content": [{
-                "type": "text",
-                "text": format_delegation_record(
-                    source_name, target_name, task, content, status, duration_seconds
-                ),
-            }],
+            "content": [
+                {
+                    "type": "text",
+                    "text": format_delegation_record(source_name, target_name, task, content, status, duration_seconds),
+                }
+            ],
             "extras": {"agent_id": author_id, _DELEGATION_RECORD_FLAG: True},
         },
     ]
@@ -190,11 +187,7 @@ def _conversation_root(context_values: dict, source) -> Tuple[str, str]:
     reads history from. The first hop stamps that conversation's id and owner
     into ``delegated_project_origin``, which rides down the chain.
     """
-    root_session = str(
-        context_values.get("delegation_root_session")
-        or context_values.get("session_id")
-        or ""
-    )
+    root_session = str(context_values.get("delegation_root_session") or context_values.get("session_id") or "")
     owner = ""
     origin = context_values.get("delegated_project_origin")
     if isinstance(origin, (list, tuple)) and len(origin) >= 2:
@@ -218,9 +211,7 @@ def remember_delegation_record(
     root_session, owner = _conversation_root(context_values, source)
     if not root_session or not owner:
         return
-    messages = delegation_record_messages(
-        source, target, task, content, status, duration_seconds
-    )
+    messages = delegation_record_messages(source, target, task, content, status, duration_seconds)
     with _pending_records_lock:
         _pending_records.setdefault((root_session, owner), []).append(messages)
 
@@ -245,9 +236,7 @@ def flush_delegation_records(agent_bridge, session_id: str, owner_agent_id: str)
             return 0
         store = agent_bridge.get_conversation_store(owner_agent_id)
         messages = [message for batch in batches for message in batch]
-        stored = store.append_messages(
-            session_id, messages, channel_type="", create_if_missing=False, run_id=""
-        )
+        stored = store.append_messages(session_id, messages, channel_type="", create_if_missing=False, run_id="")
         if not stored:
             return 0
     except Exception as e:
@@ -263,14 +252,11 @@ def flush_delegation_records(agent_bridge, session_id: str, owner_agent_id: str)
     if agent is not None and hasattr(agent, "messages") and hasattr(agent, "messages_lock"):
         try:
             with agent.messages_lock:
-                agent.messages.extend(
-                    {"role": m["role"], "content": m["content"]} for m in messages
-                )
+                agent.messages.extend({"role": m["role"], "content": m["content"]} for m in messages)
         except Exception as e:
             logger.debug(f"[AgentDelegate] Mirroring delegation outcomes skipped: {e}")
     logger.info(
-        f"[AgentDelegate] Recorded {len(batches)} delegation outcome(s) "
-        f"in session '{session_id}' ({owner_agent_id})"
+        f"[AgentDelegate] Recorded {len(batches)} delegation outcome(s) in session '{session_id}' ({owner_agent_id})"
     )
     return len(batches)
 
@@ -477,10 +463,7 @@ class AgentDelegateTool(BaseTool):
         "properties": {
             "agent_id": {
                 "type": "string",
-                "description": (
-                    "The teammate's Agent ID (the @id shown for them in the team "
-                    "conversation section)."
-                ),
+                "description": ("The teammate's Agent ID (the @id shown for them in the team conversation section)."),
             },
             "task": {
                 "type": "string",
@@ -506,9 +489,7 @@ class AgentDelegateTool(BaseTool):
         return DelegationPolicy.from_config(conf().get("agent_delegation", {}))
 
     @staticmethod
-    def _session_id(
-        source_agent_id: str, target_agent_id: str, root_session_id: str
-    ) -> str:
+    def _session_id(source_agent_id: str, target_agent_id: str, root_session_id: str) -> str:
         digest = hashlib.sha256(root_session_id.encode("utf-8")).hexdigest()[:16]
         return f"delegate_{source_agent_id}_{target_agent_id}_{digest}"
 
@@ -574,11 +555,7 @@ class AgentDelegateTool(BaseTool):
         members = context_values.get("delegation_members")
         host_id = None
         if not members:
-            session_id = str(
-                context_values.get("delegation_root_session")
-                or context_values.get("session_id")
-                or ""
-            )
+            session_id = str(context_values.get("delegation_root_session") or context_values.get("session_id") or "")
             if not session_id:
                 return []
             # The conversation owner (host). On a user-facing turn routing has
@@ -589,9 +566,7 @@ class AgentDelegateTool(BaseTool):
             try:
                 from agent.workspace import session_prefs
 
-                members = session_prefs.get_prefs(session_id, host_id).get(
-                    "members"
-                )
+                members = session_prefs.get_prefs(session_id, host_id).get("members")
             except Exception as exc:
                 logger.warning(f"[AgentDelegate] Could not read team members: {exc}")
                 return []
@@ -644,8 +619,13 @@ class AgentDelegateTool(BaseTool):
         """
         try:
             remember_delegation_record(
-                context_values, source, target, task,
-                status=status, content=content, duration_seconds=duration_seconds,
+                context_values,
+                source,
+                target,
+                task,
+                status=status,
+                content=content,
+                duration_seconds=duration_seconds,
             )
         except Exception as exc:
             logger.debug(f"[AgentDelegate] Could not queue delegation record: {exc}")
@@ -675,9 +655,7 @@ class AgentDelegateTool(BaseTool):
         # with the host, so using it here would delegate under the host's
         # identity and reject the guest handing work to the host. Fall back to
         # ``agent_id`` for a delegated (nested) turn, which carries no speaker.
-        source_agent_id = (
-            context_values.get("speaker_agent_id") or context_values.get("agent_id")
-        )
+        source_agent_id = context_values.get("speaker_agent_id") or context_values.get("agent_id")
         if not source_agent_id:
             return ToolResult.fail("Source Agent could not be resolved")
         try:
@@ -703,9 +681,7 @@ class AgentDelegateTool(BaseTool):
         if not target_agent_id or not task:
             return ToolResult.fail("agent_id and task are required for delegation")
         if len(task) > policy.max_message_chars:
-            return ToolResult.fail(
-                f"Delegated task exceeds {policy.max_message_chars} characters"
-            )
+            return ToolResult.fail(f"Delegated task exceeds {policy.max_message_chars} characters")
         # The target must be a teammate in this conversation, not just any Agent
         # the ACL would allow: delegation stays inside the team the user set up.
         # Name the real options so the model can correct itself in one step
@@ -738,32 +714,22 @@ class AgentDelegateTool(BaseTool):
         target_id = target.id if target is not None else peer_target.id
 
         raw_trace = context_values.get("delegation_trace") or (source.id,)
-        if not isinstance(raw_trace, (list, tuple)) or not all(
-            isinstance(item, str) for item in raw_trace
-        ):
+        if not isinstance(raw_trace, (list, tuple)) or not all(isinstance(item, str) for item in raw_trace):
             return ToolResult.fail("Delegation trace is invalid")
         trace = tuple(raw_trace)
         if not trace or trace[-1] != source.id:
             return ToolResult.fail("Delegation trace does not match the source Agent")
         if target_id in trace:
-            return ToolResult.fail(
-                f"Delegation cycle rejected: {' -> '.join((*trace, target_id))}"
-            )
+            return ToolResult.fail(f"Delegation cycle rejected: {' -> '.join((*trace, target_id))}")
         if not policy.allows(source.id, target_id):
-            return ToolResult.fail(
-                f"Agent '{source.id}' is not allowed to delegate to '{target_id}'"
-            )
+            return ToolResult.fail(f"Agent '{source.id}' is not allowed to delegate to '{target_id}'")
 
         depth = int(context_values.get("delegation_depth", len(trace) - 1)) + 1
         if depth > policy.max_depth:
-            return ToolResult.fail(
-                f"Delegation depth {depth} exceeds the maximum {policy.max_depth}"
-            )
+            return ToolResult.fail(f"Delegation depth {depth} exceeds the maximum {policy.max_depth}")
 
         root_session_id = str(
-            context_values.get("delegation_root_session")
-            or context_values.get("session_id")
-            or uuid.uuid4()
+            context_values.get("delegation_root_session") or context_values.get("session_id") or uuid.uuid4()
         )
         # The team the teammate may hand work onward to: this conversation's
         # roster plus whatever rode down the chain, minus those already in it.
@@ -785,15 +751,25 @@ class AgentDelegateTool(BaseTool):
         card_id = getattr(self, "tool_call_id", None) or run_id
         speaker = target if target is not None else peer_target
         view = _DelegateView(
-            self, card_id, source,
+            self,
+            card_id,
+            source,
             getattr(speaker, "id", "") or "",
             getattr(speaker, "name", "") or "",
         )
 
         if target is None:
             return self._delegate_peer(
-                source, peer_target, task, policy, trace, depth,
-                root_session_id, onward_members, view, run_id,
+                source,
+                peer_target,
+                task,
+                policy,
+                trace,
+                depth,
+                root_session_id,
+                onward_members,
+                view,
+                run_id,
                 context_values,
             )
 
@@ -835,37 +811,39 @@ class AgentDelegateTool(BaseTool):
         # the caller waits for the teammate's answer and returns it directly.
         lock = _relay_lock(session_id)
         if not lock.acquire(timeout=policy.timeout_seconds):
-            message = (
-                f"Delegation to '{target.id}' timed out waiting for the target to be free"
-            )
+            message = f"Delegation to '{target.id}' timed out waiting for the target to be free"
             display = format_delegate_result(
-                source.name, target.name, "timed out waiting for the teammate to be free",
+                source.name,
+                target.name,
+                "timed out waiting for the teammate to be free",
                 status="failed",
             )
             self._record_outcome(
-                context_values, source, target, task, "failed",
+                context_values,
+                source,
+                target,
+                task,
+                "failed",
                 "timed out waiting for the teammate to be free",
             )
             return ToolResult.fail(message, display=display)
         started_at = time.monotonic()
-        with _local_run_deadline(self.agent_bridge, target.id, request_id,
-                                 session_id, policy.timeout_seconds) as timed_out:
+        with _local_run_deadline(
+            self.agent_bridge, target.id, request_id, session_id, policy.timeout_seconds
+        ) as timed_out:
             try:
-                reply = self.agent_bridge.agent_reply(
-                    prompt, context=delegated_context, on_event=view.relay
-                )
+                reply = self.agent_bridge.agent_reply(prompt, context=delegated_context, on_event=view.relay)
             except Exception as exc:
                 duration = time.monotonic() - started_at
                 display = format_delegate_result(
-                    source.name, target.name, str(exc), status="failed",
+                    source.name,
+                    target.name,
+                    str(exc),
+                    status="failed",
                     duration_seconds=duration,
                 )
-                self._record_outcome(
-                    context_values, source, target, task, "failed", str(exc), duration
-                )
-                return ToolResult.fail(
-                    f"Delegation to '{target.id}' failed: {exc}", display=display
-                )
+                self._record_outcome(context_values, source, target, task, "failed", str(exc), duration)
+                return ToolResult.fail(f"Delegation to '{target.id}' failed: {exc}", display=display)
             finally:
                 # Whatever happened, the teammate is done speaking.
                 view.close("failed" if timed_out.is_set() else "done")
@@ -874,30 +852,36 @@ class AgentDelegateTool(BaseTool):
 
         if timed_out.is_set():
             message = f"Delegation to '{target.id}' exceeded its {policy.timeout_seconds:g}s time budget"
-            self._record_outcome(
-                context_values, source, target, task, "failed", message, duration
+            self._record_outcome(context_values, source, target, task, "failed", message, duration)
+            return ToolResult.fail(
+                message,
+                display=format_delegate_result(
+                    source.name,
+                    target.name,
+                    message,
+                    status="failed",
+                    duration_seconds=duration,
+                ),
             )
-            return ToolResult.fail(message, display=format_delegate_result(
-                source.name, target.name, message, status="failed", duration_seconds=duration,
-            ))
         if reply is not None and reply.type == ReplyType.ERROR:
             display = format_delegate_result(
-                source.name, target.name, str(reply.content), status="failed",
+                source.name,
+                target.name,
+                str(reply.content),
+                status="failed",
                 duration_seconds=duration,
             )
-            self._record_outcome(
-                context_values, source, target, task, "failed", str(reply.content), duration
-            )
-            return ToolResult.fail(
-                f"Delegation to '{target.id}' failed: {reply.content}", display=display
-            )
+            self._record_outcome(context_values, source, target, task, "failed", str(reply.content), duration)
+            return ToolResult.fail(f"Delegation to '{target.id}' failed: {reply.content}", display=display)
         content = delegated_result_text(reply)
         display = format_delegate_result(
-            source.name, target.name, content, status="done", duration_seconds=duration,
+            source.name,
+            target.name,
+            content,
+            status="done",
+            duration_seconds=duration,
         )
-        self._record_outcome(
-            context_values, source, target, task, "done", content, duration
-        )
+        self._record_outcome(context_values, source, target, task, "done", content, duration)
         return ToolResult.success(
             {
                 "run_id": run_id,
@@ -913,9 +897,18 @@ class AgentDelegateTool(BaseTool):
         )
 
     def _delegate_peer(
-        self, source, target, task: str, policy: DelegationPolicy, trace: tuple,
-        depth: int, root_session_id: str, onward_members: list,
-        view: "_DelegateView", run_id: str, context_values: dict = None,
+        self,
+        source,
+        target,
+        task: str,
+        policy: DelegationPolicy,
+        trace: tuple,
+        depth: int,
+        root_session_id: str,
+        onward_members: list,
+        view: "_DelegateView",
+        run_id: str,
+        context_values: dict = None,
     ) -> ToolResult:
         """Hand the task to a teammate hosted in another process.
 
@@ -955,12 +948,13 @@ class AgentDelegateTool(BaseTool):
         except Exception as exc:
             duration = time.monotonic() - started_at
             display = format_delegate_result(
-                source.name, target.name, str(exc), status="failed",
+                source.name,
+                target.name,
+                str(exc),
+                status="failed",
                 duration_seconds=duration,
             )
-            self._record_outcome(
-                context_values or {}, source, target, task, "failed", str(exc), duration
-            )
+            self._record_outcome(context_values or {}, source, target, task, "failed", str(exc), duration)
             return ToolResult.fail(f"Delegation to '{target.id}' failed: {exc}", display=display)
         finally:
             # Whatever happened, the teammate is done speaking.
@@ -969,21 +963,30 @@ class AgentDelegateTool(BaseTool):
 
         if not result.ok:
             display = format_delegate_result(
-                source.name, target.name, result.error, status="failed", duration_seconds=duration,
+                source.name,
+                target.name,
+                result.error,
+                status="failed",
+                duration_seconds=duration,
             )
             self._record_outcome(
-                context_values or {}, source, target, task, "failed",
-                result.error, duration,
+                context_values or {},
+                source,
+                target,
+                task,
+                "failed",
+                result.error,
+                duration,
             )
-            return ToolResult.fail(
-                f"Delegation to '{target.id}' failed: {result.error}", display=display
-            )
+            return ToolResult.fail(f"Delegation to '{target.id}' failed: {result.error}", display=display)
         display = format_delegate_result(
-            source.name, target.name, result.content, status="done", duration_seconds=duration,
+            source.name,
+            target.name,
+            result.content,
+            status="done",
+            duration_seconds=duration,
         )
-        self._record_outcome(
-            context_values or {}, source, target, task, "done", result.content, duration
-        )
+        self._record_outcome(context_values or {}, source, target, task, "done", result.content, duration)
         payload = {
             "run_id": run_id,
             "agent_id": target.id,

@@ -42,8 +42,14 @@ def _with_path_hint(params: dict, keys: List[str]) -> dict:
 class GuestTool(BaseTool):
     """A built-in tool confined to the session's mounts."""
 
-    def __init__(self, inner: BaseTool, guard: PathGuard, path_keys: List[str],
-                 write: bool = False, max_work_bytes: Optional[int] = None):
+    def __init__(
+        self,
+        inner: BaseTool,
+        guard: PathGuard,
+        path_keys: List[str],
+        write: bool = False,
+        max_work_bytes: Optional[int] = None,
+    ):
         self.inner = inner
         self.guard = guard
         self.path_keys = path_keys
@@ -230,8 +236,9 @@ class GuestSearchFiles(GuestTool):
 class GuestWebFetch(GuestTool):
     """web_fetch with SSRF protection forced on and the profile's domain allowlist."""
 
-    def __init__(self, inner: BaseTool, guard: PathGuard, allow_domains: List[str],
-                 max_work_bytes: Optional[int] = None):
+    def __init__(
+        self, inner: BaseTool, guard: PathGuard, allow_domains: List[str], max_work_bytes: Optional[int] = None
+    ):
         super().__init__(inner, guard, path_keys=[], max_work_bytes=max_work_bytes)
         self.allow_domains = list(allow_domains or [])
 
@@ -329,15 +336,17 @@ class GuestSend(BaseTool):
         else:
             file_type = "file"
         name = os.path.basename(real)
-        return ToolResult.success({
-            "type": "file_to_send",
-            "file_type": file_type,
-            "path": vpath,
-            "file_name": name,
-            "mime_type": mime,
-            "size": os.path.getsize(real),
-            "message": (params or {}).get("message") or f"Sent {name}",
-        })
+        return ToolResult.success(
+            {
+                "type": "file_to_send",
+                "file_type": file_type,
+                "path": vpath,
+                "file_name": name,
+                "mime_type": mime,
+                "size": os.path.getsize(real),
+                "message": (params or {}).get("message") or f"Sent {name}",
+            }
+        )
 
 
 def build_guest_tools(config: Dict[str, Any], guard: PathGuard) -> List[BaseTool]:
@@ -352,33 +361,42 @@ def build_guest_tools(config: Dict[str, Any], guard: PathGuard) -> List[BaseTool
         try:
             if name == "read":
                 from agent.tools.read.read import Read
+
                 tools.append(GuestTool(Read(dict(base)), guard, ["path"]))
             elif name == "ls":
                 from agent.tools.ls.ls import Ls
+
                 tools.append(GuestTool(Ls(dict(base)), guard, ["path"]))
             elif name == "search_files":
                 from agent.tools.search_files.search_files import SearchFiles
+
                 tools.append(GuestSearchFiles(SearchFiles(dict(base)), guard))
             elif name == "write":
                 from agent.tools.write.write import Write
+
                 tools.append(GuestTool(Write(dict(base)), guard, ["path"], write=True, max_work_bytes=max_work))
             elif name == "edit":
                 from agent.tools.edit.edit import Edit
+
                 tools.append(GuestTool(Edit(dict(base)), guard, ["path"], write=True, max_work_bytes=max_work))
             elif name == "send":
                 tools.append(GuestSend(guard))
             elif name == "time":
                 from agent.tools.current_time.current_time import TimeTool
+
                 tools.append(GuestTool(TimeTool(), guard, []))
             elif name == "web_search":
                 from agent.tools.web_search.web_search import WebSearch
+
                 tools.append(GuestTool(WebSearch(), guard, []))
             elif name == "web_fetch":
                 from agent.tools.web_fetch.web_fetch import WebFetch
+
                 domains = (config.get("network") or {}).get("allow_domains") or []
                 tools.append(GuestWebFetch(WebFetch(dict(base)), guard, domains, max_work_bytes=max_work))
             elif name == "vision":
                 from agent.tools.vision.vision import Vision
+
                 tools.append(GuestVision(Vision(dict(base)), guard, config.get("network") or {}))
         except Exception as e:
             logger.warning(f"[GuestShare] Tool {name} unavailable: {e}")

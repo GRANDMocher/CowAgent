@@ -5,6 +5,7 @@ from bridge.reply import Reply, ReplyType
 from plugins.event import EventContext, EventAction
 from config import conf
 
+
 class Util:
     @staticmethod
     def is_admin(e_context: EventContext) -> bool:

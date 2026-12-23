@@ -19,8 +19,12 @@ from agent.guest.access import LoginLimiter
 from channel.web.api.integrations import is_loopback_host, lan_urls, public_url
 from channel.web.core import devices, identity, local_control, pairing
 from channel.web.core._common import (
-    _client_ip, _current_device_token, _is_password_enabled, _qr_data_uri,
-    _require_auth, _set_auth_cookie,
+    _client_ip,
+    _current_device_token,
+    _is_password_enabled,
+    _qr_data_uri,
+    _require_auth,
+    _set_auth_cookie,
 )
 from channel.web.core.request_guard import cross_site_origin
 from common.deployment import is_managed
@@ -54,8 +58,7 @@ def _version() -> str:
 
 def _instance() -> dict:
     # A managed instance is named by whoever runs it, so clients don't offer a rename.
-    return {"id": identity.device_id(), "name": identity.device_name(), "version": _version(),
-            "managed": is_managed()}
+    return {"id": identity.device_id(), "name": identity.device_name(), "version": _version(), "managed": is_managed()}
 
 
 def _usable(url: str, origin_only: bool = False) -> str:
@@ -96,11 +99,18 @@ def current_device_id() -> str:
     return ""
 
 
-_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"),
-             ("Chrome/", "Chrome"), ("Safari/", "Safari"))
-_SYSTEMS = (("iPhone", "iOS"), ("iPad", "iPadOS"), ("HarmonyOS", "HarmonyOS"),
-            ("OpenHarmony", "HarmonyOS"), ("Android", "Android"), ("Mac OS X", "macOS"),
-            ("Windows", "Windows"), ("CrOS", "ChromeOS"), ("Linux", "Linux"))
+_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (
+    ("iPhone", "iOS"),
+    ("iPad", "iPadOS"),
+    ("HarmonyOS", "HarmonyOS"),
+    ("OpenHarmony", "HarmonyOS"),
+    ("Android", "Android"),
+    ("Mac OS X", "macOS"),
+    ("Windows", "Windows"),
+    ("CrOS", "ChromeOS"),
+    ("Linux", "Linux"),
+)
 
 
 def describe_client(info=None) -> Tuple[str, str, str]:
@@ -146,17 +156,19 @@ class WellKnownHandler:
     CowAgent instance from whatever else answers at an address."""
 
     def GET(self):
-        return _json({
-            "type": "instance",
-            "protocol": PROTOCOL_VERSION,
-            # The id, not the name: anyone on the network can ask.
-            "id": identity.device_id(),
-            "version": _version(),
-            "auth": {
-                "required": _is_password_enabled(),
-                "methods": ["password", "pairing"],
-            },
-        })
+        return _json(
+            {
+                "type": "instance",
+                "protocol": PROTOCOL_VERSION,
+                # The id, not the name: anyone on the network can ask.
+                "id": identity.device_id(),
+                "version": _version(),
+                "auth": {
+                    "required": _is_password_enabled(),
+                    "methods": ["password", "pairing"],
+                },
+            }
+        )
 
 
 def _require_owner():
@@ -178,17 +190,19 @@ class PairingHandler:
         p = pairing.create()
         link = pair_link(p.secret, urls)
         logger.info(f"[Devices] Pairing code created ({len(urls)} address(es))")
-        return _json({
-            "status": "success",
-            "pairing_id": p.id,
-            "code": pairing.format_code(p.code),
-            "expires_in": pairing.TTL_SECONDS,
-            "urls": urls,
-            "link": link,
-            "qr_image": _qr_data_uri(link),
-            "password_set": _is_password_enabled(),
-            "instance": _instance(),
-        })
+        return _json(
+            {
+                "status": "success",
+                "pairing_id": p.id,
+                "code": pairing.format_code(p.code),
+                "expires_in": pairing.TTL_SECONDS,
+                "urls": urls,
+                "link": link,
+                "qr_image": _qr_data_uri(link),
+                "password_set": _is_password_enabled(),
+                "instance": _instance(),
+            }
+        )
 
 
 class PairingStatusHandler:
@@ -212,8 +226,14 @@ class AuthPairHandler:
         client = _client_ip()
         wait = _pair_limiter.locked_for("pair", client)
         if wait:
-            return _json({"status": "error", "reason": "locked", "retry_after": wait,
-                          "message": f"Too many attempts. Try again in {wait} seconds."})
+            return _json(
+                {
+                    "status": "error",
+                    "reason": "locked",
+                    "retry_after": wait,
+                    "message": f"Too many attempts. Try again in {wait} seconds.",
+                }
+            )
         p = pairing.claim(str(data.get("code") or ""))
         if p is None:
             _pair_limiter.failed("pair", client)
@@ -232,12 +252,15 @@ class AuthPairHandler:
         # that origin from now on, with this device's token only.
         origin = "" if scope else cross_site_origin(web.ctx.env)
         instance_id = str((data.get("device") or {}).get("instance_id") or "") if scope else ""
-        device, token = devices.add(name, platform, version, ip=client, origin=origin, scope=scope,
-                                    instance_id=instance_id)
+        device, token = devices.add(
+            name, platform, version, ip=client, origin=origin, scope=scope, instance_id=instance_id
+        )
         pairing.complete(p, device)
-        logger.info(f"[Devices] Paired {device['name']} ({device['platform']}) from {client}"
-                    + (" for asset sync" if scope else "")
-                    + (f", page {device['origin']}" if device["origin"] else ""))
+        logger.info(
+            f"[Devices] Paired {device['name']} ({device['platform']}) from {client}"
+            + (" for asset sync" if scope else "")
+            + (f", page {device['origin']}" if device["origin"] else "")
+        )
         return _json({"status": "success", "token": token, "device": device, "instance": _instance()})
 
 
@@ -260,13 +283,15 @@ def _prepare_sync_hub():
 class DevicesHandler:
     def GET(self):
         _require_auth()
-        return _json({
-            "status": "success",
-            "devices": devices.list_devices(),
-            "current": current_device_id(),
-            "instance": _instance(),
-            "password_set": _is_password_enabled(),
-        })
+        return _json(
+            {
+                "status": "success",
+                "devices": devices.list_devices(),
+                "current": current_device_id(),
+                "instance": _instance(),
+                "password_set": _is_password_enabled(),
+            }
+        )
 
 
 class DeviceSelfHandler:

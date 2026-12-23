@@ -5,6 +5,7 @@ Convert a Slack event payload into cow's unified ChatMessage.
 File downloads are NOT performed here; the channel layer downloads files
 on demand because it needs the bot token for authenticated download URLs.
 """
+
 from bridge.context import ContextType
 from channel.chat_message import ChatMessage
 from common import state_dir
@@ -13,8 +14,14 @@ from common import state_dir
 class SlackMessage(ChatMessage):
     """Wrap a Slack event into the unified ChatMessage."""
 
-    def __init__(self, event: dict, is_group: bool = False, bot_user_id: str = "",
-                 ctype: ContextType = ContextType.TEXT, content: str = ""):
+    def __init__(
+        self,
+        event: dict,
+        is_group: bool = False,
+        bot_user_id: str = "",
+        ctype: ContextType = ContextType.TEXT,
+        content: str = "",
+    ):
         super().__init__(event)
         # Basic fields
         self.msg_id = event.get("client_msg_id") or event.get("ts") or ""

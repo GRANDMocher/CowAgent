@@ -110,9 +110,7 @@ def _normalise_workspace(value: Any) -> str:
     return str(Path(expand_path(value.strip())).resolve(strict=False))
 
 
-def _asset_selection(
-    raw: Mapping[str, Any], agent_id: str, key: str
-) -> Optional[Tuple[str, ...]]:
+def _asset_selection(raw: Mapping[str, Any], agent_id: str, key: str) -> Optional[Tuple[str, ...]]:
     """Parse an "only these shared assets" list, keeping absent distinct from empty.
 
     Absent means this Agent draws on everything, which is what every config
@@ -123,9 +121,7 @@ def _asset_selection(
     if value is None:
         return None
     if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-        raise AgentRegistryError(
-            f"agent '{agent_id}' {key} must be a list of strings when set"
-        )
+        raise AgentRegistryError(f"agent '{agent_id}' {key} must be a list of strings when set")
     seen = []
     for name in value:
         name = name.strip()
@@ -145,17 +141,13 @@ def _engine(raw: Mapping[str, Any], agent_id: str) -> Optional[Dict[str, Any]]:
     if not isinstance(value, Mapping):
         raise AgentRegistryError(f"agent '{agent_id}' engine must be an object when set")
     if value.get("protocol") not in ENGINE_PROTOCOLS:
-        raise AgentRegistryError(
-            f"agent '{agent_id}' engine protocol must be one of {', '.join(ENGINE_PROTOCOLS)}"
-        )
+        raise AgentRegistryError(f"agent '{agent_id}' engine protocol must be one of {', '.join(ENGINE_PROTOCOLS)}")
     if not value.get("preset") and not value.get("command"):
         raise AgentRegistryError(f"agent '{agent_id}' engine needs a preset or a command")
     return dict(value)
 
 
-def _profile_from_mapping(
-    raw: Mapping[str, Any], default_workspace: Optional[str] = None
-) -> AgentProfile:
+def _profile_from_mapping(raw: Mapping[str, Any], default_workspace: Optional[str] = None) -> AgentProfile:
     """Build one profile. ``default_workspace`` fills in an omitted workspace.
 
     Omitting it is the common case: what a second Agent needs is a persona and
@@ -168,9 +160,7 @@ def _profile_from_mapping(
     """
     agent_id = raw.get("id")
     if not isinstance(agent_id, str) or not _AGENT_ID_RE.fullmatch(agent_id):
-        raise AgentRegistryError(
-            "agent id must be 1-64 URL-safe characters: letters, numbers, _ or -"
-        )
+        raise AgentRegistryError("agent id must be 1-64 URL-safe characters: letters, numbers, _ or -")
 
     name = raw.get("name", agent_id)
     if not isinstance(name, str) or not name.strip():
@@ -188,9 +178,7 @@ def _profile_from_mapping(
     bot_type = raw.get("bot_type")
     for key, value in (("model", model), ("bot_type", bot_type)):
         if value is not None and (not isinstance(value, str) or not value.strip()):
-            raise AgentRegistryError(
-                f"agent '{agent_id}' {key} must be a non-empty string when set"
-            )
+            raise AgentRegistryError(f"agent '{agent_id}' {key} must be a non-empty string when set")
 
     workspace = raw.get("workspace")
     if workspace is None:
@@ -202,21 +190,15 @@ def _profile_from_mapping(
 
     kind = raw.get("kind") or "agent"
     if kind not in AGENT_KINDS:
-        raise AgentRegistryError(
-            f"agent '{agent_id}' kind must be one of {', '.join(AGENT_KINDS)}"
-        )
+        raise AgentRegistryError(f"agent '{agent_id}' kind must be one of {', '.join(AGENT_KINDS)}")
 
     user_id = raw.get("user_id") if raw.get("user_id") is not None else DEFAULT_USER_ID
     if not isinstance(user_id, str) or not user_id.strip() or not valid_user_id(user_id.strip()):
-        raise AgentRegistryError(
-            f"agent '{agent_id}' user_id must be a valid user id"
-        )
+        raise AgentRegistryError(f"agent '{agent_id}' user_id must be a valid user id")
 
     default_for_user = raw.get("default_for_user", False)
     if not isinstance(default_for_user, bool):
-        raise AgentRegistryError(
-            f"agent '{agent_id}' default_for_user must be a boolean"
-        )
+        raise AgentRegistryError(f"agent '{agent_id}' default_for_user must be a boolean")
 
     return AgentProfile(
         id=agent_id,
@@ -251,10 +233,7 @@ class AgentRegistry:
                 raise AgentRegistryError(f"duplicate agent id: {profile.id}")
             owner = workspaces.get(profile.workspace)
             if owner is not None:
-                raise AgentRegistryError(
-                    f"agents '{owner}' and '{profile.id}' share workspace "
-                    f"'{profile.workspace}'"
-                )
+                raise AgentRegistryError(f"agents '{owner}' and '{profile.id}' share workspace '{profile.workspace}'")
             self._profiles[profile.id] = profile
             workspaces[profile.workspace] = profile.id
 
@@ -308,11 +287,7 @@ class AgentRegistry:
         default_agent_id = default_agent_id.strip()
         if not default_agent_id:
             default_agent_id = next(
-                (
-                    str(raw.get("id"))
-                    for raw in raw_agents
-                    if raw.get("enabled", True) is True
-                ),
+                (str(raw.get("id")) for raw in raw_agents if raw.get("enabled", True) is True),
                 str(raw_agents[0].get("id")),
             )
 
@@ -393,8 +368,7 @@ class AgentRegistry:
             for existing in self._profiles.values():
                 if existing.id != profile.id and existing.workspace == profile.workspace:
                     raise AgentRegistryError(
-                        f"agents '{existing.id}' and '{profile.id}' share workspace "
-                        f"'{profile.workspace}'"
+                        f"agents '{existing.id}' and '{profile.id}' share workspace '{profile.workspace}'"
                     )
             self._profiles[profile.id] = profile
             self._validate_default(self._default_agent_id)
@@ -480,11 +454,7 @@ def get_agent_registry() -> AgentRegistry:
                     "starting with the default agent. Fix it in the console.",
                     exc_info=True,
                 )
-                fallback = {
-                    k: v
-                    for k, v in dict(settings).items()
-                    if k not in ("agents", "default_agent_id")
-                }
+                fallback = {k: v for k, v in dict(settings).items() if k not in ("agents", "default_agent_id")}
                 _registry_instance = AgentRegistry.from_config(fallback)
             _registry_signature = signature
         return _registry_instance

@@ -79,6 +79,7 @@ def _kill_pid(pid: int, force: bool = False):
             pass
     else:
         import signal
+
         sig = signal.SIGKILL if force else signal.SIGTERM
         os.kill(pid, sig)
 
@@ -151,9 +152,7 @@ def start(foreground, no_logs):
         popen_kwargs = dict(cwd=root)
         if _IS_WIN:
             CREATE_NO_WINDOW = 0x08000000
-            popen_kwargs["creationflags"] = (
-                subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-            )
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
         else:
             popen_kwargs["start_new_session"] = True
 
@@ -193,10 +192,12 @@ def stop():
         else:
             _kill_pid(pid, force=True)
     except PermissionError:
-        click.echo(click.style(
-            f"✗ No permission to stop PID {pid}; it was likely started by another user (try sudo).",
-            fg="red",
-        ))
+        click.echo(
+            click.style(
+                f"✗ No permission to stop PID {pid}; it was likely started by another user (try sudo).",
+                fg="red",
+            )
+        )
         sys.exit(1)
     except (ProcessLookupError, OSError):
         pass
@@ -323,18 +324,27 @@ def self_restart():
 
     subprocess.Popen(
         [
-            python, "-c", _RELAY_SCRIPT,
-            root, python, app_py, _get_pid_file(), _get_log_file(), str(pid),
+            python,
+            "-c",
+            _RELAY_SCRIPT,
+            root,
+            python,
+            app_py,
+            _get_pid_file(),
+            _get_log_file(),
+            str(pid),
         ],
         cwd=root,
         start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    click.echo(click.style(
-        "✓ Restart scheduled. The service will stop and come back in a few seconds.",
-        fg="green",
-    ))
+    click.echo(
+        click.style(
+            "✓ Restart scheduled. The service will stop and come back in a few seconds.",
+            fg="green",
+        )
+    )
 
 
 @click.command()
@@ -381,7 +391,7 @@ def update(ctx):
             "timeout /t 3 /nobreak >nul",
         ]
         if os.path.exists(req_file):
-            lines.append('echo Installing dependencies...')
+            lines.append("echo Installing dependencies...")
             lines.append(f'"{python}" -m pip install -r requirements.txt -q')
         lines += [
             "echo Reinstalling cow CLI...",
@@ -391,7 +401,7 @@ def update(ctx):
             "echo.",
             "echo Update complete. You can close this window.",
             "pause >nul",
-            "del \"%~f0\"",
+            'del "%~f0"',
         ]
         with open(bat, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
@@ -400,9 +410,7 @@ def update(ctx):
             ["cmd.exe", "/c", "start", "CowAgent Update", "/wait", bat],
             cwd=root,
         )
-        click.echo(click.style(
-            "✓ Update script launched. Please follow the new window for progress.",
-            fg="green"))
+        click.echo(click.style("✓ Update script launched. Please follow the new window for progress.", fg="green"))
     else:
         # 3. Install dependencies
         if os.path.exists(req_file):
@@ -434,6 +442,7 @@ def status():
     # ModuleNotFoundError when `cow` runs from outside the project dir.
     get_cli_language()  # resolve cow_lang so i18n.t reflects config
     from common import i18n
+
     _t = i18n.t
 
     pid = _read_pid()

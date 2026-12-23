@@ -14,10 +14,13 @@ def get_video_duration_ms(file_path: str, timeout: int = 10) -> int:
     """Duration of the video at *file_path* in milliseconds, 0 on any failure."""
     try:
         cmd = [
-            'ffprobe',
-            '-v', 'error',
-            '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1',
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
             file_path,
         ]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)

@@ -60,13 +60,13 @@ class PluginManager:
             plugincls.desc = kwargs.get("desc")
             plugincls.author = kwargs.get("author")
             plugincls.path = self.current_plugin_path
-            plugincls.version = kwargs.get("version") if kwargs.get("version") != None else "1.0"
-            plugincls.namecn = kwargs.get("namecn") if kwargs.get("namecn") != None else name
-            plugincls.hidden = kwargs.get("hidden") if kwargs.get("hidden") != None else False
+            plugincls.version = kwargs.get("version") if kwargs.get("version") is not None else "1.0"
+            plugincls.namecn = kwargs.get("namecn") if kwargs.get("namecn") is not None else name
+            plugincls.hidden = kwargs.get("hidden") if kwargs.get("hidden") is not None else False
             # enabled 默认 True；示例性插件可在装饰器中显式传 enabled=False，
             # 首次启动写入 plugins.json 时即为关闭状态，避免拦截用户消息。
             plugincls.enabled = kwargs.get("enabled", True)
-            if self.current_plugin_path == None:
+            if self.current_plugin_path is None:
                 raise RuntimeError("Plugin path not set")
             self.plugins[name.upper()] = plugincls
             logger.debug("Plugin %s_v%s registered, path=%s" % (name, plugincls.version, plugincls.path))
@@ -105,7 +105,7 @@ class PluginManager:
             logger.warning("Unreadable plugin config %s, ignoring it: %s" % (path, e))
             return None
         if not isinstance(stored, dict) or not isinstance(stored.get("plugins"), dict):
-            logger.warning("Plugin config %s has no \"plugins\" mapping, ignoring it" % path)
+            logger.warning('Plugin config %s has no "plugins" mapping, ignoring it' % path)
             return None
         entries = stored["plugins"]
         for name in list(entries):
@@ -203,10 +203,12 @@ class PluginManager:
                     try:
                         self.current_plugin_path = plugin_path
                         if plugin_path in self.loaded:
-                            if plugin_name.upper() != 'GODCMD':
+                            if plugin_name.upper() != "GODCMD":
                                 logger.info("reload module %s" % plugin_name)
                                 self.loaded[plugin_path] = importlib.reload(sys.modules[import_path])
-                                dependent_module_names = [name for name in sys.modules.keys() if name.startswith(import_path + ".")]
+                                dependent_module_names = [
+                                    name for name in sys.modules.keys() if name.startswith(import_path + ".")
+                                ]
                                 for name in dependent_module_names:
                                     logger.info("reload module %s" % name)
                                     importlib.reload(sys.modules[name])
@@ -214,12 +216,11 @@ class PluginManager:
                             self.loaded[plugin_path] = importlib.import_module(import_path)
                         self.current_plugin_path = None
                     except Exception as e:
-                        logger.warn("Failed to import plugin %s: %s" % (plugin_name, e))
+                        logger.warning("Failed to import plugin %s: %s" % (plugin_name, e))
                         continue
         pconf = self.pconf
         # Compare by registry key: a reload registers a new class object.
-        new_plugins = [self.plugins[name] for name in self.plugins
-                       if name not in raws]
+        new_plugins = [self.plugins[name] for name in self.plugins if name not in raws]
         modified = False
         for name, plugincls in self.plugins.items():
             rawname = plugincls.name
@@ -246,13 +247,13 @@ class PluginManager:
         failed_plugins = []
         for name, plugincls in self.plugins.items():
             if plugincls.enabled:
-                if 'GODCMD' in self.instances and name == 'GODCMD':
+                if "GODCMD" in self.instances and name == "GODCMD":
                     continue
                 # if name not in self.instances:
                 try:
                     instance = plugincls()
                 except Exception as e:
-                    logger.warn("Failed to init %s, diabled. %s" % (name, e))
+                    logger.warning("Failed to init %s, diabled. %s" % (name, e))
                     self.disable_plugin(name)
                     failed_plugins.append(name)
                     continue
@@ -260,7 +261,9 @@ class PluginManager:
                     self.instances[name].handlers.clear()
                 self.instances[name] = instance
                 for event in self.listening_plugins:
-                    self.listening_plugins[event] = [plugin for plugin in self.listening_plugins[event] if plugin != name]
+                    self.listening_plugins[event] = [
+                        plugin for plugin in self.listening_plugins[event] if plugin != name
+                    ]
                 for event in instance.handlers:
                     if event not in self.listening_plugins:
                         self.listening_plugins[event] = []
@@ -289,7 +292,13 @@ class PluginManager:
     # the macOS code-signature seal of the packaged .app. cow_cli stays enabled
     # so desktop chat commands (/status, /help, ...) keep working.
     DESKTOP_DISABLED_PLUGINS = {
-        "GODCMD", "KEYWORD", "BANWORDS", "ROLE", "DUNGEON", "HELLO", "FINISH",
+        "GODCMD",
+        "KEYWORD",
+        "BANWORDS",
+        "ROLE",
+        "DUNGEON",
+        "HELLO",
+        "FINISH",
     }
 
     def _apply_desktop_plugin_denylist(self):
@@ -311,7 +320,7 @@ class PluginManager:
         self._load_all_config()
         pconf = self.pconf
         logger.debug("plugins.json config={}".format(pconf))
-        for name, plugin in pconf["plugins"].items():
+        for name, _plugin in pconf["plugins"].items():
             if name.upper() not in self.plugins:
                 logger.error("Plugin %s not found, but found in plugins.json" % name)
         self._apply_desktop_plugin_denylist()

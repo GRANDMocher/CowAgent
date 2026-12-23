@@ -44,22 +44,24 @@ class OpenAIBot(Bot, OpenAIImage, OpenAICompatibleBot):
             "top_p": 1,
             "frequency_penalty": conf().get("frequency_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
             "presence_penalty": conf().get("presence_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
-            "request_timeout": conf().get("request_timeout", None),  # 请求超时时间，openai接口默认设置为600，对于难问题一般需要较长时间
+            "request_timeout": conf().get(
+                "request_timeout", None
+            ),  # 请求超时时间，openai接口默认设置为600，对于难问题一般需要较长时间
             "timeout": conf().get("request_timeout", None),  # 重试超时时间，在这个时间内，将会自动重试
             "stop": ["\n\n\n"],
         }
-    
+
     def get_api_config(self):
         """Get API configuration for OpenAI-compatible base class"""
         return {
-            'api_key': conf().get("open_ai_api_key"),
-            'api_base': conf().get("open_ai_api_base"),
-            'model': conf().get("model", "text-davinci-003"),
-            'default_temperature': conf().get("temperature", 0.9),
-            'default_top_p': conf().get("top_p", 1.0),
-            'default_frequency_penalty': conf().get("frequency_penalty", 0.0),
-            'default_presence_penalty': conf().get("presence_penalty", 0.0),
-            'api_type': conf().get("open_ai_api_type"),
+            "api_key": conf().get("open_ai_api_key"),
+            "api_base": conf().get("open_ai_api_base"),
+            "model": conf().get("model", "text-davinci-003"),
+            "default_temperature": conf().get("temperature", 0.9),
+            "default_top_p": conf().get("top_p", 1.0),
+            "default_frequency_penalty": conf().get("frequency_penalty", 0.0),
+            "default_presence_penalty": conf().get("presence_penalty", 0.0),
+            "api_type": conf().get("open_ai_api_type"),
         }
 
     def _get_http_client(self) -> OpenAIHTTPClient:
@@ -88,7 +90,9 @@ class OpenAIBot(Bot, OpenAIImage, OpenAICompatibleBot):
                         result["content"],
                     )
                     logger.debug(
-                        "[OPEN_AI] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(str(session), session_id, reply_content, completion_tokens)
+                        "[OPEN_AI] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(
+                            str(session), session_id, reply_content, completion_tokens
+                        )
                     )
 
                     if total_tokens == 0:
@@ -140,26 +144,26 @@ class OpenAIBot(Bot, OpenAIImage, OpenAICompatibleBot):
         need_retry = retry_count < 2
         result = {"total_tokens": 0, "completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
         if isinstance(e, RateLimitError):
-            logger.warn("[OPEN_AI] RateLimitError: {}".format(e))
+            logger.warning("[OPEN_AI] RateLimitError: {}".format(e))
             result["content"] = "提问太快啦，请休息一下再问我吧"
             if need_retry:
                 time.sleep(20)
         elif isinstance(e, Timeout):
-            logger.warn("[OPEN_AI] Timeout: {}".format(e))
+            logger.warning("[OPEN_AI] Timeout: {}".format(e))
             result["content"] = "我没有收到你的消息"
             if need_retry:
                 time.sleep(5)
         elif isinstance(e, APIConnectionError):
-            logger.warn("[OPEN_AI] APIConnectionError: {}".format(e))
+            logger.warning("[OPEN_AI] APIConnectionError: {}".format(e))
             need_retry = False
             result["content"] = "我连接不到你的网络"
         else:
-            logger.warn("[OPEN_AI] Exception: {}".format(e))
+            logger.warning("[OPEN_AI] Exception: {}".format(e))
             need_retry = False
             self.sessions.clear_session(session.session_id)
 
         if need_retry:
-            logger.warn("[OPEN_AI] 第{}次重试".format(retry_count + 1))
+            logger.warning("[OPEN_AI] 第{}次重试".format(retry_count + 1))
             return self.reply_text(session, retry_count + 1)
         return result
 

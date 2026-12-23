@@ -58,9 +58,14 @@ def _owner_key() -> Tuple[str, str, str]:
 
 
 class _Job:
-    def __init__(self, job_id: str, command: str, process: subprocess.Popen,
-                 temp_script: Optional[str] = None,
-                 owner: Tuple[str, str, str] = ("", "", "")):
+    def __init__(
+        self,
+        job_id: str,
+        command: str,
+        process: subprocess.Popen,
+        temp_script: Optional[str] = None,
+        owner: Tuple[str, str, str] = ("", "", ""),
+    ):
         self.id = job_id
         self.command = command
         self.process = process
@@ -85,7 +90,7 @@ class _Job:
     def take_new_output(self, final: bool = False) -> Tuple[str, int]:
         """Return output printed since the last call, and bytes lost to the cap."""
         with self.lock:
-            chunk = bytes(self.buffer[self.cursor:])
+            chunk = bytes(self.buffer[self.cursor :])
             if not final:
                 # A pipe read or UI poll can bisect a UTF-8 character. Retain
                 # only an incomplete trailing sequence for the next poll.
@@ -145,8 +150,9 @@ def _cleanup(job: _Job) -> None:
         job.temp_script = None
 
 
-def start(command: str, cwd: str, env: dict, temp_script: Optional[str] = None,
-          argv: Optional[List[str]] = None) -> str:
+def start(
+    command: str, cwd: str, env: dict, temp_script: Optional[str] = None, argv: Optional[List[str]] = None
+) -> str:
     """Launch *command* in the background and return its job id.
 
     *argv*, when given, is what actually runs (the command wrapped in a
@@ -263,6 +269,7 @@ def _kill_process(process: subprocess.Popen) -> None:
                 process.kill()
     else:
         import signal
+
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except (PermissionError, ProcessLookupError):

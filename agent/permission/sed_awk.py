@@ -14,10 +14,24 @@ from agent.permission.shell_syntax import is_operator, long_option
 
 # GNU sed's long options, so an abbreviation (`--expr=`, `--in-pl`) resolves.
 _SED_LONG_OPTIONS = (
-    "binary", "debug", "expression", "file", "follow-symlinks", "help",
-    "in-place", "line-length", "null-data", "posix", "quiet",
-    "regexp-extended", "sandbox", "separate", "silent", "unbuffered",
-    "version", "zero-terminated",
+    "binary",
+    "debug",
+    "expression",
+    "file",
+    "follow-symlinks",
+    "help",
+    "in-place",
+    "line-length",
+    "null-data",
+    "posix",
+    "quiet",
+    "regexp-extended",
+    "sandbox",
+    "separate",
+    "silent",
+    "unbuffered",
+    "version",
+    "zero-terminated",
 )
 
 _SED_VALUE_LONG = frozenset({"expression", "file", "line-length"})
@@ -27,22 +41,62 @@ _SED_PLAIN_COMMANDS = frozenset("=dDgGhHnNpPxzF")
 
 # gawk's long options (mawk and BSD awk take a subset).
 _AWK_LONG_OPTIONS = (
-    "assign", "bignum", "characters-as-bytes", "copyright", "csv", "debug",
-    "dump-variables", "exec", "field-separator", "file", "gen-pot", "help",
-    "include", "lint", "load", "no-optimize", "non-decimal-data", "optimize",
-    "persist", "posix", "pretty-print", "profile", "re-interval", "sandbox",
-    "source", "traditional", "use-lc-numeric", "version",
+    "assign",
+    "bignum",
+    "characters-as-bytes",
+    "copyright",
+    "csv",
+    "debug",
+    "dump-variables",
+    "exec",
+    "field-separator",
+    "file",
+    "gen-pot",
+    "help",
+    "include",
+    "lint",
+    "load",
+    "no-optimize",
+    "non-decimal-data",
+    "optimize",
+    "persist",
+    "posix",
+    "pretty-print",
+    "profile",
+    "re-interval",
+    "sandbox",
+    "source",
+    "traditional",
+    "use-lc-numeric",
+    "version",
 )
 
 _AWK_VALUE_LONG = frozenset({"assign", "exec", "field-separator", "file", "include", "load", "source"})
 
 # Options that load code from elsewhere or write a file by themselves.
-_AWK_UNSAFE_LONG = frozenset({
-    "debug", "dump-variables", "exec", "file", "include", "load", "pretty-print", "profile",
-})
+_AWK_UNSAFE_LONG = frozenset(
+    {
+        "debug",
+        "dump-variables",
+        "exec",
+        "file",
+        "include",
+        "load",
+        "pretty-print",
+        "profile",
+    }
+)
 
-_AWK_SHORT_VALUE = {"F": None, "v": None, "e": "source", "f": "file", "E": "exec",
-                    "i": "include", "l": "load", "W": "W"}
+_AWK_SHORT_VALUE = {
+    "F": None,
+    "v": None,
+    "e": "source",
+    "f": "file",
+    "E": "exec",
+    "i": "include",
+    "l": "load",
+    "W": "W",
+}
 
 _AWK_SHORT_ATTACHED = {"p": "profile", "o": "pretty-print", "d": "dump-variables", "D": "debug"}
 
@@ -98,7 +152,7 @@ def sed_invocation(args: Sequence[str]) -> Tuple[List[str], Optional[str], Optio
         if arg.startswith("-") and len(arg) > 1:
             for j, letter in enumerate(arg[1:], 1):
                 if letter in "ef":
-                    value = arg[j + 1:]
+                    value = arg[j + 1 :]
                     if not value:
                         value = args[i] if i < len(args) else ""
                         i += 1
@@ -109,7 +163,7 @@ def sed_invocation(args: Sequence[str]) -> Tuple[List[str], Optional[str], Optio
                     break
                 if letter == "l":
                     # GNU takes a number; BSD's -l takes nothing.
-                    if not arg[j + 1:] and i < len(args) and args[i].isdigit():
+                    if not arg[j + 1 :] and i < len(args) and args[i].isdigit():
                         i += 1
                     break
                 if letter in "iI":
@@ -132,7 +186,7 @@ def _sed_skip_bracket(script: str, i: int) -> int:
     while j < len(script) and script[j] != "]":
         if script[j] == "\n":
             raise ValueError("newline in bracket expression")
-        if script[j] == "[" and script[j + 1:j + 2] in (":", ".", "="):
+        if script[j] == "[" and script[j + 1 : j + 2] in (":", ".", "="):
             end = script.find(script[j + 1] + "]", j + 2)
             if end < 0:
                 raise ValueError("unterminated class")
@@ -323,7 +377,7 @@ def awk_invocation(args: Sequence[str]) -> Tuple[List[str], List[Tuple[str, str]
             for j, letter in enumerate(arg[1:], 1):
                 if letter in _AWK_SHORT_VALUE:
                     option = _AWK_SHORT_VALUE[letter]
-                    value = arg[j + 1:]
+                    value = arg[j + 1 :]
                     if not value:
                         value = args[i] if i < len(args) else ""
                         i += 1
@@ -334,7 +388,7 @@ def awk_invocation(args: Sequence[str]) -> Tuple[List[str], List[Tuple[str, str]
                         from_file = from_file or option in ("file", "exec")
                     break
                 if letter in _AWK_SHORT_ATTACHED:
-                    options.append((_AWK_SHORT_ATTACHED[letter], arg[j + 1:]))
+                    options.append((_AWK_SHORT_ATTACHED[letter], arg[j + 1 :]))
                     break
             continue
         operands.append(arg)
@@ -351,7 +405,8 @@ def awk_effects(program: str) -> List[Tuple[str, Optional[str]]]:
     # their text is not read as operators.
     masked = _AWK_STRING_RE.sub(lambda m: '"' + "_" * (len(m.group()) - 2) + '"', program)
     masked = _AWK_REGEX_RE.sub(
-        lambda m: m.group(1) + "/" + "_" * (len(m.group()) - len(m.group(1)) - 2) + "/", masked,
+        lambda m: m.group(1) + "/" + "_" * (len(m.group()) - len(m.group(1)) - 2) + "/",
+        masked,
     )
     masked = _AWK_COMMENT_RE.sub(lambda m: " " * len(m.group()), masked)
     effects: List[Tuple[str, Optional[str]]] = []
@@ -382,7 +437,7 @@ def awk_effects(program: str) -> List[Tuple[str, Optional[str]]]:
                 target = None
                 if masked.startswith('"', k):
                     end = masked.find('"', k + 1)
-                    target = program[k + 1:end] if end > 0 else None
+                    target = program[k + 1 : end] if end > 0 else None
                 effects.append((">", target))
                 break
             j += 1

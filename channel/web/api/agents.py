@@ -25,6 +25,7 @@ from config import conf, get_data_root
 
 def _agent_admin_service():
     from agent.admin import AgentAdminService
+
     return AgentAdminService(os.path.join(get_data_root(), "config.json"))
 
 
@@ -124,6 +125,7 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
     set_agent_router(router)
 
     from bridge.bridge import Bridge
+
     bridge = Bridge()
     agent_bridge = getattr(bridge, "_agent_bridge", None)
     if agent_bridge is None:
@@ -135,6 +137,7 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
     # Reconcile schedulers against what is already running, rather than
     # stopping and recreating the whole set.
     from agent.tools.scheduler.integration import init_scheduler, stop_scheduler
+
     # An external engine runs its own turns; CowAgent's scheduler has nothing to run there.
     live_ids = {p.id for p in registry.list(include_disabled=False) if not p.is_external}
     previously = set(agent_bridge.scheduler_agent_ids)
@@ -155,7 +158,7 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
 
     # Drop cached runtimes only for the Agents whose definition changed, so the
     # edit takes effect on their next turn without wiping everyone's session.
-    for agent_id in (changed_agent_ids or []):
+    for agent_id in changed_agent_ids or []:
         try:
             agent_bridge.clear_agent(agent_id)
         except Exception as e:
@@ -220,7 +223,7 @@ def _engine_action(action: str, body: dict, service) -> dict:
 class AgentsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             service = _agent_admin_service()
             try:
@@ -244,7 +247,7 @@ class AgentsHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             action = body.get("action")
@@ -275,9 +278,7 @@ class AgentsHandler:
                     user_id=user_id,
                 )
             elif action == "copy":
-                result = service.copy_agent(
-                    body.get("id", ""), revision=revision, user_id=user_id
-                )
+                result = service.copy_agent(body.get("id", ""), revision=revision, user_id=user_id)
             elif action == "update":
                 updates = {
                     "name": body.get("name"),
@@ -297,9 +298,7 @@ class AgentsHandler:
                     updates["knowledge"] = body.get("knowledge")
                 if "engine" in body:
                     updates["engine"] = body.get("engine")
-                result = service.update_agent(
-                    body.get("id", ""), user_id=user_id, **updates
-                )
+                result = service.update_agent(body.get("id", ""), user_id=user_id, **updates)
             elif action == "set_persona":
                 result = service.set_persona(
                     body.get("id", ""),
@@ -311,19 +310,16 @@ class AgentsHandler:
                 )
                 try:
                     from bridge.bridge import Bridge
+
                     agent_bridge = getattr(Bridge(), "_agent_bridge", None)
                     if agent_bridge is not None:
                         agent_bridge.clear_agent(body.get("id", ""))
                 except Exception as e:
                     logger.warning(f"[WebChannel] Failed to evict agent after persona setup: {e}")
             elif action == "archive":
-                result = service.archive_agent(
-                    body.get("id", ""), revision=revision, user_id=user_id
-                )
+                result = service.archive_agent(body.get("id", ""), revision=revision, user_id=user_id)
             elif action == "delete":
-                result = service.delete_agent(
-                    body.get("id", ""), revision=revision, user_id=user_id
-                )
+                result = service.delete_agent(body.get("id", ""), revision=revision, user_id=user_id)
             elif action == "bind_channel_instance":
                 # members: list => set team; omitted/None => leave team untouched
                 raw_members = body.get("members", None)
@@ -335,9 +331,7 @@ class AgentsHandler:
                     members=members,
                 )
             else:
-                return json.dumps({
-                    "status": "error", "message": f"unknown action: {action}"
-                })
+                return json.dumps({"status": "error", "message": f"unknown action: {action}"})
             # Only the edited Agent needs its cached runtime dropped; a create
             # has no live sessions yet. bind_channel_instance hot-updates the
             # running channel's binding in place (see _bind_channel_instance),
@@ -368,6 +362,7 @@ class AgentsHandler:
             )
         except Exception as e:
             from agent.admin import StaleRosterError
+
             code = None
             if isinstance(e, StaleRosterError):
                 web.ctx.status = "409 Conflict"
@@ -379,7 +374,7 @@ class AgentsHandler:
 class AgentCoreFileHandler:
     def GET(self, agent_id: str, filename: str):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             result = _agent_admin_service().read_core_file(agent_id, filename)
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
@@ -388,7 +383,7 @@ class AgentCoreFileHandler:
 
     def PUT(self, agent_id: str, filename: str):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             result = _agent_admin_service().write_core_file(
@@ -400,16 +395,16 @@ class AgentCoreFileHandler:
             )
             try:
                 from bridge.bridge import Bridge
+
                 agent_bridge = getattr(Bridge(), "_agent_bridge", None)
                 if agent_bridge is not None:
                     agent_bridge.clear_agent(agent_id)
             except Exception as e:
-                logger.warning(
-                    f"[WebChannel] Failed to evict edited agent={agent_id}: {e}"
-                )
+                logger.warning(f"[WebChannel] Failed to evict edited agent={agent_id}: {e}")
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except Exception as e:
             from agent.admin import StaleAgentFileError
+
             if isinstance(e, StaleAgentFileError):
                 web.ctx.status = "409 Conflict"
             return json.dumps({"status": "error", "message": str(e)})
@@ -515,23 +510,23 @@ class AgentAvatarHandler:
             get_agent_registry().get(agent_id, require_enabled=False)
         except KeyError:
             web.ctx.status = "404 Not Found"
-            web.header('Content-Type', 'application/json; charset=utf-8')
+            web.header("Content-Type", "application/json; charset=utf-8")
             return json.dumps({"status": "error", "message": "no such agent"})
         path = _avatar_path(agent_id)
         if not path:
             web.ctx.status = "404 Not Found"
-            web.header('Content-Type', 'application/json; charset=utf-8')
+            web.header("Content-Type", "application/json; charset=utf-8")
             return json.dumps({"status": "error", "message": "no avatar"})
         with open(path, "rb") as handle:
             data = handle.read()
-        web.header('Content-Type', AVATAR_TYPES[os.path.splitext(path)[1].lower()])
+        web.header("Content-Type", AVATAR_TYPES[os.path.splitext(path)[1].lower()])
         # Content-addressed by the caller via ?v=, so it can be cached hard.
-        web.header('Cache-Control', 'private, max-age=86400')
+        web.header("Cache-Control", "private, max-age=86400")
         return data
 
     def POST(self, agent_id: str):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from common.state_dir import shared_root
             from agent.registry import get_agent_registry
@@ -560,10 +555,12 @@ class AgentAvatarHandler:
                 return json.dumps({"status": "error", "message": "avatar exceeds 2 MiB"})
             suffix = os.path.splitext(filename)[1].lower()
             if suffix not in AVATAR_TYPES:
-                return json.dumps({
-                    "status": "error",
-                    "message": f"unsupported image type: {suffix or 'unknown'}",
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": f"unsupported image type: {suffix or 'unknown'}",
+                    }
+                )
 
             base = shared_root() / "avatars"
             base.mkdir(parents=True, exist_ok=True)
@@ -578,9 +575,7 @@ class AgentAvatarHandler:
                 os.fsync(handle.fileno())
             os.replace(tmp, target)
 
-            result = service.update_agent(
-                agent_id, avatar=AVATAR_IMAGE_TOKEN, user_id=upload_user
-            )
+            result = service.update_agent(agent_id, avatar=AVATAR_IMAGE_TOKEN, user_id=upload_user)
             # An avatar is a file plus a metadata flag; it changes nothing about
             # routing, sessions or schedulers. Skipping the full runtime reload
             # keeps the upload instant instead of tearing everything down.

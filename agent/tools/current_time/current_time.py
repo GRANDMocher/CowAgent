@@ -4,14 +4,20 @@ The system prompt carries only today's date: a clock there would change on
 every turn and void the provider's prefix cache for the whole conversation.
 The exact time is served here instead, when a task actually depends on it.
 """
+
 from typing import Dict
 
 from agent.tools.base_tool import BaseTool, ToolResult
 from common.timezone import now_in_timezone
 
 _WEEKDAYS_ZH = {
-    "Monday": "星期一", "Tuesday": "星期二", "Wednesday": "星期三",
-    "Thursday": "星期四", "Friday": "星期五", "Saturday": "星期六", "Sunday": "星期日",
+    "Monday": "星期一",
+    "Tuesday": "星期二",
+    "Wednesday": "星期三",
+    "Thursday": "星期四",
+    "Friday": "星期五",
+    "Saturday": "星期六",
+    "Sunday": "星期日",
 }
 
 
@@ -27,6 +33,7 @@ def current_time_info() -> Dict[str, str]:
     weekday = now.strftime("%A")
     try:
         from common import i18n
+
         is_en = i18n.get_language() == "en"
     except Exception:
         is_en = False

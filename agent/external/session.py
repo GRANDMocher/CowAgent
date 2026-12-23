@@ -34,6 +34,7 @@ def _client_version() -> str:
     # Gemini CLI refuses an initialize whose clientInfo has no version.
     try:
         from cli import __version__
+
         return str(__version__ or "0")
     except Exception:
         return "0"
@@ -145,11 +146,14 @@ class Turn:
         entry["name"] = _step_name(step)
         entry["arguments"] = _tool_arguments(step)
         if self.speak:
-            self._chunk({"chunk_type": "tool_start", "tool": entry["name"],
-                         "arguments": entry["arguments"], "tool_id": tool_id})
+            self._chunk(
+                {"chunk_type": "tool_start", "tool": entry["name"], "arguments": entry["arguments"], "tool_id": tool_id}
+            )
         else:
-            self._emit("tool_execution_start", {"tool_call_id": tool_id, "tool_name": entry["name"],
-                                                "arguments": entry["arguments"]})
+            self._emit(
+                "tool_execution_start",
+                {"tool_call_id": tool_id, "tool_name": entry["name"], "arguments": entry["arguments"]},
+            )
 
     def _tool_end(self, tool_id: str, entry: dict, status: str) -> None:
         if not entry["shown"]:
@@ -159,13 +163,28 @@ class Turn:
         elapsed = time.monotonic() - entry["started"]
         result = _tool_result(entry)
         if self.speak:
-            self._chunk({"chunk_type": "tool_end", "tool_id": tool_id, "tool": entry["name"],
-                         "status": status, "result": result, "elapsed": f"{elapsed:.2f}s"})
+            self._chunk(
+                {
+                    "chunk_type": "tool_end",
+                    "tool_id": tool_id,
+                    "tool": entry["name"],
+                    "status": status,
+                    "result": result,
+                    "elapsed": f"{elapsed:.2f}s",
+                }
+            )
             self._segment += 1
         else:
-            self._emit("tool_execution_end", {"tool_call_id": tool_id, "tool_name": entry["name"],
-                                              "status": status, "result": result,
-                                              "execution_time": elapsed})
+            self._emit(
+                "tool_execution_end",
+                {
+                    "tool_call_id": tool_id,
+                    "tool_name": entry["name"],
+                    "status": status,
+                    "result": result,
+                    "execution_time": elapsed,
+                },
+            )
 
     # ---- end of turn ----------------------------------------------------
 
@@ -200,8 +219,7 @@ class Turn:
             for kind, value in self._log:
                 if kind == "text":
                     if results:
-                        out += [{"role": "assistant", "content": blocks},
-                                {"role": "user", "content": results}]
+                        out += [{"role": "assistant", "content": blocks}, {"role": "user", "content": results}]
                         blocks, results = [], []
                     trailing = value
                     continue
@@ -209,17 +227,20 @@ class Turn:
                     blocks.append({"type": "text", "text": trailing.strip()})
                 trailing = ""
                 entry = self._tools[value]
-                blocks.append({"type": "tool_use", "id": value, "name": entry["name"],
-                               "input": entry["arguments"]})
-                results.append({"type": "tool_result", "tool_use_id": value,
-                                "content": _tool_result(entry),
-                                "is_error": entry.get("status") == "error"})
+                blocks.append({"type": "tool_use", "id": value, "name": entry["name"], "input": entry["arguments"]})
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": value,
+                        "content": _tool_result(entry),
+                        "is_error": entry.get("status") == "error",
+                    }
+                )
             if results:
-                out += [{"role": "assistant", "content": blocks},
-                        {"role": "user", "content": results}]
+                out += [{"role": "assistant", "content": blocks}, {"role": "user", "content": results}]
             # What the reply adds past the streamed text (e.g. refused steps).
             streamed = "".join(self._text).strip()
-            extra = reply[len(streamed):] if reply.startswith(streamed) else ""
+            extra = reply[len(streamed) :] if reply.startswith(streamed) else ""
             closing = (trailing.strip() + extra).strip() or ("" if streamed else reply)
         if closing:
             out.append({"role": "assistant", "content": [{"type": "text", "text": closing}]})
@@ -297,8 +318,9 @@ class _Boundary:
     caches), so read-only is enforced as "writable only there".
     """
 
-    def __init__(self, mode: str, cwd: str, state_dirs: List[str], protected: List[str],
-                 work_dirs: Optional[List[str]] = None):
+    def __init__(
+        self, mode: str, cwd: str, state_dirs: List[str], protected: List[str], work_dirs: Optional[List[str]] = None
+    ):
         from agent.permission import READ_ONLY, WORKSPACE_WRITE
 
         self._mode = WORKSPACE_WRITE if mode == READ_ONLY else mode
@@ -321,10 +343,19 @@ class ExternalSession:
     prompt. ``tools`` (a :class:`~agent.external.tools.ToolBridge`) serves it
     CowAgent's memory tools where the agent reaches MCP servers over HTTP."""
 
-    def __init__(self, spec: ExternalAgentSpec, mode: str, cwd: str,
-                 env: Dict[str, str], protected: List[str], root: str = "",
-                 context: str = "", tools=None, memory_root: str = "",
-                 write_roots: Optional[List[str]] = None):
+    def __init__(
+        self,
+        spec: ExternalAgentSpec,
+        mode: str,
+        cwd: str,
+        env: Dict[str, str],
+        protected: List[str],
+        root: str = "",
+        context: str = "",
+        tools=None,
+        memory_root: str = "",
+        write_roots: Optional[List[str]] = None,
+    ):
         self.spec = spec
         self.mode = mode
         self.cwd = cwd
@@ -364,8 +395,12 @@ class ExternalSession:
     def matches(self, spec: ExternalAgentSpec, mode: str, cwd: str, context: Optional[str] = None) -> bool:
         """Whether it can take a turn as configured now; a changed ``context``
         (persona, memory, skills) needs a session that opens on it."""
-        return (self.spec == spec and self.mode == mode and self.cwd == cwd
-                and (context is None or context_key(context) == self.context_key))
+        return (
+            self.spec == spec
+            and self.mode == mode
+            and self.cwd == cwd
+            and (context is None or context_key(context) == self.context_key)
+        )
 
     # ---- start ----------------------------------------------------------
 
@@ -393,21 +428,31 @@ class ExternalSession:
                 return
             self.close()
             conn = AcpConnection(
-                self._argv(), cwd=self.cwd, env=self._env,
-                on_notification=self._on_notification, on_request=self._on_request,
+                self._argv(),
+                cwd=self.cwd,
+                env=self._env,
+                on_notification=self._on_notification,
+                on_request=self._on_request,
                 label=f"ext-{self.spec.id}",
             )
             conn.start()
             self._conn = conn
             try:
-                init = conn.request("initialize", {
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "clientCapabilities": {
-                        "fs": {"readTextFile": False, "writeTextFile": False},
-                        "terminal": False,
-                    },
-                    "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": _client_version()},
-                }, timeout=STARTUP_TIMEOUT) or {}
+                init = (
+                    conn.request(
+                        "initialize",
+                        {
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "clientCapabilities": {
+                                "fs": {"readTextFile": False, "writeTextFile": False},
+                                "terminal": False,
+                            },
+                            "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": _client_version()},
+                        },
+                        timeout=STARTUP_TIMEOUT,
+                    )
+                    or {}
+                )
                 version = init.get("protocolVersion")
                 if version != PROTOCOL_VERSION:
                     raise AcpError(f"unsupported protocol version {version!r}")
@@ -428,8 +473,14 @@ class ExternalSession:
                     session_id = created.get("sessionId")
                     if not session_id:
                         raise AcpError("agent returned no session id")
-                    resume.remember(self.spec.id, self.root, self._command_key(), self.cwd, str(session_id),
-                                    context=self.context_key)
+                    resume.remember(
+                        self.spec.id,
+                        self.root,
+                        self._command_key(),
+                        self.cwd,
+                        str(session_id),
+                        context=self.context_key,
+                    )
                 self._session_id = str(session_id)
                 self.resumed = resumed is not None
                 self._apply_mode(conn, created.get("modes"))
@@ -439,11 +490,13 @@ class ExternalSession:
             model = _session_model(created)
             info = self.agent_info
             program = " ".join(filter(None, [info.get("title") or info.get("name"), info.get("version")]))
-            logger.info(f"[ExternalAgent] {self.spec.id} {'resumed' if self.resumed else 'started'} "
-                        f"on {self.spec.preset or os.path.basename(self.spec.command[0])}"
-                        f"{f' [{program}]' if program else ''} "
-                        f"(mode={self.mode}, model={model or 'unknown'}, "
-                        f"tools={'shared' if self._grant else 'none'}, cwd={self.cwd})")
+            logger.info(
+                f"[ExternalAgent] {self.spec.id} {'resumed' if self.resumed else 'started'} "
+                f"on {self.spec.preset or os.path.basename(self.spec.command[0])}"
+                f"{f' [{program}]' if program else ''} "
+                f"(mode={self.mode}, model={model or 'unknown'}, "
+                f"tools={'shared' if self._grant else 'none'}, cwd={self.cwd})"
+            )
 
     def _command_key(self) -> str:
         return " ".join(self.spec.command)
@@ -460,8 +513,7 @@ class ExternalSession:
         if self._context:
             session_caps = caps.get("sessionCapabilities")
             if isinstance(session_caps, dict) and "systemPrompt" in session_caps:
-                params["systemPrompt"] = {"mode": "append",
-                                          "content": [{"type": "text", "text": self._context}]}
+                params["systemPrompt"] = {"mode": "append", "content": [{"type": "text", "text": self._context}]}
             else:
                 self._context_pending = True
         return params
@@ -511,16 +563,19 @@ class ExternalSession:
         target = next((m for m in wanted if m in available), None)
         if target is None:
             if self.mode == FULL_ACCESS or self.spec.mode:
-                logger.warning(f"[ExternalAgent] {self.spec.id}: none of the modes {wanted} offered "
-                               f"(has {available}); staying in '{current}'")
+                logger.warning(
+                    f"[ExternalAgent] {self.spec.id}: none of the modes {wanted} offered "
+                    f"(has {available}); staying in '{current}'"
+                )
                 return
-            raise AcpError(f"{self.spec.name} offers no session mode that asks for permission "
-                           f"(wanted one of {wanted}, has {available})")
+            raise AcpError(
+                f"{self.spec.name} offers no session mode that asks for permission "
+                f"(wanted one of {wanted}, has {available})"
+            )
         if target == current:
             return
         try:
-            conn.request("session/set_mode", {"sessionId": self._session_id, "modeId": target},
-                         timeout=STARTUP_TIMEOUT)
+            conn.request("session/set_mode", {"sessionId": self._session_id, "modeId": target}, timeout=STARTUP_TIMEOUT)
         except AcpError as e:
             if self.mode == FULL_ACCESS:
                 logger.warning(f"[ExternalAgent] {self.spec.id}: could not switch to '{target}': {e}")
@@ -541,10 +596,13 @@ class ExternalSession:
             if self._context_pending:
                 text = f"{self._context}\n\n---\n\n{text}"
                 self._context_pending = False
-            pending = self._conn.begin("session/prompt", {
-                "sessionId": self._session_id,
-                "prompt": [{"type": "text", "text": text}],
-            })
+            pending = self._conn.begin(
+                "session/prompt",
+                {
+                    "sessionId": self._session_id,
+                    "prompt": [{"type": "text", "text": text}],
+                },
+            )
             deadline = time.monotonic() + max(timeout, 1.0)
             stopped = None
             while not pending.wait(_POLL):
@@ -569,8 +627,11 @@ class ExternalSession:
 
     def _explain(self, error: AcpError) -> AcpError:
         if error.code == AUTH_REQUIRED or "authentication required" in str(error).lower():
-            return AcpError(f"{self.spec.name} is not signed in; sign in with its own CLI "
-                            f"or set its API key in the Agent's engine settings", code=error.code)
+            return AcpError(
+                f"{self.spec.name} is not signed in; sign in with its own CLI "
+                f"or set its API key in the Agent's engine settings",
+                code=error.code,
+            )
         return error
 
     def _cancel(self, pending) -> None:
@@ -603,10 +664,15 @@ class ExternalSession:
         if method != "session/request_permission":
             raise AcpError(f"method not supported: {method}", code=-32601)
         tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
-        verdict = permission.decide(self.mode, tool_call, self.cwd, self._protected,
-                                    read_only_tools=self._read_only_tools(),
-                                    extra_roots=self.write_roots,
-                                    memory_workspace=self._memory_root or getattr(self.spec, "workspace", ""))
+        verdict = permission.decide(
+            self.mode,
+            tool_call,
+            self.cwd,
+            self._protected,
+            read_only_tools=self._read_only_tools(),
+            extra_roots=self.write_roots,
+            memory_workspace=self._memory_root or getattr(self.spec, "workspace", ""),
+        )
         option = permission.pick_option(params.get("options"), verdict.allowed)
         title = tool_call.get("title") or tool_call.get("kind") or "action"
         if verdict.allowed and option is not None:

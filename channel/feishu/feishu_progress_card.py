@@ -150,10 +150,7 @@ class FeishuProgressState:
             elements.append(
                 _panel(
                     "🔧 {} ({})".format(i18n.t("工具", "Tools"), len(self.tool_steps)),
-                    [
-                        _text_row(_format_tool_step(step))
-                        for step in self.tool_steps[-_MAX_PANEL_STEPS:]
-                    ],
+                    [_text_row(_format_tool_step(step)) for step in self.tool_steps[-_MAX_PANEL_STEPS:]],
                     expanded=streaming,
                 )
             )

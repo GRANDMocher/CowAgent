@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
-from agent.users import DEFAULT_USER_ID, valid_user_id
+from agent.users import DEFAULT_USER_ID, normalise_user_id, user_data_dir
 from common.log import logger
 from config import base_conf, read_config_template, scoped_conf
 
@@ -39,29 +39,49 @@ _SYSTEM_KEYS = {
 
 # 各渠道的凭据/端口字段：新用户默认是干净的，不继承默认用户的机器人配置。
 _CHANNEL_KEYS = (
-    "feishu_app_id", "feishu_app_secret", "feishu_token", "feishu_bot_name", "feishu_event_mode",
-    "dingtalk_client_id", "dingtalk_client_secret", "dingtalk_robot_code",
-    "wecom_bot_id", "wecom_bot_secret", "wecom_bot_token", "wecom_bot_encoding_aes_key", "wecom_bot_mode",
-    "weixin_token", "weixin_base_url",
-    "qq_app_id", "qq_app_secret",
-    "wechatcom_corp_id", "wechatcomapp_agent_id", "wechatcomapp_secret", "wechatcomapp_token",
-    "wechatcomapp_aes_key", "wechatcomapp_port",
-    "wechat_kf_corp_id", "wechat_kf_secret", "wechat_kf_token", "wechat_kf_aes_key", "wechat_kf_port",
-    "wechatmp_app_id", "wechatmp_app_secret", "wechatmp_token", "wechatmp_aes_key", "wechatmp_port",
-    "telegram_token", "slack_bot_token", "slack_app_token", "discord_token",
+    "feishu_app_id",
+    "feishu_app_secret",
+    "feishu_token",
+    "feishu_bot_name",
+    "feishu_event_mode",
+    "dingtalk_client_id",
+    "dingtalk_client_secret",
+    "dingtalk_robot_code",
+    "wecom_bot_id",
+    "wecom_bot_secret",
+    "wecom_bot_token",
+    "wecom_bot_encoding_aes_key",
+    "wecom_bot_mode",
+    "weixin_token",
+    "weixin_base_url",
+    "qq_app_id",
+    "qq_app_secret",
+    "wechatcom_corp_id",
+    "wechatcomapp_agent_id",
+    "wechatcomapp_secret",
+    "wechatcomapp_token",
+    "wechatcomapp_aes_key",
+    "wechatcomapp_port",
+    "wechat_kf_corp_id",
+    "wechat_kf_secret",
+    "wechat_kf_token",
+    "wechat_kf_aes_key",
+    "wechat_kf_port",
+    "wechatmp_app_id",
+    "wechatmp_app_secret",
+    "wechatmp_token",
+    "wechatmp_aes_key",
+    "wechatmp_port",
+    "telegram_token",
+    "slack_bot_token",
+    "slack_app_token",
+    "discord_token",
 )
-
-
-def _normalise_user(user_id: Optional[str]) -> str:
-    uid = str(user_id or "").strip()
-    return uid if valid_user_id(uid) else DEFAULT_USER_ID
 
 
 def user_settings_dir(settings: Mapping[str, Any], user_id: str) -> Path:
     """某个模拟用户的个人数据目录：``<instance_root>/users/<user_id>``。"""
-    from agent.users import user_data_dir
-
-    return user_data_dir(settings, _normalise_user(user_id))
+    return user_data_dir(settings, user_id)
 
 
 def user_config_file(settings: Mapping[str, Any], user_id: str) -> Path:
@@ -75,7 +95,7 @@ def load_user_overlay(settings: Mapping[str, Any], user_id: str) -> Dict[str, An
         raw = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         logger.warning(f"[UserSettings] Cannot read {path}: {e}")
         return {}
     try:
@@ -88,11 +108,7 @@ def load_user_overlay(settings: Mapping[str, Any], user_id: str) -> Dict[str, An
 
 def _effective_config(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Dict[str, Any]:
     """实例基础设施字段取全局值，其余个人字段从模板默认值起并叠加用户覆盖。"""
-    effective: Dict[str, Any] = {
-        key: copy.deepcopy(base.get(key))
-        for key in _SYSTEM_KEYS
-        if key in base
-    }
+    effective: Dict[str, Any] = {key: copy.deepcopy(base.get(key)) for key in _SYSTEM_KEYS if key in base}
     template = read_config_template()
     for key, value in template.items():
         if key in _SYSTEM_KEYS:
@@ -123,7 +139,8 @@ def _effective_config(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Di
     effective["reasoning_effort_by_model"] = {}
     effective.pop("web_public_url", None)
 
-    effective.update(copy.deepcopy(dict(overlay)))
+    # Ignore stale instance settings left in a personal file by earlier versions.
+    effective.update({key: copy.deepcopy(value) for key, value in overlay.items() if key not in _SYSTEM_KEYS})
     return effective
 
 
@@ -138,7 +155,7 @@ def active_user_is_explicit() -> bool:
 
 
 def is_personal_user(user_id: Optional[str] = None) -> bool:
-    return _normalise_user(user_id if user_id is not None else active_user_id()) != DEFAULT_USER_ID
+    return normalise_user_id(user_id if user_id is not None else active_user_id()) != DEFAULT_USER_ID
 
 
 @contextmanager
@@ -149,13 +166,15 @@ def user_settings_scope(user_id: Optional[str] = None):
     """
     prev = (getattr(_active, "user_id", None), getattr(_active, "explicit", False))
     raw = str(user_id or "").strip()
-    uid = _normalise_user(raw)
+    uid = normalise_user_id(raw)
     explicit = bool(raw)
     _active.user_id = uid
     _active.explicit = explicit
     try:
         if uid == DEFAULT_USER_ID:
-            yield uid
+            # A nested default-user request must also reset the write destination.
+            with scoped_conf():
+                yield uid
             return
         settings = base_conf()
         path = user_config_file(settings, uid)
@@ -197,4 +216,4 @@ def agent_owned_by_user(agent_id: str, user_id: Optional[str]) -> bool:
     uid = str(user_id or "").strip()
     if not uid:
         return True
-    return owner_of_agent(agent_id) == _normalise_user(uid)
+    return owner_of_agent(agent_id) == normalise_user_id(uid)

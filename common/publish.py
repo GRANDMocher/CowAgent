@@ -170,7 +170,7 @@ def _display_path(path: str) -> str:
     """Spell an absolute path the short way the Agent is used to seeing."""
     home = os.path.expanduser("~")
     if path == home or path.startswith(home + os.sep):
-        path = "~" + path[len(home):]
+        path = "~" + path[len(home) :]
     return path.replace(os.sep, "/")
 
 

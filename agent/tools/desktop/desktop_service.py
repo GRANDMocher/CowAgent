@@ -35,16 +35,14 @@ def path_within_workspace(executable: str, workspace_root: str) -> bool:
         return False
 
 
-def validate_region(x: int, y: int, width: int, height: int,
-                    window: Dict[str, Any]) -> Dict[str, int]:
+def validate_region(x: int, y: int, width: int, height: int, window: Dict[str, Any]) -> Dict[str, int]:
     """Check a window-local screenshot region and return it as a clean dict.
 
     Coordinates are relative to the window's top-left corner (0, 0). The whole
     region must fit inside the window's pixel range; an out-of-range request
     fails with the allowed range spelled out so the model can correct itself.
     """
-    if not all(isinstance(v, int) and not isinstance(v, bool)
-               for v in (x, y, width, height)):
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y, width, height)):
         raise DesktopError("x, y, width and height must be integer pixel values.")
 
     win_w = int(window.get("width") or 0)
@@ -71,24 +69,21 @@ def validate_region(x: int, y: int, width: int, height: int,
 def list_windows(workspace_root: str) -> List[Dict[str, Any]]:
     """Visible windows whose executable lives under ``workspace_root``."""
     if sys.platform != "win32":
-        raise DesktopError(
-            "The desktop tool is only supported on Windows (no window backend for this platform)."
-        )
+        raise DesktopError("The desktop tool is only supported on Windows (no window backend for this platform).")
     # Imported lazily: windows.py binds Win32 DLLs with ctypes.
     from agent.tools.desktop import windows as backend
+
     return backend.list_windows(workspace_root)
 
 
-def capture_region(workspace_root: str, window_id: str,
-                   x: int, y: int, width: int, height: int) -> Dict[str, Any]:
+def capture_region(workspace_root: str, window_id: str, x: int, y: int, width: int, height: int) -> Dict[str, Any]:
     """Capture a region inside one workspace window.
 
     Returns ``{"image": PIL.Image, "window": {...}, "region": {...}}``. The
     capture is always bounded to the chosen window, never the whole screen.
     """
     if sys.platform != "win32":
-        raise DesktopError(
-            "The desktop tool is only supported on Windows (no window backend for this platform)."
-        )
+        raise DesktopError("The desktop tool is only supported on Windows (no window backend for this platform).")
     from agent.tools.desktop import windows as backend
+
     return backend.capture_region(workspace_root, window_id, x, y, width, height)

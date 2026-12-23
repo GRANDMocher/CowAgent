@@ -19,12 +19,14 @@ Invariants (per maintainer review of the feature proposal):
     never disappear from the schema mid-run (which would make Claude/MiniMax
     raise a message-format error).
 """
+
 from dataclasses import dataclass
 import math
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 try:
     import numpy as np
+
     _HAS_NUMPY = True
 except ImportError:
     _HAS_NUMPY = False
@@ -43,6 +45,7 @@ class McpRetrievalDecision:
     ``selected`` is the accumulated tool set to inject. ``ranked`` contains the
     current turn's similarity ranking, without query text or raw vectors.
     """
+
     selected: Set[str]
     ranked: List[Tuple[str, float]]
     candidate_count: int
@@ -197,12 +200,7 @@ def select_mcp_tools_with_metadata(
         candidates = {}
         for name, vec in tool_vectors.items():
             try:
-                if (
-                    vec is not None
-                    and len(vec) > 0
-                    and len(vec) == expected_dim
-                    and _is_finite_vector(vec)
-                ):
+                if vec is not None and len(vec) > 0 and len(vec) == expected_dim and _is_finite_vector(vec):
                     candidates[name] = vec
             except (TypeError, ValueError):
                 continue
@@ -251,12 +249,12 @@ def _rank_by_similarity(
 
     if _HAS_NUMPY:
         matrix = np.array([candidates[n] for n in names], dtype=np.float32)  # (N, D)
-        q_vec = np.array(query_vector, dtype=np.float32)                     # (D,)
-        dots = matrix @ q_vec                                                # (N,)
-        row_norms = np.linalg.norm(matrix, axis=1)                          # (N,)
+        q_vec = np.array(query_vector, dtype=np.float32)  # (D,)
+        dots = matrix @ q_vec  # (N,)
+        row_norms = np.linalg.norm(matrix, axis=1)  # (N,)
         q_norm = float(np.linalg.norm(q_vec))
         denominators = row_norms * q_norm
-        np.maximum(denominators, 1e-10, out=denominators)                   # avoid div-by-zero
+        np.maximum(denominators, 1e-10, out=denominators)  # avoid div-by-zero
         sims = dots / denominators
         order = np.argsort(sims)[::-1]
         return [(names[i], float(sims[i])) for i in order]

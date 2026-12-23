@@ -7,6 +7,7 @@ The API is OpenAI-compatible, so this is the custom-vendor client with the
 built-in credentials (``cowagent_api_key`` / ``cowagent_api_base``) and the
 models and voice this endpoint serves as defaults.
 """
+
 from models.cowagent_provider import resolve_cowagent_credentials
 from voice.custom.custom_voice import CustomVoice
 

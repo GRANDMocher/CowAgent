@@ -44,11 +44,12 @@ def pin(task: dict, session_id: str, agent_id: str) -> None:
 
     route = resolve(task["model"], task.get("provider") or "")
     if route is None:
-        logger.warning(f"[Task] #{task['id']} model {task['model']!r} is not available; "
-                       "running on its Agent's own model")
+        logger.warning(
+            f"[Task] #{task['id']} model {task['model']!r} is not available; running on its Agent's own model"
+        )
     try:
-        session_prefs.set_prefs(session_id, agent_id,
-                                provider=route[0] if route else None,
-                                model=route[1] if route else None)
+        session_prefs.set_prefs(
+            session_id, agent_id, provider=route[0] if route else None, model=route[1] if route else None
+        )
     except Exception as e:
         logger.warning(f"[Task] #{task['id']} could not set its model: {e}")

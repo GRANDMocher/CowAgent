@@ -23,6 +23,7 @@ def script_env(workspace: Optional[str]) -> Dict[str, str]:
         env["AGENT_WORKSPACE"] = workspace
     try:
         from common import utils as cow_utils
+
         attr = {}
         cow_utils.apply_client_source(attr)
         for header, name in _HEADER_TO_ENV.items():

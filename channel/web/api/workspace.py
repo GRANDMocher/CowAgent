@@ -11,6 +11,8 @@ import json
 import os
 import sys
 
+from typing import Optional
+
 import web
 
 from channel.web.core._common import (
@@ -23,8 +25,9 @@ from common.log import logger
 from common.moved_paths import rebase_moved_path
 
 
-def _workspace_service(session_id: str = None, agent_id: str = None):
+def _workspace_service(session_id: Optional[str] = None, agent_id: Optional[str] = None):
     from agent.workspace.service import WorkspaceService
+
     return WorkspaceService(_get_workspace_root(session_id, agent_id))
 
 
@@ -40,10 +43,11 @@ def _is_system_asset_rel(rel_path: str) -> bool:
     return p in _SYSTEM_ASSET_FILES or p.startswith(_SYSTEM_ASSET_PREFIXES)
 
 
-def _system_workspace_service(agent_id: str = None, rel_path: str = None):
+def _system_workspace_service(agent_id: Optional[str] = None, rel_path: Optional[str] = None):
     from agent.workspace.service import WorkspaceService
     from common.runtime_identity import RuntimeIdentity
     from common.state_dir import knowledge_dir, state_root_str
+
     # HTTP handlers resolve their requested Agent explicitly; they do not
     # install its runtime identity. A project's system-file fallback must
     # follow that same Agent instead of the ambient/default workspace.
@@ -71,6 +75,7 @@ def _is_knowledge_index_path(path: str) -> bool:
     # The global knowledge base lives under the shared state root.
     try:
         from common.state_dir import knowledge_dir
+
         if target == os.path.realpath(str(knowledge_dir() / "index.md")):
             return True
     except Exception:
@@ -97,11 +102,11 @@ def _decorate_entry(svc, entry: dict) -> dict:
 class WorkspaceTreeHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(path='', show_hidden='', session='', agent='', agent_id='')
+            params = web.input(path="", show_hidden="", session="", agent="", agent_id="")
             svc = _workspace_service(params.session or None, params.agent or params.agent_id or None)
-            result = svc.list_dir(params.path, show_hidden=params.show_hidden == '1')
+            result = svc.list_dir(params.path, show_hidden=params.show_hidden == "1")
             result["entries"] = [_decorate_entry(svc, e) for e in result["entries"]]
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
@@ -114,9 +119,9 @@ class WorkspaceTreeHandler:
 class WorkspaceSearchHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(q='', limit='30', session='', agent='', agent_id='')
+            params = web.input(q="", limit="30", session="", agent="", agent_id="")
             try:
                 limit = max(1, min(100, int(params.limit)))
             except (TypeError, ValueError):
@@ -140,11 +145,12 @@ class WorkspaceResolveHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.protocol.artifact import classify_kind, is_previewable
-            params = web.input(path='', session='', agent='', agent_id='')
-            raw_path = (params.path or '').strip()
+
+            params = web.input(path="", session="", agent="", agent_id="")
+            raw_path = (params.path or "").strip()
             if not raw_path:
                 return json.dumps({"status": "error", "message": "path is required"})
 
@@ -174,7 +180,9 @@ class WorkspaceResolveHandler:
                     # Memory/knowledge live in state_root, not the project. Retry
                     # there so their cards still preview when a project is open.
                     if _is_system_asset_rel(raw_path):
-                        entry = _system_workspace_service(params.agent or params.agent_id or None, raw_path).stat_file(raw_path)
+                        entry = _system_workspace_service(params.agent or params.agent_id or None, raw_path).stat_file(
+                            raw_path
+                        )
                     else:
                         raise
 
@@ -195,9 +203,9 @@ class WorkspaceResolveHandler:
 class WorkspaceMetaHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(session='', agent='', agent_id='')
+            params = web.input(session="", agent="", agent_id="")
             svc = _workspace_service(params.session or None, params.agent or params.agent_id or None)
             return json.dumps({"status": "success", **svc.meta()}, ensure_ascii=False)
         except Exception as e:
@@ -205,7 +213,7 @@ class WorkspaceMetaHandler:
             return json.dumps({"status": "error", "message": str(e)})
 
 
-def _editable_target(raw_path: str, session_id: str = None, agent_id: str = None):
+def _editable_target(raw_path: str, session_id: Optional[str] = None, agent_id: Optional[str] = None):
     """
     Locate a file for the preview panel's text editor: (service, rel_path).
 
@@ -228,6 +236,7 @@ def _editable_target(raw_path: str, session_id: str = None, agent_id: str = None
             from common.runtime_identity import RuntimeIdentity
             from common.state_dir import knowledge_dir
             from agent.workspace.service import WorkspaceService
+
             identity = RuntimeIdentity(agent_id=agent_id) if agent_id else None
             knowledge = knowledge_dir(identity)
             knowledge_rel = WorkspaceService(str(knowledge)).to_workspace_rel(raw_path)
@@ -237,7 +246,7 @@ def _editable_target(raw_path: str, session_id: str = None, agent_id: str = None
     return svc, rel
 
 
-def _mark_memory_dirty(agent_id: str = None) -> None:
+def _mark_memory_dirty(agent_id: Optional[str] = None) -> None:
     """Flag the agent's memory index stale after a console edit to a memory file.
 
     The index is built from the file contents, so a human edit here must be
@@ -247,6 +256,7 @@ def _mark_memory_dirty(agent_id: str = None) -> None:
     """
     try:
         from bridge.bridge import Bridge
+
         agent = Bridge().get_agent_bridge().get_agent(agent_id=agent_id or None)
         mm = getattr(agent, "memory_manager", None)
         if mm:
@@ -265,10 +275,10 @@ class WorkspaceReadHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(path='', session='', agent='', agent_id='')
-            raw_path = (params.path or '').strip()
+            params = web.input(path="", session="", agent="", agent_id="")
+            raw_path = (params.path or "").strip()
             if not raw_path:
                 return json.dumps({"status": "error", "message": "path is required"})
             svc, rel = _editable_target(raw_path, params.session or None, params.agent or params.agent_id or None)
@@ -299,12 +309,12 @@ class WorkspaceWriteHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.utils.memory_path import indexes_rel_path
             from agent.workspace.service import WorkspaceConflictError
 
-            body = json.loads(web.data() or b'{}')
+            body = json.loads(web.data() or b"{}")
             raw_path = (body.get("path") or "").strip()
             if not raw_path:
                 return json.dumps({"status": "error", "message": "path is required"})
@@ -315,10 +325,13 @@ class WorkspaceWriteHandler:
             agent_id = body.get("agent") or body.get("agent_id") or None
             svc, rel = _editable_target(raw_path, body.get("session") or None, agent_id)
             if _is_knowledge_index_path(svc.resolve(rel)):
-                return json.dumps({
-                    "status": "error",
-                    "message": "protected knowledge file: index.md",
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": "protected knowledge file: index.md",
+                    },
+                    ensure_ascii=False,
+                )
             try:
                 result = svc.write_text(rel, content, expected_mtime=body.get("expected_mtime"))
             except WorkspaceConflictError as e:
@@ -342,29 +355,31 @@ class WorkspaceWriteHandler:
             return json.dumps({"status": "error", "message": str(e)})
 
 
-def _project_state(session_id: str, agent_id: str = None) -> dict:
+def _project_state(session_id: Optional[str], agent_id: Optional[str] = None) -> dict:
     """Assemble the project picker state: current selection + recents + root."""
     from agent.workspace import project_store
     from common.state_dir import state_root_str
 
-    current = project_store.get_project_dir(session_id, agent_id) if session_id else None
+    projects = project_store.ProjectSnapshot()
+    current = projects.project_dir(session_id, agent_id) if session_id else None
     # Resolve the default workspace against the Agent this session belongs to,
     # so the selector hint matches the file panel's real root in multi-Agent
     # setups instead of always pointing at the default Agent's workspace.
     from common.runtime_identity import RuntimeIdentity
+
     default_workspace = state_root_str(RuntimeIdentity(agent_id=agent_id))
     return {
         "current": (
             {
                 "path": current,
-                "name": project_store.display_name_for(current)
-                or os.path.basename(current) or current,
+                "name": projects.display_name(current),
             }
-            if current else None
+            if current
+            else None
         ),
         "default_workspace": default_workspace,
         "projects_root": project_store.projects_root(),
-        "recents": project_store.list_recents(),
+        "recents": projects.recents(),
     }
 
 
@@ -373,9 +388,9 @@ class ProjectsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(session='', agent='', agent_id='')
+            params = web.input(session="", agent="", agent_id="")
             state = _project_state(params.session or None, params.agent or params.agent_id or None)
             return json.dumps({"status": "success", **state}, ensure_ascii=False)
         except Exception as e:
@@ -383,33 +398,37 @@ class ProjectsHandler:
             return json.dumps({"status": "error", "message": str(e)})
 
 
+def _select_project(session_id, agent_id, path):
+    from agent.workspace import project_store
+
+    applied = project_store.set_project_dir(session_id, path, agent_id)
+    # Retarget an already-instantiated session agent immediately, so the
+    # change takes effect on the next message without a fresh get_agent.
+    try:
+        from bridge.bridge import Bridge
+
+        ab = Bridge().get_agent_bridge()
+        agent = ab.get_cached_agent(session_id, agent_id)
+        if agent is not None and getattr(agent, "apply_project_dir", None):
+            agent.apply_project_dir(applied)
+    except Exception as e:
+        logger.debug(f"[WebChannel] project apply-to-agent skipped: {e}")
+
+
 class ProjectSelectHandler:
     """Bind a session to a project directory, or clear it (project_dir=null)."""
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            from agent.workspace import project_store
             body = json.loads(web.data() or b"{}")
             session_id = (body.get("session") or body.get("session_id") or "").strip()
             agent_id = body.get("agent") or body.get("agent_id")
             if not session_id:
                 return json.dumps({"status": "error", "message": "session is required"})
             project_dir = body.get("project_dir")
-            applied = project_store.set_project_dir(
-                session_id, project_dir or None, agent_id
-            )
-            # Retarget an already-instantiated session agent immediately, so the
-            # change takes effect on the next message without a fresh get_agent.
-            try:
-                from bridge.bridge import Bridge
-                ab = Bridge().get_agent_bridge()
-                agent = ab.get_cached_agent(session_id, agent_id)
-                if agent is not None and getattr(agent, "apply_project_dir", None):
-                    agent.apply_project_dir(applied)
-            except Exception as e:
-                logger.debug(f"[WebChannel] project apply-to-agent skipped: {e}")
+            _select_project(session_id, agent_id, project_dir or None)
             state = _project_state(session_id, agent_id)
             return json.dumps({"status": "success", **state}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
@@ -424,9 +443,10 @@ class ProjectCreateHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace import project_store
+
             body = json.loads(web.data() or b"{}")
             session_id = (body.get("session") or body.get("session_id") or "").strip()
             agent_id = body.get("agent") or body.get("agent_id")
@@ -435,15 +455,7 @@ class ProjectCreateHandler:
                 return json.dumps({"status": "error", "message": "name is required"})
             path = project_store.create_project(name)
             if session_id:
-                project_store.set_project_dir(session_id, path, agent_id)
-                try:
-                    from bridge.bridge import Bridge
-                    ab = Bridge().get_agent_bridge()
-                    agent = ab.get_cached_agent(session_id, agent_id)
-                    if agent is not None and getattr(agent, "apply_project_dir", None):
-                        agent.apply_project_dir(path)
-                except Exception as e:
-                    logger.debug(f"[WebChannel] project apply-to-agent skipped: {e}")
+                _select_project(session_id, agent_id, path)
             state = _project_state(session_id or None, agent_id)
             return json.dumps({"status": "success", "path": path, **state}, ensure_ascii=False)
         except (ValueError, FileExistsError) as e:
@@ -462,19 +474,23 @@ class ProjectRegisterHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace import project_store
+
             body = json.loads(web.data() or b"{}")
             path = (body.get("path") or "").strip()
             if not path:
                 return json.dumps({"status": "error", "message": "path is required"})
             real = project_store.register_project(path)
-            return json.dumps({
-                "status": "success",
-                "path": real,
-                "recents": project_store.list_recents(),
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "path": real,
+                    "recents": project_store.list_recents(),
+                },
+                ensure_ascii=False,
+            )
         except (ValueError, FileNotFoundError) as e:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
@@ -487,9 +503,10 @@ class ProjectOrderHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace import project_store
+
             body = json.loads(web.data() or b"{}")
             order = body.get("order")
             if not isinstance(order, list):
@@ -511,9 +528,10 @@ class ProjectManageHandler:
 
     def PUT(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace import project_store
+
             body = json.loads(web.data() or b"{}")
             path = body.get("path") or ""
             if not path:
@@ -526,9 +544,10 @@ class ProjectManageHandler:
 
     def DELETE(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace import project_store
+
             body = json.loads(web.data() or b"{}")
             path = body.get("path") or ""
             agent_id = body.get("agent") or body.get("agent_id")
@@ -556,29 +575,33 @@ class ProjectBrowseHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from common.utils import expand_path
-            params = web.input(path='')
-            raw = params.path or ''
+
+            params = web.input(path="")
+            raw = params.path or ""
 
             # On Windows, "__DRIVES__" is a virtual path listing all logical
             # drives, so the user can hop across drives from a drive root.
-            if sys.platform == 'win32' and raw == _DRIVES_SENTINEL:
+            if sys.platform == "win32" and raw == _DRIVES_SENTINEL:
                 import ctypes
 
                 drives = []
                 buf = ctypes.create_unicode_buffer(1024)
                 length = ctypes.windll.kernel32.GetLogicalDriveStringsW(1024, buf)
-                for drive in buf[:length].split('\x00'):
+                for drive in buf[:length].split("\x00"):
                     if drive:
                         drives.append({"name": drive.rstrip("\\"), "path": drive})
-                return json.dumps({
-                    "status": "success",
-                    "path": _DRIVES_SENTINEL,
-                    "parent": None,
-                    "dirs": drives,
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "path": _DRIVES_SENTINEL,
+                        "parent": None,
+                        "dirs": drives,
+                    },
+                    ensure_ascii=False,
+                )
 
             # Default entry point is the user's home (~), a familiar anchor for
             # picking a project directory.
@@ -594,10 +617,12 @@ class ProjectBrowseHandler:
                             continue
                         try:
                             if entry.is_dir(follow_symlinks=False):
-                                dirs.append({
-                                    "name": entry.name,
-                                    "path": os.path.join(base, entry.name),
-                                })
+                                dirs.append(
+                                    {
+                                        "name": entry.name,
+                                        "path": os.path.join(base, entry.name),
+                                    }
+                                )
                         except OSError:
                             continue
             except PermissionError:
@@ -608,17 +633,20 @@ class ProjectBrowseHandler:
 
             # On Windows, at a drive root (e.g. C:\) dirname returns the same
             # path, so point parent at the drives list instead of dropping it.
-            if sys.platform == 'win32':
+            if sys.platform == "win32":
                 _, tail = os.path.splitdrive(base)
-                if tail in (os.sep, os.altsep, ''):
+                if tail in (os.sep, os.altsep, ""):
                     parent = _DRIVES_SENTINEL
 
-            return json.dumps({
-                "status": "success",
-                "path": base,
-                "parent": parent if parent != base else None,
-                "dirs": dirs,
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "path": base,
+                    "parent": parent if parent != base else None,
+                    "dirs": dirs,
+                },
+                ensure_ascii=False,
+            )
         except Exception as e:
             logger.error(f"[WebChannel] Project browse error: {e}")
             return json.dumps({"status": "error", "message": str(e)})

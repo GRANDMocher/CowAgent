@@ -11,7 +11,7 @@ from agent.tools.base_tool import BaseTool
 
 class MemorySearchTool(BaseTool):
     """Tool for searching agent memory"""
-    
+
     name: str = "memory_search"
     description: str = (
         "Search agent's long-term memory using semantic and keyword search. "
@@ -20,36 +20,33 @@ class MemorySearchTool(BaseTool):
     params: dict = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": "Search query (can be natural language question or keywords)"
-            },
+            "query": {"type": "string", "description": "Search query (can be natural language question or keywords)"},
             "max_results": {
                 "type": "integer",
                 "description": "Maximum number of results to return (default: 10)",
-                "default": 10
+                "default": 10,
             },
             "min_score": {
                 "type": "number",
                 "description": "Minimum relevance score (0-1, default: 0.1)",
-                "default": 0.1
+                "default": 0.1,
             },
             "date_from": {
                 "type": "string",
-                "description": "Optional, YYYY-MM-DD. Only search daily memory files on or after this date; use when the question refers to a time period"
+                "description": "Optional, YYYY-MM-DD. Only search daily memory files on or after this date; use when the question refers to a time period",
             },
             "date_to": {
                 "type": "string",
-                "description": "Optional, YYYY-MM-DD. Only search daily memory files on or before this date"
-            }
+                "description": "Optional, YYYY-MM-DD. Only search daily memory files on or before this date",
+            },
         },
-        "required": ["query"]
+        "required": ["query"],
     }
-    
+
     def __init__(self, memory_manager, user_id: Optional[str] = None):
         """
         Initialize memory search tool
-        
+
         Args:
             memory_manager: MemoryManager instance
             user_id: Optional user ID for scoped search
@@ -59,29 +56,30 @@ class MemorySearchTool(BaseTool):
         self.user_id = user_id
 
         from config import conf
+
         if conf().get("knowledge", True):
             self.description = (
                 "Search agent's long-term memory and knowledge base using semantic and keyword search. "
                 "Use this to recall past conversations, preferences, and knowledge pages."
             )
-    
+
     def execute(self, args: dict):
         """
         Execute memory search
-        
+
         Args:
             args: Dictionary with query, max_results, min_score
-            
+
         Returns:
             ToolResult with formatted search results
         """
         from agent.tools.base_tool import ToolResult
         import asyncio
-        
+
         query = args.get("query")
         max_results = args.get("max_results", 10)
         min_score = args.get("min_score", 0.1)
-        
+
         if not query:
             return ToolResult.fail("Error: query parameter is required")
 
@@ -92,18 +90,21 @@ class MemorySearchTool(BaseTool):
             return ToolResult.fail(f"Error: {e}")
         if date_from and date_to and date_from > date_to:
             date_from, date_to = date_to, date_from
-        
+
         try:
+
             def run(start, end):
-                return asyncio.run(self.memory_manager.search(
-                    query=query,
-                    user_id=self.user_id,
-                    max_results=max_results,
-                    min_score=min_score,
-                    include_shared=True,
-                    date_from=start,
-                    date_to=end,
-                ))
+                return asyncio.run(
+                    self.memory_manager.search(
+                        query=query,
+                        user_id=self.user_id,
+                        max_results=max_results,
+                        min_score=min_score,
+                        include_shared=True,
+                        date_from=start,
+                        date_to=end,
+                    )
+                )
 
             notice = ""
             results = run(date_from, date_to)
@@ -121,7 +122,7 @@ class MemorySearchTool(BaseTool):
                         f"This is normal if no memories have been stored yet. "
                         f"You can store new memories by writing to MEMORY.md or memory/YYYY-MM-DD.md files."
                     )
-            
+
             if not results:
                 # Return clear message that no memories exist yet
                 # This prevents infinite retry loops
@@ -130,7 +131,7 @@ class MemorySearchTool(BaseTool):
                     f"This is normal if no memories have been stored yet. "
                     f"You can store new memories by writing to MEMORY.md or memory/YYYY-MM-DD.md files."
                 )
-            
+
             # Format results
             output = [f"{notice}Found {len(results)} relevant memories:\n"]
 
@@ -140,14 +141,14 @@ class MemorySearchTool(BaseTool):
             hint = self._knowledge_root_hint(results)
             if hint:
                 output.append(hint)
-            
+
             for i, result in enumerate(results, 1):
                 output.append(f"\n{i}. {result.path} (lines {result.start_line}-{result.end_line})")
                 output.append(f"   Score: {result.score:.3f}")
                 output.append(f"   Snippet: {result.snippet}")
-            
+
             return ToolResult.success("\n".join(output))
-            
+
         except Exception as e:
             return ToolResult.fail(f"Error searching memory: {str(e)}")
 
@@ -163,6 +164,7 @@ class MemorySearchTool(BaseTool):
     @staticmethod
     def _has_diary_hit(results) -> bool:
         from agent.memory.manager import _diary_date
+
         return any(_diary_date(str(r.path)) is not None for r in results)
 
     def _knowledge_search_allowed(self) -> bool:

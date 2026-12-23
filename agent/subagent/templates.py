@@ -36,8 +36,15 @@ BLOCKED_TOOLS = frozenset(
 )
 
 READ_ONLY_TOOLS = (
-    "read", "ls", "search_files", "web_search", "web_fetch", "vision",
-    "memory_search", "memory_get", "time",
+    "read",
+    "ls",
+    "search_files",
+    "web_search",
+    "web_fetch",
+    "vision",
+    "memory_search",
+    "memory_get",
+    "time",
 )
 
 _ALL_TOOLS = "*"
@@ -199,9 +206,7 @@ def load_templates(workspace_dir: Optional[str] = None) -> Dict[str, SubagentTem
     for entry in entries:
         if not entry.endswith(".md"):
             continue
-        # The shipped format guide lives here too. It is documentation, not a
-        # type: loading it would put a bogus entry in front of the Agent on
-        # every turn.
+        # Skip the shipped format guide so it cannot appear as a subagent.
         if entry.lower() == "readme.md":
             continue
         path = os.path.join(directory, entry)
@@ -215,8 +220,7 @@ def load_templates(workspace_dir: Optional[str] = None) -> Dict[str, SubagentTem
         template = parse_template(content, os.path.splitext(entry)[0], source=path)
         if template is None:
             logger.warning(
-                f"[SubAgent] Ignoring {path}: a template needs a 'description' "
-                f"in its frontmatter and a non-empty body"
+                f"[SubAgent] Ignoring {path}: a template needs a 'description' in its frontmatter and a non-empty body"
             )
             continue
         templates[template.name] = template

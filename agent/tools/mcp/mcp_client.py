@@ -25,16 +25,45 @@ from common.deployment import is_desktop
 # (node/python/npx toolchains). Everything else is dropped by default so
 # API keys living in the agent's own environment don't leak into servers.
 _STDIO_ENV_PASSTHROUGH = (
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE",
-    "TERM", "TZ", "TMPDIR", "NODE_PATH", "NVM_DIR", "PYTHONPATH", "PYTHONHOME",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "TZ",
+    "TMPDIR",
+    "NODE_PATH",
+    "NVM_DIR",
+    "PYTHONPATH",
+    "PYTHONHOME",
     # Package mirrors, so npx / uvx can fetch the server where the default
     # registries are slow or blocked.
-    "NPM_CONFIG_REGISTRY", "npm_config_registry", "PIP_INDEX_URL",
-    "PIP_EXTRA_INDEX_URL", "UV_INDEX_URL", "UV_DEFAULT_INDEX",
+    "NPM_CONFIG_REGISTRY",
+    "npm_config_registry",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "UV_INDEX_URL",
+    "UV_DEFAULT_INDEX",
     # Windows essentials
-    "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "APPDATA",
-    "LOCALAPPDATA", "USERPROFILE", "PROGRAMFILES", "PROGRAMFILES(X86)",
-    "PROGRAMDATA", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH",
+    "SYSTEMROOT",
+    "SystemRoot",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "USERPROFILE",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMDATA",
+    "TEMP",
+    "TMP",
+    "HOMEDRIVE",
+    "HOMEPATH",
 )
 # Sensitive name patterns never forwarded, even under inherit_full_env.
 _STDIO_ENV_SENSITIVE = ("_KEY", "_SECRET", "_TOKEN", "_PASSWORD", "_PASSWD", "_CREDENTIAL")
@@ -100,6 +129,7 @@ def _oauth_redirect_uri() -> str:
     """
     try:
         from config import conf
+
         base = (conf().get("mcp_oauth_redirect_base") or "").strip().rstrip("/")
         if not base:
             port = int(os.environ.get("COW_WEB_PORT") or conf().get("web_port", 9899))
@@ -161,15 +191,9 @@ class McpClient:
         try:
             from agent.tools.mcp.service import normalize_transport
 
-            self.transport: str = normalize_transport(
-                raw_transport, has_url=bool(config.get("url"))
-            )
+            self.transport: str = normalize_transport(raw_transport, has_url=bool(config.get("url")))
         except Exception:
-            self.transport = (
-                raw_transport.strip().lower()
-                if isinstance(raw_transport, str)
-                else "stdio"
-            )
+            self.transport = raw_transport.strip().lower() if isinstance(raw_transport, str) else "stdio"
 
         # stdio state
         self._proc: Optional[subprocess.Popen] = None
@@ -310,10 +334,7 @@ class McpClient:
         """
         error = resp.get("error") if isinstance(resp, dict) else None
         if error is None and (not isinstance(resp, dict) or "result" not in resp):
-            raise RuntimeError(
-                f"MCP server returned no JSON-RPC response for [{self.name}] "
-                "(neither result nor error)"
-            )
+            raise RuntimeError(f"MCP server returned no JSON-RPC response for [{self.name}] (neither result nor error)")
         if not error:
             return
         if isinstance(error, dict):
@@ -387,12 +408,8 @@ class McpClient:
         )
         logger.debug(f"[MCP:{self.name}] stdio process started (pid={self._proc.pid})")
 
-        threading.Thread(
-            target=self._drain_stderr, daemon=True, name=f"mcp-stderr-{self.name}"
-        ).start()
-        threading.Thread(
-            target=self._drain_stdout, daemon=True, name=f"mcp-stdout-{self.name}"
-        ).start()
+        threading.Thread(target=self._drain_stderr, daemon=True, name=f"mcp-stderr-{self.name}").start()
+        threading.Thread(target=self._drain_stdout, daemon=True, name=f"mcp-stdout-{self.name}").start()
 
         if not self._handshake():
             # start_all() drops a failed client, so reap the child here.
@@ -412,8 +429,7 @@ class McpClient:
         if resolved:
             return resolved
         logger.warning(
-            f"[MCP:{self.name}] command '{command}' not found in PATH; "
-            f"make sure it is installed (e.g. Node.js for npx)"
+            f"[MCP:{self.name}] command '{command}' not found in PATH; make sure it is installed (e.g. Node.js for npx)"
         )
         return command
 
@@ -427,6 +443,7 @@ class McpClient:
         """
         try:
             from config import conf
+
             allowlist = conf().get("mcp_stdio_command_allowlist") or []
         except Exception:
             allowlist = []
@@ -437,10 +454,7 @@ class McpClient:
             base = base[:-4]
         if base in {str(c).lower() for c in allowlist}:
             return True
-        logger.warning(
-            f"[MCP:{self.name}] command '{command}' not in "
-            f"mcp_stdio_command_allowlist, refusing to start"
-        )
+        logger.warning(f"[MCP:{self.name}] command '{command}' not in mcp_stdio_command_allowlist, refusing to start")
         return False
 
     def _build_stdio_env(self, extra_env) -> dict:
@@ -454,10 +468,7 @@ class McpClient:
         """
         extra_env = extra_env or {}
         if self.config.get("inherit_full_env"):
-            env = {
-                k: v for k, v in os.environ.items()
-                if not any(p in k.upper() for p in _STDIO_ENV_SENSITIVE)
-            }
+            env = {k: v for k, v in os.environ.items() if not any(p in k.upper() for p in _STDIO_ENV_SENSITIVE)}
         else:
             env = {k: os.environ[k] for k in _STDIO_ENV_PASSTHROUGH if k in os.environ}
         # User-declared env is explicit authorization, always applied last.
@@ -473,6 +484,7 @@ class McpClient:
         """
         try:
             from agent.tools.utils.url_safety import validate_url_safe
+
             validate_url_safe(url)
             return True
         except ValueError as e:
@@ -510,9 +522,7 @@ class McpClient:
         try:
             line = self._read_queue.get(timeout=effective)
         except queue.Empty:
-            raise TimeoutError(
-                f"[MCP:{self.name}] stdio read timed out after {effective:g}s"
-            )
+            raise TimeoutError(f"[MCP:{self.name}] stdio read timed out after {effective:g}s")
         if not line:
             raise IOError(f"[MCP:{self.name}] stdio process closed unexpectedly")
         return line
@@ -557,8 +567,7 @@ class McpClient:
             # response left over from a previously failed/timed-out request.
             if data.get("id") != expected_id:
                 logger.warning(
-                    f"[MCP:{self.name}] Stale response id={data.get('id')} "
-                    f"(expected {expected_id}), skipping"
+                    f"[MCP:{self.name}] Stale response id={data.get('id')} (expected {expected_id}), skipping"
                 )
                 continue
             return data
@@ -661,7 +670,7 @@ class McpClient:
                 # endpoint event must not fail server initialization.
                 line = raw_line.decode("utf-8", errors="replace").rstrip("\n\r")
                 if line.startswith("data:"):
-                    data = line[len("data:"):].strip()
+                    data = line[len("data:") :].strip()
                     # Some servers send JSON with a "uri" or plain path
                     if data.startswith("{"):
                         parsed = json.loads(data)
@@ -672,6 +681,7 @@ class McpClient:
                     else:
                         # Relative path: resolve against SSE base
                         from urllib.parse import urljoin
+
                         endpoint = urljoin(self._sse_url, data)
                     break
             if not endpoint:
@@ -679,6 +689,7 @@ class McpClient:
             # Re-validate the server-supplied POST endpoint to block redirects
             # into internal addresses (SSRF guard; no-op when protection is off).
             from agent.tools.utils.url_safety import validate_url_safe
+
             validate_url_safe(endpoint)
         except BaseException:
             _close_quietly(resp)
@@ -699,9 +710,9 @@ class McpClient:
                 elif line.startswith(":"):
                     continue
                 elif line.startswith("event:"):
-                    event = line[len("event:"):].strip() or "message"
+                    event = line[len("event:") :].strip() or "message"
                 elif line.startswith("data:"):
-                    data_buf.append(line[len("data:"):].lstrip())
+                    data_buf.append(line[len("data:") :].lstrip())
         except Exception as e:
             if self._sse_stream is stream:
                 logger.debug(f"[MCP:{self.name}] SSE stream ended: {e}")
@@ -755,9 +766,7 @@ class McpClient:
                 # A failed handshake clears this; keep it set so the next
                 # request tries again instead of failing as uninitialized.
                 self._initialized = True
-                raise IOError(
-                    f"[MCP:{self.name}] SSE reconnect failed: {self.last_error}"
-                )
+                raise IOError(f"[MCP:{self.name}] SSE reconnect failed: {self.last_error}")
 
     def _sse_send(self, message: dict) -> dict:
         """POST a JSON-RPC request and wait for its response.
@@ -782,9 +791,7 @@ class McpClient:
             try:
                 msg = waiter.get(timeout=max(remaining, 0))
             except queue.Empty:
-                raise TimeoutError(
-                    f"[MCP:{self.name}] SSE response timed out after {self._timeout}s"
-                )
+                raise TimeoutError(f"[MCP:{self.name}] SSE response timed out after {self._timeout}s")
             if msg is _SSE_CLOSED:
                 raise IOError(f"[MCP:{self.name}] SSE stream closed before response")
             return msg
@@ -814,18 +821,13 @@ class McpClient:
                 detail = e.read().decode("utf-8", errors="ignore")
             except Exception:
                 pass
-            raise McpHttpStatusError(
-                f"[MCP:{self.name}] SSE POST HTTP {e.code}: {detail[:200]}", e.code
-            )
+            raise McpHttpStatusError(f"[MCP:{self.name}] SSE POST HTTP {e.code}: {detail[:200]}", e.code)
         with resp:
             buf = bytearray()
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise TimeoutError(
-                        f"[MCP:{self.name}] SSE response read timed out after "
-                        f"{self._timeout}s"
-                    )
+                    raise TimeoutError(f"[MCP:{self.name}] SSE response read timed out after {self._timeout}s")
                 try:
                     chunk = resp.read1(65536)
                 except AttributeError:
@@ -835,10 +837,7 @@ class McpClient:
                     break
                 buf.extend(chunk)
                 if len(buf) > _SSE_RESPONSE_MAX_BYTES:
-                    raise IOError(
-                        f"[MCP:{self.name}] SSE response exceeded "
-                        f"{_SSE_RESPONSE_MAX_BYTES} bytes"
-                    )
+                    raise IOError(f"[MCP:{self.name}] SSE response exceeded {_SSE_RESPONSE_MAX_BYTES} bytes")
         try:
             parsed = json.loads(buf.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -877,10 +876,7 @@ class McpClient:
             logger.warning(f"[MCP:{self.name}] Handshake initialize failed: {self.last_error}")
             return False
 
-        logger.info(
-            f"[MCP:{self.name}] streamable-http initialize got HTTP {code}, "
-            f"retrying with the SSE transport"
-        )
+        logger.info(f"[MCP:{self.name}] streamable-http initialize got HTTP {code}, retrying with the SSE transport")
         streamable_error = self.last_error
         self.transport = "sse"
         self._http_session_id = None
@@ -943,10 +939,7 @@ class McpClient:
             )
 
         if not self._oauth.ensure_registered(www_authenticate):
-            logger.warning(
-                f"[MCP:{self.name}] OAuth discovery/registration failed; "
-                f"cannot authorize automatically"
-            )
+            logger.warning(f"[MCP:{self.name}] OAuth discovery/registration failed; cannot authorize automatically")
             return
 
         auth_url = self._oauth.build_authorization_url()
@@ -964,6 +957,7 @@ class McpClient:
         if is_desktop() or not os.environ.get("COW_HEADLESS"):
             try:
                 import webbrowser
+
                 webbrowser.open(auth_url)
             except Exception:
                 pass
@@ -1061,12 +1055,7 @@ class McpClient:
                     _retried,
                     _session_retried,
                 )
-            if (
-                e.code == 404
-                and sid
-                and not _session_retried
-                and message.get("method") != "initialize"
-            ):
+            if e.code == 404 and sid and not _session_retried and message.get("method") != "initialize":
                 try:
                     e.read()
                 except Exception:
@@ -1095,11 +1084,7 @@ class McpClient:
             # Double-checked lock: only the first response sets the
             # session id, preventing concurrent initializers from
             # overwriting each other.
-            if (
-                session_id
-                and (message.get("method") == "initialize" or sid is None)
-                and not self._http_session_id
-            ):
+            if session_id and (message.get("method") == "initialize" or sid is None) and not self._http_session_id:
                 with self._http_lock:
                     if not self._http_session_id:
                         self._http_session_id = session_id
@@ -1131,16 +1116,12 @@ class McpClient:
             with self._http_lock:
                 if self._http_session_id != expired_session_id:
                     if not self._initialized:
-                        raise IOError(
-                            f"[MCP:{self.name}] failed to reinitialize expired HTTP session"
-                        )
+                        raise IOError(f"[MCP:{self.name}] failed to reinitialize expired HTTP session")
                     return
                 self._http_session_id = None
 
             if not self._handshake():
-                raise IOError(
-                    f"[MCP:{self.name}] failed to reinitialize expired HTTP session"
-                )
+                raise IOError(f"[MCP:{self.name}] failed to reinitialize expired HTTP session")
 
     def _read_sse_response(self, resp, expected_id, timeout: Optional[float] = None) -> dict:
         """Read an SSE stream and return the first JSON-RPC response with matching id.
@@ -1154,10 +1135,7 @@ class McpClient:
         data_buf: list = []
         for raw_line in resp:
             if time.monotonic() > deadline:
-                raise TimeoutError(
-                    f"[MCP:{self.name}] streamable-http SSE response read "
-                    f"timed out after {effective}s"
-                )
+                raise TimeoutError(f"[MCP:{self.name}] streamable-http SSE response read timed out after {effective}s")
             # errors="replace" to match _sse_read_loop: one stray byte in a
             # stream must not fail the whole tools/call.
             line = raw_line.decode("utf-8", errors="replace").rstrip("\n\r")
@@ -1180,7 +1158,7 @@ class McpClient:
             if line.startswith(":"):
                 continue  # SSE comment / keepalive
             if line.startswith("data:"):
-                data_buf.append(line[len("data:"):].lstrip())
+                data_buf.append(line[len("data:") :].lstrip())
             # Ignore 'event:' / 'id:' lines; we only care about JSON-RPC payloads
 
         raise IOError(f"[MCP:{self.name}] streamable-http SSE stream closed before response")
@@ -1295,27 +1273,22 @@ class McpClientRegistry:
         with cls._instance_lock:
             if cls._instance is None:
                 obj = super().__new__(cls)
-                obj._clients: dict[str, McpClient] = {}
-                obj._registry_lock = threading.Lock()
-                # Process-wide pool of booted clients keyed by their *source*
-                # config, so several Agents that resolve to the same shared
-                # mcp.json reuse one subprocess instead of each forking its own.
-                # Keyed by (mcp_json_path, server_name, config_signature): an
-                # Agent with its own mcp.json, or a different command/env, gets a
-                # distinct key and stays isolated.
-                obj._shared_pool: dict[tuple, McpClient] = {}
-                obj._shared_pool_lock = threading.Lock()
-                # Per-key boot locks so that when several Agents' loader threads
-                # miss the pool for the same server at once, only one forks the
-                # subprocess and the rest wait and reuse it (instead of racing
-                # and each booting a duplicate).
-                obj._boot_locks: dict[tuple, threading.Lock] = {}
+                obj._initialize()
                 cls._instance = obj
         return cls._instance
+
+    def _initialize(self) -> None:
+        self._clients: dict = {}
+        self._registry_lock = threading.Lock()
+        # Share subprocesses only across matching configuration sources.
+        self._shared_pool: dict = {}
+        self._shared_pool_lock = threading.Lock()
+        self._boot_locks: dict = {}
 
     @staticmethod
     def shared_key(mcp_json_path: str, server_name: str, cfg: dict) -> tuple:
         import json as _json
+
         try:
             sig = _json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str)
         except Exception:
@@ -1414,10 +1387,15 @@ class McpClientRegistry:
     def shutdown_all(self) -> None:
         """Shut down all managed clients."""
         with self._registry_lock:
-            clients = list(self._clients.values())
+            clients = {id(client): client for client in self._clients.values()}
             self._clients.clear()
+            # Two workspaces may register different clients under the same
+            # name. Close both, and never hand out a stopped pooled client.
+            with self._shared_pool_lock:
+                clients.update((id(client), client) for client in self._shared_pool.values())
+                self._shared_pool.clear()
 
-        for client in clients:
+        for client in clients.values():
             try:
                 client.shutdown()
             except Exception as e:

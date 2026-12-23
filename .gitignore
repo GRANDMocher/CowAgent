@@ -9,6 +9,17 @@ venv*
 python
 !agent/tools/python/
 config.json
+config.json.*
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+weixin_credentials*.json
+docker/cow/
+docker/cow-data/
 QR.png
 nohup.out
 tmp

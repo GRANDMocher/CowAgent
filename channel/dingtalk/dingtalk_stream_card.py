@@ -5,6 +5,7 @@ streamer is used only when dingtalk_card_enabled is true. The SDK lifecycle
 is ai_start -> ai_streaming -> ai_finish/ai_fail so the card leaves
 PROCESSING instead of sitting on a spinner after the turn ends.
 """
+
 from __future__ import annotations
 
 import queue
@@ -107,9 +108,7 @@ def build_dingtalk_card_finish_payload(context, markdown: str):
                 "color": "blue",
             }
         ]
-        body = sanitize_dingtalk_markdown(
-            f"{prompt_en}\n\n![]({image_url})\n\n{body}"
-        )
+        body = sanitize_dingtalk_markdown(f"{prompt_en}\n\n![]({image_url})\n\n{body}")
     return body, buttons
 
 
@@ -195,9 +194,7 @@ class DingTalkCardStreamer:
             if not markdown.strip():
                 delivered = self._submit("fail", wait=True)
             else:
-                body, buttons = build_dingtalk_card_finish_payload(
-                    self.context, markdown
-                )
+                body, buttons = build_dingtalk_card_finish_payload(self.context, markdown)
                 delivered = self._submit("finish", (body, buttons), wait=True)
             if delivered:
                 self._mark_streamed()
@@ -286,7 +283,7 @@ class DingTalkCardStreamer:
 
     def _submit(self, kind: str, payload=None, wait: bool = False) -> bool:
         """Queue one card update; report whether it was applied.
-        
+
         Streaming pushes return True once queued; a waiting submit (finalize)
         returns True only after the worker ran it, so send() knows whether it still
         owes a webhook fallback.

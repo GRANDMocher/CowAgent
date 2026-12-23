@@ -40,7 +40,7 @@ def _display_path(path: str, workspace: str) -> str:
         pass
     home = os.path.expanduser("~")
     if path == home or path.startswith(home + os.sep):
-        return "~" + path[len(home):]
+        return "~" + path[len(home) :]
     return path
 
 
@@ -92,7 +92,7 @@ class ArtifactsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             params = web.input(scope="all", kind="", q="", path="", offset="0", limit="60")
             from agent.memory import get_conversation_store
@@ -126,10 +126,7 @@ class ArtifactsHandler:
                 offset=int(params.offset or 0),
                 limit=int(params.limit or 60),
             )
-            items = [
-                _payload(row, profiles.get(row["agent_id"] or default_id), default_id)
-                for row in result["items"]
-            ]
+            items = [_payload(row, profiles.get(row["agent_id"] or default_id), default_id) for row in result["items"]]
             return json.dumps(
                 {"status": "success", "items": items, "has_more": result["has_more"]},
                 ensure_ascii=False,
@@ -145,7 +142,7 @@ class ArtifactAddHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
             from agent.memory import get_conversation_store
@@ -168,8 +165,7 @@ class ArtifactAddHandler:
             store = get_conversation_store(profile.workspace)
             store.record_artifacts(
                 session_id,
-                [{"path": path, "kind": classify_kind(path),
-                  "size": os.path.getsize(path), "source": "manual"}],
+                [{"path": path, "kind": classify_kind(path), "size": os.path.getsize(path), "source": "manual"}],
                 turn_seq=turn_seq,
             )
             rows = store.list_artifacts(path=path, limit=1)["items"]
@@ -186,7 +182,7 @@ class ArtifactPinHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
             artifact_id = int(data.get("id"))
@@ -195,7 +191,8 @@ class ArtifactPinHandler:
 
             profile = get_agent_registry().get(data.get("agent_id") or None, require_enabled=False)
             pinned_at = get_conversation_store(profile.workspace).set_artifact_pinned(
-                artifact_id, bool(data.get("pinned")),
+                artifact_id,
+                bool(data.get("pinned")),
             )
             if pinned_at is None:
                 return json.dumps({"status": "error", "message": "artifact not found"})
@@ -214,7 +211,7 @@ class ArtifactRenameHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
             artifact_id = int(data.get("id"))
@@ -236,7 +233,7 @@ class ArtifactDeleteHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
             artifact_id = int(data.get("id"))

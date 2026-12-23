@@ -27,8 +27,9 @@ def _text(content: str, size: str = "") -> Dict[str, Any]:
     return element
 
 
-def _button(label: str, kind: str, action: str, approval_id: int, receiver: str,
-            choice: Optional[int] = None) -> Dict[str, Any]:
+def _button(
+    label: str, kind: str, action: str, approval_id: int, receiver: str, choice: Optional[int] = None
+) -> Dict[str, Any]:
     value = {"cowagent": _TAG, "action": action, "approval_id": approval_id, "receiver": receiver}
     name = f"cow_approval_{action}_{approval_id}"
     if choice is not None:
@@ -52,8 +53,14 @@ def _clip(text: str, limit: int) -> str:
 def _facts(approval: dict, task: Optional[dict]) -> list:
     elements = []
     if task:
-        elements.append(_text(i18n.t(f"任务 #{task['id']}  {task.get('title') or ''}",
-                                     f"Task #{task['id']}  {task.get('title') or ''}"), size="notation"))
+        elements.append(
+            _text(
+                i18n.t(
+                    f"任务 #{task['id']}  {task.get('title') or ''}", f"Task #{task['id']}  {task.get('title') or ''}"
+                ),
+                size="notation",
+            )
+        )
     if approval.get("summary"):
         from agent.task.notify import chat_details
 
@@ -62,9 +69,13 @@ def _facts(approval: dict, task: Optional[dict]) -> list:
 
 
 def _reply_hint(aid: int) -> Dict[str, Any]:
-    return _text(i18n.t(f"按钮没反应时，直接回复「通过 {aid}」或「驳回 {aid} 原因」",
-                        f"If the buttons do nothing, reply \"approve {aid}\" or \"reject {aid} <reason>\""),
-                 size="notation")
+    return _text(
+        i18n.t(
+            f"按钮没反应时，直接回复「通过 {aid}」或「驳回 {aid} 原因」",
+            f'If the buttons do nothing, reply "approve {aid}" or "reject {aid} <reason>"',
+        ),
+        size="notation",
+    )
 
 
 def build_pending_card(approval: dict, task: Optional[dict], receiver: str) -> Dict[str, Any]:
@@ -76,8 +87,9 @@ def build_pending_card(approval: dict, task: Optional[dict], receiver: str) -> D
     else:
         buttons = [(i18n.t("通过", "Approve"), "primary", "approve", None)]
     buttons.append((i18n.t("驳回", "Reject"), "danger", "reject", None))
-    hint = approval.get("note_hint") or i18n.t("意见（可选，驳回时告诉它怎么改）",
-                                               "Note (optional; when rejecting, say what to do instead)")
+    hint = approval.get("note_hint") or i18n.t(
+        "意见（可选，驳回时告诉它怎么改）", "Note (optional; when rejecting, say what to do instead)"
+    )
     form = {
         "tag": "form",
         "name": f"cow_approval_form_{aid}",
@@ -93,8 +105,7 @@ def build_pending_card(approval: dict, task: Optional[dict], receiver: str) -> D
                 "flex_mode": "flow",
                 "horizontal_spacing": "small",
                 "columns": [
-                    {"tag": "column", "width": "auto",
-                     "elements": [_button(text, kind, action, aid, receiver, choice)]}
+                    {"tag": "column", "width": "auto", "elements": [_button(text, kind, action, aid, receiver, choice)]}
                     for text, kind, action, choice in buttons
                 ],
             },
@@ -166,14 +177,20 @@ def handle_action(parsed: Tuple, callers: Set[str], instance_id: str) -> Dict[st
     store = st.get_task_store()
     approval = store.get_approval(aid)
     origin = (approval or {}).get("origin") or {}
-    if (approval is None or origin.get("channel_type") != "feishu"
-            or origin.get("receiver") not in callers
-            or (origin.get("instance_id") and instance_id and origin["instance_id"] != instance_id)):
+    if (
+        approval is None
+        or origin.get("channel_type") != "feishu"
+        or origin.get("receiver") not in callers
+        or (origin.get("instance_id") and instance_id and origin["instance_id"] != instance_id)
+    ):
         return _toast("error", i18n.t("这条审批不属于当前会话", "This approval does not belong to this chat"))
     task = store.get_task(approval["task_id"]) if approval.get("task_id") else None
     if approval["status"] != st.PENDING:
-        return _respond("info", i18n.t("这条审批已经处理过了", "This approval was already settled"),
-                        build_settled_card(approval, task))
+        return _respond(
+            "info",
+            i18n.t("这条审批已经处理过了", "This approval was already settled"),
+            build_settled_card(approval, task),
+        )
     try:
         outcome = decide(aid, action, note=note, via="feishu", choice=choice)
     except DecisionError as e:

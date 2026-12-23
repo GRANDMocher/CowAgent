@@ -1,6 +1,7 @@
 # encoding:utf-8
 """DashScope voice: qwen3-asr-flash (ASR) + qwen3-tts-flash (TTS)
 via dashscope.MultiModalConversation."""
+
 import datetime
 import os
 import random
@@ -37,8 +38,7 @@ class DashScopeVoice(Voice):
                 size = os.path.getsize(voice_file)
                 if size > MAX_FILE_BYTES:
                     logger.warning(
-                        f"[DashScopeVoice] audio file {size}B exceeds {MAX_FILE_BYTES}B; "
-                        f"qwen3-asr-flash may reject it"
+                        f"[DashScopeVoice] audio file {size}B exceeds {MAX_FILE_BYTES}B; qwen3-asr-flash may reject it"
                     )
             except OSError:
                 pass

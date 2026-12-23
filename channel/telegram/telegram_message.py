@@ -5,6 +5,7 @@ Convert a python-telegram-bot Update into cow's unified ChatMessage.
 File downloads are NOT performed here; the channel layer triggers
 bot.get_file() on demand because it requires the async event loop.
 """
+
 from bridge.context import ContextType
 from channel.chat_message import ChatMessage
 from common import state_dir
@@ -13,8 +14,14 @@ from common import state_dir
 class TelegramMessage(ChatMessage):
     """Wrap a Telegram Update into the unified ChatMessage."""
 
-    def __init__(self, update, is_group: bool = False, bot_username: str = "",
-                 ctype: ContextType = ContextType.TEXT, content: str = ""):
+    def __init__(
+        self,
+        update,
+        is_group: bool = False,
+        bot_username: str = "",
+        ctype: ContextType = ContextType.TEXT,
+        content: str = "",
+    ):
         super().__init__(update)
         message = update.effective_message
         chat = update.effective_chat
@@ -28,9 +35,7 @@ class TelegramMessage(ChatMessage):
 
         # Sender / chat info
         from_user_id = str(user.id) if user else "unknown"
-        from_user_nick = (
-            user.full_name if user and user.full_name else (user.username if user else "unknown")
-        )
+        from_user_nick = user.full_name if user and user.full_name else (user.username if user else "unknown")
         self.from_user_id = from_user_id
         self.from_user_nickname = from_user_nick or from_user_id
         self.to_user_id = bot_username or "telegram_bot"

@@ -77,9 +77,13 @@ class Role(Plugin):
             logger.debug("[Role] inited")
         except Exception as e:
             if isinstance(e, FileNotFoundError):
-                logger.warn(f"[Role] init failed, {config_path} not found, ignore or see https://github.com/zhayujie/CowAgent/tree/master/plugins/role .")
+                logger.warning(
+                    f"[Role] init failed, {config_path} not found, ignore or see https://github.com/GRANDMocher/CowAgent/tree/master/plugins/role ."
+                )
             else:
-                logger.warn("[Role] init failed, ignore or see https://github.com/zhayujie/CowAgent/tree/master/plugins/role .")
+                logger.warning(
+                    "[Role] init failed, ignore or see https://github.com/GRANDMocher/CowAgent/tree/master/plugins/role ."
+                )
             raise e
 
     def _load_role_file(self, filepath):
@@ -105,7 +109,7 @@ class Role(Plugin):
                 self.tags[tag][1].append(role)
             logger.debug(f"[Role] loaded: {role['title']} from {os.path.basename(filepath)}")
         except Exception as e:
-            logger.warn(f"[Role] failed to load {filepath}: {e}")
+            logger.warning(f"[Role] failed to load {filepath}: {e}")
 
     def get_role(self, name, find_closest=True, min_sim=0.35):
         name = name.lower()
@@ -132,8 +136,22 @@ class Role(Plugin):
         if e_context["context"].type != ContextType.TEXT:
             return
         btype = Bridge().get_bot_type("chat")
-        if btype not in [const.OPEN_AI, const.OPENAI, const.CHATGPT, const.CHATGPTONAZURE, const.QWEN_DASHSCOPE, const.XUNFEI, const.BAIDU, const.QIANFAN, const.ZHIPU_AI, const.MOONSHOT, const.MiniMax, const.LINKAI, const.MODELSCOPE]:
-            logger.debug(f'不支持的bot: {btype}')
+        if btype not in [
+            const.OPEN_AI,
+            const.OPENAI,
+            const.CHATGPT,
+            const.CHATGPTONAZURE,
+            const.QWEN_DASHSCOPE,
+            const.XUNFEI,
+            const.BAIDU,
+            const.QIANFAN,
+            const.ZHIPU_AI,
+            const.MOONSHOT,
+            const.MiniMax,
+            const.LINKAI,
+            const.MODELSCOPE,
+        ]:
+            logger.debug(f"不支持的bot: {btype}")
             return
         bot = Bridge().get_bot("chat")
         content = e_context["context"].content[:]
@@ -235,10 +253,17 @@ class Role(Plugin):
         if not verbose:
             return help_text
         trigger_prefix = conf().get("plugin_trigger_prefix", "$")
-        help_text = f"使用方法:\n{trigger_prefix}角色" + " 预设角色名: 设定角色为{预设角色名}。\n" + f"{trigger_prefix}role" + " 预设角色名: 同上，但使用英文设定。\n"
+        help_text = (
+            f"使用方法:\n{trigger_prefix}角色"
+            + " 预设角色名: 设定角色为{预设角色名}。\n"
+            + f"{trigger_prefix}role"
+            + " 预设角色名: 同上，但使用英文设定。\n"
+        )
         help_text += f"{trigger_prefix}设定扮演" + " 角色设定: 设定自定义角色人设为{角色设定}。\n"
         help_text += f"{trigger_prefix}停止扮演: 清除设定的角色。\n"
-        help_text += f"{trigger_prefix}角色类型" + " 角色类型: 查看某类{角色类型}的所有预设角色，为所有时输出所有预设角色。\n"
+        help_text += (
+            f"{trigger_prefix}角色类型" + " 角色类型: 查看某类{角色类型}的所有预设角色，为所有时输出所有预设角色。\n"
+        )
         help_text += "\n目前的角色类型有: \n"
         help_text += "，".join([self.tags[tag][0] for tag in self.tags]) + "。\n"
         help_text += f"\n命令例子: \n{trigger_prefix}角色 写作助理\n"

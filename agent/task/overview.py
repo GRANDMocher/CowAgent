@@ -36,8 +36,11 @@ def belongs_to(task: dict, conversation: Dict[str, str]) -> bool:
     if session_id and origin.get("session_id") == session_id:
         return True
     receiver = conversation.get("receiver")
-    return (bool(receiver) and origin.get("receiver") == receiver
-            and (origin.get("channel_type") or "") == conversation.get("channel_type", ""))
+    return (
+        bool(receiver)
+        and origin.get("receiver") == receiver
+        and (origin.get("channel_type") or "") == conversation.get("channel_type", "")
+    )
 
 
 def _worth_listing(task: dict, now: float) -> bool:
@@ -145,8 +148,9 @@ def task_detail(task: dict, result_chars: int = 1500) -> str:
         lines.append(i18n.t(f"已执行 {task['run_count']} 轮", f"Rounds run: {task['run_count']}"))
     approvals = st.get_task_store().list_approvals(status=st.PENDING, task_id=task["id"], limit=5)
     for approval in approvals:
-        lines.append(i18n.t("待用户确认：", "Waiting on the user: ")
-                     + f"#{approval['id']} {approval.get('label') or ''}"[:200])
+        lines.append(
+            i18n.t("待用户确认：", "Waiting on the user: ") + f"#{approval['id']} {approval.get('label') or ''}"[:200]
+        )
     if task["status"] in st.ACTIVE_STATUSES:
         steps = recent_steps(task)
         if steps:
@@ -159,4 +163,3 @@ def task_detail(task: dict, result_chars: int = 1500) -> str:
     if task.get("error") and task["status"] != st.DONE:
         lines.append(i18n.t("错误：", "Error: ") + str(task["error"])[:500])
     return "\n".join(lines)
-

@@ -53,9 +53,7 @@ class _SessionLock:
 # One lock per (Agent, session). Unrelated sessions never share one, so a long
 # run only queues requests in its own conversation. Weak values let an entry
 # go away once the last request holding or waiting on it has finished.
-_SESSION_LOCKS: "weakref.WeakValueDictionary[tuple, _SessionLock]" = (
-    weakref.WeakValueDictionary()
-)
+_SESSION_LOCKS: "weakref.WeakValueDictionary[tuple, _SessionLock]" = weakref.WeakValueDictionary()
 _SESSION_LOCKS_GUARD = threading.Lock()
 _STREAM_END = object()
 _STREAM_ERROR = object()
@@ -84,9 +82,7 @@ def _authenticate(authorization: str, external_api_token: str) -> None:
         or not credential
         or not constant_time_equals(credential.strip(), token)
     ):
-        raise OpenAIAPIError(
-            401, "Invalid authentication credentials.", "invalid_api_key"
-        )
+        raise OpenAIAPIError(401, "Invalid authentication credentials.", "invalid_api_key")
 
 
 def _served_token() -> str:
@@ -157,26 +153,16 @@ def _message_text(message: dict) -> str:
     if isinstance(content, list):
         texts = []
         for part in content:
-            if (
-                not isinstance(part, dict)
-                or part.get("type") != "text"
-                or not isinstance(part.get("text"), str)
-            ):
-                raise OpenAIAPIError(
-                    400, "Only text content parts are supported.", "invalid_request"
-                )
+            if not isinstance(part, dict) or part.get("type") != "text" or not isinstance(part.get("text"), str):
+                raise OpenAIAPIError(400, "Only text content parts are supported.", "invalid_request")
             texts.append(part["text"])
         return "".join(texts)
-    raise OpenAIAPIError(
-        400, "Message content must be a string or an array of text parts.", "invalid_request"
-    )
+    raise OpenAIAPIError(400, "Message content must be a string or an array of text parts.", "invalid_request")
 
 
 def _request_values(payload: dict, completion_id: str) -> dict:
     if not isinstance(payload, dict):
-        raise OpenAIAPIError(
-            400, "Request body must be a JSON object.", "invalid_request"
-        )
+        raise OpenAIAPIError(400, "Request body must be a JSON object.", "invalid_request")
 
     model = payload.get("model")
     if model is not None and not isinstance(model, str):
@@ -185,27 +171,19 @@ def _request_values(payload: dict, completion_id: str) -> dict:
 
     agent_id = payload.get("agent_id")
     if agent_id is not None and (not isinstance(agent_id, str) or not agent_id.strip()):
-        raise OpenAIAPIError(
-            400, "'agent_id' must be a non-empty string.", "invalid_request"
-        )
+        raise OpenAIAPIError(400, "'agent_id' must be a non-empty string.", "invalid_request")
 
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
-        raise OpenAIAPIError(
-            400, "'messages' must be a non-empty array.", "invalid_request"
-        )
+        raise OpenAIAPIError(400, "'messages' must be a non-empty array.", "invalid_request")
 
     turns = []
     for message in messages:
         if not isinstance(message, dict):
-            raise OpenAIAPIError(
-                400, "Each message must be an object.", "invalid_request"
-            )
+            raise OpenAIAPIError(400, "Each message must be an object.", "invalid_request")
         role = message.get("role")
         if role not in _TEXT_ROLES:
-            raise OpenAIAPIError(
-                400, "Only text chat messages are supported.", "invalid_request"
-            )
+            raise OpenAIAPIError(400, "Only text chat messages are supported.", "invalid_request")
         text = _message_text(message)
         if role in ("user", "assistant") and text.strip():
             turns.append((role, text))
@@ -223,12 +201,8 @@ def _request_values(payload: dict, completion_id: str) -> dict:
     query = turns[last_user][1]
 
     conversation_id = payload.get("conversation_id")
-    if conversation_id is not None and (
-        not isinstance(conversation_id, str) or not conversation_id.strip()
-    ):
-        raise OpenAIAPIError(
-            400, "'conversation_id' must be a non-empty string.", "invalid_request"
-        )
+    if conversation_id is not None and (not isinstance(conversation_id, str) or not conversation_id.strip()):
+        raise OpenAIAPIError(400, "'conversation_id' must be a non-empty string.", "invalid_request")
 
     # A named conversation keeps its history on the server. Otherwise the
     # request is self-contained: the earlier messages are the context, and
@@ -238,10 +212,7 @@ def _request_values(payload: dict, completion_id: str) -> dict:
         session_id = f"openai:conversation:{conversation_id.strip()}"
     else:
         session_id = f"openai:request:{completion_id}"
-        transcript = [
-            {"role": role, "content": [{"type": "text", "text": text}]}
-            for role, text in turns[:last_user]
-        ]
+        transcript = [{"role": role, "content": [{"type": "text", "text": text}]} for role, text in turns[:last_user]]
 
     # A caller whose body is fixed (a workflow node, a wrapped SDK) cannot add
     # `stream` to it, so the operator picks the default. An explicit value in
@@ -252,9 +223,7 @@ def _request_values(payload: dict, completion_id: str) -> dict:
         raise OpenAIAPIError(400, "'stream' must be a boolean.", "invalid_request")
     stream_options = payload.get("stream_options")
     if stream_options is not None and not isinstance(stream_options, dict):
-        raise OpenAIAPIError(
-            400, "'stream_options' must be an object.", "invalid_request"
-        )
+        raise OpenAIAPIError(400, "'stream_options' must be an object.", "invalid_request")
     include_usage = bool(stream_options and stream_options.get("include_usage") is True)
 
     return {
@@ -403,14 +372,8 @@ def _request_cancel_scope(
     agent_bridge = Bridge().get_agent_bridge()
     resolved_agent_id = agent_bridge._resolve_agent_id(agent_id)
     default_agent_id = agent_bridge.agent_registry.default_agent_id
-    request_key = agent_bridge._cancel_key(
-        resolved_agent_id, request_id, default_agent_id
-    )
-    session_key = (
-        agent_bridge._cancel_key(resolved_agent_id, session_id, default_agent_id)
-        if session_id
-        else None
-    )
+    request_key = agent_bridge._cancel_key(resolved_agent_id, request_id, default_agent_id)
+    session_key = agent_bridge._cancel_key(resolved_agent_id, session_id, default_agent_id) if session_id else None
     return request_key, session_key
 
 
@@ -423,9 +386,7 @@ def _cancel_agent_request(request_id: str, agent_id: str | None = None) -> bool:
     """Cancel one request without affecting newer runs in the same session."""
     from agent.protocol import get_cancel_registry
 
-    return get_cancel_registry().cancel_request(
-        _request_cancel_key(request_id, agent_id)
-    )
+    return get_cancel_registry().cancel_request(_request_cancel_key(request_id, agent_id))
 
 
 def _run_kwargs(values: dict, agent_id: str | None, completion_id: str) -> dict:
@@ -455,9 +416,7 @@ def _stream_completion(
     session_id = values["session_id"]
     model = values["model"]
     registry = get_cancel_registry()
-    cancel_key, scoped_session_key = _request_cancel_scope(
-        completion_id, session_id, agent_id
-    )
+    cancel_key, scoped_session_key = _request_cancel_scope(completion_id, session_id, agent_id)
     registry.register(cancel_key, session_id=scoped_session_key)
 
     output = queue.Queue(maxsize=256)
@@ -478,9 +437,7 @@ def _stream_completion(
         if chunk_type == "finish_reason" and chunk.get("finish_reason") == "length":
             publish(_STREAM_LENGTH)
         elif chunk_type == "content" and chunk.get("delta"):
-            publish(
-                _base_chunk(completion_id, created, model, {"content": chunk["delta"]})
-            )
+            publish(_base_chunk(completion_id, created, model, {"content": chunk["delta"]}))
         elif chunk_type == "reasoning" and chunk.get("delta"):
             publish(
                 _base_chunk(
@@ -517,9 +474,7 @@ def _stream_completion(
             finally:
                 registry.unregister(cancel_key)
 
-    worker = threading.Thread(
-        target=execute, name="openai-chat-completion", daemon=True
-    )
+    worker = threading.Thread(target=execute, name="openai-chat-completion", daemon=True)
     try:
         worker.start()
     except Exception:
@@ -530,23 +485,17 @@ def _stream_completion(
     except queue.Empty as error:
         closed.set()
         _cancel_agent_request(completion_id, agent_id)
-        raise OpenAIAPIError(
-            500, "CowAgent timed out before producing a response.", "timeout"
-        ) from error
+        raise OpenAIAPIError(500, "CowAgent timed out before producing a response.", "timeout") from error
     if first_item is _STREAM_ERROR:
         closed.set()
-        raise OpenAIAPIError(
-            500, "CowAgent failed to complete the request.", "internal_error"
-        )
+        raise OpenAIAPIError(500, "CowAgent failed to complete the request.", "internal_error")
 
     def frames() -> Iterator[str]:
         finish_reason = "stop"
         completed = False
         item = first_item
         try:
-            yield _sse_frame(
-                _base_chunk(completion_id, created, model, {"role": "assistant"})
-            )
+            yield _sse_frame(_base_chunk(completion_id, created, model, {"role": "assistant"}))
             timed_out = False
             while item is not _STREAM_END:
                 if item is _STREAM_ERROR:
@@ -582,10 +531,7 @@ def _stream_completion(
                             {},
                             cow_event={
                                 "type": "error",
-                                "message": (
-                                    "CowAgent stopped producing events before the "
-                                    "stream finished."
-                                ),
+                                "message": ("CowAgent stopped producing events before the stream finished."),
                             },
                         )
                     )
@@ -646,17 +592,13 @@ def _non_stream_completion(
             finish_reason = "length"
         else:
             # A finished call carries its arguments, so the start adds nothing here.
-            tool_trace.extend(
-                event for event in tool_events(chunk) if event["type"] != "tool_start"
-            )
+            tool_trace.extend(event for event in tool_events(chunk) if event["type"] != "tool_start")
 
     # Registered like the streaming path so a session cancel can reach it.
     from agent.protocol import get_cancel_registry
 
     registry = get_cancel_registry()
-    cancel_key, scoped_session_key = _request_cancel_scope(
-        completion_id, session_id, agent_id
-    )
+    cancel_key, scoped_session_key = _request_cancel_scope(completion_id, session_id, agent_id)
     registry.register(cancel_key, session_id=scoped_session_key)
 
     try:
@@ -669,9 +611,7 @@ def _non_stream_completion(
             )
     except Exception as error:
         logger.exception("[OpenAI API] Chat completion failed")
-        raise OpenAIAPIError(
-            500, "CowAgent failed to complete the request.", "internal_error"
-        ) from error
+        raise OpenAIAPIError(500, "CowAgent failed to complete the request.", "internal_error") from error
     finally:
         registry.unregister(cancel_key)
 
@@ -780,11 +720,7 @@ def _error_body(error: OpenAIAPIError) -> str:
         {
             "error": {
                 "message": error.message,
-                "type": (
-                    "invalid_request_error"
-                    if error.status_code in (400, 404)
-                    else "api_error"
-                ),
+                "type": ("invalid_request_error" if error.status_code in (400, 404) else "api_error"),
                 "code": error.code,
             }
         },
@@ -846,9 +782,7 @@ class OpenAIChatCompletionsHandler(_OpenAIHandler):
             try:
                 payload = json.loads(raw_body) if raw_body else {}
             except (TypeError, ValueError) as error:
-                raise OpenAIAPIError(
-                    400, "Request body must be valid JSON.", "invalid_json"
-                ) from error
+                raise OpenAIAPIError(400, "Request body must be valid JSON.", "invalid_json") from error
 
             result = handle_chat_completions(
                 payload,

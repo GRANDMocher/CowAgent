@@ -25,9 +25,11 @@ from typing import Optional
 from agent.memory.embedding.state import cleanup_legacy_state_file
 from common.log import logger
 
+
 @dataclass
 class RebuildResult:
     """Outcome of a rebuild_in_process() call"""
+
     ok: bool
     removed: int = 0
     chunks: int = 0
@@ -131,8 +133,7 @@ def main() -> int:
     embedding_provider = create_default_embedding_provider()
     if embedding_provider is None:
         logger.error(
-            "[RebuildIndex] No embedding provider could be initialized. "
-            "Check your config.json. Aborting rebuild."
+            "[RebuildIndex] No embedding provider could be initialized. Check your config.json. Aborting rebuild."
         )
         return 1
 
@@ -142,10 +143,7 @@ def main() -> int:
         logger.error(f"[RebuildIndex] {result.error}")
         return 1
 
-    logger.info(
-        f"[RebuildIndex] Done. removed={result.removed}, "
-        f"chunks={result.chunks}, files={result.files}"
-    )
+    logger.info(f"[RebuildIndex] Done. removed={result.removed}, chunks={result.chunks}, files={result.files}")
     return 0
 
 

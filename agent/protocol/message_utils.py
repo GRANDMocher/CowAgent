@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Dict, List, Set
 
 from common.log import logger
+from common.utils import message_text as _extract_text_from_content
 
 _SYNTH_TOOL_ERR = (
     "Error: Missing tool_result adjacent to tool_use (session repair). "
@@ -54,24 +55,20 @@ def _repair_tool_use_adjacency(messages: List[Dict]) -> int:
             i += 1
             continue
 
-        required = [
-            b.get("id")
-            for b in content
-            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id")
-        ]
+        required = [b["id"] for b in content if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id")]
         if not required:
             i += 1
             continue
 
         req_set = set(required)
         if i + 1 >= len(messages):
-            messages.append({
-                "role": "user",
-                "content": [_synth_block(tid) for tid in required],
-            })
-            logger.warning(
-                "⚠️ Appended synthetic tool_result after trailing assistant tool_use"
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [_synth_block(tid) for tid in required],
+                }
             )
+            logger.warning("⚠️ Appended synthetic tool_result after trailing assistant tool_use")
             repairs += 1
             break
 
@@ -81,10 +78,7 @@ def _repair_tool_use_adjacency(messages: List[Dict]) -> int:
                 i + 1,
                 {"role": "user", "content": [_synth_block(tid) for tid in required]},
             )
-            logger.warning(
-                "⚠️ Inserted synthetic tool_result user after tool_use "
-                f"(next role={nxt.get('role')!r})"
-            )
+            logger.warning(f"⚠️ Inserted synthetic tool_result user after tool_use (next role={nxt.get('role')!r})")
             repairs += 1
             i += 2
             continue
@@ -110,10 +104,7 @@ def _repair_tool_use_adjacency(messages: List[Dict]) -> int:
 
         missing = [tid for tid in required if tid not in present]
         nxt["content"] = [_synth_block(tid) for tid in missing] + nc
-        logger.warning(
-            "⚠️ Prepended synthetic tool_result for Anthropic adjacency "
-            f"(missing_ids={missing})"
-        )
+        logger.warning(f"⚠️ Prepended synthetic tool_result for Anthropic adjacency (missing_ids={missing})")
         repairs += len(missing)
         i += 1
 
@@ -123,6 +114,7 @@ def _repair_tool_use_adjacency(messages: List[Dict]) -> int:
 # ------------------------------------------------------------------ #
 # Claude-format sanitizer (used by agent_stream)
 # ------------------------------------------------------------------ #
+
 
 def sanitize_claude_messages(messages: List[Dict]) -> int:
     """
@@ -170,7 +162,7 @@ def sanitize_claude_messages(messages: List[Dict]) -> int:
         use_ids: Set[str] = set()
         result_ids: Set[str] = set()
         for msg in messages:
-            for block in (msg.get("content") or []):
+            for block in msg.get("content") or []:
                 if not isinstance(block, dict):
                     continue
                 if block.get("type") == "tool_use" and block.get("id"):
@@ -193,9 +185,10 @@ def sanitize_claude_messages(messages: List[Dict]) -> int:
                 i += 1
                 continue
 
-            if role == "assistant" and bad_use and any(
-                isinstance(b, dict) and b.get("type") == "tool_use"
-                and b.get("id") in bad_use for b in content
+            if (
+                role == "assistant"
+                and bad_use
+                and any(isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id") in bad_use for b in content)
             ):
                 logger.warning("⚠️ Removing assistant msg with unmatched tool_use")
                 messages.pop(i)
@@ -204,15 +197,19 @@ def sanitize_claude_messages(messages: List[Dict]) -> int:
 
             if role == "user" and bad_result and _has_block_type(content, "tool_result"):
                 has_bad = any(
-                    isinstance(b, dict) and b.get("type") == "tool_result"
-                    and b.get("tool_use_id") in bad_result for b in content
+                    isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in bad_result
+                    for b in content
                 )
                 if has_bad:
                     before = len(content)
                     msg["content"] = [
-                        b for b in content
-                        if not (isinstance(b, dict) and b.get("type") == "tool_result"
-                                and b.get("tool_use_id") in bad_result)
+                        b
+                        for b in content
+                        if not (
+                            isinstance(b, dict)
+                            and b.get("type") == "tool_result"
+                            and b.get("tool_use_id") in bad_result
+                        )
                     ]
                     pass_removed += before - len(msg["content"])
                     if not msg["content"]:
@@ -241,6 +238,7 @@ def sanitize_claude_messages(messages: List[Dict]) -> int:
 # OpenAI-format sanitizer (used by minimax_bot, openai_compatible_bot)
 # ------------------------------------------------------------------ #
 
+
 def drop_orphaned_tool_results_openai(messages: List[Dict]) -> List[Dict]:
     """
     Return a copy of *messages* (OpenAI format) with any ``role=tool``
@@ -260,8 +258,7 @@ def drop_orphaned_tool_results_openai(messages: List[Dict]) -> List[Dict]:
             ref_id = msg.get("tool_call_id", "")
             if not ref_id or ref_id not in known_ids:
                 logger.warning(
-                    f"[MessageSanitizer] Dropping orphaned tool result "
-                    f"(tool_call_id={ref_id} not in known ids)"
+                    f"[MessageSanitizer] Dropping orphaned tool result (tool_call_id={ref_id} not in known ids)"
                 )
                 continue
         cleaned.append(msg)
@@ -272,25 +269,9 @@ def drop_orphaned_tool_results_openai(messages: List[Dict]) -> List[Dict]:
 # Internal helpers
 # ------------------------------------------------------------------ #
 
+
 def _has_block_type(content: list, block_type: str) -> bool:
-    return any(
-        isinstance(b, dict) and b.get("type") == block_type
-        for b in content
-    )
-
-
-def _extract_text_from_content(content) -> str:
-    """Extract plain text from a message content field (str or list of blocks)."""
-    if isinstance(content, str):
-        return content.strip()
-    if isinstance(content, list):
-        parts = [
-            b.get("text", "")
-            for b in content
-            if isinstance(b, dict) and b.get("type") == "text"
-        ]
-        return "\n".join(p for p in parts if p).strip()
-    return ""
+    return any(isinstance(b, dict) and b.get("type") == block_type for b in content)
 
 
 def split_tool_result_content(content) -> tuple:
@@ -301,9 +282,9 @@ def split_tool_result_content(content) -> tuple:
     the tool_result (steering notes) and image blocks returned by a tool (a
     screenshot attached by the agent) keep their original order.
     """
-    text_parts = []
-    tool_results = []
-    image_blocks = []
+    text_parts: List[str] = []
+    tool_results: List[Dict] = []
+    image_blocks: List[Dict] = []
     if not isinstance(content, list):
         return text_parts, tool_results, image_blocks
     for block in content:
@@ -367,31 +348,24 @@ def compress_turn_to_text_only(turn: Dict) -> Dict:
                 last_assistant_text = text
             if isinstance(content, list):
                 for block in content:
-                    if (isinstance(block, dict)
-                            and block.get("type") == "tool_use"
-                            and block.get("name")):
+                    if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name"):
                         name = block["name"]
                         if name not in called_tools:
                             called_tools.append(name)
 
     compressed_messages = []
     if user_text:
-        compressed_messages.append({
-            "role": "user",
-            "content": [{"type": "text", "text": user_text}]
-        })
+        compressed_messages.append({"role": "user", "content": [{"type": "text", "text": user_text}]})
     if last_assistant_text:
         assistant_content = [{"type": "text", "text": last_assistant_text}]
         if called_tools:
-            assistant_content.append({
-                "type": "text",
-                "text": "[Context compressed: tools already called this turn: "
-                        + ", ".join(called_tools) + "]"
-            })
-        compressed_messages.append({
-            "role": "assistant",
-            "content": assistant_content
-        })
+            assistant_content.append(
+                {
+                    "type": "text",
+                    "text": "[Context compressed: tools already called this turn: " + ", ".join(called_tools) + "]",
+                }
+            )
+        compressed_messages.append({"role": "assistant", "content": assistant_content})
 
     return {"messages": compressed_messages}
 
@@ -406,19 +380,15 @@ def identify_complete_turns(messages: List[Dict]) -> List[Dict]:
     Returns a list of turns, each a dict with a ``messages`` list.
     """
     turns: List[Dict] = []
-    current = {"messages": []}
+    current: Dict[str, List[Dict]] = {"messages": []}
     for msg in messages:
         role = msg.get("role")
         content = msg.get("content", [])
         is_user_query = False
         if role == "user":
             if isinstance(content, list):
-                has_text = any(
-                    isinstance(b, dict) and b.get("type") == "text" for b in content
-                )
-                has_tool_result = any(
-                    isinstance(b, dict) and b.get("type") == "tool_result" for b in content
-                )
+                has_text = any(isinstance(b, dict) and b.get("type") == "text" for b in content)
+                has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
                 # A message with tool_result is internal, never a real query.
                 is_user_query = has_text and not has_tool_result
             elif isinstance(content, str):

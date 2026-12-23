@@ -5,6 +5,9 @@
 // =====================================================================
 // Scheduler View
 // =====================================================================
+// Calendar layout needs this before the board script starts polling.
+var taskFeatureEnabled = true;
+try { taskFeatureEnabled = localStorage.getItem('cow_task_enabled') !== '0'; } catch (_) {}
 let tasksLoaded = false;
 // Which sub-tab of the Tasks view is showing: 'board' | 'tasks' | 'records'.
 let tasksActiveTab = 'tasks';
@@ -33,7 +36,7 @@ function switchTasksTab(tab) {
         try { localStorage.setItem(TASKS_TAB_KEY, tab); } catch (_) { /* private mode */ }
     }
     // The board only exists while background tasks are on.
-    if (tab === 'board' && !(typeof taskFeatureEnabled !== 'undefined' && taskFeatureEnabled)) tab = 'tasks';
+    if (tab === 'board' && !taskFeatureEnabled) tab = 'tasks';
     tasksActiveTab = tab;
     const isBoard = tab === 'board';
     const isTasks = tab === 'tasks';
@@ -72,7 +75,7 @@ function switchTasksTab(tab) {
 // width follows whether those exist, not which tab shows, so switching tabs
 // never resizes.
 function syncTasksContainerWidth() {
-    const board = typeof taskFeatureEnabled !== 'undefined' && taskFeatureEnabled;
+    const board = taskFeatureEnabled;
     const week = typeof tasksViewMode !== 'undefined' && tasksViewMode === 'week';
     const container = document.getElementById('tasks-container');
     if (container) {

@@ -11,6 +11,7 @@ except ImportError:
 
 try:
     from pydub import AudioSegment
+
     _pydub_available = True
 except ImportError:
     logger.debug("import pydub failed, voice conversion features will not be supported.")
@@ -92,7 +93,7 @@ def any_to_wav(any_path, wav_path):
     # 必须将返回值重新赋给 audio，否则修改不会生效。
     audio = audio.set_frame_rate(16000)
     audio = audio.set_channels(1)
-    audio.export(wav_path, format="wav", codec='pcm_s16le')
+    audio.export(wav_path, format="wav", codec="pcm_s16le")
 
 
 def any_to_sil(any_path, sil_path):
@@ -161,7 +162,7 @@ def split_audio(file_path, max_segment_length_ms=60000):
     format = file_path[file_path.rindex(".") + 1 :]
     files = []
     for i, segment in enumerate(segments):
-        path = f"{file_prefix}_{i+1}" + f".{format}"
+        path = f"{file_prefix}_{i + 1}" + f".{format}"
         segment.export(path, format=format)
         files.append(path)
     return audio_length_ms, files

@@ -246,9 +246,15 @@ class AssetRepo:
 
     # ------------------------------------------------------------ writing
 
-    def make_commit(self, entries: Entries, parents: List[bytes], kind: str,
-                    summary: str, trailers: Optional[Dict[str, str]] = None,
-                    when: Optional[int] = None) -> bytes:
+    def make_commit(
+        self,
+        entries: Entries,
+        parents: List[bytes],
+        kind: str,
+        summary: str,
+        trailers: Optional[Dict[str, str]] = None,
+        when: Optional[int] = None,
+    ) -> bytes:
         tree = commit_tree(self.store, [(p.encode("utf-8"), sha, mode) for p, (mode, sha) in sorted(entries.items())])
         c = Commit()
         c.tree = tree
@@ -334,7 +340,8 @@ class AssetRepo:
         roots = {self.root, agents} | {self.root / n for n in manifest.TREE_DIRS}
         while directory not in roots and self.root in directory.parents:
             if directory.parent == agents or (
-                    directory.name in manifest.TREE_DIRS and directory.parent.parent == agents):
+                directory.name in manifest.TREE_DIRS and directory.parent.parent == agents
+            ):
                 return
             try:
                 directory.rmdir()
@@ -388,7 +395,7 @@ class AssetRepo:
         kwargs = {"paths": [path.encode("utf-8")]} if path else {"order": ORDER_TOPO}
         walker = Walker(self.store, [head], max_entries=offset + limit + 1, **kwargs)
         shas = [entry.commit.id for entry in walker]
-        page = shas[offset:offset + limit]
+        page = shas[offset : offset + limit]
         return [self.describe(s) for s in page], len(shas) > offset + limit
 
     def detail(self, sha: bytes, diffs: bool = True) -> dict:
@@ -480,8 +487,9 @@ class AssetRepo:
                 return None
             self.apply(current, target)
             changed = [p for p in set(current) | set(target) if current.get(p) != target.get(p)]
-            new_sha = self.make_commit(target, [head], "revert", "Revert " + summarize(changed),
-                                       {REVERT_TRAILER: sha.decode("ascii")})
+            new_sha = self.make_commit(
+                target, [head], "revert", "Revert " + summarize(changed), {REVERT_TRAILER: sha.decode("ascii")}
+            )
             self.set_head(new_sha, head)
             return new_sha
 
@@ -568,8 +576,9 @@ def compact(store, objects_at: int = COMPACT_OBJECTS, packs_at: int = COMPACT_PA
     # Private calls whose names moved between dulwich releases; without them
     # history simply stays as it is.
     delete_loose = getattr(store, "delete_loose_object", None) or getattr(store, "_remove_loose_object", None)
-    if delete_loose is None or not all(hasattr(store, n) for n in (
-            "_iter_loose_objects", "_get_loose_object", "_remove_pack", "add_pack_data")):
+    if delete_loose is None or not all(
+        hasattr(store, n) for n in ("_iter_loose_objects", "_get_loose_object", "_remove_pack", "add_pack_data")
+    ):
         return 0
     try:
         loose = list(store._iter_loose_objects())
@@ -646,5 +655,10 @@ def _diff(old: Optional[bytes], new: Optional[bytes]) -> dict:
     added = sum(1 for line in lines if line.startswith("+"))
     removed = sum(1 for line in lines if line.startswith("-"))
     truncated = len(lines) > MAX_DIFF_LINES
-    return {"binary": False, "lines": lines[:MAX_DIFF_LINES], "truncated": truncated,
-            "added": added, "removed": removed}
+    return {
+        "binary": False,
+        "lines": lines[:MAX_DIFF_LINES],
+        "truncated": truncated,
+        "added": added,
+        "removed": removed,
+    }

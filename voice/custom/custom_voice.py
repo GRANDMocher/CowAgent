@@ -14,6 +14,7 @@ The vendor id is carried in ``voice_to_text`` / ``text_to_voice`` as
 there is no default model — ``voice_to_text_model`` / ``text_to_voice_model``
 must be set, otherwise an error Reply is returned.
 """
+
 import datetime
 import random
 
@@ -25,7 +26,10 @@ from common.media_download import MAX_FILE_BYTES, MediaTooLargeError, save_respo
 from common.tmp_dir import TmpDir
 from config import conf
 from models.custom_provider import (
-    _find_provider_by_id, get_custom_providers, parse_custom_bot_type, resolve_custom_headers,
+    _find_provider_by_id,
+    get_custom_providers,
+    parse_custom_bot_type,
+    resolve_custom_headers,
 )
 from voice.voice import Voice
 
@@ -57,9 +61,7 @@ class CustomVoice(Voice):
         if custom_id:
             entry = _find_provider_by_id(get_custom_providers(), custom_id)
             if entry is None:
-                raise ValueError(
-                    f"custom provider '{self.voice_type}' not found in custom_providers"
-                )
+                raise ValueError(f"custom provider '{self.voice_type}' not found in custom_providers")
             return entry.get("api_key", ""), entry.get("api_base") or ""
         return conf().get("custom_api_key", ""), conf().get("custom_api_base") or ""
 
@@ -76,8 +78,7 @@ class CustomVoice(Voice):
             model = (conf().get("voice_to_text_model") or self.DEFAULT_ASR_MODEL).strip()
             if not api_base or not model:
                 logger.error(
-                    f"[Custom] voiceToText missing config: api_base={bool(api_base)}, "
-                    f"voice_to_text_model={model!r}"
+                    f"[Custom] voiceToText missing config: api_base={bool(api_base)}, voice_to_text_model={model!r}"
                 )
                 return Reply(ReplyType.ERROR, "我暂时还无法听清您的语音，请稍后再试吧~")
             url = f"{api_base.rstrip('/')}/audio/transcriptions"
@@ -94,9 +95,7 @@ class CustomVoice(Voice):
             except ValueError:
                 data = {"raw": response.text[:200]}
             if response.status_code != 200 or not isinstance(data, dict) or not isinstance(data.get("text"), str):
-                logger.error(
-                    f"[Custom] voiceToText failed: status={response.status_code}, resp={data}"
-                )
+                logger.error(f"[Custom] voiceToText failed: status={response.status_code}, resp={data}")
                 return Reply(ReplyType.ERROR, "我暂时还无法听清您的语音，请稍后再试吧~")
             logger.info(f"[Custom] voiceToText text={data['text']} model={model}")
             return Reply(ReplyType.TEXT, data["text"])
@@ -110,8 +109,7 @@ class CustomVoice(Voice):
             model = (conf().get("text_to_voice_model") or self.DEFAULT_TTS_MODEL).strip()
             if not api_base or not model:
                 logger.error(
-                    f"[Custom] textToVoice missing config: api_base={bool(api_base)}, "
-                    f"text_to_voice_model={model!r}"
+                    f"[Custom] textToVoice missing config: api_base={bool(api_base)}, text_to_voice_model={model!r}"
                 )
                 return Reply(ReplyType.ERROR, "遇到了一点小问题，请稍后再问我吧")
             url = f"{api_base.rstrip('/')}/audio/speech"
@@ -131,19 +129,19 @@ class CustomVoice(Voice):
                 stream=True,
             )
             if response.status_code != 200:
-                logger.error(
-                    f"[Custom] textToVoice failed: status={response.status_code}, "
-                    f"resp={response.text[:200]}"
-                )
+                logger.error(f"[Custom] textToVoice failed: status={response.status_code}, resp={response.text[:200]}")
                 response.close()
                 return Reply(ReplyType.ERROR, "遇到了一点小问题，请稍后再问我吧")
-            file_name = TmpDir().path() + datetime.datetime.now().strftime("%Y%m%d%H%M%S") + str(random.randint(0, 1000)) + ".mp3"
+            file_name = (
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + ".mp3"
+            )
             try:
                 save_response(response, file_name, MAX_FILE_BYTES)
             except MediaTooLargeError:
-                logger.error(
-                    f"[Custom] textToVoice audio too large: over {MAX_FILE_BYTES} bytes"
-                )
+                logger.error(f"[Custom] textToVoice audio too large: over {MAX_FILE_BYTES} bytes")
                 return Reply(ReplyType.ERROR, "遇到了一点小问题，请稍后再问我吧")
             logger.info("[Custom] textToVoice success")
             return Reply(ReplyType.VOICE, file_name)

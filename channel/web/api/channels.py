@@ -36,112 +36,147 @@ from config import conf, get_data_root, get_weixin_credentials_path
 class ChannelsHandler:
     """API for managing external channel configurations (feishu, dingtalk, etc)."""
 
-    CHANNEL_DEFS = OrderedDict([
-        ("weixin", {
-            "label": {"zh": "微信", "en": "WeChat"},
-            "icon": "fa-comment",
-            "color": "emerald",
-            "fields": [],
-        }),
-        ("feishu", {
-            "label": {"zh": "飞书", "en": "Feishu"},
-            "icon": "fa-paper-plane",
-            "color": "blue",
-            "fields": [
-                {"key": "feishu_app_id", "label": "App ID", "type": "text"},
-                {"key": "feishu_app_secret", "label": "App Secret", "type": "secret"},
-            ],
-        }),
-        ("dingtalk", {
-            "label": {"zh": "钉钉", "en": "DingTalk"},
-            "icon": "fa-comments",
-            "color": "blue",
-            "fields": [
-                {"key": "dingtalk_client_id", "label": "Client ID", "type": "text"},
-                {"key": "dingtalk_client_secret", "label": "Client Secret", "type": "secret"},
-            ],
-        }),
-        ("wecom_bot", {
-            "label": {"zh": "企微智能机器人", "en": "WeCom Bot"},
-            "icon": "fa-robot",
-            "color": "emerald",
-            "fields": [
-                {"key": "wecom_bot_id", "label": "Bot ID", "type": "text"},
-                {"key": "wecom_bot_secret", "label": "Secret", "type": "secret"},
-            ],
-        }),
-        ("qq", {
-            "label": {"zh": "QQ 机器人", "en": "QQ Bot"},
-            "icon": "fa-comment",
-            "color": "blue",
-            "fields": [
-                {"key": "qq_app_id", "label": "App ID", "type": "text"},
-                {"key": "qq_app_secret", "label": "App Secret", "type": "secret"},
-            ],
-        }),
-        ("wechatcom_app", {
-            "label": {"zh": "企微自建应用", "en": "WeCom App"},
-            "icon": "fa-building",
-            "color": "emerald",
-            "fields": [
-                {"key": "wechatcom_corp_id", "label": "Corp ID", "type": "text"},
-                {"key": "wechatcomapp_agent_id", "label": "Agent ID", "type": "text"},
-                {"key": "wechatcomapp_secret", "label": "Secret", "type": "secret"},
-                {"key": "wechatcomapp_token", "label": "Token", "type": "secret"},
-                {"key": "wechatcomapp_aes_key", "label": "AES Key", "type": "secret"},
-                {"key": "wechatcomapp_port", "label": "Port", "type": "number", "default": 9898},
-            ],
-        }),
-        ("wechat_kf", {
-            "label": {"zh": "微信客服", "en": "WeChat Customer Service"},
-            "icon": "fa-headset",
-            "color": "emerald",
-            "fields": [
-                {"key": "wechat_kf_corp_id", "label": "Corp ID", "type": "text"},
-                {"key": "wechat_kf_secret", "label": "Secret", "type": "secret"},
-                {"key": "wechat_kf_token", "label": "Token", "type": "secret"},
-                {"key": "wechat_kf_aes_key", "label": "AES Key", "type": "secret"},
-                {"key": "wechat_kf_port", "label": "Port", "type": "number", "default": 9888},
-            ],
-        }),
-        ("wechatmp", {
-            "label": {"zh": "公众号", "en": "WeChat MP"},
-            "icon": "fa-comment-dots",
-            "color": "emerald",
-            "fields": [
-                {"key": "wechatmp_app_id", "label": "App ID", "type": "text"},
-                {"key": "wechatmp_app_secret", "label": "App Secret", "type": "secret"},
-                {"key": "wechatmp_token", "label": "Token", "type": "secret"},
-                {"key": "wechatmp_aes_key", "label": "AES Key", "type": "secret"},
-                {"key": "wechatmp_port", "label": "Port", "type": "number", "default": 8080},
-            ],
-        }),
-        ("telegram", {
-            "label": {"zh": "Telegram", "en": "Telegram"},
-            "icon": "fa-paper-plane",
-            "color": "sky",
-            "fields": [
-                {"key": "telegram_token", "label": "Bot Token", "type": "secret"},
-            ],
-        }),
-        ("slack", {
-            "label": {"zh": "Slack", "en": "Slack"},
-            "icon": "fa-hashtag",
-            "color": "purple",
-            "fields": [
-                {"key": "slack_bot_token", "label": "Bot Token (xoxb-)", "type": "secret"},
-                {"key": "slack_app_token", "label": "App Token (xapp-)", "type": "secret"},
-            ],
-        }),
-        ("discord", {
-            "label": {"zh": "Discord", "en": "Discord"},
-            "icon": "fa-discord",
-            "color": "indigo",
-            "fields": [
-                {"key": "discord_token", "label": "Bot Token", "type": "secret"},
-            ],
-        }),
-    ])
+    CHANNEL_DEFS = OrderedDict(
+        [
+            (
+                "weixin",
+                {
+                    "label": {"zh": "微信", "en": "WeChat"},
+                    "icon": "fa-comment",
+                    "color": "emerald",
+                    "fields": [],
+                },
+            ),
+            (
+                "feishu",
+                {
+                    "label": {"zh": "飞书", "en": "Feishu"},
+                    "icon": "fa-paper-plane",
+                    "color": "blue",
+                    "fields": [
+                        {"key": "feishu_app_id", "label": "App ID", "type": "text"},
+                        {"key": "feishu_app_secret", "label": "App Secret", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "dingtalk",
+                {
+                    "label": {"zh": "钉钉", "en": "DingTalk"},
+                    "icon": "fa-comments",
+                    "color": "blue",
+                    "fields": [
+                        {"key": "dingtalk_client_id", "label": "Client ID", "type": "text"},
+                        {"key": "dingtalk_client_secret", "label": "Client Secret", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "wecom_bot",
+                {
+                    "label": {"zh": "企微智能机器人", "en": "WeCom Bot"},
+                    "icon": "fa-robot",
+                    "color": "emerald",
+                    "fields": [
+                        {"key": "wecom_bot_id", "label": "Bot ID", "type": "text"},
+                        {"key": "wecom_bot_secret", "label": "Secret", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "qq",
+                {
+                    "label": {"zh": "QQ 机器人", "en": "QQ Bot"},
+                    "icon": "fa-comment",
+                    "color": "blue",
+                    "fields": [
+                        {"key": "qq_app_id", "label": "App ID", "type": "text"},
+                        {"key": "qq_app_secret", "label": "App Secret", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "wechatcom_app",
+                {
+                    "label": {"zh": "企微自建应用", "en": "WeCom App"},
+                    "icon": "fa-building",
+                    "color": "emerald",
+                    "fields": [
+                        {"key": "wechatcom_corp_id", "label": "Corp ID", "type": "text"},
+                        {"key": "wechatcomapp_agent_id", "label": "Agent ID", "type": "text"},
+                        {"key": "wechatcomapp_secret", "label": "Secret", "type": "secret"},
+                        {"key": "wechatcomapp_token", "label": "Token", "type": "secret"},
+                        {"key": "wechatcomapp_aes_key", "label": "AES Key", "type": "secret"},
+                        {"key": "wechatcomapp_port", "label": "Port", "type": "number", "default": 9898},
+                    ],
+                },
+            ),
+            (
+                "wechat_kf",
+                {
+                    "label": {"zh": "微信客服", "en": "WeChat Customer Service"},
+                    "icon": "fa-headset",
+                    "color": "emerald",
+                    "fields": [
+                        {"key": "wechat_kf_corp_id", "label": "Corp ID", "type": "text"},
+                        {"key": "wechat_kf_secret", "label": "Secret", "type": "secret"},
+                        {"key": "wechat_kf_token", "label": "Token", "type": "secret"},
+                        {"key": "wechat_kf_aes_key", "label": "AES Key", "type": "secret"},
+                        {"key": "wechat_kf_port", "label": "Port", "type": "number", "default": 9888},
+                    ],
+                },
+            ),
+            (
+                "wechatmp",
+                {
+                    "label": {"zh": "公众号", "en": "WeChat MP"},
+                    "icon": "fa-comment-dots",
+                    "color": "emerald",
+                    "fields": [
+                        {"key": "wechatmp_app_id", "label": "App ID", "type": "text"},
+                        {"key": "wechatmp_app_secret", "label": "App Secret", "type": "secret"},
+                        {"key": "wechatmp_token", "label": "Token", "type": "secret"},
+                        {"key": "wechatmp_aes_key", "label": "AES Key", "type": "secret"},
+                        {"key": "wechatmp_port", "label": "Port", "type": "number", "default": 8080},
+                    ],
+                },
+            ),
+            (
+                "telegram",
+                {
+                    "label": {"zh": "Telegram", "en": "Telegram"},
+                    "icon": "fa-paper-plane",
+                    "color": "sky",
+                    "fields": [
+                        {"key": "telegram_token", "label": "Bot Token", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "slack",
+                {
+                    "label": {"zh": "Slack", "en": "Slack"},
+                    "icon": "fa-hashtag",
+                    "color": "purple",
+                    "fields": [
+                        {"key": "slack_bot_token", "label": "Bot Token (xoxb-)", "type": "secret"},
+                        {"key": "slack_app_token", "label": "App Token (xapp-)", "type": "secret"},
+                    ],
+                },
+            ),
+            (
+                "discord",
+                {
+                    "label": {"zh": "Discord", "en": "Discord"},
+                    "icon": "fa-discord",
+                    "color": "indigo",
+                    "fields": [
+                        {"key": "discord_token", "label": "Bot Token", "type": "secret"},
+                    ],
+                },
+            ),
+        ]
+    )
 
     # Channels that lead the list in English. Everything defined above them
     # needs a mainland-China account, so an English user scrolling past those
@@ -157,6 +192,7 @@ class ChannelsHandler:
         setting is not always what the user is looking at.
         """
         from common import i18n
+
         if (lang or i18n.get_language()) != i18n.EN:
             return list(cls.CHANNEL_DEFS.items())
         lead = [(k, cls.CHANNEL_DEFS[k]) for k in cls.EN_FIRST_CHANNELS if k in cls.CHANNEL_DEFS]
@@ -175,7 +211,7 @@ class ChannelsHandler:
             mgr = _live_channel_manager()
             if mgr:
                 ch = mgr.get_channel(instance_id or "weixin")
-                if ch and hasattr(ch, 'login_status'):
+                if ch and hasattr(ch, "login_status"):
                     return ch.login_status
         except Exception:
             pass
@@ -218,6 +254,7 @@ class ChannelsHandler:
         channels view stays single-instance, exactly as a legacy install expects.
         """
         from agent import team
+
         return team.team_file(conf()).exists()
 
     @classmethod
@@ -269,13 +306,15 @@ class ChannelsHandler:
                 elif is_hant and isinstance(label_val, dict):
                     label_val = label_val.copy()
                     label_val["zh-Hant"] = i18n.to_traditional(label_val.get("zh", ""))
-                fields_out.append({
-                    "key": f["key"],
-                    "label": label_val,
-                    "type": f["type"],
-                    "value": display_val,
-                    "default": f.get("default", ""),
-                })
+                fields_out.append(
+                    {
+                        "key": f["key"],
+                        "label": label_val,
+                        "type": f["type"],
+                        "value": display_val,
+                        "default": f.get("default", ""),
+                    }
+                )
             label_val = ch_def["label"]
             if is_hant and isinstance(label_val, str):
                 label_val = i18n.to_traditional(label_val)
@@ -330,9 +369,10 @@ class ChannelsHandler:
     @personal_scope
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from common import i18n
+
             local_config = conf()
             active_channels = self._active_channel_set()
             channels = []
@@ -350,7 +390,7 @@ class ChannelsHandler:
                         display_val = self._mask_secret(str(raw_val))
                     else:
                         display_val = raw_val
-                    
+
                     label_val = f["label"]
                     if is_hant and isinstance(label_val, str):
                         label_val = i18n.to_traditional(label_val)
@@ -358,14 +398,16 @@ class ChannelsHandler:
                         label_val = label_val.copy()
                         label_val["zh-Hant"] = i18n.to_traditional(label_val.get("zh", ""))
 
-                    fields_out.append({
-                        "key": f["key"],
-                        "label": label_val,
-                        "type": f["type"],
-                        "value": display_val,
-                        "default": f.get("default", ""),
-                    })
-                
+                    fields_out.append(
+                        {
+                            "key": f["key"],
+                            "label": label_val,
+                            "type": f["type"],
+                            "value": display_val,
+                            "default": f.get("default", ""),
+                        }
+                    )
+
                 label_val = ch_def["label"]
                 if is_hant and isinstance(label_val, str):
                     label_val = i18n.to_traditional(label_val)
@@ -386,6 +428,7 @@ class ChannelsHandler:
                 channels.append(ch_info)
 
             from channel.channel_instances import MULTI_INSTANCE_READY
+
             instance_cards = self._channel_instances_view()
             # A per-type card stands for the record named after its type, the
             # one a set_project without instance_id edits.
@@ -415,7 +458,7 @@ class ChannelsHandler:
     @personal_scope
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             action = body.get("action")
@@ -436,6 +479,7 @@ class ChannelsHandler:
             # legacy flat config.json path. instance_id empty on connect means
             # "create a new instance".
             from channel.channel_instances import MULTI_INSTANCE_READY
+
             instance_id = (body.get("instance_id") or "").strip()
             if action == "set_project":
                 return self._handle_set_project(channel_name, instance_id, body.get("project_dir", ""))
@@ -534,11 +578,14 @@ class ChannelsHandler:
             except Exception as e:
                 logger.warning(f"[WebChannel] Failed to restart channel '{channel_name}': {e}")
 
-        return json.dumps({
-            "status": "success",
-            "applied": list(applied.keys()),
-            "restarted": should_restart,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "success",
+                "applied": list(applied.keys()),
+                "restarted": should_restart,
+            },
+            ensure_ascii=False,
+        )
 
     def _handle_connect(self, channel_name: str, updates: dict):
         """Save config fields, add channel to channel_type, and start it."""
@@ -590,6 +637,7 @@ class ChannelsHandler:
         if channel_name == "feishu":
             try:
                 from channel.feishu import lark_install
+
                 downloading = lark_install.needs_download()
             except Exception as e:
                 logger.warning(f"[WebChannel] Could not check Feishu SDK state: {e}")
@@ -597,8 +645,9 @@ class ChannelsHandler:
         def _do_start():
             try:
                 import sys
-                app_module = sys.modules.get('__main__') or sys.modules.get('app')
-                clear_fn = getattr(app_module, '_clear_singleton_cache', None) if app_module else None
+
+                app_module = sys.modules.get("__main__") or sys.modules.get("app")
+                clear_fn = getattr(app_module, "_clear_singleton_cache", None) if app_module else None
                 mgr = _live_channel_manager()
                 if mgr is None:
                     logger.warning(f"[WebChannel] ChannelManager not available, cannot start '{channel_name}'")
@@ -618,19 +667,21 @@ class ChannelsHandler:
                 mgr.start([channel_name], first_start=False)
                 logger.info(f"[WebChannel] Channel '{channel_name}' start completed")
             except Exception as e:
-                logger.error(f"[WebChannel] Failed to start channel '{channel_name}': {e}",
-                             exc_info=True)
+                logger.error(f"[WebChannel] Failed to start channel '{channel_name}': {e}", exc_info=True)
 
         self._bind_setup_owner(channel_name, channel_name, applied)
         needs_admin = self._setup_open_channel(channel_name, channel_name) if added else False
         threading.Thread(target=_do_start, daemon=True).start()
 
-        return json.dumps({
-            "status": "success",
-            "channel_type": new_channel_type,
-            "downloading": downloading,
-            "needs_admin": needs_admin,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "success",
+                "channel_type": new_channel_type,
+                "downloading": downloading,
+                "needs_admin": needs_admin,
+            },
+            ensure_ascii=False,
+        )
 
     def _handle_disconnect(self, channel_name: str):
         existing = self._parse_channel_list(conf().get("channel_type", ""))
@@ -649,27 +700,29 @@ class ChannelsHandler:
         def _do_stop():
             try:
                 import sys
-                app_module = sys.modules.get('__main__') or sys.modules.get('app')
+
+                app_module = sys.modules.get("__main__") or sys.modules.get("app")
                 mgr = _live_channel_manager()
-                clear_fn = getattr(app_module, '_clear_singleton_cache', None) if app_module else None
+                clear_fn = getattr(app_module, "_clear_singleton_cache", None) if app_module else None
                 if mgr:
                     mgr.stop(channel_name)
                 else:
                     logger.warning(f"[WebChannel] ChannelManager not found, cannot stop '{channel_name}'")
                 if clear_fn:
                     clear_fn(channel_name)
-                logger.info(f"[WebChannel] Channel '{channel_name}' disconnected, "
-                            f"channel_type={new_channel_type}")
+                logger.info(f"[WebChannel] Channel '{channel_name}' disconnected, channel_type={new_channel_type}")
             except Exception as e:
-                logger.warning(f"[WebChannel] Failed to stop channel '{channel_name}': {e}",
-                               exc_info=True)
+                logger.warning(f"[WebChannel] Failed to stop channel '{channel_name}': {e}", exc_info=True)
 
         threading.Thread(target=_do_stop, daemon=True).start()
 
-        return json.dumps({
-            "status": "success",
-            "channel_type": new_channel_type,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "success",
+                "channel_type": new_channel_type,
+            },
+            ensure_ascii=False,
+        )
 
     # ------------------------------------------------------------------
     # Multi-instance channel management (team.json driven, e.g. feishu)
@@ -706,8 +759,10 @@ class ChannelsHandler:
         value = str(creds.get(key) or "").strip() if key else ""
         if not value:
             return False
-        return any(inst.channel_type == channel_name and str(inst.credentials.get(key) or "").strip() == value
-                   for inst in resolve_channel_instances(team.resolve(conf())))
+        return any(
+            inst.channel_type == channel_name and str(inst.credentials.get(key) or "").strip() == value
+            for inst in resolve_channel_instances(team.resolve(conf()))
+        )
 
     def _handle_instance_connect(self, channel_name: str, instance_id: str, updates: dict):
         """Create (empty id) or reconnect a channel instance, stored in team.json."""
@@ -718,9 +773,11 @@ class ChannelsHandler:
         creds = self._clean_credentials(channel_name, updates)
         if not instance_id and self._bot_already_connected(channel_name, creds):
             from common import i18n
-            return json.dumps({"status": "error",
-                               "message": i18n.t("这个机器人已经接入过了", "This bot is already connected")},
-                              ensure_ascii=False)
+
+            return json.dumps(
+                {"status": "error", "message": i18n.t("这个机器人已经接入过了", "This bot is already connected")},
+                ensure_ascii=False,
+            )
         # Weixin scans its token during the QR flow (before the instance exists),
         # which lands in the global config. Fold it into this instance's own
         # credentials so the instance is self-contained: it stays logged in
@@ -749,6 +806,7 @@ class ChannelsHandler:
         if channel_name == "feishu":
             try:
                 from channel.feishu import lark_install
+
                 downloading = lark_install.needs_download()
             except Exception as e:
                 logger.warning(f"[WebChannel] Could not check Feishu SDK state: {e}")
@@ -757,9 +815,7 @@ class ChannelsHandler:
             try:
                 mgr = self._channel_mgr()
                 if mgr is None:
-                    logger.warning(
-                        f"[WebChannel] ChannelManager unavailable, cannot start '{inst.instance_id}'"
-                    )
+                    logger.warning(f"[WebChannel] ChannelManager unavailable, cannot start '{inst.instance_id}'")
                     return
                 mgr.add_channel(inst)
                 logger.info(f"[WebChannel] Channel instance '{inst.instance_id}' start completed")
@@ -772,12 +828,15 @@ class ChannelsHandler:
         self._bind_setup_owner(channel_name, inst.instance_id, creds)
         needs_admin = self._setup_open_channel(channel_name, inst.instance_id) if not instance_id else False
         threading.Thread(target=_do_start, daemon=True).start()
-        return json.dumps({
-            "status": "success",
-            "instance_id": inst.instance_id,
-            "downloading": downloading,
-            "needs_admin": needs_admin,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "success",
+                "instance_id": inst.instance_id,
+                "downloading": downloading,
+                "needs_admin": needs_admin,
+            },
+            ensure_ascii=False,
+        )
 
     def _handle_instance_save(self, channel_name: str, instance_id: str, updates: dict):
         """Update one instance's credentials in team.json and restart it."""
@@ -800,6 +859,7 @@ class ChannelsHandler:
         # unchanged form does not tear down a live connection.
         changed = not before or (dict(before.credentials or {}) != dict(inst.credentials or {}))
         if changed:
+
             def _do_restart():
                 try:
                     mgr = self._channel_mgr()
@@ -811,11 +871,9 @@ class ChannelsHandler:
                         f"[WebChannel] Failed to restart instance '{inst.instance_id}': {e}",
                         exc_info=True,
                     )
+
             threading.Thread(target=_do_restart, daemon=True).start()
-        logger.info(
-            f"[WebChannel] Channel instance '{inst.instance_id}' saved, "
-            f"restart={'yes' if changed else 'no'}"
-        )
+        logger.info(f"[WebChannel] Channel instance '{inst.instance_id}' saved, restart={'yes' if changed else 'no'}")
         return json.dumps({"status": "success", "instance_id": inst.instance_id}, ensure_ascii=False)
 
     def _handle_instance_rename(self, channel_name: str, instance_id: str, name):
@@ -848,10 +906,12 @@ class ChannelsHandler:
         from channel.channel_instances import MULTI_INSTANCE_READY, get_instance, upsert_instance
 
         if channel_name not in MULTI_INSTANCE_READY:
-            return json.dumps({
-                "status": "error",
-                "message": f"Default project directory is not supported for the {channel_name} channel",
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": f"Default project directory is not supported for the {channel_name} channel",
+                }
+            )
         iid = instance_id or channel_name
         self._check_instance_access(iid)
         before = get_instance(conf(), iid)
@@ -869,6 +929,7 @@ class ChannelsHandler:
         and those only their account's owner can message."""
         try:
             from agent.guest import contacts
+
             for card in cards:
                 card["personal"] = contacts.is_personal(card["name"])
                 card.update(contacts.access_summary(card["name"], card.get(key) or ""))
@@ -882,29 +943,42 @@ class ChannelsHandler:
         self._check_instance_access(instance_id)
         if contacts.is_personal(channel_name):
             from common import i18n
-            return json.dumps({"status": "error", "message": i18n.t("这个通道只有账号本人能发消息",
-                                                                    "Only the account owner can message this channel")},
-                              ensure_ascii=False)
+
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": i18n.t(
+                        "这个通道只有账号本人能发消息", "Only the account owner can message this channel"
+                    ),
+                },
+                ensure_ascii=False,
+            )
         try:
             if action == "access_claim":
                 return json.dumps({"status": "success", **contacts.new_claim(instance_id)})
             if action == "access_claim_status":
                 return json.dumps({"status": "success", **contacts.claim_status(instance_id)}, ensure_ascii=False)
             if action == "access_set_admin":
-                contacts.set_admin(channel_name, instance_id, body.get("id"), bool(body.get("admin")),
-                                   name=body.get("name", ""))
+                contacts.set_admin(
+                    channel_name, instance_id, body.get("id"), bool(body.get("admin")), name=body.get("name", "")
+                )
             elif action == "access_set_others":
                 guest = body.get("guest")
-                contacts.set_others(instance_id, body.get("others", ""), guest if isinstance(guest, dict) else None,
-                                    channel_type=channel_name)
+                contacts.set_others(
+                    instance_id,
+                    body.get("others", ""),
+                    guest if isinstance(guest, dict) else None,
+                    channel_type=channel_name,
+                )
             elif action != "access_get":
                 return json.dumps({"status": "error", "message": f"unknown action: {action}"})
         except ValueError as e:
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
         mgr = self._channel_mgr()
         live = mgr.get_channel(instance_id) if mgr else None
-        return json.dumps({"status": "success", **contacts.channel_view(instance_id, live, channel_name)},
-                          ensure_ascii=False)
+        return json.dumps(
+            {"status": "success", **contacts.channel_view(instance_id, live, channel_name)}, ensure_ascii=False
+        )
 
     @classmethod
     def _handle_contacts_list(cls, body: dict):
@@ -921,30 +995,42 @@ class ChannelsHandler:
             from agent import team
             from agent.guest.profile import profile_owned_by
 
-            owned = [inst for inst in resolve_channel_instances(team.resolve(conf()))
-                     if not inst.legacy and cls._instance_owner(inst) == uid]
+            owned = [
+                inst
+                for inst in resolve_channel_instances(team.resolve(conf()))
+                if not inst.legacy and cls._instance_owner(inst) == uid
+            ]
             active_legacy = set(cls._parse_channel_list(conf().get("channel_type", ""))) - {"web"}
             allowed_instances = {inst.instance_id for inst in owned} | active_legacy
             allowed_sources = {inst.channel_type for inst in owned} | active_legacy
-            owned_pages = {p.get("slug") for p in profiles
-                           if p.get("slug") and profile_owned_by(p.get("slug"), uid)}
-            people = [p for p in people
-                      if (p.get("channel_type") == "web" and p.get("instance_id") in owned_pages)
-                      or (p.get("channel_type") != "web"
-                          and (p.get("channel_type") in allowed_sources
-                               or p.get("instance_id") in allowed_instances))]
+            owned_pages = {p.get("slug") for p in profiles if p.get("slug") and profile_owned_by(p.get("slug"), uid)}
+            people = [
+                p
+                for p in people
+                if (p.get("channel_type") == "web" and p.get("instance_id") in owned_pages)
+                or (
+                    p.get("channel_type") != "web"
+                    and (p.get("channel_type") in allowed_sources or p.get("instance_id") in allowed_instances)
+                )
+            ]
             sources = [s for s in sources if s == "web" or s in allowed_sources]
             profiles = [p for p in profiles if p.get("slug") in owned_pages]
-        return json.dumps({"status": "success", "contacts": people, "sources": sources,
-                           "profiles": profiles}, ensure_ascii=False)
+        return json.dumps(
+            {"status": "success", "contacts": people, "sources": sources, "profiles": profiles}, ensure_ascii=False
+        )
 
     @staticmethod
     def _handle_contacts_set_alias(body: dict):
         from agent.guest import contacts
 
         try:
-            contact = contacts.set_alias(body.get("instance_id", ""), body.get("id", ""), body.get("kind", "user"),
-                                         body.get("name", ""), body.get("avatar", ""))
+            contact = contacts.set_alias(
+                body.get("instance_id", ""),
+                body.get("id", ""),
+                body.get("kind", "user"),
+                body.get("name", ""),
+                body.get("avatar", ""),
+            )
         except ValueError as e:
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
         return json.dumps({"status": "success", "contact": contact}, ensure_ascii=False)
@@ -953,6 +1039,7 @@ class ChannelsHandler:
     def _setup_open_channel(channel_name: str, instance_id: str) -> bool:
         try:
             from agent.guest import contacts
+
             return contacts.setup_open_channel(channel_name, instance_id)
         except Exception as e:
             logger.warning(f"[WebChannel] Could not set up access for {instance_id}: {e}")
@@ -965,6 +1052,7 @@ class ChannelsHandler:
             return
         try:
             from agent.guest import contacts
+
             contacts.bind_setup_owner(channel_name, instance_id, app_id)
         except Exception as e:
             logger.warning(f"[WebChannel] Could not bind the setup owner of {instance_id}: {e}")
@@ -985,10 +1073,7 @@ class ChannelsHandler:
         # comes right back. Prune the type from channel_type *first* (when this
         # is the last instance of it), so by the time remove_instance writes,
         # the bootstrap has nothing to recreate.
-        remaining = [
-            r for r in read_raw_instances(conf())
-            if str(r.get("instance_id") or "").strip() != instance_id
-        ]
+        remaining = [r for r in read_raw_instances(conf()) if str(r.get("instance_id") or "").strip() != instance_id]
         self._prune_legacy_channel_type(channel_name, remaining)
 
         remove_instance(conf(), instance_id)
@@ -1043,10 +1128,7 @@ class ChannelsHandler:
                 file_cfg = _read_config_file_for_write()
                 file_cfg["channel_type"] = new_channel_type
                 _write_config_file_for_write(config_path, file_cfg)
-            logger.info(
-                f"[WebChannel] Pruned legacy channel_type '{channel_name}', "
-                f"channel_type={new_channel_type}"
-            )
+            logger.info(f"[WebChannel] Pruned legacy channel_type '{channel_name}', channel_type={new_channel_type}")
         except Exception as e:
             logger.warning(
                 f"[WebChannel] Failed to prune legacy channel_type '{channel_name}': {e}",
@@ -1099,13 +1181,15 @@ class WeixinQrHandler:
 
         qr_url = getattr(ch, "_current_qr_url", "") or ""
         if qr_url:
-            return json.dumps({
-                "status": "success",
-                "qrcode_url": qr_url,
-                "qr_image": self._qr_to_data_uri(qr_url),
-                "source": "channel",
-                "instance_id": instance_id,
-            })
+            return json.dumps(
+                {
+                    "status": "success",
+                    "qrcode_url": qr_url,
+                    "qr_image": self._qr_to_data_uri(qr_url),
+                    "source": "channel",
+                    "instance_id": instance_id,
+                }
+            )
 
         login_status = getattr(ch, "login_status", "")
         last = WeixinQrHandler._restart_kicked.get(instance_id, 0)
@@ -1121,23 +1205,26 @@ class WeixinQrHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             instance_id = (web.input().get("instance_id") or "").strip()
             if instance_id and instance_id != "weixin":
                 return self._instance_qr(instance_id)
 
             running_ch = self._get_running_channel()
-            if running_ch and hasattr(running_ch, '_current_qr_url') and running_ch._current_qr_url:
+            if running_ch and hasattr(running_ch, "_current_qr_url") and running_ch._current_qr_url:
                 qr_image = self._qr_to_data_uri(running_ch._current_qr_url)
-                return json.dumps({
-                    "status": "success",
-                    "qrcode_url": running_ch._current_qr_url,
-                    "qr_image": qr_image,
-                    "source": "channel",
-                })
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "qrcode_url": running_ch._current_qr_url,
+                        "qr_image": qr_image,
+                        "source": "channel",
+                    }
+                )
 
             from channel.weixin.weixin_api import WeixinApi, DEFAULT_BASE_URL
+
             base_url = conf().get("weixin_base_url", DEFAULT_BASE_URL)
             api = WeixinApi(base_url=base_url)
             qr_resp = api.fetch_qr_code()
@@ -1158,7 +1245,7 @@ class WeixinQrHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             action = body.get("action", "poll")
@@ -1181,6 +1268,7 @@ class WeixinQrHandler:
             return json.dumps({"status": "error", "message": "No active QR session"})
 
         from channel.weixin.weixin_api import WeixinApi, DEFAULT_BASE_URL
+
         api = WeixinApi(base_url=base_url or DEFAULT_BASE_URL)
         try:
             status_resp = api.poll_qr_status(qrcode, timeout=10)
@@ -1200,23 +1288,29 @@ class WeixinQrHandler:
 
             cred_path = get_weixin_credentials_path()
             from channel.weixin.weixin_channel import _save_credentials
-            _save_credentials(cred_path, {
-                "token": bot_token,
-                "base_url": result_base_url,
-                "bot_id": bot_id,
-                "user_id": user_id,
-            })
+
+            _save_credentials(
+                cred_path,
+                {
+                    "token": bot_token,
+                    "base_url": result_base_url,
+                    "bot_id": bot_id,
+                    "user_id": user_id,
+                },
+            )
             conf()["weixin_token"] = bot_token
             conf()["weixin_base_url"] = result_base_url
 
             WeixinQrHandler._qr_state = {}
             logger.info(f"[WebChannel] WeChat QR login confirmed: bot_id={bot_id}")
 
-            return json.dumps({
-                "status": "success",
-                "qr_status": "confirmed",
-                "bot_id": bot_id,
-            })
+            return json.dumps(
+                {
+                    "status": "success",
+                    "qr_status": "confirmed",
+                    "bot_id": bot_id,
+                }
+            )
 
         if qr_status == "expired":
             new_resp = api.fetch_qr_code()
@@ -1227,12 +1321,14 @@ class WeixinQrHandler:
             new_qr_image = self._qr_to_data_uri(new_qrcode_url)
             WeixinQrHandler._qr_state["qrcode"] = new_qrcode
             WeixinQrHandler._qr_state["qrcode_url"] = new_qrcode_url
-            return json.dumps({
-                "status": "success",
-                "qr_status": "expired",
-                "qrcode_url": new_qrcode_url,
-                "qr_image": new_qr_image,
-            })
+            return json.dumps(
+                {
+                    "status": "success",
+                    "qr_status": "expired",
+                    "qrcode_url": new_qrcode_url,
+                    "qr_image": new_qr_image,
+                }
+            )
 
         return json.dumps({"status": "success", "qr_status": qr_status})
 
@@ -1290,6 +1386,7 @@ class FeishuRegisterHandler:
                 # first time the user enables Feishu (requires network). Flag it
                 # so the modal explains the wait instead of just spinning.
                 from channel.feishu import lark_install
+
                 if lark_install.needs_download():
                     with cls._lock:
                         if cls._owns_session(cancel_event):
@@ -1303,8 +1400,7 @@ class FeishuRegisterHandler:
                         return
                     cls._state["status"] = "error"
                     cls._state["error"] = (
-                        "飞书 SDK 不可用，请联网后重试，"
-                        "或手动执行 pip install -U 'lark-oapi>=1.5.5'（%s）" % e
+                        "飞书 SDK 不可用，请联网后重试，或手动执行 pip install -U 'lark-oapi>=1.5.5'（%s）" % e
                     )
                 return
 
@@ -1337,9 +1433,7 @@ class FeishuRegisterHandler:
                 )
                 with cls._lock:
                     if not cls._owns_session(cancel_event):
-                        logger.warning(
-                            "[FeishuRegister] App created by a superseded session, discarded"
-                        )
+                        logger.warning("[FeishuRegister] App created by a superseded session, discarded")
                         return
                     cls._state["status"] = "done"
                     cls._state["app_id"] = result.get("client_id", "")
@@ -1347,6 +1441,7 @@ class FeishuRegisterHandler:
                 scanner = (result.get("user_info") or {}).get("open_id") or ""
                 if isinstance(scanner, str) and scanner.startswith("ou_"):
                     from agent.guest import contacts
+
                     contacts.remember_setup_owner("feishu", result.get("client_id", ""), scanner)
                 logger.info(f"[FeishuRegister] App created: app_id={result.get('client_id')}")
             except Exception as e:
@@ -1374,42 +1469,54 @@ class FeishuRegisterHandler:
     def GET(self):
         """启动一次新的注册会话。如果已有 pending/done 会话则覆盖。"""
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             self._start_register_thread()
             # 等待 SDK 拿到二维码 URL（最多 10s）。SDK 内部会马上回调 _on_qr。
             import time as _t
+
             for _ in range(100):
                 with self._lock:
                     if self._state.get("url") or self._state.get("status") in (
-                        "downloading", "error", "expired", "denied"
+                        "downloading",
+                        "error",
+                        "expired",
+                        "denied",
                     ):
                         break
                 _t.sleep(0.1)
             with self._lock:
                 if self._state.get("status") in ("error", "expired", "denied"):
-                    return json.dumps({
-                        "status": "error",
-                        "message": self._state.get("error", "register failed"),
-                    })
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": self._state.get("error", "register failed"),
+                        }
+                    )
                 if self._state.get("status") == "downloading":
                     # The SDK bundle is still coming down; the QR only exists
                     # once it lands, so hand the frontend over to polling.
-                    return json.dumps({
-                        "status": "success",
-                        "register_status": "downloading",
-                    })
+                    return json.dumps(
+                        {
+                            "status": "success",
+                            "register_status": "downloading",
+                        }
+                    )
                 if not self._state.get("url"):
-                    return json.dumps({
-                        "status": "error",
-                        "message": "等待飞书二维码超时，请重试",
-                    })
-                return json.dumps({
-                    "status": "success",
-                    "qrcode_url": self._state["url"],
-                    "qr_image": self._state.get("qr_image", ""),
-                    "expire_in": self._state.get("expire_in", 600),
-                })
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "等待飞书二维码超时，请重试",
+                        }
+                    )
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "qrcode_url": self._state["url"],
+                        "qr_image": self._state.get("qr_image", ""),
+                        "expire_in": self._state.get("expire_in", 600),
+                    }
+                )
         except Exception as e:
             logger.error(f"[WebChannel] FeishuRegister GET error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -1417,7 +1524,7 @@ class FeishuRegisterHandler:
     def POST(self):
         """轮询注册结果。"""
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data() or b"{}")
             action = body.get("action", "poll")
@@ -1437,16 +1544,20 @@ class FeishuRegisterHandler:
                     self._state = {}
                     return json.dumps(payload)
                 if status in ("error", "expired", "denied"):
-                    return json.dumps({
-                        "status": "success",
-                        "register_status": status,
-                        "message": self._state.get("error", ""),
-                    })
+                    return json.dumps(
+                        {
+                            "status": "success",
+                            "register_status": status,
+                            "message": self._state.get("error", ""),
+                        }
+                    )
                 if status == "downloading":
-                    return json.dumps({
-                        "status": "success",
-                        "register_status": "downloading",
-                    })
+                    return json.dumps(
+                        {
+                            "status": "success",
+                            "register_status": "downloading",
+                        }
+                    )
                 # pending / starting：还在等用户扫码。二维码可能是在 GET 返回
                 # "downloading" 之后才生成的，带上让前端补渲染。
                 payload = {"status": "success", "register_status": "pending"}

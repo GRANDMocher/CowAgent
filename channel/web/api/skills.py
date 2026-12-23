@@ -45,11 +45,12 @@ def _clear_agent_runtimes():
 class ToolsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.tool_manager import ToolManager
             from agent.tools.tool_settings import disabled_tool_names
             from common import i18n
+
             tm = ToolManager()
             if not tm.tool_classes:
                 tm.load_tools()
@@ -74,11 +75,13 @@ class ToolsHandler:
                     }
                     tools.append(entry)
                 except Exception:
-                    tools.append({
-                        "name": name,
-                        "description": "",
-                        "enabled": name not in disabled,
-                    })
+                    tools.append(
+                        {
+                            "name": name,
+                            "description": "",
+                            "enabled": name not in disabled,
+                        }
+                    )
             return json.dumps({"status": "success", "tools": tools}, ensure_ascii=False)
         except Exception as e:
             logger.error(f"[WebChannel] Tools API error: {e}")
@@ -87,7 +90,7 @@ class ToolsHandler:
     def POST(self):
         """切换某个内置工具的全局启停状态。"""
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data() or b"{}")
             name = (body.get("name") or "").strip()
@@ -98,6 +101,7 @@ class ToolsHandler:
                 return json.dumps({"status": "error", "message": "enabled must be a boolean"})
 
             from agent.tools.tool_manager import ToolManager
+
             tm = ToolManager()
             if not tm.tool_classes:
                 tm.load_tools()
@@ -105,6 +109,7 @@ class ToolsHandler:
                 return json.dumps({"status": "error", "message": f"unknown tool: {name}"})
 
             from agent.tools.tool_settings import set_tool_enabled
+
             set_tool_enabled(name, enabled)
             _clear_agent_runtimes()
             logger.info(f"[WebChannel] Tool '{name}' {'enabled' if enabled else 'disabled'}")
@@ -156,7 +161,7 @@ def _market_spec(source: str, value: str) -> str:
         from cli.commands.skill import SkillInstallError, parse_clawhub_ref
 
         if value.startswith("clawhub:"):
-            value = value[len("clawhub:"):]
+            value = value[len("clawhub:") :]
         try:
             owner, slug = parse_clawhub_ref(value)
         except SkillInstallError:
@@ -236,12 +241,15 @@ def _preview_response(token, path, result, agent_id):
     if not skills:
         _staging.discard(token)
         return json.dumps({"status": "error", "message": "no skills found"}, ensure_ascii=False)
-    return json.dumps({
-        "status": "success",
-        "token": token,
-        "skills": skills,
-        "messages": result.messages,
-    }, ensure_ascii=False)
+    return json.dumps(
+        {
+            "status": "success",
+            "token": token,
+            "skills": skills,
+            "messages": result.messages,
+        },
+        ensure_ascii=False,
+    )
 
 
 def _mcp_workspace(source=None) -> str:
@@ -249,7 +257,7 @@ def _mcp_workspace(source=None) -> str:
     return _get_workspace_root(agent_id=agent_id)
 
 
-def _skill_service(agent_id: str = ''):
+def _skill_service(agent_id: str = ""):
     """
     A SkillService over the skills the console manages.
 
@@ -261,6 +269,7 @@ def _skill_service(agent_id: str = ''):
     from agent.skills.manager import SkillManager
     from agent.skills.service import SkillService
     from common import state_dir
+
     workspace_root = _get_workspace_root(agent_id=agent_id or None)
     custom_dir = str(state_dir.skills_dir(base=workspace_root))
     return SkillService(SkillManager(custom_dir=custom_dir))
@@ -279,7 +288,8 @@ def _record_staged_fields(staging_dir: str, installed: list, service) -> None:
     # A plain staged entry carries no registry fields; applying it would drop
     # the icon/version a reinstalled market skill already has.
     if entry.get("category", "skill") == "skill" and not any(
-            entry.get(k) for k in ("display_description", "icon", "version")):
+        entry.get(k) for k in ("display_description", "icon", "version")
+    ):
         return
     try:
         service.record_install(installed[0], entry)
@@ -292,24 +302,27 @@ class McpServersHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.mcp.service import list_servers_with_status
 
-            params = web.input(agent_id='')
+            params = web.input(agent_id="")
             result = list_servers_with_status(_mcp_workspace(params))
-            return json.dumps({
-                "status": "success",
-                "hint": "Saved MCP servers apply on the next message; no process restart is required.",
-                **result,
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "hint": "Saved MCP servers apply on the next message; no process restart is required.",
+                    **result,
+                },
+                ensure_ascii=False,
+            )
         except Exception as e:
             logger.error(f"[WebChannel] MCP list error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
     def PUT(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.mcp.service import (
                 McpConfigError,
@@ -326,11 +339,14 @@ class McpServersHandler:
             save_servers(workspace, servers)
             refresh_mcp_managers()
             result = list_servers_with_status(workspace)
-            return json.dumps({
-                "status": "success",
-                "hint": "Saved MCP servers apply on the next message; no process restart is required.",
-                **result,
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "hint": "Saved MCP servers apply on the next message; no process restart is required.",
+                    **result,
+                },
+                ensure_ascii=False,
+            )
         except McpConfigError as e:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
@@ -343,7 +359,7 @@ class McpServerTestHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.mcp.service import McpConfigError, probe_server
 
@@ -353,32 +369,37 @@ class McpServerTestHandler:
             status = "success" if result.get("ok") else "error"
             return json.dumps({"status": status, **result}, ensure_ascii=False)
         except McpConfigError as e:
-            return json.dumps({
-                "status": "error",
-                "ok": False,
-                "error": str(e),
-                "tools": [],
-                "needs_auth": False,
-                "message": str(e),
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "ok": False,
+                    "error": str(e),
+                    "tools": [],
+                    "needs_auth": False,
+                    "message": str(e),
+                }
+            )
         except Exception as e:
             logger.error(f"[WebChannel] MCP test error: {e}")
-            return json.dumps({
-                "status": "error",
-                "ok": False,
-                "error": str(e),
-                "tools": [],
-                "message": str(e),
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "ok": False,
+                    "error": str(e),
+                    "tools": [],
+                    "message": str(e),
+                }
+            )
 
 
 class SkillsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from common import i18n
-            params = web.input(agent_id='')
+
+            params = web.input(agent_id="")
             # The library page lists everything installed, unnarrowed by the
             # Agent's selection: a skill it has not selected still has to be
             # visible here for the selection to be editable at all.
@@ -388,7 +409,9 @@ class SkillsHandler:
                 for skill in skills:
                     if isinstance(skill, dict):
                         for k, v in list(skill.items()):
-                            if k in ("name", "description", "display_name", "display_description") and isinstance(v, str):
+                            if k in ("name", "description", "display_name", "display_description") and isinstance(
+                                v, str
+                            ):
                                 skill[k] = i18n.to_traditional(v)
             return json.dumps({"status": "success", "skills": skills}, ensure_ascii=False)
         except Exception as e:
@@ -397,7 +420,7 @@ class SkillsHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data() or b"{}")
             action = (body.get("action") or "").strip()
@@ -419,10 +442,12 @@ class SkillsHandler:
                     return json.dumps({"status": "error", "message": "action and name are required"})
                 info = next((item for item in service.query() if item.get("name") == name), None)
                 if info and not info.get("deletable", True):
-                    return json.dumps({
-                        "status": "error",
-                        "message": "built-in skills cannot be deleted",
-                    })
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "built-in skills cannot be deleted",
+                        }
+                    )
                 service.delete({"name": name})
             elif action == "preview":
                 from cli.commands.skill import stage_skill
@@ -466,7 +491,9 @@ class SkillsHandler:
                 if not spec:
                     return json.dumps({"status": "error", "message": "spec is required"})
                 if _is_local_path(spec):
-                    return json.dumps({"status": "error", "message": "local paths cannot be installed from the console"})
+                    return json.dumps(
+                        {"status": "error", "message": "local paths cannot be installed from the console"}
+                    )
                 result = _install_skill_for_agent(spec, agent_id)
                 if result.error:
                     return json.dumps({"status": "error", "message": result.error})
@@ -477,11 +504,14 @@ class SkillsHandler:
                 meta = body.get("meta")
                 if isinstance(meta, dict) and len(result.installed) == 1:
                     service.record_install(result.installed[0], meta)
-                return json.dumps({
-                    "status": "success",
-                    "installed": result.installed,
-                    "messages": result.messages,
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "installed": result.installed,
+                        "messages": result.messages,
+                    },
+                    ensure_ascii=False,
+                )
             else:
                 return json.dumps({"status": "error", "message": f"unknown action: {action}"})
             return json.dumps({"status": "success"}, ensure_ascii=False)
@@ -534,23 +564,28 @@ def _hub_list(query, page, installed: set, lang=None) -> str:
         description = (english and s.get("description_en")) or s.get("description") or ""
         if lang == i18n.ZH_HANT:
             display_name, description = i18n.to_traditional(display_name), i18n.to_traditional(description)
-        skills.append({
-            "name": s["name"],
-            "display_name": display_name,
-            "description": description,
-            "category": s.get("category") or "",
-            "version": s.get("version") or "",
-            "featured": bool(s.get("featured")),
-            "installed": s["name"] in installed,
-        })
+        skills.append(
+            {
+                "name": s["name"],
+                "display_name": display_name,
+                "description": description,
+                "category": s.get("category") or "",
+                "version": s.get("version") or "",
+                "featured": bool(s.get("featured")),
+                "installed": s["name"] in installed,
+            }
+        )
     total = len(skills) if query else int(data.get("total") or len(skills))
-    return json.dumps({
-        "status": "success",
-        "skills": skills,
-        "total": total,
-        "page": page,
-        "has_more": not query and page * _HUB_PAGE_SIZE < total,
-    }, ensure_ascii=False)
+    return json.dumps(
+        {
+            "status": "success",
+            "skills": skills,
+            "total": total,
+            "page": page,
+            "has_more": not query and page * _HUB_PAGE_SIZE < total,
+        },
+        ensure_ascii=False,
+    )
 
 
 def _oversize_body(limit: int) -> Optional[str]:
@@ -593,10 +628,12 @@ def _uploaded_files(params, max_bytes: int) -> List[dict]:
         # as a part with no file name. There is nothing to write for it.
         if not path:
             continue
-        items.append({
-            "path": path,
-            "content": _read_uploaded_file_bytes_limited(file_obj, max_bytes),
-        })
+        items.append(
+            {
+                "path": path,
+                "content": _read_uploaded_file_bytes_limited(file_obj, max_bytes),
+            }
+        )
     return items
 
 
@@ -610,7 +647,7 @@ class SkillCreateHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.skills.service import SkillService
 
@@ -622,14 +659,15 @@ class SkillCreateHandler:
             # repeated one, and the form repeats `files` per attachment.
             params = _multipart_lists(SkillService.MAX_UPLOAD_FILES * 2 + 16)
             service = _skill_service(_scoped_agent_id(params))
-            result = service.create({
-                "name": _first_value(params, "name", ""),
-                "description": _first_value(params, "description", ""),
-                "body": _first_value(params, "body", ""),
-                "files": _uploaded_files(params, SkillService.MAX_UPLOAD_FILE_SIZE),
-            })
-            logger.info(f"[WebChannel] Skill created: {result['name']} "
-                        f"({len(result['files'])} bundled file(s))")
+            result = service.create(
+                {
+                    "name": _first_value(params, "name", ""),
+                    "description": _first_value(params, "description", ""),
+                    "body": _first_value(params, "body", ""),
+                    "files": _uploaded_files(params, SkillService.MAX_UPLOAD_FILE_SIZE),
+                }
+            )
+            logger.info(f"[WebChannel] Skill created: {result['name']} ({len(result['files'])} bundled file(s))")
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except ValueError as e:
             # What the user typed or picked, refused: the name, the missing
@@ -648,7 +686,7 @@ class SkillUploadHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from cli.commands.skill import stage_skill_upload
 
@@ -702,10 +740,10 @@ class SkillFilesHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(name='', agent_id='')
-            name = (params.name or '').strip()
+            params = web.input(name="", agent_id="")
+            name = (params.name or "").strip()
             if not name:
                 return json.dumps({"status": "error", "message": "name is required"})
             result = _skill_service(_request_agent_id(params)).list_files(name)
@@ -735,14 +773,15 @@ class SkillContentHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(name='', path='', agent_id='')
-            name = (params.name or '').strip()
+            params = web.input(name="", path="", agent_id="")
+            name = (params.name or "").strip()
             if not name:
                 return json.dumps({"status": "error", "message": "name is required"})
             result = _skill_service(_request_agent_id(params)).read_content(
-                name, path=(params.path or '').strip() or None,
+                name,
+                path=(params.path or "").strip() or None,
             )
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
@@ -753,11 +792,11 @@ class SkillContentHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.workspace.service import WorkspaceConflictError
 
-            body = json.loads(web.data() or b'{}')
+            body = json.loads(web.data() or b"{}")
             name = (body.get("name") or "").strip()
             if not name:
                 return json.dumps({"status": "error", "message": "name is required"})
@@ -767,14 +806,15 @@ class SkillContentHandler:
 
             try:
                 result = _skill_service(_request_agent_id(body)).write_content(
-                    name, content, expected_mtime=body.get("expected_mtime"),
+                    name,
+                    content,
+                    expected_mtime=body.get("expected_mtime"),
                     path=(body.get("path") or "").strip() or None,
                 )
             except WorkspaceConflictError as e:
                 return json.dumps({"status": "error", "code": "conflict", "message": str(e)})
 
-            logger.info(f"[WebChannel] Skill saved: {name}/{result['path']} "
-                        f"({result['size']} bytes)")
+            logger.info(f"[WebChannel] Skill saved: {name}/{result['path']} ({result['size']} bytes)")
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except (ValueError, FileNotFoundError) as e:
             return json.dumps({"status": "error", "message": str(e)})

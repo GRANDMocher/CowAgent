@@ -78,9 +78,7 @@ class ChatService:
         # Build a context so context-aware tools (e.g. scheduler) can resolve the
         # receiver/session. This streaming path bypasses agent_bridge.agent_reply,
         # so the attach step that normally happens there must be done here too.
-        context = self._build_context(
-            query, session_id, channel_type, resolved_agent_id
-        )
+        context = self._build_context(query, session_id, channel_type, resolved_agent_id)
         speaker_id = resolved_agent_id
         model_query = query
         is_team = False
@@ -95,9 +93,15 @@ class ChatService:
             peer_speaker = self._peer_speaker(speaker_agent_id, resolved_agent_id)
             if peer_speaker is not None:
                 self._run_on_peer(
-                    query, session_id, channel_type, resolved_agent_id,
-                    peer_speaker, send_chunk_fn, show_output_limit_notice,
-                    persist=persist, request_id=request_id,
+                    query,
+                    session_id,
+                    channel_type,
+                    resolved_agent_id,
+                    peer_speaker,
+                    send_chunk_fn,
+                    show_output_limit_notice,
+                    persist=persist,
+                    request_id=request_id,
                 )
                 return
             speaker_id = self.agent_bridge._resolve_speaker(resolved_agent_id, context)
@@ -105,9 +109,15 @@ class ChatService:
         owner_engine = self._engine_peer(resolved_agent_id) if speaker_id == resolved_agent_id else None
         if owner_engine is not None:
             self._run_on_peer(
-                query, session_id, channel_type, resolved_agent_id,
-                owner_engine, send_chunk_fn, show_output_limit_notice,
-                persist=persist, request_id=request_id,
+                query,
+                session_id,
+                channel_type,
+                resolved_agent_id,
+                owner_engine,
+                send_chunk_fn,
+                show_output_limit_notice,
+                persist=persist,
+                request_id=request_id,
             )
             return
         if team_turn:
@@ -125,9 +135,7 @@ class ChatService:
                 permission_mode=permission_mode,
             )
         else:
-            agent = self.agent_bridge.get_agent(
-                session_id=session_id, agent_id=resolved_agent_id
-            )
+            agent = self.agent_bridge.get_agent(session_id=session_id, agent_id=resolved_agent_id)
         if agent is None:
             raise RuntimeError("Failed to initialise agent for the session")
         if is_team:
@@ -146,7 +154,7 @@ class ChatService:
             agent.model.set_session_override(*model_override)
 
         # Pass context metadata to model for downstream API requests
-        if hasattr(agent, 'model'):
+        if hasattr(agent, "model"):
             agent.model.channel_type = channel_type or ""
             agent.model.session_id = session_id or ""
             agent.model.agent_id = speaker_id
@@ -172,7 +180,10 @@ class ChatService:
             if model_query != query and not writer.started:
                 messages = self._restore_verbatim_query(messages, model_query, query)
             persisted = self._persist_messages(
-                session_id, list(messages), channel_type, workspace_root=workspace_root,
+                session_id,
+                list(messages),
+                channel_type,
+                workspace_root=workspace_root,
             )
             if persisted is False:
                 # StepWriter only marks a chunk written after this callback
@@ -187,11 +198,13 @@ class ChatService:
                 return
             links = state.pending_file_links
             state.pending_file_links = []
-            send_chunk_fn({
-                "chunk_type": "content",
-                "delta": "\n\n" + "\n\n".join(links) + "\n\n",
-                "segment_id": state.segment_id,
-            })
+            send_chunk_fn(
+                {
+                    "chunk_type": "content",
+                    "delta": "\n\n" + "\n\n".join(links) + "\n\n",
+                    "segment_id": state.segment_id,
+                }
+            )
 
         def on_event(event: dict):
             """Translate agent events into CHAT protocol chunks."""
@@ -201,21 +214,25 @@ class ChatService:
             if event_type == "reasoning_update":
                 delta = data.get("delta", "")
                 if delta:
-                    send_chunk_fn({
-                        "chunk_type": "reasoning",
-                        "delta": delta,
-                        "segment_id": state.segment_id,
-                    })
+                    send_chunk_fn(
+                        {
+                            "chunk_type": "reasoning",
+                            "delta": delta,
+                            "segment_id": state.segment_id,
+                        }
+                    )
 
             elif event_type == "message_update":
                 # Incremental text delta
                 delta = data.get("delta", "")
                 if delta:
-                    send_chunk_fn({
-                        "chunk_type": "content",
-                        "delta": delta,
-                        "segment_id": state.segment_id,
-                    })
+                    send_chunk_fn(
+                        {
+                            "chunk_type": "content",
+                            "delta": delta,
+                            "segment_id": state.segment_id,
+                        }
+                    )
 
             elif event_type == "message_end":
                 # A content segment finished.
@@ -231,10 +248,12 @@ class ChatService:
 
             elif event_type == "tool_retrieval":
                 # Forward sanitized retrieval metadata for progress displays.
-                send_chunk_fn({
-                    "chunk_type": "tool_retrieval",
-                    "data": data,
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "tool_retrieval",
+                        "data": data,
+                    }
+                )
 
             elif event_type == "file_to_send":
                 url = data.get("url") or ""
@@ -256,14 +275,16 @@ class ChatService:
                 # Cache arguments keyed by tool_call_id so tool_execution_end can include them
                 tool_call_id = data.get("tool_call_id", tool_name)
                 state.pending_tool_arguments[tool_call_id] = arguments
-                send_chunk_fn({
-                    "chunk_type": "tool_start",
-                    "tool": tool_name,
-                    "arguments": arguments,
-                    # Carry the call id so later subagent_step chunks can attach
-                    # their inner steps to the right card via card_id.
-                    "tool_id": tool_call_id,
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "tool_start",
+                        "tool": tool_name,
+                        "arguments": arguments,
+                        # Carry the call id so later subagent_step chunks can attach
+                        # their inner steps to the right card via card_id.
+                        "tool_id": tool_call_id,
+                    }
+                )
 
             elif event_type == "tool_execution_end":
                 tool_name = data.get("tool_name", "")
@@ -278,6 +299,7 @@ class ChatService:
                 # Serialise result to string if needed
                 if not isinstance(result, str):
                     import json
+
                     try:
                         result = json.dumps(result, ensure_ascii=False)
                     except Exception:
@@ -299,14 +321,16 @@ class ChatService:
                 # does. A delegated turn holds the round open for as long as the
                 # teammate works, so every call made inside one - the hand-off
                 # included - would otherwise sit unfinished until it returns.
-                send_chunk_fn({
-                    "chunk_type": "tool_end",
-                    "tool_id": tool_call_id,
-                    "tool": tool_name,
-                    "status": status,
-                    "result": result,
-                    "elapsed": elapsed_str,
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "tool_end",
+                        "tool_id": tool_call_id,
+                        "tool": tool_name,
+                        "status": status,
+                        "result": result,
+                        "elapsed": elapsed_str,
+                    }
+                )
 
                 # Still collected for the closing batch: a client that predates
                 # the chunk above learns the outcome there, as it always did.
@@ -319,54 +343,64 @@ class ChatService:
                 # pending_tool_results) so the console can follow the sub
                 # agent's progress live instead of waiting minutes for the whole
                 # spawn to finish and flush at turn_end.
-                send_chunk_fn({
-                    "chunk_type": "subagent_step",
-                    "card_id": data.get("card_id"),
-                    "step_id": data.get("step_id"),
-                    "phase": data.get("phase"),
-                    # Frontend expects `tool`; the event carries `tool_name`.
-                    "tool": data.get("tool_name") or data.get("tool") or "tool",
-                    "arguments": data.get("arguments") or {},
-                    "status": data.get("status"),
-                    "execution_time": data.get("execution_time"),
-                    "error": data.get("error"),
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "subagent_step",
+                        "card_id": data.get("card_id"),
+                        "step_id": data.get("step_id"),
+                        "phase": data.get("phase"),
+                        # Frontend expects `tool`; the event carries `tool_name`.
+                        "tool": data.get("tool_name") or data.get("tool") or "tool",
+                        "arguments": data.get("arguments") or {},
+                        "status": data.get("status"),
+                        "execution_time": data.get("execution_time"),
+                        "error": data.get("error"),
+                    }
+                )
 
             elif event_type == "peer_message_start":
                 # A teammate takes over for a stretch of this turn. What follows
                 # is its reply, in the same chunks as any other, until the
                 # matching end marker hands the floor back.
-                send_chunk_fn({
-                    "chunk_type": "peer_start",
-                    "card_id": data.get("card_id"),
-                    "agent_id": data.get("agent_id"),
-                    "agent_name": data.get("agent_name"),
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "peer_start",
+                        "card_id": data.get("card_id"),
+                        "agent_id": data.get("agent_id"),
+                        "agent_name": data.get("agent_name"),
+                    }
+                )
 
             elif event_type == "peer_message_end":
-                send_chunk_fn({
-                    "chunk_type": "peer_end",
-                    "card_id": data.get("card_id"),
-                    "agent_id": data.get("agent_id"),
-                    "status": data.get("status", "done"),
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "peer_end",
+                        "card_id": data.get("card_id"),
+                        "agent_id": data.get("agent_id"),
+                        "status": data.get("status", "done"),
+                    }
+                )
 
             elif event_type == "artifact":
                 # A file a (sub) agent wrote. Forward live so it can be previewed
                 # as soon as it exists rather than only after the turn settles.
-                send_chunk_fn({
-                    "chunk_type": "artifact",
-                    "artifact": data,
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "artifact",
+                        "artifact": data,
+                    }
+                )
 
             elif event_type == "turn_end":
                 has_tool_calls = data.get("has_tool_calls", False)
                 if has_tool_calls and state.pending_tool_results:
                     # Flush collected tool results as a single tool_calls chunk
-                    send_chunk_fn({
-                        "chunk_type": "tool_calls",
-                        "tool_calls": state.pending_tool_results,
-                    })
+                    send_chunk_fn(
+                        {
+                            "chunk_type": "tool_calls",
+                            "tool_calls": state.pending_tool_results,
+                        }
+                    )
                     state.pending_tool_results = None
                     # Next content belongs to a new segment
                     state.segment_id += 1
@@ -377,11 +411,11 @@ class ChatService:
 
         # Run the agent with our event callback ---------------------------
         logger.info(
-            f"[ChatService] Starting agent run: agent={resolved_agent_id}, "
-            f"session={session_id}, query={query[:80]}"
+            f"[ChatService] Starting agent run: agent={resolved_agent_id}, session={session_id}, query={query[:80]}"
         )
 
         from config import conf
+
         max_context_turns = conf().get("agent_max_context_turns", 30)
 
         # Get full system prompt with skills
@@ -401,6 +435,7 @@ class ChatService:
         # Register a cancel token so /cancel can abort this in-flight run.
         # API calls can key by request; IM channels remain session scoped.
         from agent.protocol import get_cancel_registry, get_steer_registry
+
         registry = get_cancel_registry()
         steer_registry = get_steer_registry()
         scoped_session_key = (
@@ -423,14 +458,8 @@ class ChatService:
         )
         # Both the token and its session grouping are namespaced: two Agents
         # serving the same session id must not cancel or steer each other.
-        cancel_event = (
-            registry.register(cancel_key, session_id=scoped_session_key)
-            if cancel_key
-            else None
-        )
-        steer_inbox = (
-            steer_registry.register(scoped_session_key) if scoped_session_key else None
-        )
+        cancel_event = registry.register(cancel_key, session_id=scoped_session_key) if cancel_key else None
+        steer_inbox = steer_registry.register(scoped_session_key) if scoped_session_key else None
 
         executor = AgentStreamExecutor(
             agent=agent,
@@ -450,8 +479,7 @@ class ChatService:
         try:
             if cancel_event is not None and cancel_event.is_set():
                 logger.info(
-                    f"[ChatService] Skipping pre-cancelled run: agent={resolved_agent_id}, "
-                    f"session={session_id}"
+                    f"[ChatService] Skipping pre-cancelled run: agent={resolved_agent_id}, session={session_id}"
                 )
                 return
             executor.run_stream(model_query)
@@ -515,13 +543,9 @@ class ChatService:
                         content = msg.get("content", [])
                         is_user_query = False
                         if isinstance(content, list):
-                            has_text = any(
-                                isinstance(b, dict) and b.get("type") == "text"
-                                for b in content
-                            )
+                            has_text = any(isinstance(b, dict) and b.get("type") == "text" for b in content)
                             has_tool_result = any(
-                                isinstance(b, dict) and b.get("type") == "tool_result"
-                                for b in content
+                                isinstance(b, dict) and b.get("type") == "tool_result" for b in content
                             )
                             is_user_query = has_text and not has_tool_result
                         elif isinstance(content, str):
@@ -555,25 +579,19 @@ class ChatService:
         if persist and session_id:
             self._remember_context_usage(agent, session_id, resolved_agent_id)
 
-        logger.info(
-            f"[ChatService] Agent run completed: agent={resolved_agent_id}, "
-            f"session={session_id}"
-        )
+        logger.info(f"[ChatService] Agent run completed: agent={resolved_agent_id}, session={session_id}")
         run_usage = getattr(executor, "run_usage", None)
         return dict(run_usage) if run_usage else None
 
-
-
     @staticmethod
-    def _build_context(
-        query: str, session_id: str, channel_type: str, agent_id: str = "default"
-    ):
+    def _build_context(query: str, session_id: str, channel_type: str, agent_id: str = "default"):
         """Build a Context for tool resolution on the streaming chat path.
 
         receiver falls back to session_id; the scheduler's delivery keys on
         session_id as the receiver.
         """
         from bridge.context import Context, ContextType
+
         # Pass an explicit kwargs dict: Context's default kwargs is a shared
         # mutable default, so omitting it would leak fields across sessions.
         ctx = Context(ContextType.TEXT, query, kwargs={})
@@ -591,6 +609,7 @@ class ChatService:
             return False
         try:
             from agent.workspace import session_prefs
+
             return bool(session_prefs.get_prefs(session_id, host_agent_id).get("members"))
         except Exception:
             return False
@@ -600,12 +619,14 @@ class ChatService:
         can attribute the reply to the right agent as it streams."""
         try:
             profile = self.agent_bridge.agent_registry.get(speaker_id, require_enabled=False)
-            send_chunk_fn({
-                "chunk_type": "speaker",
-                "agent_id": profile.id,
-                "name": profile.name,
-                "avatar": profile.avatar or "",
-            })
+            send_chunk_fn(
+                {
+                    "chunk_type": "speaker",
+                    "agent_id": profile.id,
+                    "name": profile.name,
+                    "avatar": profile.avatar or "",
+                }
+            )
         except Exception as e:
             logger.debug(f"[ChatService] speaker chunk skipped: {e}")
 
@@ -682,9 +703,7 @@ class ChatService:
         cancels = get_cancel_registry()
         default_id = self.agent_bridge.agent_registry.default_agent_id
         scoped_key = self.agent_bridge._cancel_key(owner.id, session_id, default_id) if session_id else None
-        cancel_key = (
-            self.agent_bridge._cancel_key(owner.id, request_id, default_id) if request_id else scoped_key
-        )
+        cancel_key = self.agent_bridge._cancel_key(owner.id, request_id, default_id) if request_id else scoped_key
         cancel_event = cancels.register(cancel_key, session_id=scoped_key) if cancel_key else None
 
         request = InvokeRequest(
@@ -705,12 +724,14 @@ class ChatService:
             cancel=cancel_event,
         )
 
-        send_chunk_fn({
-            "chunk_type": "speaker",
-            "agent_id": peer.id,
-            "name": peer.name,
-            "avatar": (engine_profile.avatar or "") if engine_profile is not None else "",
-        })
+        send_chunk_fn(
+            {
+                "chunk_type": "speaker",
+                "agent_id": peer.id,
+                "name": peer.name,
+                "avatar": (engine_profile.avatar or "") if engine_profile is not None else "",
+            }
+        )
         logger.info(
             f"[ChatService] Turn addressed to peer {peer.id}; "
             f"answering in {owner.id}'s conversation, session={session_id}"
@@ -753,9 +774,13 @@ class ChatService:
             if show_output_limit_notice:
                 from agent.protocol.agent_stream import output_limit_notice
 
-                send_chunk_fn({
-                    "chunk_type": "content", "delta": output_limit_notice(), "segment_id": 0,
-                })
+                send_chunk_fn(
+                    {
+                        "chunk_type": "content",
+                        "delta": output_limit_notice(),
+                        "segment_id": 0,
+                    }
+                )
             elif channel_type in ("openai_api", "agent"):
                 send_chunk_fn({"chunk_type": "finish_reason", "finish_reason": "length"})
         if not persist:
@@ -779,6 +804,7 @@ class ChatService:
             return []
         try:
             from agent.workspace import session_prefs
+
             return list(session_prefs.get_prefs(session_id, owner_agent_id).get("members") or [])
         except Exception:
             return []
@@ -828,6 +854,7 @@ class ChatService:
     def _speak_timeout() -> float:
         try:
             from config import conf
+
             return float((conf().get("agent_delegation") or {}).get("timeout_seconds") or 600)
         except Exception:
             return 600.0
@@ -836,6 +863,7 @@ class ChatService:
         """Text-only history with authors, oldest first."""
         try:
             from config import conf
+
             if not conf().get("conversation_persistence", True):
                 return []
             from agent.memory import get_conversation_store
@@ -856,9 +884,7 @@ class ChatService:
                 continue
             entry = {"role": message["role"], "text": text}
             if message["role"] == "assistant":
-                entry["agent_id"] = self._outside_agent_id(
-                    message.get("agent_id") or owner.id
-                )
+                entry["agent_id"] = self._outside_agent_id(message.get("agent_id") or owner.id)
             history.append(entry)
         return history
 
@@ -883,9 +909,7 @@ class ChatService:
     def _owner_workspace(self, owner_agent_id: str, agent) -> str:
         """Workspace whose store holds the conversation: the owner's."""
         try:
-            return self.agent_bridge.agent_registry.get(
-                owner_agent_id, require_enabled=False
-            ).workspace
+            return self.agent_bridge.agent_registry.get(owner_agent_id, require_enabled=False).workspace
         except Exception:
             return agent.workspace_dir
 
@@ -906,9 +930,11 @@ class ChatService:
             for tool in agent.tools:
                 if tool.name == "scheduler":
                     from agent.tools.scheduler.integration import attach_scheduler_to_tool
+
                     attach_scheduler_to_tool(tool, context)
                 elif tool.name == "agent_delegate":
                     from agent.tools.agent_delegate.agent_delegate import attach_agent_delegate_to_tool
+
                     attach_agent_delegate_to_tool(tool, self.agent_bridge, context)
         except Exception as e:
             logger.warning(f"[ChatService] Failed to attach context to scheduler: {e}")
@@ -923,6 +949,7 @@ class ChatService:
         """Best-effort write, reporting failure to the incremental writer."""
         try:
             from config import conf
+
             if not conf().get("conversation_persistence", True):
                 return True
         except Exception:
@@ -930,22 +957,22 @@ class ChatService:
         stored = False
         try:
             from agent.memory import get_conversation_store
+
             store = get_conversation_store(workspace_root)
-            stored = store.append_messages(
-                session_id, new_messages, channel_type=channel_type
-            )
+            stored = store.append_messages(session_id, new_messages, channel_type=channel_type)
             if stored:
                 from agent.protocol.artifact import index_message_artifacts
+
                 index_message_artifacts(
-                    store, session_id, new_messages,
+                    store,
+                    session_id,
+                    new_messages,
                     workspace_root=workspace_root,
                     agent_id=getattr(store, "_agent_id", None) or None,
                 )
             return stored
         except Exception as e:
-            logger.warning(
-                f"[ChatService] Failed to persist messages for session={session_id}: {e}"
-            )
+            logger.warning(f"[ChatService] Failed to persist messages for session={session_id}: {e}")
             # Artifact indexing happens after the append committed; do not replay it.
             return bool(stored)
 

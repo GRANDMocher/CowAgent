@@ -6,6 +6,7 @@ import tempfile
 
 from common.log import logger
 
+
 def replace_directory(source: str, target: str, move_source: bool = False) -> None:
     source = os.path.realpath(source)
     target = os.path.abspath(target)

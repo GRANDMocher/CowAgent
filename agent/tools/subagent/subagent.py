@@ -16,8 +16,7 @@ from common.log import logger
 
 
 _STATIC_DESCRIPTION = (
-    "Hand a self-contained task to a sub agent that works in its own context "
-    "and reports back with only its conclusion."
+    "Hand a self-contained task to a sub agent that works in its own context and reports back with only its conclusion."
 )
 
 # How much of a failed step's error travels out with it. Enough to say what
@@ -96,11 +95,14 @@ class _SpawnView:
             return
         name = f"subagent:{state.get('subagent_type') or 'unknown'}"
         if state.get("status") == "running":
-            self.tool.emit_event("tool_execution_start", {
-                "tool_call_id": self.card_ids[index],
-                "tool_name": name,
-                "arguments": {"goal": self.tasks[index].goal},
-            })
+            self.tool.emit_event(
+                "tool_execution_start",
+                {
+                    "tool_call_id": self.card_ids[index],
+                    "tool_name": name,
+                    "arguments": {"goal": self.tasks[index].goal},
+                },
+            )
             return
         # A task cancelled on timeout settles twice: once when the timeout is
         # declared, once when the run it belongs to notices. The first is the
@@ -111,14 +113,17 @@ class _SpawnView:
                 return
             self._closed.add(index)
         completed = state.get("status") == "completed"
-        self.tool.emit_event("tool_execution_end", {
-            "tool_call_id": self.card_ids[index],
-            "tool_name": name,
-            "status": "success" if completed else "error",
-            "result": state.get("summary") or state.get("error") or "",
-            "display": format_results([state]),
-            "execution_time": state.get("duration_seconds", 0),
-        })
+        self.tool.emit_event(
+            "tool_execution_end",
+            {
+                "tool_call_id": self.card_ids[index],
+                "tool_name": name,
+                "status": "success" if completed else "error",
+                "result": state.get("summary") or state.get("error") or "",
+                "display": format_results([state]),
+                "execution_time": state.get("duration_seconds", 0),
+            },
+        )
 
     def on_event(self, index: int, event: dict) -> None:
         """Relay the parts of a sub agent's run that belong to this spawn.
@@ -138,13 +143,16 @@ class _SpawnView:
                     self._files.setdefault(index, []).append(path)
             self.tool.emit_event("artifact", data)
         elif event_type == "tool_execution_start":
-            self.tool.emit_event("subagent_step", {
-                "card_id": self.card_ids[index],
-                "step_id": self._step_id(index, data),
-                "phase": "start",
-                "tool_name": data.get("tool_name", "tool"),
-                "arguments": data.get("arguments") or {},
-            })
+            self.tool.emit_event(
+                "subagent_step",
+                {
+                    "card_id": self.card_ids[index],
+                    "step_id": self._step_id(index, data),
+                    "phase": "start",
+                    "tool_name": data.get("tool_name", "tool"),
+                    "arguments": data.get("arguments") or {},
+                },
+            )
         elif event_type == "tool_execution_end":
             status = data.get("status", "success")
             step = {
@@ -247,10 +255,7 @@ class SubagentTool(BaseTool):
             logger.debug(f"[SubagentTool] Falling back to static description: {e}")
             return _STATIC_DESCRIPTION
 
-        listing = "\n".join(
-            f"- {name}: {template.description}"
-            for name, template in sorted(templates.items())
-        )
+        listing = "\n".join(f"- {name}: {template.description}" for name, template in sorted(templates.items()))
         return (
             "Hand a self-contained task to a sub agent that runs in its own "
             "context and returns only its conclusion, keeping everything it "
@@ -353,13 +358,10 @@ class SubagentTool(BaseTool):
             )
 
         templates = load_templates(parent.workspace_dir or self.cwd)
-        unknown = sorted(
-            {t.subagent_type for t in tasks if t.subagent_type and t.subagent_type not in templates}
-        )
+        unknown = sorted({t.subagent_type for t in tasks if t.subagent_type and t.subagent_type not in templates})
         if unknown:
             return ToolResult.fail(
-                f"Unknown sub agent type(s): {', '.join(unknown)}. "
-                f"Available: {', '.join(sorted(templates))}."
+                f"Unknown sub agent type(s): {', '.join(unknown)}. Available: {', '.join(sorted(templates))}."
             )
 
         # Deliberately no progress message: the goal is already the call's
@@ -369,8 +371,12 @@ class SubagentTool(BaseTool):
 
         view = self._spawn_view(tasks)
         results = run_tasks(
-            parent, tasks, templates, settings,
-            on_state=view.on_state, on_event=view.on_event,
+            parent,
+            tasks,
+            templates,
+            settings,
+            on_state=view.on_state,
+            on_event=view.on_event,
             cancel_event=self.cancel_event,
         )
         for item in results:

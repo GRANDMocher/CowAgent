@@ -21,31 +21,31 @@ _TAIL_LINE_LIMIT = 200
 class LogsHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'text/event-stream; charset=utf-8')
-        web.header('Cache-Control', 'no-cache')
-        web.header('X-Accel-Buffering', 'no')
+        web.header("Content-Type", "text/event-stream; charset=utf-8")
+        web.header("Cache-Control", "no-cache")
+        web.header("X-Accel-Buffering", "no")
 
         log_path = os.path.join(get_data_root(), "run.log")
 
         def generate():
             if not os.path.isfile(log_path):
-                yield b"data: {\"type\": \"error\", \"message\": \"run.log not found\"}\n\n"
+                yield b'data: {"type": "error", "message": "run.log not found"}\n\n'
                 return
 
             # Replay and live tail share one boundary so lines appended while
             # the client consumes the initial event are not skipped.
             initialized = False
             try:
-                with open(log_path, 'r', encoding='utf-8', errors='replace') as f:
+                with open(log_path, "r", encoding="utf-8", errors="replace") as f:
                     f.seek(0, 2)
                     try:
-                        chunk = ''.join(tail_lines(log_path, _TAIL_LINE_LIMIT, end_offset=f.tell()))
+                        chunk = "".join(tail_lines(log_path, _TAIL_LINE_LIMIT, end_offset=f.tell()))
                         payload = json.dumps({"type": "init", "content": chunk}, ensure_ascii=False)
                         initialized = True
-                        yield f"data: {payload}\n\n".encode('utf-8')
+                        yield f"data: {payload}\n\n".encode("utf-8")
                     except Exception as e:
                         payload = json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False)
-                        yield f"data: {payload}\n\n".encode('utf-8')
+                        yield f"data: {payload}\n\n".encode("utf-8")
                         return
 
                     deadline = time.monotonic() + 600  # 10 min max
@@ -55,7 +55,7 @@ class LogsHandler:
                         line = f.readline()
                         if line:
                             payload = json.dumps({"type": "line", "content": line}, ensure_ascii=False)
-                            yield f"data: {payload}\n\n".encode('utf-8')
+                            yield f"data: {payload}\n\n".encode("utf-8")
                         else:
                             yield b": keepalive\n\n"
                             time.sleep(1)
@@ -64,7 +64,7 @@ class LogsHandler:
             except Exception as e:
                 if not initialized:
                     payload = json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False)
-                    yield f"data: {payload}\n\n".encode('utf-8')
+                    yield f"data: {payload}\n\n".encode("utf-8")
                 return
 
         return generate()
@@ -100,15 +100,15 @@ class LogsDownloadHandler:
 
         try:
             # Open before streaming so a missing file fails before the response starts.
-            handle = open(log_path, 'rb')
+            handle = open(log_path, "rb")
         except Exception as e:
             logger.error(f"[WebChannel] Log download error: {e}")
             raise web.internalerror()
 
         # Timestamped name so multiple downloads don't overwrite each other.
         fname = f"cowagent-{time.strftime('%Y%m%d-%H%M%S')}.log"
-        web.header('Content-Type', 'text/plain; charset=utf-8')
-        web.header('Content-Disposition', f'attachment; filename="{fname}"')
-        web.header('Cache-Control', 'no-store')
+        web.header("Content-Type", "text/plain; charset=utf-8")
+        web.header("Content-Disposition", f'attachment; filename="{fname}"')
+        web.header("Cache-Control", "no-store")
         # No Content-Length: the app keeps appending to run.log while it streams.
         return _stream_file(handle)

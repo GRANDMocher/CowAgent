@@ -4,8 +4,10 @@
 @author huiwen
 @Date 2023/11/28
 """
+
 import copy
 import json
+
 # -*- coding=utf-8 -*-
 import logging
 import os
@@ -60,11 +62,11 @@ class CustomAICardReplier(CardReplier):
         super(AICardReplier, self).__init__(dingtalk_client, incoming_message)
 
     def start(
-            self,
-            card_template_id: str,
-            card_data: dict,
-            recipients: list = None,
-            support_forward: bool = True,
+        self,
+        card_template_id: str,
+        card_data: dict,
+        recipients: list = None,
+        support_forward: bool = True,
     ) -> str:
         """
         AI卡片的创建接口
@@ -113,8 +115,8 @@ def _check(func):
 class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
     NOT_SUPPORT_REPLYTYPE = []
 
-    dingtalk_client_id = conf().get('dingtalk_client_id')
-    dingtalk_client_secret = conf().get('dingtalk_client_secret')
+    dingtalk_client_id = conf().get("dingtalk_client_id")
+    dingtalk_client_secret = conf().get("dingtalk_client_secret")
 
     def setup_logger(self):
         # Suppress verbose logs from dingtalk_stream SDK
@@ -134,9 +136,11 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         # proxy env or a rejecting gateway doesn't flood the log.
         self._reconnect_fails = 0
         _secret = self.dingtalk_client_secret or ""
-        logger.debug("[DingTalk] client_id={}, client_secret_masked={}".format(
-            self.dingtalk_client_id,
-            ("***" + _secret[-4:]) if len(_secret) > 4 else "***"))
+        logger.debug(
+            "[DingTalk] client_id={}, client_secret_masked={}".format(
+                self.dingtalk_client_id, ("***" + _secret[-4:]) if len(_secret) > 4 else "***"
+            )
+        )
         # 无需群校验和前缀
         conf()["group_name_white_list"] = ["ALL_GROUP"]
         # 单聊无需前缀
@@ -160,8 +164,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 json={
                     "clientId": client.credential.client_id,
                     "clientSecret": client.credential.client_secret,
-                    "subscriptions": [{"type": "CALLBACK",
-                                       "topic": dingtalk_stream.chatbot.ChatbotMessage.TOPIC}],
+                    "subscriptions": [{"type": "CALLBACK", "topic": dingtalk_stream.chatbot.ChatbotMessage.TOPIC}],
                     "ua": "dingtalk-sdk-python/cow",
                     "localIp": "",
                 },
@@ -178,8 +181,9 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
 
     def startup(self):
         import asyncio
-        self.dingtalk_client_id = self.cfg('dingtalk_client_id')
-        self.dingtalk_client_secret = self.cfg('dingtalk_client_secret')
+
+        self.dingtalk_client_id = self.cfg("dingtalk_client_id")
+        self.dingtalk_client_secret = self.cfg("dingtalk_client_secret")
         self._running = True
         credential = dingtalk_stream.Credential(self.dingtalk_client_id, self.dingtalk_client_secret)
         client = dingtalk_stream.DingTalkStreamClient(credential)
@@ -192,6 +196,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         import urllib.parse as _urlparse
         import websockets as _ws
         import json as _json
+
         client.pre_start()
         _first_connect = True
         while self._running:
@@ -225,10 +230,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 logger.info("[DingTalk] Reconnected to DingTalk stream")
 
             # Run the WebSocket session in an asyncio loop.
-            uri = '%s?ticket=%s' % (
-                connection['endpoint'],
-                _urlparse.quote_plus(connection['ticket'])
-            )
+            uri = "%s?ticket=%s" % (connection["endpoint"], _urlparse.quote_plus(connection["ticket"]))
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             self._event_loop = loop
@@ -242,12 +244,13 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 connect_kwargs = {}
                 try:
                     import inspect as _inspect
+
                     if "proxy" in _inspect.signature(_ws.connect).parameters:
                         connect_kwargs["proxy"] = None
                 except Exception:
                     pass
 
-                async def _session():
+                async def _session(uri, connect_kwargs):
                     async with _ws.connect(uri, **connect_kwargs) as websocket:
                         client.websocket = websocket
                         async for raw_message in websocket:
@@ -256,7 +259,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                             if result == dingtalk_stream.DingTalkStreamClient.TAG_DISCONNECT:
                                 break
 
-                loop.run_until_complete(_session())
+                loop.run_until_complete(_session(uri, connect_kwargs))
                 # A clean session exit resets the backoff for the next loop.
                 self._reconnect_fails = 0
             except (KeyboardInterrupt, SystemExit):
@@ -273,13 +276,10 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 # Only log the first few failures at WARNING; after that drop to
                 # DEBUG to keep the console readable during an outage.
                 if self._reconnect_fails <= 3:
-                    logger.warning(
-                        f"[DingTalk] Stream session error: {e}, reconnecting in {delay}s..."
-                    )
+                    logger.warning(f"[DingTalk] Stream session error: {e}, reconnecting in {delay}s...")
                 else:
                     logger.debug(
-                        f"[DingTalk] Stream session error (#{self._reconnect_fails}): {e}, "
-                        f"reconnecting in {delay}s..."
+                        f"[DingTalk] Stream session error (#{self._reconnect_fails}): {e}, reconnecting in {delay}s..."
                     )
                 for _ in range(int(delay * 10)):
                     if not self._running:
@@ -306,30 +306,27 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 logger.warning(f"[DingTalk] Error stopping event loop: {e}")
         self._stream_client = None
         logger.info("[DingTalk] stop() completed")
-    
+
     def get_access_token(self):
         """
         获取企业内部应用的 access_token
         文档: https://open.dingtalk.com/document/orgapp/obtain-orgapp-token
         """
         current_time = time.time()
-        
+
         # 如果 token 还没过期，直接返回缓存的 token
         if self._access_token and current_time < self._access_token_expires_at:
             return self._access_token
-        
+
         # 获取新的 access_token
         url = "https://api.dingtalk.com/v1.0/oauth2/accessToken"
         headers = {"Content-Type": "application/json"}
-        data = {
-            "appKey": self.dingtalk_client_id,
-            "appSecret": self.dingtalk_client_secret
-        }
-        
+        data = {"appKey": self.dingtalk_client_id, "appSecret": self.dingtalk_client_secret}
+
         try:
             response = requests.post(url, headers=headers, json=data, timeout=10)
             result = response.json()
-            
+
             if response.status_code == 200 and "accessToken" in result:
                 self._access_token = result["accessToken"]
                 # Token 有效期为 2 小时，提前 5 分钟刷新
@@ -342,7 +339,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         except Exception as e:
             logger.error(f"[DingTalk] Error getting access token: {e}")
             return None
-    
+
     def send_single_message(self, user_id: str, content: str, robot_code: str) -> bool:
         """
         Send message to single user (private chat)
@@ -358,22 +355,19 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             return False
 
         url = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"
-        headers = {
-            "x-acs-dingtalk-access-token": access_token,
-            "Content-Type": "application/json"
-        }
+        headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
         data = {
             "msgParam": json.dumps({"content": content}),
             "msgKey": "sampleText",
             "userIds": [user_id],
-            "robotCode": robot_code
+            "robotCode": robot_code,
         }
 
         logger.info(f"[DingTalk] Sending single message to user {user_id} with robot_code {robot_code}")
         try:
             response = requests.post(url, headers=headers, json=data, timeout=10)
             result = response.json()
-            
+
             if response.status_code == 200 and result.get("processQueryKey"):
                 logger.info(f"[DingTalk] Single message sent successfully to {user_id}")
                 return True
@@ -383,12 +377,12 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         except Exception as e:
             logger.error(f"[DingTalk] Error sending single message: {e}")
             return False
-    
+
     def send_group_message(self, conversation_id: str, content: str, robot_code: str = None):
         """
         主动发送群消息
         文档: https://open.dingtalk.com/document/orgapp/the-robot-sends-a-group-message
-        
+
         Args:
             conversation_id: 会话ID (openConversationId)
             content: 消息内容
@@ -398,28 +392,25 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         if not access_token:
             logger.error("[DingTalk] Cannot send group message: no access token")
             return False
-        
+
         # Validate robot_code
         if not robot_code:
             logger.error("[DingTalk] Cannot send group message: robot_code is required")
             return False
-        
+
         url = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
-        headers = {
-            "x-acs-dingtalk-access-token": access_token,
-            "Content-Type": "application/json"
-        }
+        headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
         data = {
             "msgParam": json.dumps({"content": content}),
             "msgKey": "sampleText",
             "openConversationId": conversation_id,
-            "robotCode": robot_code
+            "robotCode": robot_code,
         }
-        
+
         try:
             response = requests.post(url, headers=headers, json=data, timeout=10)
             result = response.json()
-            
+
             if response.status_code == 200 and result.get("errcode", 0) == 0:
                 logger.info(f"[DingTalk] Group message sent successfully to {conversation_id}")
                 return True
@@ -429,15 +420,15 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         except Exception as e:
             logger.error(f"[DingTalk] Error sending group message: {e}")
             return False
-    
+
     def upload_media(self, file_path: str, media_type: str = "image") -> str:
         """
         上传媒体文件到钉钉
-        
+
         Args:
             file_path: 本地文件路径或URL
             media_type: 媒体类型 (image, video, voice, file)
-        
+
         Returns:
             media_id，如果上传失败返回 None
         """
@@ -445,21 +436,21 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         if not access_token:
             logger.error("[DingTalk] Cannot upload media: no access token")
             return None
-        
+
         # 处理 file:// URL
         if file_path.startswith("file://"):
             file_path = file_path[7:]
-        
+
         # 如果是 HTTP URL，先下载（带字节上限，防止超大响应耗尽内存/磁盘）
         temp_file = None
         if file_path.startswith("http://") or file_path.startswith("https://"):
             try:
                 import uuid
+
                 # Query strings may carry tokens and characters Windows rejects
                 # in file names; keep only the sanitized last path segment.
                 file_name = (
-                    safe_filename(unquote(os.path.basename(urlparse(file_path).path)))
-                    or f"media_{uuid.uuid4()}"
+                    safe_filename(unquote(os.path.basename(urlparse(file_path).path))) or f"media_{uuid.uuid4()}"
                 )
                 # A generated unique name, not the URL's: the tmp dir also holds
                 # inbound attachments, so two downloads of the same URL would
@@ -467,8 +458,11 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 temp_file = state_dir.tmp_file("dingtalk_media", os.path.splitext(file_name)[1])
                 try:
                     download_to_file(
-                        file_path, temp_file, MAX_FILE_BYTES,
-                        timeout=(5, 60), max_seconds=_MAX_REMOTE_FILE_SECONDS,
+                        file_path,
+                        temp_file,
+                        MAX_FILE_BYTES,
+                        timeout=(5, 60),
+                        max_seconds=_MAX_REMOTE_FILE_SECONDS,
                         guarded=True,
                     )
                 except MediaTooLargeError:
@@ -479,25 +473,22 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             except Exception as e:
                 logger.error(f"[DingTalk] Error downloading file: {type(e).__name__}")
                 return None
-        
+
         if not os.path.exists(file_path):
             logger.error(f"[DingTalk] File not found: {file_path}")
             return None
-        
+
         # 上传到钉钉
         # 钉钉上传媒体文件 API: https://open.dingtalk.com/document/orgapp/upload-media-files
         url = "https://oapi.dingtalk.com/media/upload"
-        params = {
-            "access_token": access_token,
-            "type": media_type
-        }
-        
+        params = {"access_token": access_token, "type": media_type}
+
         try:
             with open(file_path, "rb") as f:
                 files = {"media": (os.path.basename(file_path), f)}
                 response = requests.post(url, params=params, files=files, timeout=(5, 60))
                 result = response.json()
-                
+
                 if result.get("errcode") == 0:
                     media_id = result.get("media_id")
                     logger.info(f"[DingTalk] Media uploaded successfully, media_id={media_id}")
@@ -513,35 +504,32 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             # upload did with it -- the way the weixin / wecom_bot senders do.
             if temp_file:
                 remove_download(temp_file)
-    
+
     def send_image_with_media_id(self, access_token: str, media_id: str, incoming_message, is_group: bool) -> bool:
         """
         发送图片消息（使用 media_id）
-        
+
         Args:
             access_token: 访问令牌
             media_id: 媒体ID
             incoming_message: 钉钉消息对象
             is_group: 是否为群聊
-        
+
         Returns:
             是否发送成功
         """
-        headers = {
-            "x-acs-dingtalk-access-token": access_token,
-            'Content-Type': 'application/json'
-        }
-        
+        headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
+
         msg_param = {
             "photoURL": media_id  # 钉钉图片消息使用 photoURL 字段
         }
-        
+
         body = {
             "robotCode": incoming_message.robot_code,
             "msgKey": "sampleImageMsg",
             "msgParam": json.dumps(msg_param),
         }
-        
+
         if is_group:
             # 群聊
             url = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
@@ -550,7 +538,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             # 单聊
             url = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"
             body["userIds"] = [incoming_message.sender_staff_id]
-        
+
         try:
             response = requests.post(url=url, headers=headers, json=body, timeout=10)
 
@@ -563,7 +551,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 result = response.json()
             except Exception:
                 result = {}
-            
+
             if response.status_code == 200 and result.get("errcode", 0) == 0:
                 return True
             else:
@@ -576,13 +564,13 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
     def send_image_message(self, receiver: str, media_id: str, is_group: bool, robot_code: str) -> bool:
         """
         发送图片消息
-        
+
         Args:
             receiver: 接收者ID (user_id 或 conversation_id)
             media_id: 媒体ID
             is_group: 是否为群聊
             robot_code: 机器人编码
-        
+
         Returns:
             是否发送成功
         """
@@ -590,42 +578,36 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         if not access_token:
             logger.error("[DingTalk] Cannot send image: no access token")
             return False
-        
+
         if not robot_code:
             logger.error("[DingTalk] Cannot send image: robot_code is required")
             return False
-        
+
         if is_group:
             # 发送群聊图片
             url = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
-            headers = {
-                "x-acs-dingtalk-access-token": access_token,
-                "Content-Type": "application/json"
-            }
+            headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
             data = {
                 "msgParam": json.dumps({"mediaId": media_id}),
                 "msgKey": "sampleImageMsg",
                 "openConversationId": receiver,
-                "robotCode": robot_code
+                "robotCode": robot_code,
             }
         else:
             # 发送单聊图片
             url = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"
-            headers = {
-                "x-acs-dingtalk-access-token": access_token,
-                "Content-Type": "application/json"
-            }
+            headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
             data = {
                 "msgParam": json.dumps({"mediaId": media_id}),
                 "msgKey": "sampleImageMsg",
                 "userIds": [receiver],
-                "robotCode": robot_code
+                "robotCode": robot_code,
             }
-        
+
         try:
             response = requests.post(url, headers=headers, json=data, timeout=10)
             result = response.json()
-            
+
             # DingTalk rejects with HTTP 200 and a non-zero errcode in the body,
             # so the status alone reports a dropped image as sent.
             if response.status_code == 200 and result.get("errcode", 0) == 0:
@@ -637,7 +619,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         except Exception as e:
             logger.error(f"[DingTalk] Error sending image message: {e}")
             return False
-    
+
     def get_image_download_url(self, download_code: str) -> str:
         """
         获取图片下载地址
@@ -645,15 +627,15 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         后续会在 download_image_file 中使用新版 API 下载
         """
         # 获取 robot_code
-        if not hasattr(self, '_robot_code_cache'):
+        if not hasattr(self, "_robot_code_cache"):
             self._robot_code_cache = None
-        
+
         robot_code = self._robot_code_cache
-        
+
         if not robot_code:
             logger.error("[DingTalk] robot_code not available for image download")
             return None
-        
+
         # 返回一个特殊的 URL，包含 robot_code 和 download_code
         logger.info(f"[DingTalk] Successfully got image download URL for code: {download_code}")
         return f"dingtalk://download/{robot_code}:{download_code}"
@@ -663,17 +645,19 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             incoming_message = dingtalk_stream.ChatbotMessage.from_dict(callback.data)
 
             # 缓存 robot_code，用于后续图片下载
-            if hasattr(incoming_message, 'robot_code'):
+            if hasattr(incoming_message, "robot_code"):
                 self._robot_code_cache = incoming_message.robot_code
 
             # Filter out stale messages from before channel startup (offline backlog)
-            create_at = getattr(incoming_message, 'create_at', None)
+            create_at = getattr(incoming_message, "create_at", None)
             if create_at:
                 msg_age_s = time.time() - int(create_at) / 1000
                 if msg_age_s > 60:
-                    logger.warning(f"[DingTalk] stale msg filtered (age={msg_age_s:.0f}s), "
-                                   f"msg_id={getattr(incoming_message, 'message_id', 'N/A')}")
-                    return AckMessage.STATUS_OK, 'OK'
+                    logger.warning(
+                        f"[DingTalk] stale msg filtered (age={msg_age_s:.0f}s), "
+                        f"msg_id={getattr(incoming_message, 'message_id', 'N/A')}"
+                    )
+                    return AckMessage.STATUS_OK, "OK"
 
             image_download_handler = self
             dingtalk_msg = DingTalkMessage(incoming_message, image_download_handler)
@@ -682,10 +666,10 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 self.handle_group(dingtalk_msg)
             else:
                 self.handle_single(dingtalk_msg)
-            return AckMessage.STATUS_OK, 'OK'
+            return AckMessage.STATUS_OK, "OK"
         except Exception as e:
             logger.error(f"[DingTalk] process error: {e}", exc_info=True)
-            return AckMessage.STATUS_SYSTEM_EXCEPTION, 'ERROR'
+            return AckMessage.STATUS_SYSTEM_EXCEPTION, "ERROR"
 
     @time_checker
     @_check
@@ -705,21 +689,22 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             logger.debug("[DingTalk]receive text msg: {}".format(cmsg.content))
         else:
             logger.debug("[DingTalk]receive other msg: {}".format(cmsg.content))
-        
+
         # 处理文件缓存逻辑
         from channel.file_cache import get_file_cache
+
         file_cache = get_file_cache()
-        
+
         # 单聊的 session_id 就是 sender_id
         session_id = cmsg.from_user_id
-        
+
         if cmsg.ctype is None:
             return
 
         # 如果是单张图片消息，缓存起来
         if cmsg.ctype == ContextType.IMAGE:
-            if hasattr(cmsg, 'image_path') and cmsg.image_path:
-                file_cache.add(session_id, cmsg.image_path, file_type='image')
+            if hasattr(cmsg, "image_path") and cmsg.image_path:
+                file_cache.add(session_id, cmsg.image_path, file_type="image")
                 logger.info(f"[DingTalk] Image cached for session {session_id}, waiting for user query...")
             # 单张图片不直接处理，等待用户提问
             return
@@ -733,7 +718,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             else:
                 logger.warning(f"[DingTalk] File message dropped (download failed) for session {session_id}")
             return
-        
+
         # 如果是文本消息，检查是否有缓存的文件
         if cmsg.ctype == ContextType.TEXT:
             cached_files = file_cache.get(session_id)
@@ -741,27 +726,27 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 # 将缓存的文件附加到文本消息中
                 file_refs = []
                 for file_info in cached_files:
-                    file_path = file_info['path']
-                    file_type = file_info['type']
-                    if file_type == 'image':
+                    file_path = file_info["path"]
+                    file_type = file_info["type"]
+                    if file_type == "image":
                         file_refs.append(f"[图片: {file_path}]")
-                    elif file_type == 'video':
+                    elif file_type == "video":
                         file_refs.append(f"[视频: {file_path}]")
                     else:
                         file_refs.append(f"[文件: {file_path}]")
-                
+
                 cmsg.content = cmsg.content + "\n" + "\n".join(file_refs)
                 logger.info(f"[DingTalk] Attached {len(cached_files)} cached file(s) to user query")
                 # 清除缓存
                 file_cache.clear(session_id)
-        
+
         context = self._compose_context(cmsg.ctype, cmsg.content, isgroup=False, msg=cmsg)
         if context:
             from agent.team_addressing import stamp_speaker_from_channel
+
             stamp_speaker_from_channel(self, context, cmsg.content)
             self._maybe_attach_dingtalk_stream(context)
             self.produce(context)
-
 
     @time_checker
     @_check
@@ -781,25 +766,26 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             logger.debug("[DingTalk]receive text msg: {}".format(cmsg.content))
         else:
             logger.debug("[DingTalk]receive other msg: {}".format(cmsg.content))
-        
+
         # 处理文件缓存逻辑
         from channel.file_cache import get_file_cache
+
         file_cache = get_file_cache()
-        
+
         # 群聊的 session_id
         if conf().get("group_shared_session", True):
             session_id = cmsg.other_user_id  # conversation_id
         else:
             # from_user_id is the conversation id for DingTalk groups; the sender is actual_user_id
             session_id = f"{cmsg.actual_user_id}_{cmsg.other_user_id}"
-        
+
         if cmsg.ctype is None:
             return
 
         # 如果是单张图片消息，缓存起来
         if cmsg.ctype == ContextType.IMAGE:
-            if hasattr(cmsg, 'image_path') and cmsg.image_path:
-                file_cache.add(session_id, cmsg.image_path, file_type='image')
+            if hasattr(cmsg, "image_path") and cmsg.image_path:
+                file_cache.add(session_id, cmsg.image_path, file_type="image")
                 logger.info(f"[DingTalk] Image cached for session {session_id}, waiting for user query...")
             # 单张图片不直接处理，等待用户提问
             return
@@ -813,7 +799,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             else:
                 logger.warning(f"[DingTalk] File message dropped (download failed) for session {session_id}")
             return
-        
+
         # 如果是文本消息，检查是否有缓存的文件
         if cmsg.ctype == ContextType.TEXT:
             cached_files = file_cache.get(session_id)
@@ -821,28 +807,28 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 # 将缓存的文件附加到文本消息中
                 file_refs = []
                 for file_info in cached_files:
-                    file_path = file_info['path']
-                    file_type = file_info['type']
-                    if file_type == 'image':
+                    file_path = file_info["path"]
+                    file_type = file_info["type"]
+                    if file_type == "image":
                         file_refs.append(f"[图片: {file_path}]")
-                    elif file_type == 'video':
+                    elif file_type == "video":
                         file_refs.append(f"[视频: {file_path}]")
                     else:
                         file_refs.append(f"[文件: {file_path}]")
-                
+
                 cmsg.content = cmsg.content + "\n" + "\n".join(file_refs)
                 logger.info(f"[DingTalk] Attached {len(cached_files)} cached file(s) to user query")
                 # 清除缓存
                 file_cache.clear(session_id)
-        
+
         context = self._compose_context(cmsg.ctype, cmsg.content, isgroup=True, msg=cmsg)
         if context:
-            context['no_need_at'] = True
+            context["no_need_at"] = True
             from agent.team_addressing import stamp_speaker_from_channel
+
             stamp_speaker_from_channel(self, context, cmsg.content)
             self._maybe_attach_dingtalk_stream(context)
             self.produce(context)
-
 
     def _maybe_attach_dingtalk_stream(self, context: Context):
         if not context:
@@ -929,7 +915,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             file_path = file_path[7:]
         if reply.type == ReplyType.IMAGE_URL:
             media_type = "image"
-        elif reply.type == ReplyType.VIDEO or file_path.lower().endswith(('.mp4', '.avi', '.mov', '.wmv', '.flv')):
+        elif reply.type == ReplyType.VIDEO or file_path.lower().endswith((".mp4", ".avi", ".mov", ".wmv", ".flv")):
             media_type = "video"
         else:
             media_type = "file"
@@ -953,21 +939,23 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
     def send(self, reply: Reply, context: Context):
         logger.debug(f"[DingTalk] send() called with reply.type={reply.type}, content_length={len(str(reply.content))}")
         receiver = context["receiver"]
-        
+
         # Check if msg exists (for scheduled tasks, msg might be None)
-        msg = context.kwargs.get('msg')
+        msg = context.kwargs.get("msg")
         if msg is None:
             # 定时任务场景：使用主动发送 API
             is_group = context.get("isgroup", False)
             logger.info(f"[DingTalk] Sending scheduled task message to {receiver} (is_group={is_group})")
-            
+
             # 使用缓存的 robot_code 或配置的值
             robot_code = self._robot_code or self.cfg("dingtalk_robot_code")
-            logger.info(f"[DingTalk] Using robot_code: {robot_code}, cached: {self._robot_code}, config: {self.cfg('dingtalk_robot_code')}")
-            
+            logger.info(
+                f"[DingTalk] Using robot_code: {robot_code}, cached: {self._robot_code}, config: {self.cfg('dingtalk_robot_code')}"
+            )
+
             if not robot_code:
                 raise RuntimeError("DingTalk scheduled message requires a robot code")
-            
+
             # Images/files/videos must be uploaded first, not sent as text
             if reply.type in (ReplyType.IMAGE_URL, ReplyType.FILE, ReplyType.VIDEO):
                 success = self._send_scheduled_media(reply, context, robot_code)
@@ -978,46 +966,42 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 sender_staff_id = self._scheduled_staff_id(receiver, context)
                 if not sender_staff_id:
                     raise RuntimeError("DingTalk staff ID unavailable. Ask this contact to message the bot first.")
-                
+
                 logger.info(f"[DingTalk] Sending single message to staff_id: {sender_staff_id}")
                 success = self.send_single_message(sender_staff_id, reply.content, robot_code)
-            
+
             if not success:
                 raise RuntimeError("DingTalk scheduled message could not be sent")
             return
-        
+
         # 从正常消息中提取并缓存 robot_code
-        if hasattr(msg, 'robot_code'):
+        if hasattr(msg, "robot_code"):
             robot_code = msg.robot_code
             if robot_code and robot_code != self._robot_code:
                 self._robot_code = robot_code
                 logger.debug(f"[DingTalk] Cached robot_code: {robot_code}")
-        
+
         isgroup = msg.is_group
         incoming_message = msg.incoming_message
         robot_code = self._robot_code or self.cfg("dingtalk_robot_code")
-        
+
         # 处理图片和视频发送
         if reply.type == ReplyType.IMAGE_URL:
             logger.info(f"[DingTalk] Sending image: {reply.content}")
-            
+
             # 如果有附加的文本内容，先发送文本
-            if hasattr(reply, 'text_content') and reply.text_content:
+            if hasattr(reply, "text_content") and reply.text_content:
                 self.reply_text(reply.text_content, incoming_message)
                 import time
+
                 time.sleep(0.3)  # 短暂延迟，确保文本先到达
-            
+
             media_id = self.upload_media(reply.content, media_type="image")
             if media_id:
                 # 使用主动发送 API 发送图片
                 access_token = self.get_access_token()
                 if access_token:
-                    success = self.send_image_with_media_id(
-                        access_token,
-                        media_id,
-                        incoming_message,
-                        isgroup
-                    )
+                    success = self.send_image_with_media_id(access_token, media_id, incoming_message, isgroup)
                     if not success:
                         logger.error("[DingTalk] Failed to send image message")
                         self.reply_text("抱歉，图片发送失败", incoming_message)
@@ -1028,43 +1012,39 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 logger.error("[DingTalk] Failed to upload image")
                 self.reply_text("抱歉，图片上传失败", incoming_message)
             return
-        
+
         elif reply.type in (ReplyType.FILE, ReplyType.VIDEO):
             # 如果有附加的文本内容，先发送文本
-            if hasattr(reply, 'text_content') and reply.text_content:
+            if hasattr(reply, "text_content") and reply.text_content:
                 self.reply_text(reply.text_content, incoming_message)
                 import time
+
                 time.sleep(0.3)  # 短暂延迟，确保文本先到达
-            
+
             # 判断是否为视频文件
             file_path = reply.content
             if file_path.startswith("file://"):
                 file_path = file_path[7:]
-            
+
             # ReplyType.VIDEO 已说明内容就是视频，不能只靠扩展名判断：
             # 生成的临时文件名可能没有已知的视频后缀。
             is_video = reply.type == ReplyType.VIDEO or file_path.lower().endswith(
-                ('.mp4', '.avi', '.mov', '.wmv', '.flv'))
-            
+                (".mp4", ".avi", ".mov", ".wmv", ".flv")
+            )
+
             access_token = self.get_access_token()
             if not access_token:
                 logger.error("[DingTalk] Cannot get access token")
                 self.reply_text("抱歉，文件发送失败（无法获取token）", incoming_message)
                 return
-            
+
             if is_video:
                 logger.info(f"[DingTalk] Sending video: {reply.content}")
                 media_id = self.upload_media(reply.content, media_type="video")
                 if media_id:
                     # 发送视频消息
                     msg_param = self._video_msg_param(media_id, file_path)
-                    success = self._send_file_message(
-                        access_token,
-                        incoming_message,
-                        "sampleVideo",
-                        msg_param,
-                        isgroup
-                    )
+                    success = self._send_file_message(access_token, incoming_message, "sampleVideo", msg_param, isgroup)
                     if not success:
                         self.reply_text("抱歉，视频发送失败", incoming_message)
                 else:
@@ -1080,22 +1060,16 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                     msg_param = {
                         "mediaId": media_id,
                         "fileName": file_name,
-                        "fileType": file_extension[1:] if file_extension else "file"
+                        "fileType": file_extension[1:] if file_extension else "file",
                     }
-                    success = self._send_file_message(
-                        access_token,
-                        incoming_message,
-                        "sampleFile",
-                        msg_param,
-                        isgroup
-                    )
+                    success = self._send_file_message(access_token, incoming_message, "sampleFile", msg_param, isgroup)
                     if not success:
                         self.reply_text("抱歉，文件发送失败", incoming_message)
                 else:
                     logger.error("[DingTalk] Failed to upload file")
                     self.reply_text("抱歉，文件上传失败", incoming_message)
             return
-        
+
         # Native sampleAudio. Upload only accepts ogg/amr, so convert TTS mp3/wav to amr.
         elif reply.type == ReplyType.VOICE:
             logger.info(f"[DingTalk] Sending voice: {reply.content}")
@@ -1119,6 +1093,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                 if not voice_path.lower().endswith((".amr", ".ogg")):
                     try:
                         from voice.audio_convert import any_to_amr
+
                         amr_path = os.path.splitext(voice_path)[0] + ".amr"
                         # Register before converting: pydub opens the target
                         # file before it spawns ffmpeg, so a conversion that
@@ -1140,9 +1115,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
                     "mediaId": media_id,
                     "duration": str(duration_ms or 1000),
                 }
-                success = self._send_file_message(
-                    access_token, incoming_message, "sampleAudio", msg_param, isgroup
-                )
+                success = self._send_file_message(access_token, incoming_message, "sampleAudio", msg_param, isgroup)
                 if not success:
                     self.reply_text("抱歉，语音发送失败", incoming_message)
             finally:
@@ -1160,13 +1133,24 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             # the one-shot card API would fail the same way, so use the webhook.
             if conf().get("dingtalk_card_enabled") and not context.get("dingtalk_stream_failed"):
                 logger.info("[Dingtalk] sendMsg={}, receiver={}".format(reply, receiver))
+
                 def reply_with_text():
                     self.reply_text(reply.content, incoming_message)
+
                 def reply_with_at_text():
                     self.reply_text("📢 您有一条新的消息，请查看。", incoming_message)
+
                 def reply_with_ai_markdown():
                     button_list, markdown_content = self.generate_button_markdown_content(context, reply)
-                    self.reply_ai_markdown_button(incoming_message, markdown_content, button_list, "", "📌 内容由AI生成", "",[incoming_message.sender_staff_id])
+                    self.reply_ai_markdown_button(
+                        incoming_message,
+                        markdown_content,
+                        button_list,
+                        "",
+                        "📌 内容由AI生成",
+                        "",
+                        [incoming_message.sender_staff_id],
+                    )
 
                 if reply.type in [ReplyType.IMAGE_URL, ReplyType.IMAGE, ReplyType.TEXT]:
                     if isgroup:
@@ -1219,31 +1203,30 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
         logger.warning(f"[DingTalk] markdown reply rejected: {result}, falling back to text")
         self.reply_text(content, incoming_message)
 
-    def _send_file_message(self, access_token: str, incoming_message, msg_key: str, msg_param: dict, is_group: bool) -> bool:
+    def _send_file_message(
+        self, access_token: str, incoming_message, msg_key: str, msg_param: dict, is_group: bool
+    ) -> bool:
         """
         发送文件/视频消息的通用方法
-        
+
         Args:
             access_token: 访问令牌
             incoming_message: 钉钉消息对象
             msg_key: 消息类型 (sampleFile, sampleVideo, sampleAudio)
             msg_param: 消息参数
             is_group: 是否为群聊
-        
+
         Returns:
             是否发送成功
         """
-        headers = {
-            "x-acs-dingtalk-access-token": access_token,
-            'Content-Type': 'application/json'
-        }
-        
+        headers = {"x-acs-dingtalk-access-token": access_token, "Content-Type": "application/json"}
+
         body = {
             "robotCode": incoming_message.robot_code,
             "msgKey": msg_key,
             "msgParam": json.dumps(msg_param),
         }
-        
+
         if is_group:
             # 群聊
             url = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
@@ -1252,7 +1235,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
             # 单聊
             url = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"
             body["userIds"] = [incoming_message.sender_staff_id]
-        
+
         try:
             response = requests.post(url=url, headers=headers, json=body, timeout=10)
 
@@ -1282,9 +1265,7 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
 {reply.content}
                                 """
         if image_url is not None and promptEn is not None:
-            button_list = [
-                {"text": "查看原图", "url": image_url, "iosUrl": image_url, "color": "blue"}
-            ]
+            button_list = [{"text": "查看原图", "url": image_url, "iosUrl": image_url, "color": "blue"}]
             markdown_content = f"""
 {promptEn}
 
@@ -1293,6 +1274,8 @@ class DingTalkChanel(ChatChannel, dingtalk_stream.ChatbotHandler):
 {reply_text}
 
                                 """
-        logger.debug(f"[Dingtalk] generate_button_markdown_content, button_list={button_list} , markdown_content={markdown_content}")
+        logger.debug(
+            f"[Dingtalk] generate_button_markdown_content, button_list={button_list} , markdown_content={markdown_content}"
+        )
 
         return button_list, markdown_content

@@ -44,7 +44,7 @@ class McpOAuthCallbackHandler:
     """
 
     def GET(self):
-        web.header('Content-Type', 'text/html; charset=utf-8')
+        web.header("Content-Type", "text/html; charset=utf-8")
         params = web.input(code="", state="", iss=None, error="", error_description="")
 
         def _page(title: str, message: str) -> str:
@@ -103,7 +103,7 @@ class McpOAuthCallbackHandler:
 
 class AuthCheckHandler:
     def GET(self):
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         if not _is_password_enabled():
             return json.dumps({"status": "success", "auth_required": False})
         if _check_auth():
@@ -113,7 +113,7 @@ class AuthCheckHandler:
 
 class AuthLoginHandler:
     def POST(self):
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         if not _is_password_enabled():
             return json.dumps({"status": "success"})
         try:
@@ -124,8 +124,14 @@ class AuthLoginHandler:
         scope = _limiter_scope(client)
         wait = _login_limiter.locked_for(scope, client)
         if wait:
-            return json.dumps({"status": "error", "reason": "locked", "retry_after": wait,
-                               "message": f"Too many attempts. Try again in {wait} seconds."})
+            return json.dumps(
+                {
+                    "status": "error",
+                    "reason": "locked",
+                    "retry_after": wait,
+                    "message": f"Too many attempts. Try again in {wait} seconds.",
+                }
+            )
         password = str(data.get("password", "") or "")
         expected = _get_web_password()
         if not constant_time_equals(password, expected):
@@ -141,7 +147,7 @@ class AuthLoginHandler:
 
 class AuthLogoutHandler:
     def POST(self):
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         # Signing out gives the device's token up for good.
         token = _current_device_token()
         web.setcookie("cow_auth_token", "", expires=-1, path="/")

@@ -146,11 +146,7 @@ def validate_server(cfg: dict) -> dict:
         if command:
             raise McpConfigError(f"{transport} servers cannot also set command")
 
-    extras = {
-        key: value
-        for key, value in cfg.items()
-        if key not in _KNOWN_FIELDS and key not in _EPHEMERAL_FIELDS
-    }
+    extras = {key: value for key, value in cfg.items() if key not in _KNOWN_FIELDS and key not in _EPHEMERAL_FIELDS}
 
     entry = {"name": name, "type": transport, **extras}
     if transport == "stdio":
@@ -244,9 +240,7 @@ def save_servers(workspace: Optional[str], servers: list) -> list:
         # stdio -> url switch does not inherit stale values.
         previous = existing.get((item or {}).get("name"), {})
         merged = {
-            key: value
-            for key, value in previous.items()
-            if key not in _KNOWN_FIELDS and key not in _EPHEMERAL_FIELDS
+            key: value for key, value in previous.items() if key not in _KNOWN_FIELDS and key not in _EPHEMERAL_FIELDS
         }
         if isinstance(item, dict):
             merged.update(item)
@@ -344,10 +338,12 @@ def probe_server(cfg: dict) -> dict:
             }
         tools = []
         for tool in client.list_tools() or []:
-            tools.append({
-                "name": tool.get("name", ""),
-                "description": tool.get("description", "") or "",
-            })
+            tools.append(
+                {
+                    "name": tool.get("name", ""),
+                    "description": tool.get("description", "") or "",
+                }
+            )
         return {"ok": True, "error": None, "tools": tools, "needs_auth": False}
     except Exception as exc:
         logger.warning("[MCP] test connection for %s failed: %s", entry.get("name"), exc)

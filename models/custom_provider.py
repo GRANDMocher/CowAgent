@@ -124,8 +124,7 @@ def resolve_custom_credentials(bot_type=None):
                 provider.get("model") or None,
             )
         logger.warning(
-            "[CUSTOM] provider id '%s' not found in custom_providers, "
-            "falling back to legacy fields", provider_id
+            "[CUSTOM] provider id '%s' not found in custom_providers, falling back to legacy fields", provider_id
         )
 
     # Legacy single-provider fallback — unchanged behavior.

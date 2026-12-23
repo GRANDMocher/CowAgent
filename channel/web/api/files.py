@@ -62,8 +62,8 @@ def _sandbox_active_content(content_type: str) -> None:
     if ct not in _ACTIVE_TYPES and not ct.endswith("+xml"):
         return
     scripts = ct == "text/html" and not _get_query_token()
-    web.header('X-Content-Type-Options', 'nosniff')
-    web.header('Content-Security-Policy', _PAGE_SANDBOX if scripts else "sandbox")
+    web.header("X-Content-Type-Options", "nosniff")
+    web.header("Content-Security-Policy", _PAGE_SANDBOX if scripts else "sandbox")
 
 
 def _file_body(path: str) -> bytes:
@@ -82,24 +82,24 @@ def _file_body(path: str) -> bytes:
     stat = os.stat(path)
     size = stat.st_size
     etag = f'"{size:x}-{stat.st_mtime_ns:x}"'
-    env = web.ctx.get('env') or {}
-    web.header('Accept-Ranges', 'bytes')
-    web.header('ETag', etag)
-    web.header('Last-Modified', formatdate(stat.st_mtime, usegmt=True))
+    env = web.ctx.get("env") or {}
+    web.header("Accept-Ranges", "bytes")
+    web.header("ETag", etag)
+    web.header("Last-Modified", formatdate(stat.st_mtime, usegmt=True))
 
     # The client already holds this exact file: answer without the body.
     if _not_modified(env, etag, stat.st_mtime):
-        web.ctx.status = '304 Not Modified'
-        return b''
+        web.ctx.status = "304 Not Modified"
+        return b""
 
-    m = _RANGE_RE.match((env.get('HTTP_RANGE') or '').strip())
+    m = _RANGE_RE.match((env.get("HTTP_RANGE") or "").strip())
     # A range only makes sense while the bytes the client holds are still this
     # file's. Otherwise the whole file is the answer, which clients read as a
     # signal to start over instead of splicing two versions together.
     if m and not _if_range_matches(env, etag, stat.st_mtime):
         m = None
     if not m or not (m.group(1) or m.group(2)):
-        with open(path, 'rb') as f:
+        with open(path, "rb") as f:
             return f.read()
     first, last = m.groups()
     if first:
@@ -108,13 +108,13 @@ def _file_body(path: str) -> bytes:
     else:
         start, end = max(size - int(last), 0), size - 1
     if start >= size or start > end:
-        web.ctx.status = '416 Range Not Satisfiable'
-        web.header('Content-Range', f'bytes */{size}')
-        return b''
-    web.ctx.status = '206 Partial Content'
-    web.header('Content-Range', f'bytes {start}-{end}/{size}')
-    web.header('Content-Length', str(end - start + 1))
-    with open(path, 'rb') as f:
+        web.ctx.status = "416 Range Not Satisfiable"
+        web.header("Content-Range", f"bytes */{size}")
+        return b""
+    web.ctx.status = "206 Partial Content"
+    web.header("Content-Range", f"bytes {start}-{end}/{size}")
+    web.header("Content-Length", str(end - start + 1))
+    with open(path, "rb") as f:
         f.seek(start)
         return f.read(end - start + 1)
 
@@ -125,19 +125,19 @@ def _not_modified(env: dict, etag: str, mtime: float) -> bool:
     ``If-None-Match`` wins when both are present, as RFC 7232 requires: a date
     only resolves to the second, while an ETag identifies the bytes.
     """
-    if_none_match = (env.get('HTTP_IF_NONE_MATCH') or '').strip()
+    if_none_match = (env.get("HTTP_IF_NONE_MATCH") or "").strip()
     if if_none_match:
-        if if_none_match == '*':
+        if if_none_match == "*":
             return True
         # A list of tags, each optionally weak; the comparison ignores the weak
         # prefix, not the tag it precedes. Written out because the project still
         # runs on Python 3.7, where str.removeprefix does not exist.
-        for tag in if_none_match.split(','):
+        for tag in if_none_match.split(","):
             tag = tag.strip()
-            if tag == etag or (tag.startswith('W/') and tag[2:] == etag):
+            if tag == etag or (tag.startswith("W/") and tag[2:] == etag):
                 return True
         return False
-    if_modified_since = (env.get('HTTP_IF_MODIFIED_SINCE') or '').strip()
+    if_modified_since = (env.get("HTTP_IF_MODIFIED_SINCE") or "").strip()
     if if_modified_since:
         return _not_newer_than(mtime, if_modified_since)
     return False
@@ -150,10 +150,10 @@ def _if_range_matches(env: dict, etag: str, mtime: float) -> bool:
     its own. With it, only the same version qualifies: an ETag has to match
     exactly (weak tags never do), and a date means the file is not newer.
     """
-    if_range = (env.get('HTTP_IF_RANGE') or '').strip()
+    if_range = (env.get("HTTP_IF_RANGE") or "").strip()
     if not if_range:
         return True
-    if if_range.startswith(('"', 'W/')):
+    if if_range.startswith(('"', "W/")):
         return if_range == etag
     return _not_newer_than(mtime, if_range)
 
@@ -189,16 +189,17 @@ def _decode_dir_token(token: str) -> str:
 class UploadHandler:
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         return WebChannel().upload_file()
 
 
 class VoiceAsrHandler:
     """Receive a mic recording, persist it under uploads/ and run ASR.
     Returns {status, text, audio_url} so the UI can render a playback bubble."""
+
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
 
         saved_path = None
         try:
@@ -225,26 +226,34 @@ class VoiceAsrHandler:
             audio_url = f"/uploads/{saved_name}{suffix}"
 
             from bridge.bridge import Bridge
+
             reply = Bridge().fetch_voice_to_text(saved_path)
             if reply is None:
-                return json.dumps({
-                    "status": "error",
-                    "message": "ASR returned no reply",
-                    "audio_url": audio_url,
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": "ASR returned no reply",
+                        "audio_url": audio_url,
+                    }
+                )
 
             from bridge.reply import ReplyType
+
             if reply.type == ReplyType.TEXT:
-                return json.dumps({
-                    "status": "success",
-                    "text": reply.content or "",
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "text": reply.content or "",
+                        "audio_url": audio_url,
+                    }
+                )
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": reply.content or "ASR failed",
                     "audio_url": audio_url,
-                })
-            return json.dumps({
-                "status": "error",
-                "message": reply.content or "ASR failed",
-                "audio_url": audio_url,
-            })
+                }
+            )
         except Exception as e:
             logger.exception(f"[VoiceAsrHandler] failed: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -253,9 +262,10 @@ class VoiceAsrHandler:
 class VoiceTtsHandler:
     """On-demand TTS for the in-chat "read aloud" button. Returns the
     audio URL and (when session_id is given) persists it onto the message."""
+
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data() or b"{}")
             text = (data.get("text") or "").strip()
@@ -273,11 +283,11 @@ class VoiceTtsHandler:
             target_snapshot = None
             # Capture identity before synthesis: seq can be reused after a
             # deletion, and a message can change while audio is generated.
-            if (session_id and isinstance(message_seq, int)
-                    and not isinstance(message_seq, bool) and message_seq >= 0):
+            if session_id and isinstance(message_seq, int) and not isinstance(message_seq, bool) and message_seq >= 0:
                 try:
                     from agent.memory import get_conversation_store
                     from agent.registry import get_agent_registry
+
                     profile = get_agent_registry().get(agent_id)
                     target_store = get_conversation_store(profile.workspace)
                     target_snapshot = target_store.get_assistant_message_snapshot(session_id, message_seq)
@@ -285,6 +295,7 @@ class VoiceTtsHandler:
                     logger.debug(f"[VoiceTtsHandler] snapshot skipped: {e}")
 
             from bridge.bridge import Bridge
+
             reply = Bridge().fetch_text_to_voice(text)
             if reply is None or reply.type != ReplyType.VOICE or not reply.content:
                 msg = getattr(reply, "content", "") or "tts failed"
@@ -299,7 +310,10 @@ class VoiceTtsHandler:
             if target_store is not None and target_snapshot is not None:
                 try:
                     target_store.attach_extras_to_assistant(
-                        session_id, message_seq, {"audio": {"url": url, "kind": "tts"}}, target_snapshot,
+                        session_id,
+                        message_seq,
+                        {"audio": {"url": url, "kind": "tts"}},
+                        target_snapshot,
                     )
                 except Exception as e:
                     logger.debug(f"[VoiceTtsHandler] persist skipped: {e}")
@@ -314,7 +328,7 @@ class UploadsHandler:
     def GET(self, file_name):
         _require_auth()
         try:
-            params = web.input(agent_id='')
+            params = web.input(agent_id="")
             upload_dir = _get_upload_dir(_request_agent_id(params))
             full_path = os.path.realpath(os.path.join(upload_dir, file_name))
             if not _is_within_directory(os.path.realpath(upload_dir), full_path):
@@ -322,8 +336,8 @@ class UploadsHandler:
             if not os.path.isfile(full_path):
                 raise web.notfound()
             content_type = mimetypes.guess_type(full_path)[0] or "application/octet-stream"
-            web.header('Content-Type', content_type)
-            web.header('Cache-Control', 'public, max-age=86400')
+            web.header("Content-Type", content_type)
+            web.header("Cache-Control", "public, max-age=86400")
             _sandbox_active_content(content_type)
             return _file_body(full_path)
         except web.HTTPError:
@@ -353,12 +367,13 @@ class FileServeHandler:
             content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
             file_name = os.path.basename(file_path)
             from urllib.parse import quote
-            web.header('Content-Type', content_type)
-            web.header('Content-Disposition', f"inline; filename*=UTF-8''{quote(file_name)}")
+
+            web.header("Content-Type", content_type)
+            web.header("Content-Disposition", f"inline; filename*=UTF-8''{quote(file_name)}")
             # Workspace outputs can be regenerated at the same path, including
             # twice within an artifact URL's timestamp second. Revalidate the
             # current bytes instead of hiding an update behind an hour of cache.
-            web.header('Cache-Control', 'no-cache')
+            web.header("Cache-Control", "no-cache")
             _sandbox_active_content(content_type)
             return _file_body(file_path)
         except web.HTTPError:
@@ -377,7 +392,7 @@ class FileRevealHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             if not _can_reveal_in_file_manager():
                 return json.dumps({"status": "error", "message": "Only available on this machine"})
@@ -489,7 +504,7 @@ def _inject_preview_chrome(raw: bytes) -> bytes:
     for pattern in (_HEAD_OPEN_RE, _HTML_OPEN_RE):
         m = pattern.search(raw)
         if m:
-            return raw[: m.end()] + chrome + raw[m.end():]
+            return raw[: m.end()] + chrome + raw[m.end() :]
     return chrome + raw
 
 
@@ -510,6 +525,7 @@ class PreviewHandler:
                 raise web.notfound()
 
             from urllib.parse import unquote
+
             rel_path = unquote(rel_path)
 
             try:
@@ -526,9 +542,9 @@ class PreviewHandler:
                 raise web.notfound()
 
             content_type = mimetypes.guess_type(full_path)[0] or "application/octet-stream"
-            web.header('Content-Type', content_type)
-            web.header('Cache-Control', 'no-cache')
-            web.header('X-Content-Type-Options', 'nosniff')
+            web.header("Content-Type", content_type)
+            web.header("Cache-Control", "no-cache")
+            web.header("X-Content-Type-Options", "nosniff")
             is_html = content_type.startswith("text/html")
             if is_html:
                 # Agent-generated pages are untrusted. The CSP sandbox forces an
@@ -540,8 +556,8 @@ class PreviewHandler:
                 # file:// (or the Vite dev server), so 'self' would block its
                 # preview iframe outright. The sandbox is what carries the
                 # security guarantee; framing alone reveals nothing extra.
-                web.header('Content-Security-Policy', _PAGE_SANDBOX)
-                with open(full_path, 'rb') as f:
+                web.header("Content-Security-Policy", _PAGE_SANDBOX)
+                with open(full_path, "rb") as f:
                     return _inject_preview_chrome(f.read())
             _sandbox_active_content(content_type)
             return _file_body(full_path)

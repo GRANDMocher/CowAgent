@@ -67,7 +67,10 @@ import requests
 from agent.tools.base_tool import BaseTool, ToolResult
 from agent.tools.utils import serpapi, tinyfish
 from agent.tools.web_search.providers import (  # noqa: F401
-    KEENABLE_OBJECTIVE_MAX_CHARS, PROVIDERS, anonymous_opt_in, get_provider,
+    KEENABLE_OBJECTIVE_MAX_CHARS,
+    PROVIDERS,
+    anonymous_opt_in,
+    get_provider,
 )
 from common.log import logger
 from config import conf
@@ -91,7 +94,7 @@ PROVIDER_LABELS = {p.name: p.label for p in PROVIDERS}
 
 def _tools_web_search_conf() -> dict:
     """Return the tools.web_search config block (dict-like)."""
-    
+
     tools_cfg = conf().get("tools") or {}
     if not isinstance(tools_cfg, dict):
         return {}
@@ -165,6 +168,7 @@ def configured_providers() -> List[str]:
             result.append(p.name)
     return result
 
+
 def _configured_strategy() -> str:
     return _conf_str(_tools_web_search_conf().get("strategy"), "auto").lower()
 
@@ -183,14 +187,8 @@ class WebSearch(BaseTool):
     params: dict = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": "Search query string"
-            },
-            "count": {
-                "type": "integer",
-                "description": "Number of results to return (1-50, default: 10)"
-            },
+            "query": {"type": "string", "description": "Search query string"},
+            "count": {"type": "integer", "description": "Number of results to return (1-50, default: 10)"},
             "freshness": {
                 "type": "string",
                 "description": (
@@ -200,15 +198,15 @@ class WebSearch(BaseTool):
                     "Honored by bocha/zhipu/qianfan/linkai/deepseek/keenable; ignored by anysearch. "
                     "DeepSeek has no native freshness parameter, so it is translated into the "
                     "documented after:/before: query operators."
-                )
+                ),
             },
             "summary": {
                 "type": "boolean",
                 "description": "Whether to include text summary for each result (default: false). "
-                               "Bocha/linkai/deepseek/keenable only; ignored by anysearch."
-            }
+                "Bocha/linkai/deepseek/keenable only; ignored by anysearch.",
+            },
         },
-        "required": ["query"]
+        "required": ["query"],
     }
 
     def __init__(self, config: dict = None):
@@ -397,10 +395,15 @@ class WebSearch(BaseTool):
                 item["summary"] = p["summary"]
             results.append(item)
         total = ((data.get("data") or {}).get("webPages") or {}).get("totalEstimatedMatches", len(results))
-        return ToolResult.success({
-            "query": query, "backend": "bocha",
-            "total": total, "count": len(results), "results": results,
-        })
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "bocha",
+                "total": total,
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Zhipu
@@ -427,9 +430,9 @@ class WebSearch(BaseTool):
             "search_query": trimmed_query,
             "search_intent": False,
             "count": max(1, min(int(count or 10), 50)),
-            "search_recency_filter": freshness if freshness in (
-                "oneDay", "oneWeek", "oneMonth", "oneYear", "noLimit"
-            ) else "noLimit",
+            "search_recency_filter": freshness
+            if freshness in ("oneDay", "oneWeek", "oneMonth", "oneYear", "noLimit")
+            else "noLimit",
         }
         content_size = _conf_str(_tools_web_search_conf().get("zhipu_content_size"), "").lower()
         if content_size in ("medium", "high"):
@@ -448,22 +451,29 @@ class WebSearch(BaseTool):
         # {"error": {"code","message"}} even on HTTP 200.
         if isinstance(data, dict) and data.get("error"):
             err = data["error"] or {}
-            return ToolResult.fail(f"Error: Zhipu returned {err.get('code')}: {err.get('message','')}")
+            return ToolResult.fail(f"Error: Zhipu returned {err.get('code')}: {err.get('message', '')}")
 
         items = data.get("search_result") or (data.get("data") or {}).get("search_result") or []
         results = []
         for it in items:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("link") or it.get("url", ""),
-                "snippet": it.get("content") or it.get("snippet", ""),
-                "siteName": it.get("media") or it.get("siteName", ""),
-                "datePublished": it.get("publish_date") or it.get("datePublished", ""),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "zhipu",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("link") or it.get("url", ""),
+                    "snippet": it.get("content") or it.get("snippet", ""),
+                    "siteName": it.get("media") or it.get("siteName", ""),
+                    "datePublished": it.get("publish_date") or it.get("datePublished", ""),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "zhipu",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Qianfan (Baidu)
@@ -504,22 +514,29 @@ class WebSearch(BaseTool):
         data = resp.json()
         # Even on HTTP 200 Baidu surfaces business errors as {"code","message"}.
         if isinstance(data, dict) and data.get("code"):
-            return ToolResult.fail(f"Error: Qianfan returned {data.get('code')}: {data.get('message','')}")
+            return ToolResult.fail(f"Error: Qianfan returned {data.get('code')}: {data.get('message', '')}")
 
         refs = data.get("references") or []
         results = []
         for d in refs:
-            results.append({
-                "title": d.get("title", ""),
-                "url": d.get("url", ""),
-                "snippet": (d.get("content") or "")[:200],
-                "siteName": d.get("web_anchor") or d.get("website") or "",
-                "datePublished": d.get("date", ""),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "qianfan",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": d.get("title", ""),
+                    "url": d.get("url", ""),
+                    "snippet": (d.get("content") or "")[:200],
+                    "siteName": d.get("web_anchor") or d.get("website") or "",
+                    "datePublished": d.get("date", ""),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "qianfan",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     @staticmethod
     def _qianfan_build_freshness_filter(freshness: str) -> Optional[Dict[str, Any]]:
@@ -529,6 +546,7 @@ class WebSearch(BaseTool):
         if not delta_days:
             return None
         from datetime import datetime, timedelta
+
         now = datetime.now()
         end_date = (now + timedelta(days=1)).strftime("%Y-%m-%d")
         start_date = (now - timedelta(days=delta_days)).strftime("%Y-%m-%d")
@@ -544,11 +562,13 @@ class WebSearch(BaseTool):
         url = f"{api_base}/v1/plugin/execute"
 
         from common.utils import get_cloud_headers
+
         headers = get_cloud_headers(api_key)
 
-        payload = {"code": "web-search",
-                   "args": {"query": query, "count": count, "freshness": freshness,
-                            "summary": bool(summary)}}
+        payload = {
+            "code": "web-search",
+            "args": {"query": query, "count": count, "freshness": freshness, "summary": bool(summary)},
+        }
         logger.debug(f"[WebSearch] linkai: query='{query}', count={count}")
         resp = requests.post(url, headers=headers, json=payload, timeout=DEFAULT_TIMEOUT)
 
@@ -567,10 +587,15 @@ class WebSearch(BaseTool):
             try:
                 raw = json.loads(raw)
             except (json.JSONDecodeError, TypeError):
-                return ToolResult.success({
-                    "query": query, "backend": "linkai",
-                    "total": 1, "count": 1, "results": [{"content": raw}],
-                })
+                return ToolResult.success(
+                    {
+                        "query": query,
+                        "backend": "linkai",
+                        "total": 1,
+                        "count": 1,
+                        "results": [{"content": raw}],
+                    }
+                )
 
         if isinstance(raw, dict) and "webPages" in raw:
             # Same shape bocha documents: a no-result query comes back with
@@ -592,15 +617,25 @@ class WebSearch(BaseTool):
                     item["summary"] = p["summary"]
                 results.append(item)
             total = web_pages.get("totalEstimatedMatches", len(results))
-            return ToolResult.success({
-                "query": query, "backend": "linkai",
-                "total": total, "count": len(results), "results": results,
-            })
+            return ToolResult.success(
+                {
+                    "query": query,
+                    "backend": "linkai",
+                    "total": total,
+                    "count": len(results),
+                    "results": results,
+                }
+            )
 
-        return ToolResult.success({
-            "query": query, "backend": "linkai",
-            "total": 1, "count": 1, "results": [{"content": str(raw)}],
-        })
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "linkai",
+                "total": 1,
+                "count": 1,
+                "results": [{"content": str(raw)}],
+            }
+        )
 
     # ------------------------------------------------------------------
     # CowAgent (POST {api_base}/search)
@@ -608,6 +643,7 @@ class WebSearch(BaseTool):
 
     def _search_cowagent(self, query: str, count: int, freshness: str, summary: bool) -> ToolResult:
         from models.cowagent_provider import resolve_cowagent_credentials
+
         api_key, api_base = resolve_cowagent_credentials()
         payload = {
             "query": query,
@@ -645,10 +681,15 @@ class WebSearch(BaseTool):
             if p.get("summary"):
                 item["summary"] = p["summary"]
             results.append(item)
-        return ToolResult.success({
-            "query": query, "backend": "cowagent",
-            "total": len(results), "count": len(results), "results": results,
-        })
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "cowagent",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # DeepSeek (official Search API)
@@ -665,6 +706,7 @@ class WebSearch(BaseTool):
         delta_days = {"oneDay": 1, "oneWeek": 7, "oneMonth": 30, "oneYear": 365}.get(freshness)
         if delta_days:
             from datetime import datetime, timedelta
+
             after = (datetime.now() - timedelta(days=delta_days)).strftime("%Y-%m-%d")
             return f"{query} after:{after}"
         start, sep, end = freshness.partition("..")
@@ -690,7 +732,9 @@ class WebSearch(BaseTool):
         if resp.status_code == 401:
             return ToolResult.fail("Error: Invalid DeepSeek API key.")
         if resp.status_code == 402:
-            return ToolResult.fail("Error: DeepSeek API — insufficient balance. Top up at https://platform.deepseek.com")
+            return ToolResult.fail(
+                "Error: DeepSeek API — insufficient balance. Top up at https://platform.deepseek.com"
+            )
         if resp.status_code == 429:
             return ToolResult.fail("Error: DeepSeek Search API rate limit reached (5 QPS per account).")
         if resp.status_code != 200:
@@ -721,12 +765,19 @@ class WebSearch(BaseTool):
             if summary and it.get("summary"):
                 item["summary"] = it["summary"]
             results.append(item)
-        return ToolResult.success({
-            "query": query, "backend": "deepseek",
-            "total": len(results), "count": len(results), "results": results,
-        })
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "deepseek",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
-    def _search_anysearch(self, query: str, count: int, freshness: str = "noLimit", summary: bool = False) -> ToolResult:
+    def _search_anysearch(
+        self, query: str, count: int, freshness: str = "noLimit", summary: bool = False
+    ) -> ToolResult:
         if freshness and freshness != "noLimit":
             logger.warning(f"[WebSearch] anysearch does not support freshness ({freshness!r}); ignoring")
         if summary:
@@ -780,13 +831,13 @@ class WebSearch(BaseTool):
         if resp.status_code == 401:
             if api_key:
                 return _fail("Error: Invalid AnySearch API key.")
-            return _fail(
-                "Error: AnySearch authentication failed. Try configuring an API key at https://anysearch.com")
+            return _fail("Error: AnySearch authentication failed. Try configuring an API key at https://anysearch.com")
         if resp.status_code == 402:
             if api_key:
                 return _fail("Error: AnySearch quota exhausted. Check usage at https://anysearch.com")
             return _fail(
-                "Error: AnySearch anonymous quota exhausted. Configure an API key at https://anysearch.com for higher limits.")
+                "Error: AnySearch anonymous quota exhausted. Configure an API key at https://anysearch.com for higher limits."
+            )
         if resp.status_code == 429:
             return _fail("Error: AnySearch API rate limit reached.")
         if resp.status_code != 200:
@@ -893,10 +944,12 @@ class WebSearch(BaseTool):
         # Only surface a finite, non-negative numeric latency; drop bool, NaN,
         # Infinity and bad types.
         search_time_ms = meta.get("search_time_ms")
-        if (isinstance(search_time_ms, (int, float))
-                and not isinstance(search_time_ms, bool)
-                and math.isfinite(search_time_ms)
-                and search_time_ms >= 0):
+        if (
+            isinstance(search_time_ms, (int, float))
+            and not isinstance(search_time_ms, bool)
+            and math.isfinite(search_time_ms)
+            and search_time_ms >= 0
+        ):
             result["search_time_ms"] = search_time_ms
 
         return ToolResult.success(result)
@@ -930,22 +983,30 @@ class WebSearch(BaseTool):
         items = data.get("results") or []
         results = []
         for it in items:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("link", ""),
-                "snippet": it.get("description", ""),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "serply",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("link", ""),
+                    "snippet": it.get("description", ""),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "serply",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Keenable
     # ------------------------------------------------------------------
 
-    def _search_keenable(self, query: str, count: int, freshness: str, summary: bool,
-                         objective: Any = None) -> ToolResult:
+    def _search_keenable(
+        self, query: str, count: int, freshness: str, summary: bool, objective: Any = None
+    ) -> ToolResult:
         api_key = _get_api_key("keenable")
         # Keenable serves anonymous traffic on a public endpoint that wants an
         # app title instead of a key (rate limited per IP: 10 requests/s,
@@ -992,17 +1053,24 @@ class WebSearch(BaseTool):
         data = resp.json()
         results = []
         for it in data.get("results") or []:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("url", ""),
-                # `snippet` carries the page text; `description` is usually empty.
-                "snippet": it.get("snippet") or it.get("description") or "",
-                "datePublished": it.get("published_at") or "",
-            })
-        return ToolResult.success({
-            "query": query, "backend": "keenable",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("url", ""),
+                    # `snippet` carries the page text; `description` is usually empty.
+                    "snippet": it.get("snippet") or it.get("description") or "",
+                    "datePublished": it.get("published_at") or "",
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "keenable",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     @staticmethod
     def _keenable_build_freshness_filter(freshness: str) -> Dict[str, str]:
@@ -1014,6 +1082,7 @@ class WebSearch(BaseTool):
         delta_days = {"oneDay": 1, "oneWeek": 7, "oneMonth": 30, "oneYear": 365}.get(freshness)
         if delta_days:
             from datetime import datetime, timedelta
+
             return {"published_after": (datetime.now() - timedelta(days=delta_days)).strftime("%Y-%m-%d")}
         start, sep, end = freshness.partition("..")
         if sep and start.strip() and end.strip():
@@ -1060,17 +1129,24 @@ class WebSearch(BaseTool):
         items = data.get("results") or []
         results = []
         for it in items:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("url", ""),
-                "snippet": it.get("content") or it.get("snippet", ""),
-                "siteName": it.get("source") or "",
-                "score": it.get("score"),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "tavily",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("url", ""),
+                    "snippet": it.get("content") or it.get("snippet", ""),
+                    "siteName": it.get("source") or "",
+                    "score": it.get("score"),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "tavily",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Outcrawl
@@ -1100,15 +1176,22 @@ class WebSearch(BaseTool):
         data = resp.json()
         results = []
         for it in data.get("hits") or []:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("url", ""),
-                "snippet": it.get("snippet", ""),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "outcrawl",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("url", ""),
+                    "snippet": it.get("snippet", ""),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "outcrawl",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Firecrawl
@@ -1142,15 +1225,22 @@ class WebSearch(BaseTool):
             return ToolResult.fail(f"Error: Firecrawl API error: {data.get('error') or 'unknown error'}")
         results = []
         for it in (data.get("data") or {}).get("web") or []:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("url", ""),
-                "snippet": it.get("description", ""),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "firecrawl",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("url", ""),
+                    "snippet": it.get("description", ""),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "firecrawl",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Context.dev
@@ -1164,11 +1254,13 @@ class WebSearch(BaseTool):
                 "https://api.context.dev/v1/web/search",
                 headers={"Authorization": f"Bearer {_get_api_key('context')}", "Content-Type": "application/json"},
                 json={
-                    "query": query, "numResults": count,
+                    "query": query,
+                    "numResults": count,
                     "highlightsOptions": {"enabled": True, "maxCharacters": 1000},
                     "timeoutOpts": {"milliseconds": 25000, "behavior": "fail"},
                 },
-                timeout=DEFAULT_TIMEOUT, allow_redirects=False,
+                timeout=DEFAULT_TIMEOUT,
+                allow_redirects=False,
             )
             if resp.status_code != 200:
                 reason = {
@@ -1185,17 +1277,33 @@ class WebSearch(BaseTool):
                 return ToolResult.fail("Error: Context.dev returned incomplete search results. Try again.")
             results = []
             for item in data["results"][:count]:
-                if not isinstance(item, dict) or not isinstance(item.get("title"), str) or not isinstance(item.get("url"), str):
+                if (
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("title"), str)
+                    or not isinstance(item.get("url"), str)
+                ):
                     return ToolResult.fail("Error: Context.dev returned an invalid search result.")
                 title, url = item["title"].strip(), item["url"].strip()
                 parsed_url = urlsplit(url)
-                if not title or parsed_url.scheme not in ("http", "https") or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+                if (
+                    not title
+                    or parsed_url.scheme not in ("http", "https")
+                    or not parsed_url.hostname
+                    or parsed_url.username
+                    or parsed_url.password
+                ):
                     return ToolResult.fail("Error: Context.dev returned an invalid source URL or title.")
                 highlights = item.get("highlights")
                 snippet = ""
                 if highlights is not None:
                     if not isinstance(highlights, dict) or highlights.get("code") not in (
-                        "SUCCESS", "NOT_REQUESTED", "TIMEOUT", "CONTENT_TOO_LARGE", "WEBSITE_ACCESS_ERROR", "WEBSITE_BLOCKED", "ERROR",
+                        "SUCCESS",
+                        "NOT_REQUESTED",
+                        "TIMEOUT",
+                        "CONTENT_TOO_LARGE",
+                        "WEBSITE_ACCESS_ERROR",
+                        "WEBSITE_BLOCKED",
+                        "ERROR",
                     ):
                         return ToolResult.fail("Error: Context.dev returned invalid Highlights.")
                     if highlights["code"] == "SUCCESS":
@@ -1209,10 +1317,15 @@ class WebSearch(BaseTool):
                         return ToolResult.fail("Error: Context.dev returned an invalid search description.")
                     snippet = "[Highlights unavailable; search description only.] " + (description or "")
                 results.append({"title": title, "url": url, "snippet": snippet})
-            return ToolResult.success({
-                "query": query, "backend": "context",
-                "total": len(results), "count": len(results), "results": results,
-            })
+            return ToolResult.success(
+                {
+                    "query": query,
+                    "backend": "context",
+                    "total": len(results),
+                    "count": len(results),
+                    "results": results,
+                }
+            )
         except requests.Timeout:
             return ToolResult.fail(f"Error: Context.dev search timed out after {DEFAULT_TIMEOUT}s.")
         except Exception:
@@ -1250,17 +1363,24 @@ class WebSearch(BaseTool):
         data = (resp.json() or {}).get("data") or {}
         results = []
         for it in (data.get("sources") or [])[:limit]:
-            results.append({
-                "title": it.get("title") or "",
-                "url": it.get("url") or "",
-                "snippet": it.get("snippet") or "",
-                "siteName": it.get("site") or "",
-                "datePublished": it.get("published") or "",
-            })
-        return ToolResult.success({
-            "query": query, "backend": "specstream",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title") or "",
+                    "url": it.get("url") or "",
+                    "snippet": it.get("snippet") or "",
+                    "siteName": it.get("site") or "",
+                    "datePublished": it.get("published") or "",
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "specstream",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Olostep
@@ -1284,7 +1404,9 @@ class WebSearch(BaseTool):
         if resp.status_code == 401:
             return ToolResult.fail("Error: Invalid Olostep API key.")
         if resp.status_code == 402:
-            return ToolResult.fail("Error: Olostep API key is invalid or out of credits. Check https://www.olostep.com/dashboard")
+            return ToolResult.fail(
+                "Error: Olostep API key is invalid or out of credits. Check https://www.olostep.com/dashboard"
+            )
         if resp.status_code == 429:
             return ToolResult.fail("Error: Olostep API rate limit reached.")
         if resp.status_code != 200:
@@ -1293,15 +1415,22 @@ class WebSearch(BaseTool):
         data = (resp.json() or {}).get("result") or {}
         results = []
         for it in data.get("links") or []:
-            results.append({
-                "title": it.get("title") or "",
-                "url": it.get("url") or "",
-                "snippet": it.get("description") or "",
-            })
-        return ToolResult.success({
-            "query": query, "backend": "olostep",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title") or "",
+                    "url": it.get("url") or "",
+                    "snippet": it.get("description") or "",
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "olostep",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # SearchApi
@@ -1332,17 +1461,24 @@ class WebSearch(BaseTool):
         data = resp.json() or {}
         results = []
         for it in (data.get("organic_results") or [])[:limit]:
-            results.append({
-                "title": it.get("title") or "",
-                "url": it.get("link") or "",
-                "snippet": it.get("snippet") or "",
-                "siteName": it.get("source") or "",
-                "datePublished": it.get("date") or "",
-            })
-        return ToolResult.success({
-            "query": query, "backend": "searchapi",
-            "total": len(results), "count": len(results), "results": results,
-        })
+            results.append(
+                {
+                    "title": it.get("title") or "",
+                    "url": it.get("link") or "",
+                    "snippet": it.get("snippet") or "",
+                    "siteName": it.get("source") or "",
+                    "datePublished": it.get("date") or "",
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "searchapi",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # SerpApi
@@ -1351,9 +1487,14 @@ class WebSearch(BaseTool):
     def _search_serpapi(self, query: str, count: int) -> ToolResult:
         key = _get_api_key("serpapi")
         try:
-            data = serpapi.request_json({"engine": "google", "q": query}, key,
-                                        connect_timeout=DEFAULT_TIMEOUT, read_timeout=DEFAULT_TIMEOUT,
-                                        max_bytes=2 * 1024 * 1024, read_seconds=DEFAULT_TIMEOUT)
+            data = serpapi.request_json(
+                {"engine": "google", "q": query},
+                key,
+                connect_timeout=DEFAULT_TIMEOUT,
+                read_timeout=DEFAULT_TIMEOUT,
+                max_bytes=2 * 1024 * 1024,
+                read_seconds=DEFAULT_TIMEOUT,
+            )
         except serpapi.SerpApiError as e:
             return ToolResult.fail(f"Error: {e}")
 
@@ -1371,20 +1512,28 @@ class WebSearch(BaseTool):
                     continue
             except ValueError:
                 continue
-            results.append({
-                "title": serpapi.text(page.get("title"), key), "url": url,
-                "snippet": serpapi.text(page.get("snippet"), key),
-                "siteName": serpapi.text(page.get("source"), key),
-                "datePublished": serpapi.text(page.get("date"), key),
-            })
+            results.append(
+                {
+                    "title": serpapi.text(page.get("title"), key),
+                    "url": url,
+                    "snippet": serpapi.text(page.get("snippet"), key),
+                    "siteName": serpapi.text(page.get("source"), key),
+                    "datePublished": serpapi.text(page.get("date"), key),
+                }
+            )
             if len(results) >= min(count, 10):
                 break
         if pages and not results:
             return ToolResult.fail("Error: No usable links in SerpApi organic results.")
-        return ToolResult.success({
-            "query": serpapi.text(query, key), "backend": "serpapi",
-            "total": len(results), "count": len(results), "results": results,
-        })
+        return ToolResult.success(
+            {
+                "query": serpapi.text(query, key),
+                "backend": "serpapi",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # TinyFish
@@ -1402,6 +1551,7 @@ class WebSearch(BaseTool):
         if days:
             return {"recency_minutes": days * 24 * 60}
         from datetime import datetime
+
         start, sep, end = freshness.partition("..")
         try:
             after = datetime.strptime(start.strip(), "%Y-%m-%d").date()
@@ -1418,9 +1568,16 @@ class WebSearch(BaseTool):
         params: Dict[str, Any] = {"query": query}
         params.update(self._tinyfish_build_freshness_filter(freshness))
         try:
-            data = tinyfish.request_json("GET", tinyfish.SEARCH_URL, key, params=params,
-                                         connect_timeout=DEFAULT_TIMEOUT, read_timeout=DEFAULT_TIMEOUT,
-                                         max_bytes=2 * 1024 * 1024, read_seconds=DEFAULT_TIMEOUT)
+            data = tinyfish.request_json(
+                "GET",
+                tinyfish.SEARCH_URL,
+                key,
+                params=params,
+                connect_timeout=DEFAULT_TIMEOUT,
+                read_timeout=DEFAULT_TIMEOUT,
+                max_bytes=2 * 1024 * 1024,
+                read_seconds=DEFAULT_TIMEOUT,
+            )
         except tinyfish.TinyFishError as e:
             return ToolResult.fail(f"Error: {e}")
 
@@ -1440,18 +1597,26 @@ class WebSearch(BaseTool):
                     continue
             except ValueError:
                 continue
-            results.append({
-                "title": tinyfish.text(page.get("title"), key), "url": url,
-                "snippet": tinyfish.text(page.get("snippet"), key),
-                "siteName": tinyfish.text(page.get("site_name"), key),
-                "datePublished": tinyfish.text(page.get("date"), key),
-            })
+            results.append(
+                {
+                    "title": tinyfish.text(page.get("title"), key),
+                    "url": url,
+                    "snippet": tinyfish.text(page.get("snippet"), key),
+                    "siteName": tinyfish.text(page.get("site_name"), key),
+                    "datePublished": tinyfish.text(page.get("date"), key),
+                }
+            )
             if len(results) >= min(count, 10):
                 break
-        return ToolResult.success({
-            "query": query, "backend": "tinyfish",
-            "total": len(results), "count": len(results), "results": results,
-        })
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "tinyfish",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )
 
     # ------------------------------------------------------------------
     # SearXNG (self-hosted meta search engine)
@@ -1460,7 +1625,9 @@ class WebSearch(BaseTool):
     def _search_searxng(self, query: str, count: int) -> ToolResult:
         base_url = _get_searxng_url().rstrip("/")
         if not base_url:
-            return ToolResult.fail("Error: SearXNG instance URL not configured. Set tools.web_search.searxng_url or SEARXNG_URL.")
+            return ToolResult.fail(
+                "Error: SearXNG instance URL not configured. Set tools.web_search.searxng_url or SEARXNG_URL."
+            )
 
         params = {
             "q": query,
@@ -1495,19 +1662,28 @@ class WebSearch(BaseTool):
         try:
             data = resp.json()
         except (ValueError, TypeError):
-            return ToolResult.fail("Error: SearXNG returned non-JSON response. Ensure the instance supports format=json.")
+            return ToolResult.fail(
+                "Error: SearXNG returned non-JSON response. Ensure the instance supports format=json."
+            )
 
         items = data.get("results") or []
         results = []
-        for it in items[:max(1, min(int(count or 10), 50))]:
-            results.append({
-                "title": it.get("title", ""),
-                "url": it.get("url", ""),
-                "snippet": it.get("content") or it.get("snippet", ""),
-                "siteName": it.get("engine") or it.get("source") or "",
-                "score": it.get("score"),
-            })
-        return ToolResult.success({
-            "query": query, "backend": "searxng",
-            "total": len(results), "count": len(results), "results": results,
-        })
+        for it in items[: max(1, min(int(count or 10), 50))]:
+            results.append(
+                {
+                    "title": it.get("title", ""),
+                    "url": it.get("url", ""),
+                    "snippet": it.get("content") or it.get("snippet", ""),
+                    "siteName": it.get("engine") or it.get("source") or "",
+                    "score": it.get("score"),
+                }
+            )
+        return ToolResult.success(
+            {
+                "query": query,
+                "backend": "searxng",
+                "total": len(results),
+                "count": len(results),
+                "results": results,
+            }
+        )

@@ -32,7 +32,7 @@ def _truncate_fallback_title(user_message: str, max_len: int = 30) -> str:
 
 
 def _clean_title(raw: str) -> Optional[str]:
-    title = re.sub(r'<think>.*?</think>', '', raw or "", flags=re.DOTALL).strip().strip('"\'')
+    title = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.DOTALL).strip().strip("\"'")
     if title and len(title) <= 50:
         return title
     return None
@@ -43,6 +43,7 @@ def _title_from_primary(prompt: str, session_id: str) -> Optional[str]:
     try:
         from bridge.bridge import Bridge
         from models.session_manager import Session
+
         bot = Bridge().get_bot("chat")
 
         session = Session(session_id or "__title_gen__", system_prompt="")
@@ -57,7 +58,8 @@ def _title_from_primary(prompt: str, session_id: str) -> Optional[str]:
         if completion_tokens <= 0:
             logger.warning(
                 f"[SessionService] Title generation got empty completion "
-                f"(completion_tokens={completion_tokens}, content='{raw[:50]}')")
+                f"(completion_tokens={completion_tokens}, content='{raw[:50]}')"
+            )
             return None
 
         title = _clean_title(raw)
@@ -75,6 +77,7 @@ def _title_from_fallback_chain(prompt: str) -> Optional[str]:
         from agent.protocol.models import LLMRequest
         from bridge.agent_bridge import AgentLLMModel
         from bridge.bridge import Bridge
+
         model = AgentLLMModel(Bridge())
         chain = model.fallback_config()["chain"]
     except Exception as e:
@@ -85,10 +88,12 @@ def _title_from_fallback_chain(prompt: str) -> Optional[str]:
         if not model.use_fallback():
             break
         try:
-            response = model.call(LLMRequest(
-                messages=[{"role": "user", "content": prompt}],
-                stream=False,
-            ))
+            response = model.call(
+                LLMRequest(
+                    messages=[{"role": "user", "content": prompt}],
+                    stream=False,
+                )
+            )
             title = _clean_title(MemoryFlushManager._extract_response_text(response))
         except Exception as e:
             logger.warning(f"[SessionService] Title generation failed on fallback {model.model}: {e}")
@@ -99,8 +104,7 @@ def _title_from_fallback_chain(prompt: str) -> Optional[str]:
     return None
 
 
-def generate_session_title(user_message: str, assistant_reply: str = "",
-                            session_id: str = "") -> str:
+def generate_session_title(user_message: str, assistant_reply: str = "", session_id: str = "") -> str:
     """
     Generate a short session title with the current chat bot, walking the
     configured fallback chain when it fails. Falls back to the first line of
@@ -111,8 +115,7 @@ def generate_session_title(user_message: str, assistant_reply: str = "",
         prompt_parts.append(f"Assistant: {assistant_reply[:300]}")
     prompt = (
         "Generate a very short title (max 15 characters for Chinese, max 6 words for English) "
-        "summarizing this conversation. Return ONLY the title text, nothing else.\n\n"
-        + "\n".join(prompt_parts)
+        "summarizing this conversation. Return ONLY the title text, nothing else.\n\n" + "\n".join(prompt_parts)
     )
 
     title = _title_from_primary(prompt, session_id) or _title_from_fallback_chain(prompt)
@@ -150,42 +153,42 @@ def _assemble_optimize_prompt(config: dict) -> str:
     """
     parts = []
 
-    role = (config.get('role') or '').strip()
+    role = (config.get("role") or "").strip()
     if role:
         parts.append(role)
-        parts.append('')
+        parts.append("")
 
     # Accept both "principles" (current) and "rules" (legacy) as the list key.
-    rules = config.get('principles')
+    rules = config.get("principles")
     if not isinstance(rules, list):
-        rules = config.get('rules')
+        rules = config.get("rules")
     if isinstance(rules, list) and rules:
-        parts.append('严格遵守以下规则：')
+        parts.append("严格遵守以下规则：")
         idx = 1
         for rule in rules:
             if not isinstance(rule, dict):
                 continue
             # Accept both "guideline" (current) and "instruction" (legacy).
-            text = (rule.get('guideline') or rule.get('instruction') or '').strip()
+            text = (rule.get("guideline") or rule.get("instruction") or "").strip()
             if text:
-                parts.append(f'{idx}. {text}')
+                parts.append(f"{idx}. {text}")
                 idx += 1
-        parts.append('')
+        parts.append("")
 
-    output_fmt = (config.get('output_format') or '').strip()
+    output_fmt = (config.get("output_format") or "").strip()
     if output_fmt:
         parts.append(output_fmt)
-        parts.append('')
+        parts.append("")
 
     # Accept both "input_wrapper" (current) and "input_template" (legacy).
-    input_tpl = (config.get('input_wrapper') or config.get('input_template') or '').strip()
+    input_tpl = (config.get("input_wrapper") or config.get("input_template") or "").strip()
     # Ensure the wrapper contains the placeholder, otherwise the user input
     # would be dropped entirely.
-    if '{user_prompt}' not in input_tpl:
-        input_tpl = '<user_prompt>\n{user_prompt}\n</user_prompt>'
+    if "{user_prompt}" not in input_tpl:
+        input_tpl = "<user_prompt>\n{user_prompt}\n</user_prompt>"
     parts.append(input_tpl)
 
-    return '\n'.join(parts).strip()
+    return "\n".join(parts).strip()
 
 
 def _load_optimize_prompt_template() -> str:
@@ -205,27 +208,27 @@ def _load_optimize_prompt_template() -> str:
     Falls back to a built-in structured template if the file is missing,
     broken, or produces an empty result.
     """
-    template_path = os.path.join(os.path.dirname(__file__), 'prompts.json')
+    template_path = os.path.join(os.path.dirname(__file__), "prompts.json")
     try:
-        with open(template_path, 'r', encoding='utf-8') as f:
+        with open(template_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        config = data.get('optimize_prompt')
+        config = data.get("optimize_prompt")
         if isinstance(config, dict):
             assembled = _assemble_optimize_prompt(config)
             if assembled:
-                logger.info('[SessionService] Assembled optimize prompt from prompts.json')
+                logger.info("[SessionService] Assembled optimize prompt from prompts.json")
                 return assembled
         elif isinstance(config, str):
             # Backward-compatible: old flat string format.
             template = config.strip()
             if template:
-                logger.info('[SessionService] Loaded optimize prompt (legacy flat format)')
+                logger.info("[SessionService] Loaded optimize prompt (legacy flat format)")
                 return template
     except Exception as e:
-        logger.warning(f'[SessionService] Failed to load optimize prompt template: {e}')
+        logger.warning(f"[SessionService] Failed to load optimize prompt template: {e}")
 
-    logger.info('[SessionService] Using built-in fallback optimize prompt')
+    logger.info("[SessionService] Using built-in fallback optimize prompt")
     return _assemble_optimize_prompt(_DEFAULT_OPTIMIZE_CONFIG)
 
 
@@ -247,6 +250,7 @@ def optimize_prompt(user_input: str, context_messages: list = None) -> str:
     try:
         from bridge.bridge import Bridge
         from models.session_manager import Session
+
         bot = Bridge().get_bot("chat")
 
         template = _load_optimize_prompt_template()
@@ -281,15 +285,17 @@ def optimize_prompt(user_input: str, context_messages: list = None) -> str:
             logger.warning(
                 f"[SessionService] Prompt optimization got empty completion "
                 f"(completion_tokens={completion_tokens}, content='{raw[:50]}'), "
-                f"returning original input")
+                f"returning original input"
+            )
             return fallback
 
         # Strip any <think>...</think> tags (thinking models)
-        optimized = re.sub(r'<think>.*?</think>', '', raw, flags=re.DOTALL).strip()
+        optimized = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
 
         if not optimized:
-            logger.warning("[SessionService] Prompt optimization result empty after stripping, "
-                           "returning original input")
+            logger.warning(
+                "[SessionService] Prompt optimization result empty after stripping, returning original input"
+            )
             return fallback
 
         logger.info(f"[SessionService] Prompt optimized: {len(user_input)} → {len(optimized)} chars")
@@ -309,23 +315,26 @@ class SessionService:
         result = svc.dispatch("list", {"channel_type": "web", "page": 1})
     """
 
-    def __init__(self, agent_id: str = None):
+    def __init__(self, agent_id: Optional[str] = None):
         self.agent_id = agent_id
 
-    def _resolve_agent_id(self, agent_id: str = None) -> str:
+    def _resolve_agent_id(self, agent_id: Optional[str] = None) -> str:
         from agent.registry import get_agent_registry
+
         return get_agent_registry().get_addressed(agent_id or self.agent_id).id
 
-    def _get_store(self, agent_id: str = None):
+    def _get_store(self, agent_id: Optional[str] = None):
         from agent.registry import get_agent_registry
         from agent.memory import get_conversation_store
+
         profile = get_agent_registry().get_addressed(agent_id or self.agent_id)
         return get_conversation_store(profile.workspace)
 
-    def _remove_agent(self, session_id: str, agent_id: str = None):
+    def _remove_agent(self, session_id: str, agent_id: Optional[str] = None):
         """Remove the in-memory Agent instance for a session if it exists."""
         try:
             from bridge.bridge import Bridge
+
             ab = Bridge().get_agent_bridge()
             ab.clear_session(session_id, agent_id=self._resolve_agent_id(agent_id))
         except Exception:
@@ -340,9 +349,9 @@ class SessionService:
     # ------------------------------------------------------------------
     # actions
     # ------------------------------------------------------------------
-    def list_sessions(self, channel_type: Optional[str] = None,
-                      page: int = 1, page_size: int = 50,
-                      agent_id: str = None) -> dict:
+    def list_sessions(
+        self, channel_type: Optional[str] = None, page: int = 1, page_size: int = 50, agent_id: Optional[str] = None
+    ) -> dict:
         store = self._get_store(agent_id)
         return store.list_sessions(
             channel_type=channel_type,
@@ -350,12 +359,13 @@ class SessionService:
             page_size=page_size,
         )
 
-    def _cancel_running(self, session_id: str, agent_id: str = None) -> None:
+    def _cancel_running(self, session_id: str, agent_id: Optional[str] = None) -> None:
         """Abort any in-flight run of a session before dropping its data."""
         try:
             from agent.protocol import get_cancel_registry
             from agent.registry import get_agent_registry
             from bridge.agent_bridge import AgentBridge
+
             # Runs are registered under the agent-scoped key, so an unscoped
             # lookup here would silently cancel nothing.
             registry = get_agent_registry()
@@ -366,13 +376,11 @@ class SessionService:
             )
             cancelled = get_cancel_registry().cancel_session(scoped)
             if cancelled:
-                logger.info(f"[SessionService] Cancelled {cancelled} in-flight "
-                            f"request(s) for session {session_id}")
+                logger.info(f"[SessionService] Cancelled {cancelled} in-flight request(s) for session {session_id}")
         except Exception as e:
             logger.warning(f"[SessionService] Cancel on delete failed: {e}")
 
-    def delete_session(self, session_id: str, agent_id: str = None,
-                       fanout: bool = True) -> None:
+    def delete_session(self, session_id: str, agent_id: Optional[str] = None, fanout: bool = True) -> None:
         if not session_id:
             raise ValueError("session_id required")
         session_id = self._normalize_sid(session_id)
@@ -397,14 +405,13 @@ class SessionService:
             try:
                 self.delete_session(session_id, agent_id=member_id, fanout=False)
             except Exception as e:
-                logger.warning(
-                    f"[SessionService] Delete failed for agent '{member_id}': {e}")
+                logger.warning(f"[SessionService] Delete failed for agent '{member_id}': {e}")
 
-    def team_members(self, session_id: str, agent_id: str = None) -> list:
+    def team_members(self, session_id: str, agent_id: Optional[str] = None) -> list:
         """Everyone else holding a transcript of this session."""
         return self._teammates(session_id, agent_id)
 
-    def _forget_side_stores(self, session_id: str, agent_id: str = None) -> None:
+    def _forget_side_stores(self, session_id: str, agent_id: Optional[str] = None) -> None:
         """Drop the session's project binding and prefs, each best-effort."""
         try:
             scoped = self._resolve_agent_id(agent_id)
@@ -419,9 +426,7 @@ class SessionService:
             except Exception as e:
                 logger.debug(f"[SessionService] Side-store cleanup skipped: {e}")
 
-    def rename_session(
-        self, session_id: str, title: str, agent_id: str = None
-    ) -> None:
+    def rename_session(self, session_id: str, title: str, agent_id: Optional[str] = None) -> None:
         if not session_id:
             raise ValueError("session_id required")
         if not title:
@@ -433,7 +438,7 @@ class SessionService:
         if not found:
             raise ValueError("session not found")
 
-    def clear_context(self, session_id: str, agent_id: str = None, fanout: bool = True) -> int:
+    def clear_context(self, session_id: str, agent_id: Optional[str] = None, fanout: bool = True) -> int:
         """
         Set context boundary. Returns the new context_start_seq value.
 
@@ -459,7 +464,7 @@ class SessionService:
                 self._clear_teammate(session_id, member_id)
         return new_seq
 
-    def _teammates(self, session_id: str, agent_id: str = None) -> list:
+    def _teammates(self, session_id: str, agent_id: Optional[str] = None) -> list:
         """Everyone else holding a transcript of this session."""
         try:
             own_id = self._resolve_agent_id(agent_id)
@@ -505,26 +510,29 @@ class SessionService:
             if transport is None or found is None:
                 return
             own = self._resolve_agent_id()
-            result = transport.invoke(InvokeRequest(
-                request_id=uuid.uuid4().hex,
-                target_id=found.id,
-                task="/clear",
-                source_id=own,
-                source_name=own,
-                root_session_id=session_id,
-                trace=(own,),
-                depth=0,
-                mode=MODE_CLEAR,
-                # A clear is a single write, so the wait stays short.
-                timeout_seconds=15.0,
-            ))
+            result = transport.invoke(
+                InvokeRequest(
+                    request_id=uuid.uuid4().hex,
+                    target_id=found.id,
+                    task="/clear",
+                    source_id=own,
+                    source_name=own,
+                    root_session_id=session_id,
+                    trace=(own,),
+                    depth=0,
+                    mode=MODE_CLEAR,
+                    # A clear is a single write, so the wait stays short.
+                    timeout_seconds=15.0,
+                )
+            )
             if not result.ok:
                 logger.warning(f"[SessionService] Clear refused by '{member_id}': {result.error}")
         except Exception as e:
             logger.warning(f"[SessionService] Clear failed for '{member_id}': {e}")
 
-    def gen_title(self, session_id: str, user_message: str,
-                  assistant_reply: str = "", agent_id: str = None) -> str:
+    def gen_title(
+        self, session_id: str, user_message: str, assistant_reply: str = "", agent_id: Optional[str] = None
+    ) -> str:
         """
         Generate an AI title and persist it. Returns the generated title.
         """
@@ -538,8 +546,7 @@ class SessionService:
 
         store = self._get_store(agent_id)
         updated = store.rename_session(session_id, title)
-        logger.info(f"[SessionService] Title set: sid={session_id}, "
-                     f"title='{title}', db_updated={updated}")
+        logger.info(f"[SessionService] Title set: sid={session_id}, title='{title}', db_updated={updated}")
         return title
 
     # ------------------------------------------------------------------
@@ -593,11 +600,8 @@ class SessionService:
                 return {"action": action, "code": 200, "message": "success", "payload": None}
 
             elif action == "clear_context":
-                new_seq = self.clear_context(
-                    payload.get("session_id", ""), agent_id=agent_id
-                )
-                return {"action": action, "code": 200, "message": "success",
-                        "payload": {"context_start_seq": new_seq}}
+                new_seq = self.clear_context(payload.get("session_id", ""), agent_id=agent_id)
+                return {"action": action, "code": 200, "message": "success", "payload": {"context_start_seq": new_seq}}
 
             elif action == "generate_title":
                 title = self.gen_title(
@@ -606,12 +610,10 @@ class SessionService:
                     payload.get("assistant_reply", ""),
                     agent_id=agent_id,
                 )
-                return {"action": action, "code": 200, "message": "success",
-                        "payload": {"title": title}}
+                return {"action": action, "code": 200, "message": "success", "payload": {"title": title}}
 
             else:
-                return {"action": action, "code": 400,
-                        "message": f"unknown action: {action}", "payload": None}
+                return {"action": action, "code": 400, "message": f"unknown action: {action}", "payload": None}
 
         except ValueError as e:
             return {"action": action, "code": 400, "message": str(e), "payload": None}

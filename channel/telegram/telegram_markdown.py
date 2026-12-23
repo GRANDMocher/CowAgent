@@ -58,9 +58,7 @@ def to_telegram_html(text: str) -> str:
     # Whatever the line scan leaves, e.g. a fence closed on the code's own line.
     text = _FENCE_RE.sub(lambda m: fence(m.group(1) or "", m.group(2)), text)
     text = _TABLE_RE.sub(lambda m: park(_render_table(m.group(0))), text)
-    text = _INLINE_CODE_RE.sub(
-        lambda m: park(f"<code>{html.escape(m.group(1), quote=False)}</code>"), text
-    )
+    text = _INLINE_CODE_RE.sub(lambda m: park(f"<code>{html.escape(m.group(1), quote=False)}</code>"), text)
 
     text = html.escape(text, quote=False)
     text = "\n".join(_render_line(line) for line in text.split("\n"))

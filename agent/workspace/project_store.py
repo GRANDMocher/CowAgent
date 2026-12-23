@@ -21,13 +21,12 @@ picks a project behaves exactly as before.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
 from typing import Dict, List, Optional
 
-from common.atomic_write import write_json_atomic
+from agent.workspace._session_store import load_store, save_store, session_key as _session_key
 from common.log import logger
 
 # Recents cap: enough to be useful in the picker, small enough that the file
@@ -41,6 +40,7 @@ DEFAULT_SPACE_KEY = "__default__"
 
 def _store_file() -> str:
     from common.state_dir import shared_root
+
     return str(shared_root() / "projects.json")
 
 
@@ -64,88 +64,97 @@ def projects_root() -> str:
 _lock = threading.Lock()
 
 
-def _load() -> Dict:
-    path = _store_file()
-    empty = {"sessions": {}, "recents": [], "meta": {}, "order": []}
-    if not os.path.isfile(path):
-        return empty
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f) or {}
-    except Exception as e:
-        logger.warning(f"[ProjectStore] Could not read {path}: {e}")
-        return empty
-    if not isinstance(data, dict):
-        return empty
-    # A hand-edited file may hold the wrong type under a key; reset just that key.
-    for key, shape in (("sessions", dict), ("recents", list), ("meta", dict), ("order", list)):
-        if not isinstance(data.get(key), shape):
-            data[key] = shape()
-    return data
+def _load(*, for_update: bool = False) -> Dict:
+    return load_store(_store_file(), for_update=for_update, recents=list, meta=dict, order=list)
 
 
 def _save(data: Dict) -> None:
-    path = _store_file()
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        write_json_atomic(path, data, indent=2)
-    except Exception as e:
-        logger.warning(f"[ProjectStore] Could not write {path}: {e}")
-        # Mutating callers and HTTP handlers must not acknowledge an update
-        # that cannot be loaded again after a restart.
-        raise
+    save_store(_store_file(), data)
 
 
 def _normalize(path: str) -> str:
     from common.utils import expand_path
+
     return os.path.realpath(expand_path(path or ""))
 
 
-def _session_key(session_id: str, agent_id: Optional[str]) -> str:
-    """Namespace by agent so identical session ids across Agents don't collide."""
-    return f"{agent_id or 'default'}::{session_id}"
+def _entry_path(entry) -> Optional[str]:
+    """Older stores used bare paths for both sessions and recents."""
+    path = entry.get("path") if isinstance(entry, dict) else entry
+    return path if isinstance(path, str) and path.strip() and "\x00" not in path else None
+
+
+class ProjectSnapshot:
+    """One consistent read per sidebar request, shared by all agents and rows."""
+
+    def __init__(self) -> None:
+        with _lock:
+            self._data = _load()
+        self.order = self._data["order"]
+        self._paths: Dict[str, Optional[str]] = {}
+        self._names: Dict[str, str] = {}
+
+    def _existing(self, entry) -> Optional[str]:
+        path = _entry_path(entry)
+        if not path:
+            return None
+        if path not in self._paths:
+            self._paths[path] = path if os.path.isdir(path) else None
+        return self._paths[path]
+
+    def project_dir(self, session_id: str, agent_id: Optional[str] = None) -> Optional[str]:
+        if not session_id:
+            return None
+        return self._existing(self._data["sessions"].get(_session_key(session_id, agent_id)))
+
+    def project_map(self, agent_id: Optional[str]) -> Dict[str, str]:
+        prefix = _session_key("", agent_id)
+        result = {}
+        for key, entry in self._data["sessions"].items():
+            if key.startswith(prefix):
+                path = self._existing(entry)
+                if path:
+                    result[key[len(prefix) :]] = path
+        return result
+
+    def display_name(self, path: str) -> str:
+        # Legacy session bindings can use a different spelling of the same path.
+        if path not in self._names:
+            self._names[path] = _display_name(self._data, os.path.realpath(path))
+        return self._names[path]
+
+    def recents(self) -> List[Dict]:
+        result = []
+        for entry in self._data["recents"]:
+            path = self._existing(entry)
+            if path:
+                result.append({"path": path, "name": _display_name(self._data, path)})
+        return result
+
+    def projects(self) -> List[Dict]:
+        # Preserve the original recents, metadata, order, bindings precedence.
+        paths: Dict[str, None] = {}
+        seen = set()
+        for entries in (self._data["recents"], self._data["meta"], self.order, self._data["sessions"].values()):
+            for entry in entries:
+                raw = _entry_path(entry)
+                if not raw or raw == DEFAULT_SPACE_KEY or raw in seen:
+                    continue
+                seen.add(raw)
+                real = _normalize(raw)
+                if self._existing(real):
+                    paths[real] = None
+        return [{"path": path, "name": _display_name(self._data, path)} for path in paths]
 
 
 def get_project_dir(session_id: str, agent_id: Optional[str] = None) -> Optional[str]:
-    """Return the project directory selected for a session, or None.
-
-    None means "use the default workspace" and the caller should fall back to
-    ``state_root``. A path that no longer exists on disk also returns None so a
-    deleted project silently reverts to the default instead of erroring.
-    """
-    if not session_id:
-        return None
-    with _lock:
-        data = _load()
-        entry = data["sessions"].get(_session_key(session_id, agent_id))
-    if not entry:
-        return None
-    path = entry.get("path") if isinstance(entry, dict) else entry
-    if path and os.path.isdir(path):
-        return path
-    return None
+    """Missing bindings or folders fall back to the default workspace."""
+    return ProjectSnapshot().project_dir(session_id, agent_id) if session_id else None
 
 
 def get_project_map(agent_id: Optional[str] = None) -> Dict[str, str]:
-    """Every session -> project binding for one agent, in a single file read.
-
-    Used when the session list needs each conversation's project: asking
-    ``get_project_dir`` per row would re-read and re-parse the store each time.
-    Bindings whose directory is gone are dropped, matching ``get_project_dir``.
-    """
-    prefix = f"{agent_id or 'default'}::"
-    with _lock:
-        data = _load()
-        sessions = dict(data.get("sessions") or {})
-
-    out: Dict[str, str] = {}
-    for key, entry in sessions.items():
-        if not key.startswith(prefix):
-            continue
-        path = entry.get("path") if isinstance(entry, dict) else entry
-        if path and os.path.isdir(path):
-            out[key[len(prefix):]] = path
-    return out
+    """Every live session binding for one agent, in a single file read."""
+    return ProjectSnapshot().project_map(agent_id)
 
 
 def forget_session(session_id: str, agent_id: Optional[str] = None) -> None:
@@ -158,7 +167,7 @@ def forget_session(session_id: str, agent_id: Optional[str] = None) -> None:
         return
     key = _session_key(session_id, agent_id)
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         if data["sessions"].pop(key, None) is not None:
             _save(data)
 
@@ -180,7 +189,7 @@ def forget_agent(agent_id: str) -> None:
         return
     prefix = f"{agent_id}::"
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         sessions = data.get("sessions") or {}
         stale = [key for key in sessions if str(key).startswith(prefix)]
         if not stale:
@@ -190,9 +199,7 @@ def forget_agent(agent_id: str) -> None:
         _save(data)
 
 
-def set_project_dir(
-    session_id: str, project_dir: Optional[str], agent_id: Optional[str] = None
-) -> Optional[str]:
+def set_project_dir(session_id: str, project_dir: Optional[str], agent_id: Optional[str] = None) -> Optional[str]:
     """Bind a session to a project directory (or clear it when None/empty).
 
     Returns the normalized absolute path that was stored, or None when cleared.
@@ -202,7 +209,7 @@ def set_project_dir(
 
     key = _session_key(session_id, agent_id)
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         if not project_dir:
             data["sessions"].pop(key, None)
             _save(data)
@@ -219,11 +226,14 @@ def set_project_dir(
 
 
 def _touch_recent(data: Dict, real_path: str) -> None:
-    recents: List[Dict] = [
-        r for r in data.get("recents", [])
-        if (r.get("path") if isinstance(r, dict) else r) != real_path
-    ]
+    recents = [r for r in data["recents"] if _entry_path(r) != real_path]
     recents.insert(0, {"path": real_path, "name": os.path.basename(real_path) or real_path, "ts": time.time()})
+    # The picker is bounded, but evicted projects still belong in the sidebar.
+    # Empty metadata is already understood by earlier versions of the store.
+    for entry in recents[MAX_RECENTS:]:
+        path = _entry_path(entry)
+        if path:
+            data["meta"].setdefault(path, {})
     data["recents"] = recents[:MAX_RECENTS]
 
 
@@ -241,7 +251,7 @@ def register_project(path: str) -> str:
     if not os.path.isdir(real):
         raise FileNotFoundError(f"Not a directory: {path}")
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         _touch_recent(data, real)
         _save(data)
     return real
@@ -249,10 +259,10 @@ def register_project(path: str) -> str:
 
 def _display_name(data: Dict, path: str) -> str:
     """The user-facing name for a project path: rename override, else basename."""
-    meta = data.get("meta") or {}
-    entry = meta.get(path)
-    if isinstance(entry, dict) and (entry.get("display_name") or "").strip():
-        return entry["display_name"].strip()
+    entry = data["meta"].get(path)
+    name = entry.get("display_name") if isinstance(entry, dict) else None
+    if isinstance(name, str) and name.strip():
+        return name.strip()
     return os.path.basename(path.rstrip(os.sep)) or path
 
 
@@ -260,53 +270,17 @@ def display_name_for(path: str) -> str:
     """Public helper: the user-facing name for a project path (rename-aware)."""
     if not path:
         return ""
-    with _lock:
-        data = _load()
-    return _display_name(data, os.path.realpath(path))
+    return ProjectSnapshot().display_name(path)
 
 
 def list_recents() -> List[Dict]:
     """Recently used projects, most recent first, pruning ones now gone."""
-    with _lock:
-        data = _load()
-        recents = data.get("recents", [])
-        out: List[Dict] = []
-        for r in recents:
-            path = r.get("path") if isinstance(r, dict) else r
-            if path and os.path.isdir(path):
-                out.append({"path": path, "name": _display_name(data, path)})
-    return out
+    return ProjectSnapshot().recents()
 
 
 def list_projects() -> List[Dict]:
-    """Every known project directory that still exists, with display names.
-
-    Covers projects that currently have sessions as well as ones the user
-    created or opened but has not added a conversation to yet, so the sidebar
-    project list does not lose a project just because its chats were deleted.
-    Recents order comes first; older records follow.
-    """
-    with _lock:
-        data = _load()
-    paths: List[str] = []
-
-    def _add(raw) -> None:
-        if not isinstance(raw, str) or not raw:
-            return
-        real = _normalize(raw)
-        if real not in paths and os.path.isdir(real):
-            paths.append(real)
-
-    for r in data.get("recents") or []:
-        _add(r.get("path") if isinstance(r, dict) else r)
-    for key in (data.get("meta") or {}):
-        _add(key)
-    for key in (data.get("order") or []):
-        if key != DEFAULT_SPACE_KEY:
-            _add(key)
-    for entry in (data.get("sessions") or {}).values():
-        _add(entry.get("path") if isinstance(entry, dict) else entry)
-    return [{"path": path, "name": _display_name(data, path)} for path in paths]
+    """All known project folders, including those without conversations."""
+    return ProjectSnapshot().projects()
 
 
 def rename_project(path: str, display_name: str) -> str:
@@ -318,17 +292,17 @@ def rename_project(path: str, display_name: str) -> str:
     real = _normalize(path)
     name = (display_name or "").strip()
     with _lock:
-        data = _load()
-        meta = data.setdefault("meta", {})
+        data = _load(for_update=True)
+        meta = data["meta"]
+        entry = meta.get(real)
+        if not isinstance(entry, dict):
+            entry = {}
         if name:
-            meta[real] = {**(meta.get(real) or {}), "display_name": name}
+            entry["display_name"] = name
+            meta[real] = entry
         else:
-            entry = meta.get(real) or {}
+            # Removing the label must not forget an older, inactive project.
             entry.pop("display_name", None)
-            if entry:
-                meta[real] = entry
-            else:
-                meta.pop(real, None)
         _save(data)
         return _display_name(data, real)
 
@@ -345,21 +319,18 @@ def delete_project(path: str, agent_id: Optional[str] = None) -> int:
     real = _normalize(path)
     prefix = f"{agent_id or 'default'}::"
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
 
         unbound = 0
         for key, entry in list(data.get("sessions", {}).items()):
             if not key.startswith(prefix):
                 continue
-            bound = entry.get("path") if isinstance(entry, dict) else entry
+            bound = _entry_path(entry)
             if bound == real:
                 data["sessions"].pop(key, None)
                 unbound += 1
 
-        data["recents"] = [
-            r for r in data.get("recents", [])
-            if (r.get("path") if isinstance(r, dict) else r) != real
-        ]
+        data["recents"] = [r for r in data.get("recents", []) if _entry_path(r) != real]
         (data.get("meta") or {}).pop(real, None)
         data["order"] = [k for k in data.get("order", []) if k != real]
         _save(data)
@@ -369,9 +340,7 @@ def delete_project(path: str, agent_id: Optional[str] = None) -> int:
 
 def get_order() -> List[str]:
     """User-chosen sidebar order of spaces (paths + DEFAULT_SPACE_KEY)."""
-    with _lock:
-        data = _load()
-        return list(data.get("order") or [])
+    return ProjectSnapshot().order
 
 
 def set_order(order: List[str]) -> List[str]:
@@ -379,19 +348,15 @@ def set_order(order: List[str]) -> List[str]:
     cleaned: List[str] = []
     seen = set()
     for key in order or []:
-        if not isinstance(key, str):
+        if not isinstance(key, str) or not key.strip() or "\x00" in key:
             continue
-        k = key
-        if not k or k in seen:
-            continue
-        # Real project paths are normalized; the default sentinel is kept as-is.
-        norm = k if k == DEFAULT_SPACE_KEY else _normalize(k)
+        norm = key if key == DEFAULT_SPACE_KEY else _normalize(key)
         if norm in seen:
             continue
         seen.add(norm)
         cleaned.append(norm)
     with _lock:
-        data = _load()
+        data = _load(for_update=True)
         data["order"] = cleaned
         _save(data)
     return cleaned

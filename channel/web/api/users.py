@@ -12,33 +12,22 @@ import threading
 
 import web
 
+from agent import users
 from channel.web.core._common import _require_auth
+from config import conf
 from common.log import logger
 
 MAX_USER_PROFILE_BYTES = 1024 * 1024
-USER_PROFILE_FILENAME = "USER.md"
 _profile_lock = threading.RLock()
-
-
-def _settings():
-    from config import conf
-
-    return conf()
-
-
-def _load_users():
-    from agent import users
-
-    return users
 
 
 def _revision(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _require_known_user(users_module, settings, user_id: str) -> str:
+def _require_known_user(settings, user_id: str) -> str:
     uid = str(user_id or "").strip()
-    if not uid or not users_module.user_exists(settings, uid):
+    if not uid or not users.user_exists(settings, uid):
         raise ValueError(f"unknown user: {uid or '(empty)'}")
     return uid
 
@@ -46,13 +35,12 @@ def _require_known_user(users_module, settings, user_id: str) -> str:
 class UsersHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            users = _load_users()
             return json.dumps(
                 {
                     "status": "success",
-                    "users": users.list_users(_settings()),
+                    "users": users.list_users(conf()),
                     "default_user_id": users.DEFAULT_USER_ID,
                 },
                 ensure_ascii=False,
@@ -63,7 +51,7 @@ class UsersHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             action = body.get("action") or "create"
@@ -72,8 +60,7 @@ class UsersHandler:
                     {"status": "error", "message": f"unknown action: {action}"},
                     ensure_ascii=False,
                 )
-            users = _load_users()
-            settings = _settings()
+            settings = conf()
             user = users.add_user(
                 settings,
                 name=body.get("name", ""),
@@ -104,11 +91,10 @@ class UserProfileHandler:
 
     def GET(self, user_id: str):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            users = _load_users()
-            settings = _settings()
-            uid = _require_known_user(users, settings, user_id)
+            settings = conf()
+            uid = _require_known_user(settings, user_id)
             path = users.ensure_user_profile(settings, uid)
             raw = path.read_bytes()
             if len(raw) > MAX_USER_PROFILE_BYTES:
@@ -117,7 +103,7 @@ class UserProfileHandler:
                 {
                     "status": "success",
                     "user_id": uid,
-                    "filename": USER_PROFILE_FILENAME,
+                    "filename": users.USER_PROFILE_FILENAME,
                     "content": raw.decode("utf-8"),
                     "revision": _revision(raw),
                     "exists": True,
@@ -130,7 +116,7 @@ class UserProfileHandler:
 
     def PUT(self, user_id: str):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data() or b"{}")
             content = body.get("content")
@@ -139,9 +125,8 @@ class UserProfileHandler:
             raw = content.encode("utf-8")
             if len(raw) > MAX_USER_PROFILE_BYTES:
                 raise ValueError("USER.md exceeds 1 MiB")
-            users = _load_users()
-            settings = _settings()
-            uid = _require_known_user(users, settings, user_id)
+            settings = conf()
+            uid = _require_known_user(settings, user_id)
             with _profile_lock:
                 path = users.user_profile_file(settings, uid)
                 current = path.read_bytes() if path.is_file() else b""
@@ -159,7 +144,7 @@ class UserProfileHandler:
                 {
                     "status": "success",
                     "user_id": uid,
-                    "filename": USER_PROFILE_FILENAME,
+                    "filename": users.USER_PROFILE_FILENAME,
                     "content": content,
                     "revision": _revision(raw),
                     "exists": True,

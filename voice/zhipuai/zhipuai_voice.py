@@ -1,5 +1,6 @@
 # encoding:utf-8
 """ZhipuAI voice: glm-asr-2512 (ASR) + glm-tts (TTS) via BigModel REST API."""
+
 import datetime
 import os
 import random
@@ -35,8 +36,7 @@ class ZhipuAIVoice(Voice):
                 size = os.path.getsize(voice_file)
                 if size > MAX_FILE_BYTES:
                     logger.warning(
-                        f"[ZhipuAIVoice] audio file {size}B exceeds {MAX_FILE_BYTES}B; "
-                        f"glm-asr-2512 may reject it"
+                        f"[ZhipuAIVoice] audio file {size}B exceeds {MAX_FILE_BYTES}B; glm-asr-2512 may reject it"
                     )
             except OSError:
                 pass
@@ -54,14 +54,11 @@ class ZhipuAIVoice(Voice):
                 files = {"file": (os.path.basename(voice_file), f)}
                 data = {"model": model, "stream": "false"}
                 headers = {"Authorization": f"Bearer {api_key}"}
-                response = requests.post(
-                    url, headers=headers, files=files, data=data, timeout=REQUEST_TIMEOUT
-                )
+                response = requests.post(url, headers=headers, files=files, data=data, timeout=REQUEST_TIMEOUT)
 
             if response.status_code != 200:
                 logger.error(
-                    f"[ZhipuAIVoice] voiceToText failed: status={response.status_code} "
-                    f"body={response.text[:500]}"
+                    f"[ZhipuAIVoice] voiceToText failed: status={response.status_code} body={response.text[:500]}"
                 )
                 return Reply(ReplyType.ERROR, "我暂时还无法听清您的语音，请稍后再试吧~")
 
@@ -101,9 +98,7 @@ class ZhipuAIVoice(Voice):
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             }
-            response = requests.post(
-                url, headers=headers, json=payload, timeout=REQUEST_TIMEOUT, stream=True
-            )
+            response = requests.post(url, headers=headers, json=payload, timeout=REQUEST_TIMEOUT, stream=True)
 
             if response.status_code != 200:
                 logger.error(
@@ -120,10 +115,7 @@ class ZhipuAIVoice(Voice):
                     err = response.json()
                 except Exception:
                     err = {"raw": response.text[:500]}
-                logger.error(
-                    f"[ZhipuAIVoice] textToVoice unexpected text response "
-                    f"(content_type={ct}): {err}"
-                )
+                logger.error(f"[ZhipuAIVoice] textToVoice unexpected text response (content_type={ct}): {err}")
                 response.close()
                 return Reply(ReplyType.ERROR, "语音合成失败，请稍后再试")
 
@@ -131,16 +123,16 @@ class ZhipuAIVoice(Voice):
             try:
                 audio_bytes = read_response(response, MAX_FILE_BYTES)
             except MediaTooLargeError:
-                logger.error(
-                    f"[ZhipuAIVoice] textToVoice audio too large: "
-                    f"over {MAX_FILE_BYTES} bytes, model={model}"
-                )
+                logger.error(f"[ZhipuAIVoice] textToVoice audio too large: over {MAX_FILE_BYTES} bytes, model={model}")
                 return Reply(ReplyType.ERROR, "语音合成失败，请稍后再试")
             ext = self._sniff_audio_ext(audio_bytes) or "wav"
 
             file_name = (
-                TmpDir().path() + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-                + str(random.randint(0, 1000)) + "." + ext
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + "."
+                + ext
             )
             with open(file_name, "wb") as f:
                 f.write(audio_bytes)

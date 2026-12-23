@@ -21,6 +21,7 @@ needs nothing but the import machinery, which works normally in a frozen build.
 For source / non-desktop installs ``lark_oapi`` comes from ``requirements.txt``
 and this module simply confirms it is importable.
 """
+
 import compileall
 import hashlib
 import importlib
@@ -247,7 +248,8 @@ def ensure(allow_install: bool = True) -> None:
 
     logger.warning(
         "[FeiShu] Feishu SDK not present; fetching the bundle into %s. "
-        "This happens once and needs a network connection.", target,
+        "This happens once and needs a network connection.",
+        target,
     )
     try:
         _provision(target)

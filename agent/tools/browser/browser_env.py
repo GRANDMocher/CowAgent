@@ -104,6 +104,7 @@ def has_playwright_package() -> bool:
     """True if the `playwright` Python package can be imported."""
     try:
         import playwright  # noqa: F401
+
         return True
     except Exception:
         return False

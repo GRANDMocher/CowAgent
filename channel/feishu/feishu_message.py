@@ -18,7 +18,10 @@ def _download_resource(message_id, key, resource_type, access_token, path, max_b
     url = f"{domain}/open-apis/im/v1/messages/{message_id}/resources/{key}"
     try:
         download_to_file(
-            url, path, max_bytes, timeout=(5, 30),
+            url,
+            path,
+            max_bytes,
+            timeout=(5, 30),
             headers={"Authorization": "Bearer " + access_token},
             params={"type": resource_type},
         )
@@ -70,8 +73,16 @@ class FeishuMessage(ChatMessage):
     # Message types __init__ can parse; anything else raises NotImplementedError.
     SUPPORTED_TYPES = ("text", "image", "post", "file", "audio")
 
-    def __init__(self, event: dict, is_group=False, access_token=None, bot_mention_keys=(), domain=FEISHU_DOMAIN,
-                 *, attachment_cache_key=None):
+    def __init__(
+        self,
+        event: dict,
+        is_group=False,
+        access_token=None,
+        bot_mention_keys=(),
+        domain=FEISHU_DOMAIN,
+        *,
+        attachment_cache_key=None,
+    ):
         super().__init__(event)
         msg = event.get("message")
         sender = event.get("sender")
@@ -93,14 +104,14 @@ class FeishuMessage(ChatMessage):
 
         if msg_type == "text":
             self.ctype = ContextType.TEXT
-            content = json.loads(msg.get('content'))
+            content = json.loads(msg.get("content"))
             self.content = content.get("text").strip()
         elif msg_type == "image":
             # 单张图片消息：下载并缓存，等待用户提问时一起发送
             self.ctype = ContextType.IMAGE
             content = json.loads(msg.get("content"))
             image_key = content.get("image_key")
-            
+
             # 下载图片到工作空间临时目录
             image_path = self._download_image(self.msg_id, image_key)
             if image_path:
@@ -233,7 +244,9 @@ class FeishuMessage(ChatMessage):
                     tmp_dir, f"{safe_filename(file_key) or file_type}" + (f".{suffix}" if suffix else "")
                 )
                 label = "视频" if file_type == "video" else "文件"
-                if _download_resource(self.msg_id, file_key, "file", access_token, file_path, MAX_FILE_BYTES, domain=self.domain):
+                if _download_resource(
+                    self.msg_id, file_key, "file", access_token, file_path, MAX_FILE_BYTES, domain=self.domain
+                ):
                     self.attachments.append((file_path, file_type))
                     content_parts.append(f"[{label}: {file_path}]")
                     logger.info(f"[FeiShu] {file_type} downloaded from post message, key={file_key}, path={file_path}")
@@ -260,7 +273,10 @@ class FeishuMessage(ChatMessage):
             )
 
             def _download_file():
-                _download_resource(self.msg_id, file_key, "file", access_token, self.content, MAX_FILE_BYTES, domain=self.domain)
+                _download_resource(
+                    self.msg_id, file_key, "file", access_token, self.content, MAX_FILE_BYTES, domain=self.domain
+                )
+
             self._prepare_fn = _download_file
         elif msg_type == "audio":
             # 飞书用户发送的语音消息类型为 "audio"，文件为 opus 编码格式。
@@ -277,8 +293,11 @@ class FeishuMessage(ChatMessage):
 
             def _download_audio():
                 logger.info(f"[FeiShu] downloading audio: file_key={file_key}, msg_id={self.msg_id}")
-                if _download_resource(self.msg_id, file_key, "file", access_token, self.content, MAX_FILE_BYTES, domain=self.domain):
+                if _download_resource(
+                    self.msg_id, file_key, "file", access_token, self.content, MAX_FILE_BYTES, domain=self.domain
+                ):
                     logger.info(f"[FeiShu] audio saved to: {self.content}")
+
             self._prepare_fn = _download_audio
         else:
             raise NotImplementedError("Unsupported message type: Type:{} ".format(msg_type))
@@ -305,19 +324,18 @@ class FeishuMessage(ChatMessage):
         """Return user text with optional quoted-message context for the agent."""
         if not self.quoted_content:
             return self.content
-        return (
-            "[Quoted message]\n{}\n[/Quoted message]\n\n{}".format(
-                self.quoted_content,
-                self.content,
-            )
+        return "[Quoted message]\n{}\n[/Quoted message]\n\n{}".format(
+            self.quoted_content,
+            self.content,
         )
 
     def _download_image(self, message_id, image_key):
         # Cache entries must keep pointing to the same bytes even if another
         # message uses the same Feishu resource key.
         path = str(state_dir.tmp_dir() / f"{uuid.uuid4().hex}.png")
-        if _download_resource(message_id, image_key, "image", self.access_token, path,
-                              MAX_IMAGE_BYTES, domain=self.domain):
+        if _download_resource(
+            message_id, image_key, "image", self.access_token, path, MAX_IMAGE_BYTES, domain=self.domain
+        ):
             return path
         return None
 

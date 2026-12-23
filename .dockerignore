@@ -1,4 +1,32 @@
-# Client apps are built separately; the server image doesn't need them.
+# Keep local state and credentials out of the build context.
+.env
+.env.*
+**/config.json
+**/config.json.*
+**/config.yaml
+**/plugins.json
+**/user_datas.pkl
+**/weixin_credentials*.json
+**/*.log
+**/__pycache__/
+**/*.egg-info/
+.cow.pid
+.preview_secret
+nohup.out
+QR.png
+tmp/
+logs/
+workspace/
+docker/cow/
+docker/cow-data/
+docker/agent-mail-data/
+.venv/
+.vscode/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
 **/node_modules/
 # Not needed at run time, and a CI checkout keeps its token in .git/config.
 .git

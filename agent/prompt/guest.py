@@ -73,9 +73,12 @@ def _files_section(mounts: List[Dict[str, Any]], language: str) -> List[str]:
     for mount in mounts:
         path = mount["path"]
         if path == "/work":
-            desc = ("the visitor's own folder, kept across their conversations, writable; visitor uploads "
-                    "are in /work/uploads. Save anything you create here" if is_en
-                    else "访客专属目录，跨对话保留，可写；访客上传的文件在 /work/uploads，你生成的文件都保存在这里")
+            desc = (
+                "the visitor's own folder, kept across their conversations, writable; visitor uploads "
+                "are in /work/uploads. Save anything you create here"
+                if is_en
+                else "访客专属目录，跨对话保留，可写；访客上传的文件在 /work/uploads，你生成的文件都保存在这里"
+            )
         elif path.startswith("/skills/"):
             continue
         else:
@@ -89,13 +92,13 @@ def _files_section(mounts: List[Dict[str, Any]], language: str) -> List[str]:
     if has_references:
         lines.append(
             "Before answering a question the reference material may cover, look it up there."
-            if is_en else
-            "回答参考资料可能涉及的问题前，先在其中查找。"
+            if is_en
+            else "回答参考资料可能涉及的问题前，先在其中查找。"
         )
     lines.append(
         "Relative paths resolve under /work. Use the send tool to hand a file to the visitor."
-        if is_en else
-        "相对路径基于 /work。需要把文件交给访客时使用 send 工具。"
+        if is_en
+        else "相对路径基于 /work。需要把文件交给访客时使用 send 工具。"
     )
     lines.append("")
     return lines

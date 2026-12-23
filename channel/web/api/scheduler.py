@@ -36,6 +36,7 @@ def _resolve_instance_agent_id(instance_id: str) -> str:
     channel_type) has no explicit binding and resolves to "" -> default Agent.
     """
     from agent.tools.scheduler.integration import _resolve_instance_agent_id as _resolve
+
     return _resolve(instance_id)
 
 
@@ -72,17 +73,18 @@ def _global_task_store():
     ``agent_id``), so handlers no longer resolve a per-Agent workspace path.
     """
     from agent.tools.scheduler.integration import get_task_store
+
     return get_task_store()
 
 
 class SchedulerHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(agent_id='', task_id='')
+            params = web.input(agent_id="", task_id="")
             requested = _request_agent_id(params)
-            task_id = (getattr(params, 'task_id', '') or '').strip()
+            task_id = (getattr(params, "task_id", "") or "").strip()
 
             store = _global_task_store()
             if store is None:
@@ -103,8 +105,10 @@ class SchedulerHandler:
             # stored id, defaulting so the client never sees a blank owner it
             # uses to route mutations.
             from agent.tools.scheduler.integration import effective_task_agent_id
+
             try:
                 from agent.registry import get_agent_registry
+
                 default_id = get_agent_registry().default_agent_id
             except Exception:
                 default_id = ""
@@ -140,11 +144,11 @@ class SchedulerRunsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(agent_id='', task_id='', limit='100', since='', offset='0', wait='0', etag='')
+            params = web.input(agent_id="", task_id="", limit="100", since="", offset="0", wait="0", etag="")
             requested = _request_agent_id(params)
-            task_id = (getattr(params, 'task_id', '') or '').strip()
+            task_id = (getattr(params, "task_id", "") or "").strip()
             try:
                 limit = max(1, min(500, int(params.limit)))
             except (TypeError, ValueError):
@@ -152,7 +156,7 @@ class SchedulerRunsHandler:
             # ``offset`` pages the history list ("load more"). Cross-session poll
             # callers omit it (default 0).
             try:
-                offset = max(0, int(getattr(params, 'offset', '0') or 0))
+                offset = max(0, int(getattr(params, "offset", "0") or 0))
             except (TypeError, ValueError):
                 offset = 0
             # ``since`` (epoch seconds) powers the client's cross-session
@@ -160,19 +164,20 @@ class SchedulerRunsHandler:
             # it saw, or ended since (see list_runs), so a background window/tab
             # can surface a notification for a task that fired in a session the
             # user isn't currently viewing.
-            since_raw = (getattr(params, 'since', '') or '').strip()
+            since_raw = (getattr(params, "since", "") or "").strip()
             try:
                 since = int(since_raw) if since_raw else None
             except (TypeError, ValueError):
                 since = None
 
             try:
-                wait = max(0, min(self._MAX_WAIT, int(getattr(params, 'wait', '0') or 0)))
+                wait = max(0, min(self._MAX_WAIT, int(getattr(params, "wait", "0") or 0)))
             except (TypeError, ValueError):
                 wait = 0
-            etag = (getattr(params, 'etag', '') or '').strip()
+            etag = (getattr(params, "etag", "") or "").strip()
 
             from agent.memory import get_conversation_store
+
             store = get_conversation_store()
             if store is None:
                 return json.dumps({"status": "success", "runs": []}, ensure_ascii=False)
@@ -223,13 +228,13 @@ class SchedulerUpcomingHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from datetime import datetime, timedelta
             from agent.tools.scheduler.integration import _primary_channel_type
             from agent.tools.scheduler.time_utils import upcoming_occurrences
 
-            params = web.input(hours='72', limit='50')
+            params = web.input(hours="72", limit="50")
             try:
                 hours = max(1, min(24 * 30, int(params.hours)))
             except (TypeError, ValueError):
@@ -255,16 +260,18 @@ class SchedulerUpcomingHandler:
                     continue
                 for at in instants:
                     if at >= now:
-                        runs.append({
-                            "task_id": task.get("id"),
-                            "name": task.get("name") or "",
-                            "at": at,
-                            "action_type": action.get("type") or "",
-                            "channel_type": _primary_channel_type(action.get("channel_type")),
-                            "text": text or "",
-                            # Where the run's output is written, for a reminder to open.
-                            "session_id": action.get("notify_session_id") or action.get("receiver") or "",
-                        })
+                        runs.append(
+                            {
+                                "task_id": task.get("id"),
+                                "name": task.get("name") or "",
+                                "at": at,
+                                "action_type": action.get("type") or "",
+                                "channel_type": _primary_channel_type(action.get("channel_type")),
+                                "text": text or "",
+                                # Where the run's output is written, for a reminder to open.
+                                "session_id": action.get("notify_session_id") or action.get("receiver") or "",
+                            }
+                        )
             runs.sort(key=lambda r: r["at"])
             return json.dumps({"status": "success", "runs": runs[:limit]}, ensure_ascii=False)
         except Exception as e:
@@ -280,6 +287,7 @@ def _mark_board_tasks(runs):
     if ids:
         try:
             from agent.task import store as st
+
             alive = st.get_task_store().existing_ids(ids)
         except Exception as e:
             logger.debug(f"[WebChannel] Board lookup for runs failed: {e}")
@@ -299,16 +307,18 @@ class SchedulerCalendarHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.scheduler.calendar import (
-                build_calendar, executions_from_board, executions_from_runs,
+                build_calendar,
+                executions_from_board,
+                executions_from_runs,
             )
             from agent.tools.scheduler.integration import effective_task_agent_id
 
-            params = web.input(bounds='')
+            params = web.input(bounds="")
             try:
-                bounds = [float(x) for x in str(params.bounds).split(',') if x.strip()]
+                bounds = [float(x) for x in str(params.bounds).split(",") if x.strip()]
             except ValueError:
                 bounds = []
             if not 2 <= len(bounds) <= 15 or any(b >= a for a, b in zip(bounds[1:], bounds)):
@@ -323,27 +333,37 @@ class SchedulerCalendarHandler:
             board = []
             try:
                 from agent.task import store as st
+
                 board = st.get_task_store().list_schedule_runs(start, end)
             except Exception as e:
                 logger.debug(f"[WebChannel] Calendar without board tasks: {e}")
 
             runs = []
             from agent.memory import get_conversation_store
+
             conv = get_conversation_store()
             if conv is not None:
                 runs = conv.list_runs(task_source="scheduler", since=int(start) - 1, until=end, limit=5000)
                 for run in runs:
                     extras = run.pop("extras", {}) or {}
-                    for key in ("task_name", "action_type", "channel_type", "instance_id",
-                                "trigger", "output_preview", "background_task_id"):
+                    for key in (
+                        "task_name",
+                        "action_type",
+                        "channel_type",
+                        "instance_id",
+                        "trigger",
+                        "output_preview",
+                        "background_task_id",
+                    ):
                         run[key] = extras.get(key, "" if key != "background_task_id" else None)
                 _mark_board_tasks(runs)
 
             executions = executions_from_board(board)
             executions += executions_from_runs(runs, {t["id"] for t in board})
             result = build_calendar(schedules, executions, bounds, time.time())
-            return json.dumps({"status": "success", "schedules": schedules, "now": time.time(), **result},
-                              ensure_ascii=False)
+            return json.dumps(
+                {"status": "success", "schedules": schedules, "now": time.time(), **result}, ensure_ascii=False
+            )
         except Exception as e:
             logger.error(f"[WebChannel] Scheduler calendar error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -360,14 +380,15 @@ class SchedulerRunDetailHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(run_id='')
-            run_id = (getattr(params, 'run_id', '') or '').strip()
+            params = web.input(run_id="")
+            run_id = (getattr(params, "run_id", "") or "").strip()
             if not run_id:
                 return json.dumps({"status": "error", "message": "run_id required"})
 
             from agent.memory import get_conversation_store
+
             store = get_conversation_store()
             if store is None:
                 return json.dumps({"status": "error", "message": "store unavailable"})
@@ -390,7 +411,7 @@ class SchedulerRunDeleteHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data()) if web.data() else {}
             run_id = (body.get("run_id") or "").strip()
@@ -398,6 +419,7 @@ class SchedulerRunDeleteHandler:
                 return json.dumps({"status": "error", "message": "run_id required"})
 
             from agent.memory import get_conversation_store
+
             store = get_conversation_store()
             if store is None:
                 return json.dumps({"status": "error", "message": "store unavailable"})
@@ -414,7 +436,7 @@ class SchedulerRunDeleteHandler:
 class SchedulerRunHandler:
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             agent_id = _request_agent_id(body)
@@ -423,18 +445,24 @@ class SchedulerRunHandler:
                 return json.dumps({"status": "error", "message": "task_id required"})
 
             from agent.tools.scheduler.integration import get_scheduler_service
+
             service = get_scheduler_service(agent_id=agent_id)
             if service is None:
-                return json.dumps({
-                    "status": "error",
-                    "message": "Scheduler service is not running",
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": "Scheduler service is not running",
+                    }
+                )
 
             service.run_task_now(task_id)
-            return json.dumps({
-                "status": "success",
-                "message": f"Task '{task_id}' queued for immediate execution",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "message": f"Task '{task_id}' queued for immediate execution",
+                },
+                ensure_ascii=False,
+            )
         except Exception as e:
             logger.error(f"[WebChannel] Scheduler manual run error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -443,7 +471,7 @@ class SchedulerRunHandler:
 class SchedulerToggleHandler:
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             task_id = body.get("task_id")
@@ -455,9 +483,7 @@ class SchedulerToggleHandler:
                 return json.dumps({"status": "error", "message": "Scheduler store unavailable"})
             task = store.get_task(task_id)
             if not task:
-                return json.dumps(
-                    {"status": "error", "message": f"Task '{task_id}' not found"}
-                )
+                return json.dumps({"status": "error", "message": f"Task '{task_id}' not found"})
             store.enable_task(task_id, enabled)
             return json.dumps(
                 {"status": "success", "task": store.get_task(task_id)},
@@ -471,15 +497,16 @@ class SchedulerToggleHandler:
 class SchedulerUpdateHandler:
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             task_id = body.get("task_id")
             if not task_id:
                 return json.dumps({"status": "error", "message": "task_id required"})
-            
+
             from agent.tools.scheduler.scheduler_service import SchedulerService
             from datetime import datetime
+
             store = _global_task_store()
             if store is None:
                 return json.dumps({"status": "error", "message": "Scheduler store unavailable"})
@@ -488,22 +515,21 @@ class SchedulerUpdateHandler:
             original_task = store.get_task(task_id)
             if not original_task:
                 return json.dumps({"status": "error", "message": f"Task '{task_id}' not found"})
-            
+
             # Build updates dict
             updates = {}
             if "name" in body:
                 updates["name"] = body["name"]
             if "enabled" in body:
                 updates["enabled"] = body["enabled"]
-            
+
             # Update schedule
             if "schedule" in body:
                 schedule_patch = body["schedule"]
                 if not isinstance(schedule_patch, dict) or not schedule_patch.get("type"):
-                    return json.dumps({
-                        "status": "error",
-                        "message": "schedule must be an object with a type"
-                    }, ensure_ascii=False)
+                    return json.dumps(
+                        {"status": "error", "message": "schedule must be an object with a type"}, ensure_ascii=False
+                    )
                 updates["schedule"] = schedule_patch
                 # If schedule config changed, recalculate next_run_at
                 # Build merged temp task data for calculation (without modifying the original object)
@@ -517,11 +543,14 @@ class SchedulerUpdateHandler:
                     updates["next_run_at"] = next_run.isoformat()
                 else:
                     # Cannot calculate next run time, schedule config may be invalid
-                    return json.dumps({
-                        "status": "error", 
-                        "message": "Cannot calculate next run time. Please check the schedule config (e.g., cron expression format, or whether the one-time task time has already passed)."
-                    }, ensure_ascii=False)
-            
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "Cannot calculate next run time. Please check the schedule config (e.g., cron expression format, or whether the one-time task time has already passed).",
+                        },
+                        ensure_ascii=False,
+                    )
+
             # Update action
             if "action" in body:
                 # Get the task's original channel_type
@@ -530,26 +559,23 @@ class SchedulerUpdateHandler:
                     original_action = {}
                 action_patch = body["action"]
                 if not isinstance(action_patch, dict):
-                    return json.dumps({
-                        "status": "error",
-                        "message": "Action must be an object."
-                    }, ensure_ascii=False)
+                    return json.dumps({"status": "error", "message": "Action must be an object."}, ensure_ascii=False)
 
                 # The Web editor only exposes a subset of action fields. Merge
                 # that patch into the stored action so scheduler metadata such
                 # as notify_session_id, silent, and channel-specific delivery
                 # fields survive unrelated edits.
                 action = dict(original_action)
-                action.update({
-                    k: v for k, v in action_patch.items()
-                    if k not in _PROTECTED_ACTION_FIELDS
-                })
+                action.update({k: v for k, v in action_patch.items() if k not in _PROTECTED_ACTION_FIELDS})
                 action_type = action.get("type")
                 if action_type not in _ALLOWED_ACTION_TYPES:
-                    return json.dumps({
-                        "status": "error",
-                        "message": "unsupported action type",
-                    }, ensure_ascii=False)
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "unsupported action type",
+                        },
+                        ensure_ascii=False,
+                    )
                 if action_type == "send_message":
                     action.pop("task_description", None)
                     action.pop("silent", None)
@@ -567,26 +593,35 @@ class SchedulerUpdateHandler:
                 if is_console_only(action):
                     # Console-only: no recipient, and the Agent is picked
                     # rather than derived from a channel.
-                    for key in ("instance_id", "receiver_name", "is_group",
-                                "notify_session_id", "dingtalk_sender_staff_id"):
+                    for key in (
+                        "instance_id",
+                        "receiver_name",
+                        "is_group",
+                        "notify_session_id",
+                        "dingtalk_sender_staff_id",
+                    ):
                         action.pop(key, None)
                     action["receiver"] = ""
-                    updates["agent_id"] = _console_task_agent_id(
-                        body.get("agent_id") or original_task.get("agent_id")
-                    )
+                    updates["agent_id"] = _console_task_agent_id(body.get("agent_id") or original_task.get("agent_id"))
                 elif not action.get("receiver"):
-                    return json.dumps({
-                        "status": "error",
-                        "message": "Receiver is required. Please create a new task through the chat interface."
-                    }, ensure_ascii=False)
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "Receiver is required. Please create a new task through the chat interface.",
+                        },
+                        ensure_ascii=False,
+                    )
                 elif (old_channel == "web" and not was_console) or channel_type == "web":
                     # Web tasks target a chat session, which is not a switchable
                     # delivery identity — freeze channel/receiver for them.
                     if old_channel != channel_type:
-                        return json.dumps({
-                            "status": "error",
-                            "message": f"Cannot change channel type from '{old_channel}' to '{channel_type}'.",
-                        }, ensure_ascii=False)
+                        return json.dumps(
+                            {
+                                "status": "error",
+                                "message": f"Cannot change channel type from '{old_channel}' to '{channel_type}'.",
+                            },
+                            ensure_ascii=False,
+                        )
                 else:
                     # IM task: the editor lets the user re-point it at another
                     # channel instance / recipient. Only allow a target that is
@@ -603,12 +638,16 @@ class SchedulerUpdateHandler:
                         or new_receiver != original_action.get("receiver")
                     )
                     from agent.tools.scheduler.integration import get_recipient_store
+
                     target = get_recipient_store().get(new_instance, new_receiver)
                     if repointed and not target:
-                        return json.dumps({
-                            "status": "error",
-                            "message": "recipient is not in the trusted directory",
-                        }, ensure_ascii=False)
+                        return json.dumps(
+                            {
+                                "status": "error",
+                                "message": "recipient is not in the trusted directory",
+                            },
+                            ensure_ascii=False,
+                        )
                     # The delivery identity (notify_session_id decides where output is written)
                     # never comes from the request body: re-derive it from the directory on every
                     # IM edit, falling back to the stored value when the recipient is unknown.
@@ -616,25 +655,17 @@ class SchedulerUpdateHandler:
                     action["channel_type"] = source.get("channel_type") or channel_type
                     action["instance_id"] = source.get("instance_id") or new_instance
                     action["receiver"] = source.get("receiver") or new_receiver
-                    action["receiver_name"] = (
-                        source.get("name")
-                        or source.get("receiver_name")
-                        or action["receiver"]
-                    )
-                    action["is_group"] = bool(
-                        source.get("is_group", action.get("is_group", False))
-                    )
+                    action["receiver_name"] = source.get("name") or source.get("receiver_name") or action["receiver"]
+                    action["is_group"] = bool(source.get("is_group", action.get("is_group", False)))
                     if repointed or action["is_group"]:
                         # A staff ID saved by a chat-created task belongs to its original DM.
                         action.pop("dingtalk_sender_staff_id", None)
                     action["notify_session_id"] = (
-                        source.get("session_id")
-                        or source.get("notify_session_id")
-                        or action["receiver"]
+                        source.get("session_id") or source.get("notify_session_id") or action["receiver"]
                     )
                     # agent_id follows instance_id's live binding, so it needs no update here.
                 updates["action"] = action
-                
+
                 # If schedule was not updated but action was, ensure next_run_at exists
                 if "schedule" not in body and "next_run_at" not in original_task:
                     merged = dict(original_task)
@@ -643,7 +674,7 @@ class SchedulerUpdateHandler:
                     next_run = temp_service._calculate_next_run(merged, datetime.now())
                     if next_run:
                         updates["next_run_at"] = next_run.isoformat()
-            
+
             store.update_task(task_id, updates)
             task = store.get_task(task_id)
             return json.dumps({"status": "success", "task": task}, ensure_ascii=False)
@@ -655,13 +686,13 @@ class SchedulerUpdateHandler:
 class SchedulerDeleteHandler:
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             body = json.loads(web.data())
             task_id = body.get("task_id")
             if not task_id:
                 return json.dumps({"status": "error", "message": "task_id required"})
-            
+
             store = _global_task_store()
             if store is None:
                 return json.dumps({"status": "error", "message": "Scheduler store unavailable"})
@@ -688,7 +719,7 @@ class SchedulerInstancesHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.scheduler.integration import get_recipient_store
             from channel.channel_instances import (
@@ -723,16 +754,18 @@ class SchedulerInstancesHandler:
                     or _CHANNEL_TYPE_LABELS.get(inst.channel_type)
                     or inst.instance_id
                 )
-                instances.append({
-                    "instance_id": inst.instance_id,
-                    "channel_type": inst.channel_type,
-                    "name": friendly,
-                    # Friendly channel-type label (e.g. "微信"), shown on the
-                    # right of the picker since the left is the instance name.
-                    "channel_label": _CHANNEL_TYPE_LABELS.get(inst.channel_type, inst.channel_type),
-                    "agent_id": inst.agent_id or "",
-                    "recipient_count": counts.get(inst.instance_id, 0),
-                })
+                instances.append(
+                    {
+                        "instance_id": inst.instance_id,
+                        "channel_type": inst.channel_type,
+                        "name": friendly,
+                        # Friendly channel-type label (e.g. "微信"), shown on the
+                        # right of the picker since the left is the instance name.
+                        "channel_label": _CHANNEL_TYPE_LABELS.get(inst.channel_type, inst.channel_type),
+                        "agent_id": inst.agent_id or "",
+                        "recipient_count": counts.get(inst.instance_id, 0),
+                    }
+                )
             return json.dumps({"status": "success", "instances": instances}, ensure_ascii=False)
         except Exception as e:
             logger.error(f"[WebChannel] Scheduler instances error: {e}")
@@ -754,7 +787,7 @@ class SchedulerRecipientsHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.tools.scheduler.integration import get_recipient_store
 
@@ -783,17 +816,13 @@ class SchedulerRecipientsHandler:
         try:
             from channel.channel_instances import resolve_channel_instances
             from agent import team
+
             resolved = team.resolve(conf())
             for inst in resolve_channel_instances(resolved):
                 # Prefer the user-set label; then a bot name the channel carries;
                 # else the instance id, which at least names the type.
                 creds = inst.credentials or {}
-                friendly = (
-                    inst.name
-                    or creds.get("feishu_bot_name")
-                    or creds.get("wecom_bot_id")
-                    or inst.instance_id
-                )
+                friendly = inst.name or creds.get("feishu_bot_name") or creds.get("wecom_bot_id") or inst.instance_id
                 meta[inst.instance_id] = {"name": friendly}
         except Exception as e:
             logger.debug(f"[WebChannel] Instance meta unavailable: {e}")
@@ -824,7 +853,7 @@ class SchedulerCreateHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             import uuid
             from datetime import datetime
@@ -874,10 +903,12 @@ class SchedulerCreateHandler:
                 # fields are taken from the store, never trusted from the client.
                 target = get_recipient_store().get(instance_id, receiver)
                 if not target:
-                    return json.dumps({
-                        "status": "error",
-                        "message": "recipient is not in the trusted directory",
-                    })
+                    return json.dumps(
+                        {
+                            "status": "error",
+                            "message": "recipient is not in the trusted directory",
+                        }
+                    )
 
                 # Record the current owner as a hint only. For an IM task the true
                 # owner is derived at run time from the delivery instance's binding
@@ -920,10 +951,13 @@ class SchedulerCreateHandler:
             temp_service = SchedulerService(store, lambda t: None)
             next_run = temp_service._calculate_next_run(task_data, datetime.now())
             if not next_run:
-                return json.dumps({
-                    "status": "error",
-                    "message": "Cannot calculate next run time. Please check the schedule (cron format, or a one-time time already in the past).",
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": "Cannot calculate next run time. Please check the schedule (cron format, or a one-time time already in the past).",
+                    },
+                    ensure_ascii=False,
+                )
             task_data["next_run_at"] = next_run.isoformat()
 
             store.add_task(task_data)

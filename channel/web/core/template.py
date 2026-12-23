@@ -17,14 +17,14 @@ from typing import Dict, Tuple
 
 # ``<!--#include templates/views/chat.html-->``. Whitespace around the path is
 # tolerated so the markers can be indented to match surrounding markup.
-_INCLUDE_RE = re.compile(r'<!--#include\s+([^\s>]+?)\s*-->')
+_INCLUDE_RE = re.compile(r"<!--#include\s+([^\s>]+?)\s*-->")
 
 # First-party scripts and stylesheets, which live under assets/js and
 # assets/css. Vendored copies sit in assets/vendor and are deliberately left
 # alone: they are pinned, so a version query would only waste cache entries.
-_FIRST_PARTY = r'(?:js|css)/[A-Za-z0-9_\-./]+\.(?:js|css)'
-_ASSET_RE = re.compile(r'assets/(%s)' % _FIRST_PARTY)
-_FIRST_PARTY_RE = re.compile(r'%s$' % _FIRST_PARTY)
+_FIRST_PARTY = r"(?:js|css)/[A-Za-z0-9_\-./]+\.(?:js|css)"
+_ASSET_RE = re.compile(r"assets/(%s)" % _FIRST_PARTY)
+_FIRST_PARTY_RE = re.compile(r"%s$" % _FIRST_PARTY)
 
 # An include that resolves back to an ancestor would loop forever. Fragments
 # nest at most two deep today (shell -> view -> shared row), so this is a
@@ -34,7 +34,7 @@ _MAX_INCLUDE_DEPTH = 8
 # This module lives in channel/web/core/, one level below the web root that
 # chat.html, templates/ and static/ sit in.
 _WEB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_STATIC_DIR = os.path.join(_WEB_DIR, 'static')
+_STATIC_DIR = os.path.join(_WEB_DIR, "static")
 
 # path -> (mtime, text). Keyed on mtime so an edit is picked up on the next
 # request without a restart, while a steady-state page load stays at one stat()
@@ -52,7 +52,7 @@ def _read(rel_path: str) -> str:
     if cached and cached[0] == mtime:
         return cached[1]
 
-    with open(full_path, 'r', encoding='utf-8') as f:
+    with open(full_path, "r", encoding="utf-8") as f:
         text = f.read()
     _cache[full_path] = (mtime, text)
     return text
@@ -68,7 +68,7 @@ def _expand(text: str, depth: int) -> str:
         # fragment's trailing one would add a blank line. Drop exactly one, so
         # fragments can end with a newline like any other file without the
         # assembled page drifting from what it was before the split.
-        if fragment.endswith('\n'):
+        if fragment.endswith("\n"):
             fragment = fragment[:-1]
         return fragment
 
@@ -99,11 +99,11 @@ def asset_version(asset_path: str) -> str:
     """
     full_path = os.path.normpath(os.path.join(_STATIC_DIR, asset_path))
     if not full_path.startswith(_STATIC_DIR + os.sep):
-        return ''
+        return ""
     try:
-        return format(int(os.path.getmtime(full_path) * 1000), 'x')
+        return format(int(os.path.getmtime(full_path) * 1000), "x")
     except OSError:
-        return ''
+        return ""
 
 
 def render(rel_path: str) -> str:
@@ -125,6 +125,6 @@ def render(rel_path: str) -> str:
         version = asset_version(match.group(1))
         if not version:
             return match.group(0)
-        return 'assets/%s?v=%s' % (match.group(1), version)
+        return "assets/%s?v=%s" % (match.group(1), version)
 
     return _ASSET_RE.sub(stamp, html)

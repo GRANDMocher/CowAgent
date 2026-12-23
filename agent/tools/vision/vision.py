@@ -75,7 +75,7 @@ _MODEL_PREFIX_TO_PROVIDER = [
     ("doubao-", "Doubao"),
     ("kimi-", "Moonshot"),
     ("moonshot-", "Moonshot"),
-    ("qwen", "DashScope"),       # qwen-*, qwen3-*, qwen3.6-*, etc.
+    ("qwen", "DashScope"),  # qwen-*, qwen3-*, qwen3.6-*, etc.
     ("claude-", "Claude"),
     ("ernie-", "Qianfan"),
     ("gemini-", "Gemini"),
@@ -118,6 +118,7 @@ _PROVIDER_ID_TO_DISPLAY = {
 @dataclass
 class VisionProvider:
     """A single Vision API provider configuration."""
+
     name: str
     api_key: str
     api_base: str
@@ -130,6 +131,7 @@ class VisionProvider:
 
 class VisionAPIError(Exception):
     """Raised when a Vision API call fails and should trigger fallback."""
+
     pass
 
 
@@ -199,8 +201,8 @@ class Vision(BaseTool):
                 "The main model does not support vision and no other API keys are configured.\n"
                 "Options:\n"
                 "  1. Switch to a multimodal model (e.g. claude-sonnet-5, qwen3.8-flash, gemini-2.0-flash, ernie-4.5-turbo-vl)\n"
-                "  2. Configure OPENAI_API_KEY: env_config(action=\"set\", key=\"OPENAI_API_KEY\", value=\"your-key\")\n"
-                "  3. Configure LINKAI_API_KEY: env_config(action=\"set\", key=\"LINKAI_API_KEY\", value=\"your-key\")"
+                '  2. Configure OPENAI_API_KEY: env_config(action="set", key="OPENAI_API_KEY", value="your-key")\n'
+                '  3. Configure LINKAI_API_KEY: env_config(action="set", key="LINKAI_API_KEY", value="your-key")'
             )
 
         try:
@@ -213,15 +215,17 @@ class Vision(BaseTool):
         # when the user did not configure tools.vision.model).
         return self._call_with_fallback(providers, DEFAULT_MODEL, question, image_content)
 
-    def _call_with_fallback(self, providers: List[VisionProvider], model: str,
-                            question: str, image_content: dict) -> ToolResult:
+    def _call_with_fallback(
+        self, providers: List[VisionProvider], model: str, question: str, image_content: dict
+    ) -> ToolResult:
         """Try each provider in order; fall back to the next one on failure."""
         errors: List[str] = []
         for i, provider in enumerate(providers):
             use_model = provider.model_override or model
             try:
-                logger.info(f"[Vision] Trying provider '{provider.name}' "
-                            f"with model '{use_model}' ({i + 1}/{len(providers)})")
+                logger.info(
+                    f"[Vision] Trying provider '{provider.name}' with model '{use_model}' ({i + 1}/{len(providers)})"
+                )
                 if provider.use_bot:
                     result = self._call_via_bot(use_model, question, image_content, provider)
                 else:
@@ -241,9 +245,7 @@ class Vision(BaseTool):
                 errors.append(f"[{provider.name}/{use_model}] {e}")
                 logger.error(f"[Vision] Provider '{provider.name}' unexpected error: {e}", exc_info=True)
 
-        return ToolResult.fail(
-            "Error: All Vision API providers failed.\n" + "\n".join(f"  - {err}" for err in errors)
-        )
+        return ToolResult.fail("Error: All Vision API providers failed.\n" + "\n".join(f"  - {err}" for err in errors))
 
     def _resolve_providers(self) -> List[VisionProvider]:
         """
@@ -433,26 +435,31 @@ class Vision(BaseTool):
                 continue
             api_key = conf().get(config_key, "")
             if not api_key or not api_key.strip():
-                logger.warning(f"[Vision] tools.vision.provider='{provider_id}' "
-                               f"but '{config_key}' is not configured. Falling back.")
+                logger.warning(
+                    f"[Vision] tools.vision.provider='{provider_id}' "
+                    f"but '{config_key}' is not configured. Falling back."
+                )
                 return None
             try:
                 from models.bot_factory import create_bot
+
                 bot = create_bot(bot_type)
-                if not hasattr(bot, 'call_vision'):
+                if not hasattr(bot, "call_vision"):
                     logger.warning(f"[Vision] '{display_name}' bot does not implement call_vision.")
                     return None
             except Exception as e:
                 logger.warning(f"[Vision] Failed to create '{display_name}' bot: {e}")
                 return None
-            return [VisionProvider(
-                name=display_name,
-                api_key="",
-                api_base="",
-                model_override=user_model,
-                use_bot=True,
-                fallback_bot=bot,
-            )]
+            return [
+                VisionProvider(
+                    name=display_name,
+                    api_key="",
+                    api_base="",
+                    model_override=user_model,
+                    use_bot=True,
+                    fallback_bot=bot,
+                )
+            ]
         return None
 
     def _route_by_model_name(self, user_model: str) -> Optional[List[VisionProvider]]:
@@ -479,8 +486,10 @@ class Vision(BaseTool):
                 self._append_provider(providers, lambda: self._build_linkai_provider(user_model))
             if providers:
                 return providers
-            logger.warning(f"[Vision] tools.vision.model='{user_model}' looks like an OpenAI "
-                           f"model but neither OPENAI_API_KEY nor LINKAI_API_KEY is configured.")
+            logger.warning(
+                f"[Vision] tools.vision.model='{user_model}' looks like an OpenAI "
+                f"model but neither OPENAI_API_KEY nor LINKAI_API_KEY is configured."
+            )
             return None  # fall through to auto
 
         # Discoverable native providers (Doubao, Moonshot, etc.)
@@ -493,33 +502,39 @@ class Vision(BaseTool):
                 continue
             api_key = conf().get(config_key, "")
             if not api_key or not api_key.strip():
-                logger.warning(f"[Vision] tools.vision.model='{user_model}' routes to "
-                               f"'{display_name}' but '{config_key}' is not configured. "
-                               f"Falling back to auto-discovery.")
+                logger.warning(
+                    f"[Vision] tools.vision.model='{user_model}' routes to "
+                    f"'{display_name}' but '{config_key}' is not configured. "
+                    f"Falling back to auto-discovery."
+                )
                 return None  # fall through to auto
             try:
                 from models.bot_factory import create_bot
+
                 bot = create_bot(bot_type)
-                if not hasattr(bot, 'call_vision'):
+                if not hasattr(bot, "call_vision"):
                     logger.warning(f"[Vision] '{display_name}' bot does not implement call_vision.")
                     return None
             except Exception as e:
                 logger.warning(f"[Vision] Failed to create '{display_name}' bot: {e}")
                 return None
 
-            return [VisionProvider(
-                name=display_name,
-                api_key="",
-                api_base="",
-                model_override=user_model,
-                use_bot=True,
-                fallback_bot=bot,
-            )]
+            return [
+                VisionProvider(
+                    name=display_name,
+                    api_key="",
+                    api_base="",
+                    model_override=user_model,
+                    use_bot=True,
+                    fallback_bot=bot,
+                )
+            ]
 
         return None
 
-    def _append_other_model_providers(self, providers: List[VisionProvider],
-                                       preferred_model: Optional[str] = None) -> None:
+    def _append_other_model_providers(
+        self, providers: List[VisionProvider], preferred_model: Optional[str] = None
+    ) -> None:
         """
         Auto-discover other models whose API key is configured.
         Skip the main model's own bot_type (already covered by MainModel
@@ -533,7 +548,7 @@ class Vision(BaseTool):
         """
         main_bot_type = None
         main_bot_supports_vision = False
-        if self.model and hasattr(self.model, '_resolve_bot_type'):
+        if self.model and hasattr(self.model, "_resolve_bot_type"):
             main_bot_type = self.model._resolve_bot_type(self._current_main_model())
             main_bot = getattr(self.model, "bot", None)
             main_bot_supports_vision = self._main_bot_supports_vision(main_bot)
@@ -556,15 +571,16 @@ class Vision(BaseTool):
 
             try:
                 from models.bot_factory import create_bot
+
                 bot = create_bot(bot_type)
-                if not hasattr(bot, 'call_vision'):
+                if not hasattr(bot, "call_vision"):
                     continue
             except Exception:
                 continue
 
-            model_for_provider = (preferred_model
-                                  if preferred_provider == display_name and preferred_model
-                                  else default_model)
+            model_for_provider = (
+                preferred_model if preferred_provider == display_name and preferred_model else default_model
+            )
 
             provider = VisionProvider(
                 name=display_name,
@@ -614,7 +630,7 @@ class Vision(BaseTool):
             if verdict is not None:
                 return bool(verdict)
         if hasattr(bot, "supports_vision"):
-            return bool(getattr(bot, "supports_vision"))
+            return bool(bot.supports_vision)
         return self.model_name_suggests_vision(self._current_main_model())
 
     @classmethod
@@ -647,13 +663,13 @@ class Vision(BaseTool):
         Gated by _main_bot_supports_vision so non-vision bots (DeepSeek, etc.)
         do not get routed vendor-foreign model names.
         """
-        if not (self.model and hasattr(self.model, 'bot')):
+        if not (self.model and hasattr(self.model, "bot")):
             return None
         try:
             bot = self.model.bot
         except Exception:
             return None
-        if not hasattr(bot, 'call_vision'):
+        if not hasattr(bot, "call_vision"):
             return None
         if not self._main_bot_supports_vision(bot):
             return None
@@ -676,17 +692,20 @@ class Vision(BaseTool):
         api_key = conf().get("open_ai_api_key") or os.environ.get("OPENAI_API_KEY")
         if not api_key:
             return None
-        api_base = (conf().get("open_ai_api_base") or os.environ.get("OPENAI_API_BASE", "")).rstrip("/") \
-            or "https://api.openai.com/v1"
+        api_base = (conf().get("open_ai_api_base") or os.environ.get("OPENAI_API_BASE", "")).rstrip(
+            "/"
+        ) or "https://api.openai.com/v1"
         # Only honor preferred_model when it looks like an OpenAI-family name;
         # otherwise the OpenAI endpoint would 400 on a vendor-specific name.
-        model_override = preferred_model if (
-            preferred_model and preferred_model.lower().startswith(_OPENAI_MODEL_PREFIXES)
-        ) else None
+        model_override = (
+            preferred_model
+            if (preferred_model and preferred_model.lower().startswith(_OPENAI_MODEL_PREFIXES))
+            else None
+        )
         from models.openai import responses_adapter
+
         use_responses = (
-            responses_adapter.resolve_api_type(conf().get("open_ai_api_type"))
-            == responses_adapter.API_TYPE_RESPONSES
+            responses_adapter.resolve_api_type(conf().get("open_ai_api_type")) == responses_adapter.API_TYPE_RESPONSES
         )
         return VisionProvider(
             name="OpenAI",
@@ -700,9 +719,11 @@ class Vision(BaseTool):
         api_key = conf().get("linkai_api_key") or os.environ.get("LINKAI_API_KEY")
         if not api_key:
             return None
-        api_base = (conf().get("linkai_api_base") or os.environ.get("LINKAI_API_BASE", "")).rstrip("/") \
-            or "https://api.link-ai.tech"
+        api_base = (conf().get("linkai_api_base") or os.environ.get("LINKAI_API_BASE", "")).rstrip(
+            "/"
+        ) or "https://api.link-ai.tech"
         from common.utils import get_cloud_headers
+
         extra = get_cloud_headers(api_key)
         extra.pop("Authorization", None)
         extra.pop("Content-Type", None)
@@ -722,6 +743,7 @@ class Vision(BaseTool):
         its own vision model, since a name meant for another vendor may not be
         served here."""
         from models.cowagent_provider import resolve_cowagent_credentials
+
         api_key, api_base = resolve_cowagent_credentials()
         if not api_key:
             return None
@@ -732,13 +754,19 @@ class Vision(BaseTool):
             model_override=preferred_model or _COWAGENT_VISION_MODEL,
         )
 
-    def _build_custom_provider(self, provider_id: str, preferred_model: Optional[str] = None) -> Optional[VisionProvider]:
+    def _build_custom_provider(
+        self, provider_id: str, preferred_model: Optional[str] = None
+    ) -> Optional[VisionProvider]:
         """Build a VisionProvider from a custom:<id> entry in custom_providers.
         Uses the standard OpenAI /chat/completions endpoint — any
         OpenAI-compatible multimodal endpoint works."""
         from models.custom_provider import (
-            parse_custom_bot_type, get_custom_providers, get_provider_headers, _find_provider_by_id,
+            parse_custom_bot_type,
+            get_custom_providers,
+            get_provider_headers,
+            _find_provider_by_id,
         )
+
         _, custom_id = parse_custom_bot_type(provider_id)
         if not custom_id:
             return None
@@ -764,8 +792,9 @@ class Vision(BaseTool):
             model_override=model,
         )
 
-    def _call_via_bot(self, model: str, question: str, image_content: dict,
-                      provider: Optional[VisionProvider] = None) -> ToolResult:
+    def _call_via_bot(
+        self, model: str, question: str, image_content: dict, provider: Optional[VisionProvider] = None
+    ) -> ToolResult:
         """
         Call a model's call_vision with vendor-native API format.
         Uses the provider's _fallback_bot if set, otherwise the main model bot.
@@ -806,12 +835,14 @@ class Vision(BaseTool):
         # Use the actual model name from the bot response if available
         actual_model = response.get("model", model) if isinstance(response, dict) else model
         provider_name = provider.name if provider else _MAIN_MODEL_PROVIDER_NAME
-        return ToolResult.success({
-            "model": actual_model,
-            "provider": provider_name,
-            "content": content,
-            "usage": usage_info,
-        })
+        return ToolResult.success(
+            {
+                "model": actual_model,
+                "provider": provider_name,
+                "content": content,
+                "usage": usage_info,
+            }
+        )
 
     @staticmethod
     def _ensure_v1(api_base: str) -> str:
@@ -852,18 +883,14 @@ class Vision(BaseTool):
         resolved = self._resolve_path(image)
         if not os.path.isfile(resolved):
             raise FileNotFoundError(
-                f"Image file not found: {image}"
-                + (f" (resolved to {resolved})" if resolved != image else "")
+                f"Image file not found: {image}" + (f" (resolved to {resolved})" if resolved != image else "")
             )
         image = resolved
 
         ext = image.rsplit(".", 1)[-1].lower() if "." in image else ""
         mime_type = SUPPORTED_EXTENSIONS.get(ext)
         if not mime_type:
-            raise ValueError(
-                f"Unsupported image format '.{ext}'. "
-                f"Supported: {', '.join(SUPPORTED_EXTENSIONS.keys())}"
-            )
+            raise ValueError(f"Unsupported image format '.{ext}'. Supported: {', '.join(SUPPORTED_EXTENSIONS.keys())}")
 
         file_path = self._maybe_compress(image)
         if file_path != image:
@@ -897,9 +924,7 @@ class Vision(BaseTool):
             try:
                 image = read_response(resp, MAX_IMAGE_BYTES)
             except MediaTooLargeError as error:
-                raise VisionAPIError(
-                    f"Image too large: over {MAX_IMAGE_BYTES} bytes, url={url}"
-                ) from error
+                raise VisionAPIError(f"Image too large: over {MAX_IMAGE_BYTES} bytes, url={url}") from error
             b64 = base64.b64encode(image).decode("ascii")
         finally:
             resp.close()
@@ -920,7 +945,9 @@ class Vision(BaseTool):
             try:
                 info = subprocess.run(
                     ["sips", "-g", "pixelHeight", "-g", "pixelWidth", path],
-                    capture_output=True, text=True, check=True,
+                    capture_output=True,
+                    text=True,
+                    check=True,
                 )
                 dimensions = {}
                 for line in info.stdout.splitlines():
@@ -933,9 +960,9 @@ class Vision(BaseTool):
                 # Omit resampling when the source already fits the maximum.
                 resize = ["-Z", max_dim] if max(dimensions.values()) > int(max_dim) else []
                 subprocess.run(
-                    ["sips", *resize, "-s", "format", "jpeg", "-s", "formatOptions", quality,
-                     path, "--out", tmp.name],
-                    capture_output=True, check=True,
+                    ["sips", *resize, "-s", "format", "jpeg", "-s", "formatOptions", quality, path, "--out", tmp.name],
+                    capture_output=True,
+                    check=True,
                 )
                 return True
             except (FileNotFoundError, subprocess.CalledProcessError, ValueError):
@@ -948,9 +975,9 @@ class Vision(BaseTool):
                 return False
             try:
                 subprocess.run(
-                    ["convert", path, "-resize", f"{max_dim}x{max_dim}>",
-                     "-quality", quality, tmp.name],
-                    capture_output=True, check=True,
+                    ["convert", path, "-resize", f"{max_dim}x{max_dim}>", "-quality", quality, tmp.name],
+                    capture_output=True,
+                    check=True,
                 )
                 return True
             except (FileNotFoundError, subprocess.CalledProcessError):
@@ -960,6 +987,7 @@ class Vision(BaseTool):
             # Windows and the Docker image have neither tool; Pillow is a core dependency.
             try:
                 from PIL import Image, ImageOps
+
                 with Image.open(path) as img:
                     # The JPEG is saved without EXIF, so bake the orientation in.
                     img = ImageOps.exif_transpose(img)
@@ -990,9 +1018,11 @@ class Vision(BaseTool):
             if not ok:
                 continue
             new_size = os.path.getsize(tmp.name)
-            logger.debug(f"[Vision] Compressed image "
-                         f"({file_size // 1024}KB -> {new_size // 1024}KB, "
-                         f"max_dim={max_dim}, q={quality})")
+            logger.debug(
+                f"[Vision] Compressed image "
+                f"({file_size // 1024}KB -> {new_size // 1024}KB, "
+                f"max_dim={max_dim}, q={quality})"
+            )
             if new_size <= COMPRESS_THRESHOLD:
                 return tmp.name
 
@@ -1002,8 +1032,7 @@ class Vision(BaseTool):
         os.remove(tmp.name)
         return path
 
-    def _call_api(self, provider: VisionProvider, model: str,
-                  question: str, image_content: dict) -> ToolResult:
+    def _call_api(self, provider: VisionProvider, model: str, question: str, image_content: dict) -> ToolResult:
         """
         Call a single provider's Vision API.
         Raises VisionAPIError on recoverable failures so the caller can try
@@ -1026,6 +1055,7 @@ class Vision(BaseTool):
         if provider.use_responses:
             from models.openai import responses_adapter
             from models.openai_compatible_bot import OpenAICompatibleBot
+
             payload = responses_adapter.build_responses_payload(
                 model=model,
                 messages=payload["messages"],
@@ -1034,6 +1064,7 @@ class Vision(BaseTool):
             endpoint = "/responses"
 
         from models.openai.openai_http_client import resolve_host_headers
+
         url = f"{provider.api_base}{endpoint}"
         headers = {
             "Content-Type": "application/json",

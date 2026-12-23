@@ -16,12 +16,12 @@ from typing import Any, Callable, Dict, List, Optional
 from agent.plugin.manifest import Manifest
 
 # Lifecycle events a hook can attach to.
-MESSAGE_IN = "message.in"      # a user message reaches the kernel; may rewrite or answer it
+MESSAGE_IN = "message.in"  # a user message reaches the kernel; may rewrite or answer it
 PROMPT_BUILD = "prompt.build"  # the system prompt is assembled; may add a short section
-TOOL_BEFORE = "tool.before"    # a tool is about to run; may refuse it, never allow more
-TOOL_AFTER = "tool.after"      # a tool returned; may rewrite the result the model reads
+TOOL_BEFORE = "tool.before"  # a tool is about to run; may refuse it, never allow more
+TOOL_AFTER = "tool.after"  # a tool returned; may rewrite the result the model reads
 REPLY_RENDER = "reply.render"  # a reply is about to go out on a channel; may rewrite it
-TURN_END = "turn.end"          # an agent run finished; observe only
+TURN_END = "turn.end"  # an agent run finished; observe only
 IDENTITY_RESOLVE = "identity.resolve"  # a channel sender's role is decided; may rewrite it
 
 EVENTS = frozenset({MESSAGE_IN, PROMPT_BUILD, TOOL_BEFORE, TOOL_AFTER, REPLY_RENDER, TURN_END, IDENTITY_RESOLVE})
@@ -62,8 +62,9 @@ class Device:
 
 # Keys a plugin engine may set, out of those the built-in presets use. The
 # ones mapping CowAgent's own credentials into the program stay built-in.
-ENGINE_KEYS = frozenset({"name", "description", "command", "fallback", "install", "writable",
-                         "modes", "env", "login", "env_keys"})
+ENGINE_KEYS = frozenset(
+    {"name", "description", "command", "fallback", "install", "writable", "modes", "env", "login", "env_keys"}
+)
 
 
 @dataclass
@@ -115,7 +116,10 @@ class PluginContext:
         if isinstance(tool, type) and issubclass(tool, BaseTool):
             factory = tool
         elif isinstance(tool, BaseTool):
-            factory = lambda t=tool: t
+
+            def factory(t=tool):
+                return t
+
         elif callable(tool):
             factory = tool
         else:
@@ -197,8 +201,15 @@ class PluginContext:
             raise PluginError("ctx.provider() takes a name and a bot class")
         self.scope.providers[name] = factory
 
-    def agent(self, name: str, description: str, prompt: str = "", tools: Optional[List[str]] = None,
-              command: Optional[List[str]] = None, **engine):
+    def agent(
+        self,
+        name: str,
+        description: str,
+        prompt: str = "",
+        tools: Optional[List[str]] = None,
+        command: Optional[List[str]] = None,
+        **engine,
+    ):
         """Provide an Agent: a sub agent type, or an engine team Agents run on.
 
         With ``prompt``, a type the main Agent can spawn, in the same shape as
@@ -222,8 +233,11 @@ class PluginContext:
             if engine:
                 raise PluginError(f"engine settings {sorted(engine)} need command, not prompt")
             self.scope.subagents[name] = SubagentTemplate(
-                name=name, description=description, prompt=prompt.strip(),
-                tools=_parse_tools(tools), source=f"plugin:{self.id}",
+                name=name,
+                description=description,
+                prompt=prompt.strip(),
+                tools=_parse_tools(tools),
+                source=f"plugin:{self.id}",
             )
             return
         unknown = set(engine) - ENGINE_KEYS
@@ -231,11 +245,9 @@ class PluginContext:
             raise PluginError(f"unknown engine settings {sorted(unknown)}")
         if isinstance(command, str) or not command or not all(isinstance(c, str) and c for c in command):
             raise PluginError("ctx.agent() command must be a list of strings")
-        self.scope.engines[name] = {"name": name, **engine, "description": description,
-                                    "command": list(command)}
+        self.scope.engines[name] = {"name": name, **engine, "description": description, "command": list(command)}
 
-    def device(self, name: str, tools: List[Any], available: Optional[Callable] = None,
-               description: str = ""):
+    def device(self, name: str, tools: List[Any], available: Optional[Callable] = None, description: str = ""):
         """Provide a device's capabilities: tools that act on it.
 
         ``tools`` takes what ``ctx.tool()`` takes. They are offered only while

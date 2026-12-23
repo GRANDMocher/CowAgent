@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 from bridge.context import Context, ContextType
 from bridge.reply import Reply, ReplyType
-from channel.chat_channel import ChatChannel, check_prefix
+from channel.chat_channel import ChatChannel
 from channel.slack.slack_message import SlackMessage
 from common import state_dir
 from common.expired_dict import ExpiredDict
@@ -92,10 +92,7 @@ class SlackChannel(ChatChannel):
             from slack_bolt import App
             from slack_bolt.adapter.socket_mode import SocketModeHandler
         except ImportError:
-            err = (
-                "[Slack] slack_bolt is not installed. "
-                "Run: pip install slack_bolt"
-            )
+            err = "[Slack] slack_bolt is not installed. Run: pip install slack_bolt"
             logger.error(err)
             self.report_startup_error(err)
             return
@@ -244,6 +241,7 @@ class SlackChannel(ChatChannel):
             slack_msg.is_at = is_group  # if we reached here in a channel, bot is mentioned/threaded
 
             from channel.file_cache import get_file_cache
+
             file_cache = get_file_cache()
             session_id = self._compute_session_id(event, is_group)
 
@@ -297,6 +295,7 @@ class SlackChannel(ChatChannel):
                 context["slack_channel"] = channel_id
                 context["slack_thread_ts"] = thread_ts if is_group else None
                 from agent.team_addressing import stamp_speaker_from_channel
+
                 stamp_speaker_from_channel(self, context, slack_msg.content)
                 self.produce(context)
             logger.debug(f"[Slack] received: type={ctype}, content={str(slack_msg.content)[:80]}")
@@ -308,6 +307,7 @@ class SlackChannel(ChatChannel):
         try:
             from agent.protocol import get_cancel_registry
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=getattr(self, "bound_agent_id", "") or None,
@@ -361,7 +361,10 @@ class SlackChannel(ChatChannel):
         local_path = os.path.join(SlackMessage.get_tmp_dir(), f"slack_{uuid.uuid4().hex[:8]}_{safe_name}")
         try:
             download_to_file(
-                url, local_path, MAX_FILE_BYTES, timeout=60,
+                url,
+                local_path,
+                MAX_FILE_BYTES,
+                timeout=60,
                 headers={"Authorization": f"Bearer {self.bot_token}"},
             )
             logger.debug(f"[Slack] downloaded {name} -> {local_path}")
@@ -429,41 +432,7 @@ class SlackChannel(ChatChannel):
     # ------------------------------------------------------------------
 
     def _compose_context(self, ctype: ContextType, content, **kwargs):
-        context = Context(ctype, content)
-        context.kwargs = kwargs
-        if "channel_type" not in context:
-            context["channel_type"] = self.channel_type
-        self.stamp_instance_context(context)
-        if "origin_ctype" not in context:
-            context["origin_ctype"] = ctype
-
-        cmsg = context["msg"]
-        if cmsg.is_group:
-            if conf().get("group_shared_session", True):
-                context["session_id"] = cmsg.other_user_id
-            else:
-                context["session_id"] = f"{cmsg.from_user_id}:{cmsg.other_user_id}"
-        else:
-            context["session_id"] = cmsg.from_user_id
-        context["receiver"] = cmsg.other_user_id
-
-        if ctype == ContextType.TEXT:
-            img_match_prefix = check_prefix(content, conf().get("image_create_prefix"))
-            if img_match_prefix:
-                content = content.replace(img_match_prefix, "", 1)
-                context.type = ContextType.IMAGE_CREATE
-            else:
-                context.type = ContextType.TEXT
-            context.content = (content or "").strip()
-            if "desire_rtype" not in context and conf().get("always_reply_voice"):
-                context["desire_rtype"] = ReplyType.VOICE
-        elif ctype == ContextType.VOICE:
-            if "desire_rtype" not in context and (
-                conf().get("voice_reply_voice") or conf().get("always_reply_voice")
-            ):
-                context["desire_rtype"] = ReplyType.VOICE
-
-        return context
+        return self._compose_filtered_context(ctype, content, **kwargs)
 
     # ------------------------------------------------------------------
     # Outbound: ChatChannel.send -> Slack Web API
@@ -513,7 +482,10 @@ class SlackChannel(ChatChannel):
             # Already a local BytesIO; upload it directly
             content.seek(0)
             self._client.files_upload_v2(
-                channel=channel_id, file=content, filename="image.png", thread_ts=thread_ts,
+                channel=channel_id,
+                file=content,
+                filename="image.png",
+                thread_ts=thread_ts,
             )
 
         elif rtype == ReplyType.IMAGE_URL:
@@ -521,7 +493,9 @@ class SlackChannel(ChatChannel):
             if url.startswith("file://"):
                 local = url[7:]
                 self._client.files_upload_v2(
-                    channel=channel_id, file=local, thread_ts=thread_ts,
+                    channel=channel_id,
+                    file=local,
+                    thread_ts=thread_ts,
                 )
             else:
                 # Post the URL as text; Slack will unfurl it as an image preview
@@ -537,14 +511,23 @@ class SlackChannel(ChatChannel):
                     # A file reply may carry an http(s) URL instead of a local path.
                     url_path = urlparse(local).path
                     downloaded = state_dir.tmp_file("slack_file", os.path.splitext(url_path)[1] or ".bin")
-                    download_to_file(local, downloaded, MAX_FILE_BYTES, timeout=60,
-                                     max_seconds=_MAX_REMOTE_FILE_SECONDS, guarded=True)
+                    download_to_file(
+                        local,
+                        downloaded,
+                        MAX_FILE_BYTES,
+                        timeout=60,
+                        max_seconds=_MAX_REMOTE_FILE_SECONDS,
+                        guarded=True,
+                    )
                     # The published URL's last segment is a random hash, not the user's file name.
                     file_name = file_name or os.path.basename(url_path)
                     local = downloaded
                 self._client.files_upload_v2(
-                    channel=channel_id, file=local, filename=file_name,
-                    initial_comment=caption, thread_ts=thread_ts,
+                    channel=channel_id,
+                    file=local,
+                    filename=file_name,
+                    initial_comment=caption,
+                    thread_ts=thread_ts,
                 )
             finally:
                 remove_download(downloaded)

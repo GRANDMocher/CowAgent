@@ -35,10 +35,7 @@ _MIN_SECRET_LEN = 8
 # Matches /proc/self/environ, /proc/thread-self/environ and /proc/<pid>/environ.
 _PROC_ENVIRON_RE = re.compile(r"^/proc/(\d+|self|thread-self)/environ$")
 
-DENIED_MESSAGE = (
-    "Error: Access denied. API keys and credentials must be accessed "
-    "through the env_config tool only."
-)
+DENIED_MESSAGE = "Error: Access denied. API keys and credentials must be accessed through the env_config tool only."
 
 
 def is_credential_path(absolute_path: str) -> bool:
@@ -135,7 +132,7 @@ def _dotenv_pairs(path: str) -> Iterable[tuple]:
         key, value = line.split("=", 1)
         key = key.strip()
         if key.startswith("export "):
-            key = key[len("export "):].strip()
+            key = key[len("export ") :].strip()
         pairs.append((key, value.strip().strip("'\"")))
     return pairs
 
@@ -158,9 +155,7 @@ def known_secrets() -> List[str]:
     # path a tool reports.
     local_paths = _local_paths()
     unique = {
-        v for v in values
-        if isinstance(v, str) and len(v) >= _MIN_SECRET_LEN
-        and not any(v in p for p in local_paths)
+        v for v in values if isinstance(v, str) and len(v) >= _MIN_SECRET_LEN and not any(v in p for p in local_paths)
     }
     return sorted(unique, key=len, reverse=True)
 

@@ -19,32 +19,33 @@ def _default_workspace():
     without each entrypoint having to prime the singleton.
     """
     from common.state_dir import state_root_str
+
     return state_root_str()
 
 
 @dataclass
 class MemoryConfig:
     """Configuration for memory storage and search"""
-    
+
     # Storage paths (default: ~/cow)
     workspace_root: str = field(default_factory=_default_workspace)
-    
+
     # Embedding config
     embedding_provider: str = "openai"  # "openai" | "local"
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
-    
+
     # Chunking config
     chunk_max_tokens: int = 500
     chunk_overlap_tokens: int = 50
-    
+
     # Search config
     max_results: int = 10
     min_score: float = 0.1
     # Characters of chunk text returned per search hit; larger values put more
     # of each chunk into the agent's context.
     snippet_max_chars: int = 500
-    
+
     # Hybrid search weights
     vector_weight: float = 0.5
     keyword_weight: float = 0.5
@@ -56,15 +57,14 @@ class MemoryConfig:
     # proof of usefulness, so the signal is off unless explicitly enabled.
     hit_boost_weight: float = 0.0
     hit_boost_max: float = 1.25
-    
+
     # Memory sources
     sources: List[str] = field(default_factory=lambda: ["memory", "session"])
-    
+
     # Sync config
     enable_auto_sync: bool = True
     sync_on_search: bool = True
-    
-    
+
     def get_workspace(self) -> Path:
         """Get workspace root directory"""
         return Path(self.workspace_root)
@@ -72,16 +72,19 @@ class MemoryConfig:
     def get_memory_dir(self) -> Path:
         """Get memory files directory"""
         from common import state_dir
+
         return state_dir.memory_dir(base=self.workspace_root)
 
     def get_db_path(self) -> Path:
         """Get SQLite database path for long-term memory index"""
         from common import state_dir
+
         return state_dir.memory_index_db(base=self.workspace_root)
 
     def get_skills_dir(self) -> Path:
         """Get skills directory"""
         from common import state_dir
+
         return state_dir.skills_dir(base=self.workspace_root)
 
 

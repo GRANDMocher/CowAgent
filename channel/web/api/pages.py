@@ -29,7 +29,7 @@ class RootHandler:
     def GET(self):
         # A relative Location on purpose: web.seeother() builds an absolute URL
         # from wsgi.url_scheme, which is http behind a TLS-terminating proxy.
-        raise web.HTTPError('303 See Other', {'Location': '/'}, '')
+        raise web.HTTPError("303 See Other", {"Location": "/"}, "")
 
 
 class HealthHandler:
@@ -37,8 +37,8 @@ class HealthHandler:
     # backend is up; it must never require auth (a set web_password would
     # otherwise make startup hang). Returns no sensitive data.
     def GET(self):
-        web.header('Content-Type', 'application/json; charset=utf-8')
-        web.header('Cache-Control', 'no-store')
+        web.header("Content-Type", "application/json; charset=utf-8")
+        web.header("Cache-Control", "no-store")
         return json.dumps({"status": "ok"})
 
 
@@ -50,10 +50,10 @@ class InstanceWorkerHandler:
 
     def GET(self):
         web_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(web_dir, 'static', 'instance-sw.js'), 'rb') as f:
+        with open(os.path.join(web_dir, "static", "instance-sw.js"), "rb") as f:
             body = f.read()
-        web.header('Content-Type', 'application/javascript; charset=utf-8')
-        web.header('Cache-Control', 'no-cache')
+        web.header("Content-Type", "application/javascript; charset=utf-8")
+        web.header("Cache-Control", "no-cache")
         return body
 
 
@@ -62,14 +62,14 @@ class ChatHandler:
         # Content-Type must be explicit: behind a reverse proxy that sends
         # X-Content-Type-Options: nosniff, a missing type makes browsers
         # refuse to sniff and render the page as plain text source.
-        web.header('Content-Type', 'text/html; charset=utf-8')
-        web.header('Cache-Control', 'no-cache, no-store, must-revalidate')
-        web.header('Pragma', 'no-cache')
+        web.header("Content-Type", "text/html; charset=utf-8")
+        web.header("Cache-Control", "no-cache, no-store, must-revalidate")
+        web.header("Pragma", "no-cache")
         # The shell pulls its layout, views and modals in from templates/;
         # render() assembles them and stamps every first-party asset with its
         # own mtime, so an upgraded console never runs against cached old
         # scripts while unchanged ones stay cacheable.
-        html = template.render('chat.html')
+        html = template.render("chat.html")
         # Inject the backend-resolved default language for first-load fallback.
         html = html.replace("{{COW_DEFAULT_LANG}}", i18n.get_language())
         return html
@@ -79,12 +79,12 @@ class ChatHandler:
 # `image/svg`（缺少 `+xml`），而字体扩展名在部分系统上直接猜成 None；
 # 控制台用到的类型不依赖平台猜测。
 _CONTENT_TYPES = {
-    '.svg': 'image/svg+xml',
-    '.woff2': 'font/woff2',
-    '.woff': 'font/woff',
-    '.ttf': 'font/ttf',
-    '.otf': 'font/otf',
-    '.eot': 'application/vnd.ms-fontobject',
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".eot": "application/vnd.ms-fontobject",
 }
 
 
@@ -92,14 +92,14 @@ class AssetsHandler:
     def GET(self, file_path):  # 修改默认参数
         try:
             # 如果请求是/static/，需要处理
-            if file_path == '':
+            if file_path == "":
                 # 返回目录列表...
                 pass
 
             # This module lives in channel/web/api/, one level below the web
             # root that static/ sits in.
             web_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            static_dir = os.path.join(web_dir, 'static')
+            static_dir = os.path.join(web_dir, "static")
 
             full_path = os.path.normpath(os.path.join(static_dir, file_path))
 
@@ -118,10 +118,8 @@ class AssetsHandler:
 
             # 设置正确的Content-Type；未识别的扩展名回退为二进制流。
             ext = os.path.splitext(full_path)[1].lower()
-            content_type = (_CONTENT_TYPES.get(ext)
-                            or mimetypes.guess_type(full_path)[0]
-                            or 'application/octet-stream')
-            web.header('Content-Type', content_type)
+            content_type = _CONTENT_TYPES.get(ext) or mimetypes.guess_type(full_path)[0] or "application/octet-stream"
+            web.header("Content-Type", content_type)
 
             # Without a validator a browser has nothing to cache on, so the
             # console re-downloaded every script, stylesheet, font and logo on
@@ -130,28 +128,28 @@ class AssetsHandler:
             info = os.stat(full_path)
             # ETag 必须跟随Content-Type：同一个文件被修正过响应头后，
             # 旧 ETag 会让浏览器继续用 304 复用缓存的错误 MIME 响应。
-            type_tag = content_type.replace('/', '-').replace('+', '-')
+            type_tag = content_type.replace("/", "-").replace("+", "-")
             etag = '"%x-%x-%s"' % (info.st_mtime_ns, info.st_size, type_tag)
-            web.header('ETag', etag)
+            web.header("ETag", etag)
             # ctx fields are read defensively: this handler is also driven
             # directly, outside a live request, where ctx is empty.
-            if template.is_versioned(file_path) and 'v=' in web.ctx.get('query', ''):
+            if template.is_versioned(file_path) and "v=" in web.ctx.get("query", ""):
                 # render() stamps these with the file's own mtime, so the URL
                 # cannot outlive the bytes it names: a changed file is a
                 # changed URL. That is what makes it safe to promise the copy
                 # never goes stale -- the promise is about this URL, not about
                 # this path.
-                web.header('Cache-Control', 'public, max-age=31536000, immutable')
+                web.header("Cache-Control", "public, max-age=31536000, immutable")
             else:
                 # Everything else (vendor bundles, fonts, logos) is served off
                 # an unstamped URL, so it has to be revalidated. no-cache means
                 # "keep it, but ask" -- not "do not keep it".
-                web.header('Cache-Control', 'no-cache')
-            if web.ctx.get('env', {}).get('HTTP_IF_NONE_MATCH') == etag:
+                web.header("Cache-Control", "no-cache")
+            if web.ctx.get("env", {}).get("HTTP_IF_NONE_MATCH") == etag:
                 raise web.notmodified()
 
             # 读取并返回文件内容
-            with open(full_path, 'rb') as f:
+            with open(full_path, "rb") as f:
                 return f.read()
 
         except web.HTTPError:

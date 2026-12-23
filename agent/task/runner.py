@@ -61,8 +61,11 @@ class TaskRunner:
             try:
                 store = st.get_task_store()
                 for task in store.list_tasks(statuses=[st.RUNNING], limit=1000):
-                    store.append_pending_input(task["id"], _recovery_note(task), i18n.t(
-                        "↻ 服务重启，继续执行", "↻ Service restarted, carrying on"))
+                    store.append_pending_input(
+                        task["id"],
+                        _recovery_note(task),
+                        i18n.t("↻ 服务重启，继续执行", "↻ Service restarted, carrying on"),
+                    )
                 requeued = store.requeue_interrupted()
                 if requeued:
                     logger.info(f"[Task] Re-queued {requeued} task(s) interrupted by the last shutdown")
@@ -153,7 +156,8 @@ class TaskRunner:
                 registry.unregister(cancel_key)
 
         threading.Thread(
-            target=run, daemon=True,
+            target=run,
+            daemon=True,
             name=f"task-{task['id']}",
         ).start()
 
@@ -177,8 +181,7 @@ class TaskRunner:
             self._fail(task_id, str(e))
         finally:
             # However the run ended, a stop asked for while it ran is now done.
-            if store.update_task(task_id, expect_status=[st.STOPPING],
-                                 status=st.CANCELLED, finished_at=time.time()):
+            if store.update_task(task_id, expect_status=[st.STOPPING], status=st.CANCELLED, finished_at=time.time()):
                 # Approvals the round raised while winding down die with it.
                 store.expire_for_task(task_id)
                 logger.info(f"[Task] #{task_id} cancelled")
@@ -223,7 +226,12 @@ class TaskRunner:
         # Settled in the round's own transaction, so a follow-up or approval that
         # lands while it finishes is seen: queued input goes to the next round.
         task = st.get_task_store().complete_round(
-            task_id, content, step_error, kind=kind, cancelled=cancelled, read_on_done=quiet,
+            task_id,
+            content,
+            step_error,
+            kind=kind,
+            cancelled=cancelled,
+            read_on_done=quiet,
         )
         if task is None:
             return  # cancelled or deleted while the round was running
@@ -231,8 +239,9 @@ class TaskRunner:
             logger.info(f"[Task] #{task_id} done")
             deliver_result(task, reply=reply)
         elif task["status"] == st.WAITING:
-            logger.info(f"[Task] #{task_id} " + ("reply stopped, waiting for the user" if cancelled
-                                                 else "waiting for approval"))
+            logger.info(
+                f"[Task] #{task_id} " + ("reply stopped, waiting for the user" if cancelled else "waiting for approval")
+            )
         elif task["status"] == st.FAILED:
             self._notify_failure(task, step_error)
 
@@ -276,7 +285,7 @@ def _reply_text(reply) -> str:
     for item in [reply] + list(getattr(reply, "extra_replies", None) or []):
         ref = str(item.content or "")
         if ref:
-            parts.append(ref[len("file://"):] if ref.startswith("file://") else ref)
+            parts.append(ref[len("file://") :] if ref.startswith("file://") else ref)
     return "\n".join(p for p in parts if p)
 
 
@@ -405,6 +414,7 @@ def _round_display(task: dict, prompt: str) -> str:
 # Results
 # ---------------------------------------------------------------------------
 
+
 def deliver_result(task: Optional[dict], reply=None) -> None:
     """Hand a finished task's result back to where it came from. ``reply`` is
     the final run's reply when there is one, so a scheduled run can deliver
@@ -453,7 +463,10 @@ def _remember_in_origin(task: dict, result: str) -> None:
         remember = getattr(_get_bridge(), "remember_task_output", None)
         if remember:
             remember(
-                session_id, task["id"], task.get("title") or "", result,
+                session_id,
+                task["id"],
+                task.get("title") or "",
+                result,
                 channel_type=origin.get("channel_type") or "",
                 agent_id=task.get("agent_id") or None,
             )
@@ -473,24 +486,33 @@ def _schedule_of(task: dict) -> dict:
     except Exception:
         pass
     return {
-        "id": task.get("schedule_id"), "name": task.get("title"),
+        "id": task.get("schedule_id"),
+        "name": task.get("title"),
         "action": {
-            "type": "agent_task", "channel_type": origin.get("channel_type"),
-            "receiver": origin.get("receiver"), "notify_session_id": origin.get("session_id"),
-            "instance_id": origin.get("instance_id"), "task_description": task.get("prompt"),
+            "type": "agent_task",
+            "channel_type": origin.get("channel_type"),
+            "receiver": origin.get("receiver"),
+            "notify_session_id": origin.get("session_id"),
+            "instance_id": origin.get("instance_id"),
+            "task_description": task.get("prompt"),
         },
     }
 
 
-def _record_schedule_run(task: dict, status: str, error: str = "", output: str = "",
-                         sched_task: Optional[dict] = None) -> str:
+def _record_schedule_run(
+    task: dict, status: str, error: str = "", output: str = "", sched_task: Optional[dict] = None
+) -> str:
     """Log the firing in the scheduler's run history, as the old path did."""
     from agent.tools.scheduler import integration as sched
 
     sched_task = sched_task or _schedule_of(task)
     trigger = (task.get("origin") or {}).get("trigger") or "scheduled"
-    run = sched._record_scheduler_run(sched_task, task.get("agent_id") or "", trigger=trigger,
-                                      started_at=task.get("started_at") or task.get("created_at"))
+    run = sched._record_scheduler_run(
+        sched_task,
+        task.get("agent_id") or "",
+        trigger=trigger,
+        started_at=task.get("started_at") or task.get("created_at"),
+    )
     if run is None:
         return ""
     run_store, run_id = run
@@ -498,7 +520,7 @@ def _record_schedule_run(task: dict, status: str, error: str = "", output: str =
     output = (output or "").strip()
     if output:
         if len(output) > sched._OUTPUT_PREVIEW_LIMIT:
-            output = output[:sched._OUTPUT_PREVIEW_LIMIT].rstrip() + "…"
+            output = output[: sched._OUTPUT_PREVIEW_LIMIT].rstrip() + "…"
         extras["output_preview"] = output
     try:
         run_store.finish_run(run_id, status=status, error=error[:500], extras=extras)
@@ -525,15 +547,20 @@ def _deliver_scheduled(task: dict, result: str, reply=None) -> None:
         delivered = send_to_origin(origin, reply) if reply is not None else send_text_to_origin(origin, result)
     ok = delivered or kept or not result or origin.get("silent")
     run_id = _record_schedule_run(
-        task, status="done" if ok else "error",
+        task,
+        status="done" if ok else "error",
         error="" if ok else "delivery failed",
-        output=result if delivered or kept else "", sched_task=sched_task,
+        output=result if delivered or kept else "",
+        sched_task=sched_task,
     )
     if delivered:
         sched._remember_delivered_output(
-            _get_bridge(), sched_task, origin.get("channel_type") or "",
+            _get_bridge(),
+            sched_task,
+            origin.get("channel_type") or "",
             reply.content if reply is not None else result,
-            task.get("agent_id") or "", run_id=run_id,
+            task.get("agent_id") or "",
+            run_id=run_id,
         )
 
 
@@ -590,10 +617,19 @@ def create_task(
     that model instead of its Agent's own, while the model can be used."""
     title = (title or "").strip() or ((prompt or "").strip().splitlines() or [""])[0][:40]
     task = st.get_task_store().create_task(
-        title=title, prompt=prompt, agent_id=agent_id, source=source, origin=origin,
-        checkpoints=checkpoints, notify_level=notify_level, schedule_id=schedule_id,
-        session_id=session_id, dedupe_key=dedupe_key, parent_id=parent_id,
-        model=model, provider=provider,
+        title=title,
+        prompt=prompt,
+        agent_id=agent_id,
+        source=source,
+        origin=origin,
+        checkpoints=checkpoints,
+        notify_level=notify_level,
+        schedule_id=schedule_id,
+        session_id=session_id,
+        dedupe_key=dedupe_key,
+        parent_id=parent_id,
+        model=model,
+        provider=provider,
     )
     if task.get("deduped"):
         logger.info(f"[Task] #{task['id']} already exists for key {dedupe_key!r}")
@@ -627,8 +663,9 @@ def task_depth(task: dict) -> int:
     return depth
 
 
-def split_task(parent: dict, title: str, prompt: str, dedupe_key: str,
-               checkpoints: Optional[List[str]] = None, model: str = "") -> dict:
+def split_task(
+    parent: dict, title: str, prompt: str, dedupe_key: str, checkpoints: Optional[List[str]] = None, model: str = ""
+) -> dict:
     """Split one item of ``parent``'s work off into a task of its own.
 
     The new task runs as the same Agent with the same permissions, on
@@ -663,9 +700,15 @@ def split_task(parent: dict, title: str, prompt: str, dedupe_key: str,
         )
     model = (model or "").strip()
     return create_task(
-        title=title, prompt=prompt, agent_id=parent.get("agent_id") or "",
-        source=st.SOURCE_TASK, origin=origin, checkpoints=checkpoints,
-        notify_level=level, dedupe_key=dedupe_key, parent_id=parent["id"],
+        title=title,
+        prompt=prompt,
+        agent_id=parent.get("agent_id") or "",
+        source=st.SOURCE_TASK,
+        origin=origin,
+        checkpoints=checkpoints,
+        notify_level=level,
+        dedupe_key=dedupe_key,
+        parent_id=parent["id"],
         model=model or parent.get("model") or "",
         provider="" if model else parent.get("provider") or "",
     )
@@ -677,14 +720,14 @@ def cancel_task(task_id: int) -> bool:
     one with nothing running is cancelled at once."""
     store = st.get_task_store()
     runner = get_runner()
-    if runner.is_active(task_id) and store.update_task(
-            task_id, expect_status=[st.RUNNING], status=st.STOPPING):
+    if runner.is_active(task_id) and store.update_task(task_id, expect_status=[st.RUNNING], status=st.STOPPING):
         store.expire_for_task(task_id)
         runner.cancel(task_id)
         logger.info(f"[Task] #{task_id} stopping")
         return True
-    if not store.update_task(task_id, expect_status=[st.QUEUED, st.RUNNING, st.WAITING],
-                             status=st.CANCELLED, finished_at=time.time()):
+    if not store.update_task(
+        task_id, expect_status=[st.QUEUED, st.RUNNING, st.WAITING], status=st.CANCELLED, finished_at=time.time()
+    ):
         task = store.get_task(task_id)
         return bool(task and task["status"] == st.STOPPING)
     store.expire_for_task(task_id)
@@ -730,8 +773,9 @@ def reply_to_task(task_id: int, message: str) -> Optional[str]:
 _UNSET: Any = object()
 
 
-def configure_task(task_id: int, target: Any = _UNSET, checkpoints: Any = _UNSET,
-                   background: bool = True) -> Optional[dict]:
+def configure_task(
+    task_id: int, target: Any = _UNSET, checkpoints: Any = _UNSET, background: bool = True
+) -> Optional[dict]:
     """Change where a task reports (``target``: a directory entry, or None
     for the console) or what it checks with the user about. Open approvals follow
     the new target and are announced there, off the caller's thread unless
@@ -755,8 +799,9 @@ def configure_task(task_id: int, target: Any = _UNSET, checkpoints: Any = _UNSET
     if "origin" in changes:
         moved = store.retarget_pending(task_id, task.get("origin") or {})
         if moved and background:
-            threading.Thread(target=_announce_moved, args=(moved, task), daemon=True,
-                             name=f"task-retarget-{task_id}").start()
+            threading.Thread(
+                target=_announce_moved, args=(moved, task), daemon=True, name=f"task-retarget-{task_id}"
+            ).start()
         elif moved:
             _announce_moved(moved, task)
     logger.info(f"[Task] #{task_id} settings changed: {', '.join(changes)}")
@@ -781,9 +826,19 @@ def retry_task(task_id: int) -> bool:
         return False
     origin = dict(task.get("origin") or {})
     origin.pop("follow_up", None)
-    if not store.update_task(task_id, expect_status=st.FINISHED_STATUSES, status=st.QUEUED,
-                             error="", error_kind="", result="", pending_input="", pending_display="",
-                             run_count=0, finished_at=0, origin=origin):
+    if not store.update_task(
+        task_id,
+        expect_status=st.FINISHED_STATUSES,
+        status=st.QUEUED,
+        error="",
+        error_kind="",
+        result="",
+        pending_input="",
+        pending_display="",
+        run_count=0,
+        finished_at=0,
+        origin=origin,
+    ):
         return False
     _clear_task_session(task)
     wake_runner()
@@ -864,10 +919,7 @@ def origin_context_summary(messages, limit: int = ORIGIN_CONTEXT_LIMIT) -> str:
         role = msg.get("role")
         content = msg.get("content")
         if isinstance(content, list):
-            text = " ".join(
-                b.get("text", "") for b in content
-                if isinstance(b, dict) and b.get("type") == "text"
-            )
+            text = " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
         else:
             text = str(content or "")
         text = " ".join(text.split())

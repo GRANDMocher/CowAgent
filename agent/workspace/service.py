@@ -190,10 +190,7 @@ class WorkspaceService:
         walked = 0
 
         for dirpath, dirnames, filenames in os.walk(self.root):
-            dirnames[:] = [
-                d for d in dirnames
-                if not d.startswith(".") and d not in SEARCH_SKIP_DIRS
-            ]
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in SEARCH_SKIP_DIRS]
             for name in dirnames + filenames:
                 is_dir = name in dirnames
                 if name.startswith("."):
@@ -396,8 +393,7 @@ class WorkspaceService:
             "editable": is_editable(classify_kind(full)) and not truncated and not lossy,
         }
 
-    def write_text(self, rel_path: str, content: str,
-                   expected_mtime: Optional[float] = None) -> Dict:
+    def write_text(self, rel_path: str, content: str, expected_mtime: Optional[float] = None) -> Dict:
         """
         Overwrite an existing text file with `content`.
 
@@ -417,8 +413,7 @@ class WorkspaceService:
         with _WRITE_LOCKS[hash(key) % len(_WRITE_LOCKS)]:
             return self._write_text_locked(full, content, expected_mtime)
 
-    def _write_text_locked(self, full: str, content: str,
-                           expected_mtime: Optional[float]) -> Dict:
+    def _write_text_locked(self, full: str, content: str, expected_mtime: Optional[float]) -> Dict:
         """Check the editor version and publish under the same process lock."""
         kind = classify_kind(full)
         if not is_editable(kind):
@@ -427,9 +422,7 @@ class WorkspaceService:
         if expected_mtime is not None:
             current = os.path.getmtime(full)
             if abs(current - float(expected_mtime)) > MTIME_EPSILON:
-                raise WorkspaceConflictError(
-                    f"File changed on disk since it was read: {self.to_rel(full)}"
-                )
+                raise WorkspaceConflictError(f"File changed on disk since it was read: {self.to_rel(full)}")
 
         # Re-derive both editability rules from disk rather than trusting that
         # the caller honoured the `editable` flag it was given by `read_text`.
@@ -487,8 +480,7 @@ class WorkspaceService:
                 pass
             raise
 
-    def read_chunk(self, rel_path: str, offset: int = 0,
-                   chunk_size: int = DEFAULT_CHUNK_BYTES) -> Dict:
+    def read_chunk(self, rel_path: str, offset: int = 0, chunk_size: int = DEFAULT_CHUNK_BYTES) -> Dict:
         """
         Read one base64 chunk of a file.
 

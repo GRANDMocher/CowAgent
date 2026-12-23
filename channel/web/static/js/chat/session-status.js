@@ -11,6 +11,17 @@
 // Drafts are keyed by runtimeSessionKey and persisted, so they survive a reload.
 const _DRAFTS_KEY = 'cow_chat_drafts';
 const _drafts = _loadJSON(_DRAFTS_KEY, {});
+// Older drafts can lack attachments. A malformed entry must not abort startup.
+for (const [key, draft] of Object.entries(_drafts)) {
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+        delete _drafts[key];
+        continue;
+    }
+    if (typeof draft.text !== 'string') draft.text = '';
+    draft.attachments = Array.isArray(draft.attachments)
+        ? draft.attachments.filter(item => item && typeof item === 'object')
+        : [];
+}
 // Conversation the composer currently holds the draft of.
 let _draftKey = runtimeSessionKey(sessionId);
 let _draftPersistTimer = null;
@@ -19,7 +30,10 @@ function _loadJSON(key, fallback) {
     try {
         const raw = localStorage.getItem(key);
         const parsed = raw ? JSON.parse(raw) : null;
-        return parsed && typeof parsed === 'object' ? parsed : fallback;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) !== Array.isArray(fallback)) {
+            return fallback;
+        }
+        return parsed;
     } catch (_) { return fallback; }
 }
 

@@ -52,9 +52,7 @@ class SubagentSettings:
                 logger.warning(f"[SubAgent] Invalid {key!r}; using {default}")
                 return default
             if not low <= value <= high:
-                logger.warning(
-                    f"[SubAgent] {key}={value} out of range [{low}, {high}]; using {default}"
-                )
+                logger.warning(f"[SubAgent] {key}={value} out of range [{low}, {high}]; using {default}")
                 return default
             return value
 
@@ -232,6 +230,7 @@ class _RunRecord:
                 _close_run(self._store, self._run_id, result)
             return self._result
 
+
 # Time left on the budget when a still-running sub agent is told to wrap up,
 # so it can write a report from what it has instead of being cut off with
 # nothing. Long enough for one final model reply.
@@ -245,14 +244,22 @@ _WRAP_UP_INSTRUCTION = (
 
 def _unfinished(index: int, template, status: str, error: str, on_state=None) -> Dict[str, Any]:
     """Result for a task that was stopped or timed out instead of finishing."""
-    result = {"task_index": index, "subagent_type": template.name,
-              "status": status, "error": error}
+    result = {"task_index": index, "subagent_type": template.name, "status": status, "error": error}
     _notify(on_state, index, result)
     return result
 
 
-def _run_one(parent, template, task: SubagentTask, index: int, cancel_event,
-             on_state=None, on_event=None, steer_inbox=None, run_record=None) -> Dict[str, Any]:
+def _run_one(
+    parent,
+    template,
+    task: SubagentTask,
+    index: int,
+    cancel_event,
+    on_state=None,
+    on_event=None,
+    steer_inbox=None,
+    run_record=None,
+) -> Dict[str, Any]:
     if cancel_event.is_set():
         return _unfinished(index, template, "cancelled", _PARENT_CANCELLED, on_state)
     started = time.monotonic()
@@ -262,8 +269,9 @@ def _run_one(parent, template, task: SubagentTask, index: int, cancel_event,
     run_record = run_record or _RunRecord()
     run_record.register(run_store, run_id)
     if cancel_event.is_set():
-        result = run_record.finish({"task_index": index, "subagent_type": template.name,
-                                    "status": "cancelled", "error": _PARENT_CANCELLED})
+        result = run_record.finish(
+            {"task_index": index, "subagent_type": template.name, "status": "cancelled", "error": _PARENT_CANCELLED}
+        )
         _notify(on_state, index, result)
         return result
     result: Dict[str, Any] = {"task_index": index, "subagent_type": template.name}
@@ -271,6 +279,7 @@ def _run_one(parent, template, task: SubagentTask, index: int, cancel_event,
 
     child_events = None
     if on_event:
+
         def child_events(event: Dict[str, Any]) -> None:
             # Same contract as _notify: watching a run must not be able to
             # break it.
@@ -287,8 +296,11 @@ def _run_one(parent, template, task: SubagentTask, index: int, cancel_event,
             _depth.set(_depth.get() + 1)
             child = _build_child(parent, template, task)
             summary = child.run_stream(
-                task.goal, clear_history=True, cancel_event=cancel_event,
-                on_event=child_events, steer_inbox=steer_inbox,
+                task.goal,
+                clear_history=True,
+                cancel_event=cancel_event,
+                on_event=child_events,
+                steer_inbox=steer_inbox,
             )
         result["status"] = "cancelled" if cancel_event.is_set() else "completed"
         result["summary"] = summary or ""
@@ -342,8 +354,7 @@ def run_tasks(
         resolved.append(templates[name] if name in templates else templates[_default_name(templates)])
 
     if cancel_event is not None and cancel_event.is_set():
-        return [_unfinished(i, t, "cancelled", _PARENT_CANCELLED, on_state)
-                for i, t in enumerate(resolved)]
+        return [_unfinished(i, t, "cancelled", _PARENT_CANCELLED, on_state) for i, t in enumerate(resolved)]
 
     pool = ThreadPoolExecutor(
         max_workers=min(len(tasks), settings.max_concurrent),
@@ -358,16 +369,24 @@ def run_tasks(
             ctx = contextvars.copy_context()
             futures.append(
                 pool.submit(
-                    ctx.run, _run_one, parent, template, task, index,
-                    cancel_events[index], on_state, on_event, steer_inboxes[index], run_records[index],
+                    ctx.run,
+                    _run_one,
+                    parent,
+                    template,
+                    task,
+                    index,
+                    cancel_events[index],
+                    on_state,
+                    on_event,
+                    steer_inboxes[index],
+                    run_records[index],
                 )
             )
 
         # Durations, so they come from a clock the host cannot step: a wall-clock
         # correction must not cancel a sub agent early or lift its budget.
         deadline = time.monotonic() + settings.timeout_seconds
-        wrap_up_at = deadline - min(_WRAP_UP_MAX_SECONDS,
-                                    settings.timeout_seconds * _WRAP_UP_FRACTION)
+        wrap_up_at = deadline - min(_WRAP_UP_MAX_SECONDS, settings.timeout_seconds * _WRAP_UP_FRACTION)
         wrapped_up = False
         results: List[Optional[Dict[str, Any]]] = [None] * len(tasks)
         pending = dict(enumerate(futures))
@@ -393,19 +412,20 @@ def run_tasks(
                     # down at its next checkpoint, which may be a whole LLM
                     # response away, and will not report this itself.
                     future.cancel()
-                    result = run_records[index].finish({
-                        "task_index": index,
-                        "subagent_type": resolved[index].name,
-                        "status": "cancelled" if stopped else "timeout",
-                        "error": _PARENT_CANCELLED if stopped else timeout_error,
-                    })
+                    result = run_records[index].finish(
+                        {
+                            "task_index": index,
+                            "subagent_type": resolved[index].name,
+                            "status": "cancelled" if stopped else "timeout",
+                            "error": _PARENT_CANCELLED if stopped else timeout_error,
+                        }
+                    )
                     cancel_events[index].set()
                     results[index] = result
                     _notify(on_state, index, result)
                 break
             # Bounded so a user Stop reaches the children while they still run.
-            wait(list(pending.values()), timeout=min(remaining, _POLL_SECONDS),
-                 return_when=FIRST_COMPLETED)
+            wait(list(pending.values()), timeout=min(remaining, _POLL_SECONDS), return_when=FIRST_COMPLETED)
     finally:
         # Deliberately not waiting: a `with` block would join the very threads
         # we just gave up on, so the tool call would overrun the budget it is

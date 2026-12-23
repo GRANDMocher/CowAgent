@@ -1,4 +1,4 @@
-"""The settings view's endpoint: /api/config.
+"""Settings for the console at /config.
 
 Reads and writes the subset of config.json the console is allowed to touch
 (EDITABLE_KEYS), masking API keys on the way out. The model catalogue this
@@ -47,23 +47,49 @@ _settings_save_lock = threading.Lock()
 
 
 class ConfigHandler:
-
     EDITABLE_KEYS = {
         "cow_lang",
-        "model", "bot_type", "use_linkai",
-        "open_ai_api_base", "deepseek_api_base", "qianfan_api_base", "claude_api_base", "gemini_api_base",
-        "zhipu_ai_api_base", "moonshot_base_url", "ark_base_url", "custom_api_base", "mimo_api_base",
+        "model",
+        "bot_type",
+        "use_linkai",
+        "open_ai_api_base",
+        "deepseek_api_base",
+        "qianfan_api_base",
+        "claude_api_base",
+        "gemini_api_base",
+        "zhipu_ai_api_base",
+        "moonshot_base_url",
+        "ark_base_url",
+        "custom_api_base",
+        "mimo_api_base",
         "cowagent_api_base",
-        "open_ai_api_key", "deepseek_api_key", "qianfan_api_key", "claude_api_key", "gemini_api_key",
-        "zhipu_ai_api_key", "dashscope_api_key", "moonshot_api_key",
-        "ark_api_key", "minimax_api_key", "linkai_api_key", "custom_api_key", "mimo_api_key",
+        "open_ai_api_key",
+        "deepseek_api_key",
+        "qianfan_api_key",
+        "claude_api_key",
+        "gemini_api_key",
+        "zhipu_ai_api_key",
+        "dashscope_api_key",
+        "moonshot_api_key",
+        "ark_api_key",
+        "minimax_api_key",
+        "linkai_api_key",
+        "custom_api_key",
+        "mimo_api_key",
         "cowagent_api_key",
         "custom_providers",
-        "agent_max_context_tokens", "agent_max_context_turns", "agent_max_steps",
-        "enable_thinking", "reasoning_effort", "reasoning_effort_by_model", "web_password",
+        "agent_max_context_tokens",
+        "agent_max_context_turns",
+        "agent_max_steps",
+        "enable_thinking",
+        "reasoning_effort",
+        "reasoning_effort_by_model",
+        "web_password",
         "agent_permission_mode",
-        "agent_default_files", "avatar_default_files",
-        "skill_hub_url", "skill_hub_api_key",
+        "agent_default_files",
+        "avatar_default_files",
+        "skill_hub_url",
+        "skill_hub_api_key",
     }
 
     # Switches the API exposes flat - one key, one control - while the config
@@ -130,7 +156,7 @@ class ConfigHandler:
     @personal_scope
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.subagent import SubagentSettings
 
@@ -140,7 +166,7 @@ class ConfigHandler:
 
             api_bases = {}
             api_keys_masked = {}
-            for pid, pinfo in PROVIDER_MODELS.items():
+            for pinfo in PROVIDER_MODELS.values():
                 base_key = pinfo.get("api_base_key")
                 if base_key:
                     # A vendor with site presets reports an unset base as empty, so the
@@ -156,10 +182,7 @@ class ConfigHandler:
             provider_model = local_config.get("model", "")
             for pid, p in PROVIDER_MODELS.items():
                 models = provider_model_names(pid)
-                reasoning_by_model = {
-                    model: provider_reasoning_metadata(pid, model)
-                    for model in models
-                }
+                reasoning_by_model = {model: provider_reasoning_metadata(pid, model) for model in models}
                 providers[pid] = {
                     "label": p["label"],
                     "models": models,
@@ -180,6 +203,7 @@ class ConfigHandler:
             # custom config is still active or filled in.
             try:
                 from models.custom_provider import get_custom_providers
+
                 custom_list = get_custom_providers()
                 keep_legacy_custom = legacy_custom_in_use(local_config)
                 if custom_list and not keep_legacy_custom:
@@ -196,8 +220,7 @@ class ConfigHandler:
                         "api_key_field": None,
                         "reasoning": provider_reasoning_metadata(cid, cp.get("model") or ""),
                         "reasoning_by_model": (
-                            {cp["model"]: provider_reasoning_metadata(cid, cp["model"])}
-                            if cp.get("model") else {}
+                            {cp["model"]: provider_reasoning_metadata(cid, cp["model"])} if cp.get("model") else {}
                         ),
                     }
             except Exception as cp_err:
@@ -210,8 +233,7 @@ class ConfigHandler:
                 "status": "success",
                 "use_agent": use_agent,
                 "title": title,
-                "device": {"id": identity.device_id(), "name": identity.device_name(),
-                           "managed": is_managed()},
+                "device": {"id": identity.device_id(), "name": identity.device_name(), "managed": is_managed()},
                 "model": local_config.get("model", ""),
                 "bot_type": "openai" if local_config.get("bot_type") == "chatGPT" else local_config.get("bot_type", ""),
                 "use_linkai": bool(local_config.get("use_linkai", False)),
@@ -259,7 +281,7 @@ class ConfigHandler:
 
     def _save_settings(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             data = json.loads(web.data())
             updates = data.get("updates", {})
@@ -297,10 +319,12 @@ class ConfigHandler:
                     if not isinstance(value, dict):
                         # Reject malformed payloads explicitly instead of
                         # persisting a non-dict that the resolver would choke on.
-                        return json.dumps({
-                            "status": "error",
-                            "message": "reasoning_effort_by_model must be a JSON object",
-                        })
+                        return json.dumps(
+                            {
+                                "status": "error",
+                                "message": "reasoning_effort_by_model must be a JSON object",
+                            }
+                        )
                     merged = dict(local_config.get("reasoning_effort_by_model") or {})
                     merged.update(value)
                     value = merged
@@ -385,6 +409,7 @@ class ConfigHandler:
             if any(k in applied for k in bridge_routing_keys):
                 try:
                     from bridge.bridge import Bridge
+
                     Bridge().reset_bot()
                     logger.info("[WebChannel] Bridge bot routing reset due to config change")
                 except Exception as reset_err:
@@ -396,14 +421,19 @@ class ConfigHandler:
             if any(k in applied for k in ("agent_max_context_tokens", "agent_max_steps")):
                 try:
                     from bridge.bridge import Bridge
+
                     agent_bridge = Bridge().get_agent_bridge()
                     if agent_bridge is not None:
                         agent_bridge.apply_runtime_limits()
                 except Exception as limits_err:
                     logger.warning(f"[WebChannel] Failed to apply runtime limits: {limits_err}")
 
-            result = {"status": "success", "applied": applied, "warning": password_warning,
-                      "default_files": self._default_files_payload(local_config)}
+            result = {
+                "status": "success",
+                "applied": applied,
+                "warning": password_warning,
+                "default_files": self._default_files_payload(local_config),
+            }
             # A new password signs out everyone who got in with the old one;
             # devices that were paired never knew it and stay. The first
             # password signs out every device: without one, anybody who
@@ -416,7 +446,8 @@ class ConfigHandler:
 
                 current = caller_device
                 removed = devices.remove_where(
-                    lambda d: d.get("id") != current and (was_open or d.get("via") == "password"))
+                    lambda d: d.get("id") != current and (was_open or d.get("via") == "password")
+                )
                 if removed:
                     logger.info(f"[WebChannel] Password changed, signed out {removed} device(s)")
                 if current:
@@ -448,13 +479,13 @@ class ExternalApiHandler:
     @personal_scope
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         return json.dumps(self._state(), ensure_ascii=False)
 
     @personal_scope
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             import secrets
 

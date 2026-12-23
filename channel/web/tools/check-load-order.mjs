@@ -20,7 +20,7 @@
  *
  * Findings are printed with the load positions involved; the exit code is 1 if
  * anything is reported. Anything genuinely intentional belongs in an assertion
- * in tests/test_web_console_assets.py, with the reason.
+ * in a regression test, with the reason.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -32,18 +32,9 @@ const ROOT = resolve(HERE, '../../..')
 
 let ts
 const require = createRequire(import.meta.url)
-for (const candidate of [
-  resolve(ROOT, 'node_modules/typescript/lib/typescript.js'),
-  resolve(ROOT, 'channel/web/node_modules/typescript/lib/typescript.js'),
-]) {
-  try {
-    ts = require(candidate)
-    break
-  } catch {
-    // try the next location
-  }
-}
-if (!ts) {
+try {
+  ts = require('typescript')
+} catch {
   console.error('needs the TypeScript parser: run `npm install --no-save typescript` in the repo root first')
   process.exit(2)
 }

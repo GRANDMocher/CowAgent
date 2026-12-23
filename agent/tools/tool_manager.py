@@ -3,7 +3,7 @@ import importlib.util
 import threading
 from pathlib import Path
 from typing import Dict, Optional
-from agent.tools.base_tool import BaseTool
+from agent.tools.base_tool import BaseTool, FileTool
 from common.log import logger
 from config import conf
 
@@ -49,6 +49,7 @@ class ToolManager:
     servers exist, hand its tools (and their credentials) to every other
     Agent, and leave their own servers permanently unloaded.
     """
+
     _instances: Dict[str, "ToolManager"] = {}
     _instances_lock = threading.Lock()
 
@@ -62,10 +63,9 @@ class ToolManager:
         with cls._instances_lock:
             instance = cls._instances.get(key)
             if instance is None:
-                instance = super(ToolManager, cls).__new__(cls)
-                instance.workspace_root = key
-                instance.tool_classes = {}  # Store tool classes instead of instances
-                instance._initialized = False
+                instance = super().__new__(cls)
+                # Publish only after all locks and caches belong to this workspace.
+                instance._initialize(key)
                 cls._instances[key] = instance
             return instance
 
@@ -81,52 +81,21 @@ class ToolManager:
         with cls._instances_lock:
             cls._instances.clear()
 
-    def __init__(self):
-        # Runs on every ToolManager() call, including the ones that get a
-        # cached instance back, so every field is guarded.
-        if not hasattr(self, 'tool_classes'):
-            self.tool_classes = {}  # Dictionary to store tool classes
-        if not hasattr(self, '_mcp_registry'):
-            self._mcp_registry = None  # Lazy init: only created when MCP servers are configured
-        if not hasattr(self, '_mcp_tool_instances'):
-            self._mcp_tool_instances: dict = {}  # tool_name -> McpTool instance
-        if not hasattr(self, '_mcp_lock'):
-            # Guards _mcp_loaded check-then-set so concurrent callers
-            # don't trigger duplicate background loaders.
-            self._mcp_lock = threading.Lock()
-        if not hasattr(self, '_mcp_loaded'):
-            # Idempotency flag. Flipped to True the moment the first loader
-            # is dispatched (synchronously, inside _mcp_lock). Subsequent
-            # _load_mcp_tools() calls become no-ops, so per-session agent
-            # initialization never re-forks MCP subprocesses.
-            self._mcp_loaded = False
-        if not hasattr(self, '_mcp_status'):
-            # server_name -> "pending" / "ready" / "failed"
-            # Useful for UI / introspection while async loading is in progress.
-            self._mcp_status: dict = {}
-        if not hasattr(self, '_mcp_signature'):
-            # (mtime, sha256) of mcp.json the last time we loaded.
-            # Used by refresh_mcp_if_changed() to skip re-parsing when nothing changed.
-            self._mcp_signature: tuple = (None, None, 0)
-        if not hasattr(self, '_mcp_active_configs'):
-            # server_name -> normalized config dict, for diff-based reload.
-            self._mcp_active_configs: dict = {}
-        if not hasattr(self, '_mcp_tool_vectors'):
-            # mcp_tool_name -> embedding vector, used by on-demand tool
-            # retrieval. Populated lazily on first retrieval so users who
-            # never enable the feature pay zero embedding cost.
-            self._mcp_tool_vectors: dict = {}
-        if not hasattr(self, '_mcp_vector_lock'):
-            # Guards incremental index builds so concurrent turns don't
-            # double-embed the same newly-loaded MCP tools.
-            self._mcp_vector_lock = threading.Lock()
-        if not hasattr(self, '_embedding_provider_initialized'):
-            # The embedding provider is created once, lazily, and reused for
-            # both tool-index and per-query embeddings. None means keyword-only
-            # mode (no provider configured) — retrieval then falls back to full
-            # injection at the caller.
-            self._embedding_provider_initialized = False
-            self._embedding_provider = None
+    def _initialize(self, workspace_root: str) -> None:
+        self.workspace_root = workspace_root
+        self.tool_classes: dict = {}
+        self._mcp_registry = None
+        self._mcp_tool_instances: dict = {}
+        self._mcp_lock = threading.Lock()
+        self._mcp_loaded = False
+        self._mcp_status: dict = {}
+        self._mcp_signature: tuple = (None, None, 0)
+        self._mcp_active_configs: dict = {}
+        # Build the vector index only if on-demand retrieval is used.
+        self._mcp_tool_vectors: dict = {}
+        self._mcp_vector_lock = threading.Lock()
+        self._embedding_provider_initialized = False
+        self._embedding_provider = None
 
     def load_tools(self, tools_dir: str = "", config_dict=None):
         """
@@ -168,11 +137,7 @@ class ToolManager:
                         if hasattr(tools_package, class_name):
                             cls = getattr(tools_package, class_name)
 
-                            if (
-                                    isinstance(cls, type)
-                                    and issubclass(cls, BaseTool)
-                                    and cls != BaseTool
-                            ):
+                            if isinstance(cls, type) and issubclass(cls, BaseTool) and cls not in (BaseTool, FileTool):
                                 try:
                                     # Skip tools that need special initialization
                                     if class_name in ["MemorySearchTool", "MemoryGetTool"]:
@@ -180,9 +145,11 @@ class ToolManager:
                                         continue
                                     # McpTool instances are registered dynamically via _load_mcp_tools()
                                     if class_name == "McpTool":
-                                        logger.debug(f"Skipped tool {class_name} (registered dynamically via mcp_servers config)")
+                                        logger.debug(
+                                            f"Skipped tool {class_name} (registered dynamically via mcp_servers config)"
+                                        )
                                         continue
-                                    
+
                                     # Create a temporary instance to get the name
                                     temp_instance = cls()
                                     tool_name = temp_instance.name
@@ -198,7 +165,9 @@ class ToolManager:
                                             f"  Install with: pip install markdownify"
                                         )
                                     else:
-                                        logger.warning(f"[ToolManager] {cls.__name__} not loaded due to missing dependency: {error_msg}")
+                                        logger.warning(
+                                            f"[ToolManager] {cls.__name__} not loaded due to missing dependency: {error_msg}"
+                                        )
                                 except Exception as e:
                                     logger.error(f"Error initializing tool class {cls.__name__}: {e}")
                     except Exception as e:
@@ -236,17 +205,13 @@ class ToolManager:
                     # Find tool classes in the module
                     for attr_name in dir(module):
                         cls = getattr(module, attr_name)
-                        if (
-                                isinstance(cls, type)
-                                and issubclass(cls, BaseTool)
-                                and cls != BaseTool
-                        ):
+                        if isinstance(cls, type) and issubclass(cls, BaseTool) and cls not in (BaseTool, FileTool):
                             try:
                                 # Skip memory tools (they need special initialization with memory_manager)
                                 if attr_name in ["MemorySearchTool", "MemoryGetTool"]:
                                     logger.debug(f"Skipped tool {attr_name} (requires memory_manager)")
                                     continue
-                                
+
                                 # Create a temporary instance to get the name
                                 temp_instance = cls()
                                 tool_name = temp_instance.name
@@ -261,7 +226,9 @@ class ToolManager:
                                         f"  Install with: pip install markdownify"
                                     )
                                 else:
-                                    logger.warning(f"[ToolManager] {cls.__name__} not loaded due to missing dependency: {error_msg}")
+                                    logger.warning(
+                                        f"[ToolManager] {cls.__name__} not loaded due to missing dependency: {error_msg}"
+                                    )
                             except Exception as e:
                                 logger.error(f"Error initializing tool class {cls.__name__}: {e}")
             except Exception as e:
@@ -305,6 +272,7 @@ class ToolManager:
         # threads that carry no identity and would otherwise read the default
         # Agent's mcp.json.
         from common.state_dir import mcp_config_file
+
         return str(mcp_config_file(base=self.workspace_root))
 
     def _read_mcp_json_signature(self):
@@ -363,6 +331,7 @@ class ToolManager:
                     # mcp.json; the real boot is logged once at INFO further below.
                     logger.debug(f"[ToolManager] Loading MCP config from {mcp_json_path}")
                     from agent.tools.mcp.service import mcp_is_disabled
+
                     return self._with_plugin_mcp(
                         [cfg for cfg in _normalize_mcp_configs(raw) if not mcp_is_disabled(cfg)]
                     )
@@ -373,9 +342,8 @@ class ToolManager:
 
         raw = conf().get("mcp_servers", [])
         from agent.tools.mcp.service import mcp_is_disabled
-        return self._with_plugin_mcp(
-            [cfg for cfg in _normalize_mcp_configs(raw) if not mcp_is_disabled(cfg)]
-        )
+
+        return self._with_plugin_mcp([cfg for cfg in _normalize_mcp_configs(raw) if not mcp_is_disabled(cfg)])
 
     @staticmethod
     def _with_plugin_mcp(configs: list) -> list:
@@ -408,9 +376,7 @@ class ToolManager:
             # Snapshot the signature now so future refresh_mcp_if_changed()
             # calls can short-circuit when nothing has changed on disk.
             self._mcp_signature = self._read_mcp_json_signature()
-            self._mcp_active_configs = {
-                cfg.get("name", "<unnamed>"): cfg for cfg in mcp_servers_config
-            }
+            self._mcp_active_configs = {cfg.get("name", "<unnamed>"): cfg for cfg in mcp_servers_config}
             if not mcp_servers_config:
                 # Mark as loaded even when there is nothing to load,
                 # so we don't re-read the config file on every call.
@@ -433,8 +399,7 @@ class ToolManager:
             # DEBUG: fires once per agent; with many agents sharing one mcp.json
             # this is just noise. The actual server boot is logged at INFO.
             logger.debug(
-                f"[ToolManager] MCP loading started in background "
-                f"({len(mcp_servers_config)} server(s) configured)"
+                f"[ToolManager] MCP loading started in background ({len(mcp_servers_config)} server(s) configured)"
             )
 
     def refresh_mcp_if_changed(self):
@@ -458,17 +423,12 @@ class ToolManager:
                 logger.warning(f"[ToolManager] MCP reload — failed to parse config: {e}")
                 return
 
-            new_by_name = {
-                cfg.get("name", "<unnamed>"): cfg for cfg in new_configs
-            }
+            new_by_name = {cfg.get("name", "<unnamed>"): cfg for cfg in new_configs}
             old_by_name = self._mcp_active_configs
 
             added = [n for n in new_by_name if n not in old_by_name]
             removed = [n for n in old_by_name if n not in new_by_name]
-            changed = [
-                n for n in new_by_name
-                if n in old_by_name and new_by_name[n] != old_by_name[n]
-            ]
+            changed = [n for n in new_by_name if n in old_by_name and new_by_name[n] != old_by_name[n]]
 
             if not (added or removed or changed):
                 # Signature drifted but content is logically identical
@@ -476,10 +436,7 @@ class ToolManager:
                 self._mcp_signature = new_sig
                 return
 
-            logger.info(
-                f"[ToolManager] mcp.json changed — "
-                f"adding={added}, removing={removed}, restarting={changed}"
-            )
+            logger.info(f"[ToolManager] mcp.json changed — adding={added}, removing={removed}, restarting={changed}")
 
             # Tear down removed + changed servers (changed ones get restarted below)
             for name in removed + changed:
@@ -568,7 +525,7 @@ class ToolManager:
                     share_key = registry.shared_key(mcp_json_path, server_name, cfg)
                     boot_failure = {}
 
-                    def _boot():
+                    def _boot(cfg=cfg, boot_failure=boot_failure):
                         c = McpClient(cfg)
                         if c.initialize():
                             return c
@@ -585,9 +542,7 @@ class ToolManager:
                             )
                         else:
                             self._mcp_status[server_name] = "failed"
-                            logger.warning(
-                                f"[MCP] Server '{server_name}' failed to initialize — skipping"
-                            )
+                            logger.warning(f"[MCP] Server '{server_name}' failed to initialize — skipping")
                         continue
 
                     tool_schemas = client.list_tools()
@@ -597,7 +552,9 @@ class ToolManager:
                         if not tool_name:
                             continue
                         mcp_tool = McpTool(
-                            client, schema, server_name,
+                            client,
+                            schema,
+                            server_name,
                             name_prefix=cfg.get("tool_name_prefix", ""),
                         )
                         # Atomic dict assignment is GIL-safe; readers iterate
@@ -613,16 +570,10 @@ class ToolManager:
                     if reused:
                         # A shared subprocess this Agent attached to; log quietly
                         # so N Agents sharing one mcp.json don't repeat the line.
-                        logger.debug(
-                            f"[MCP] Server '{server_name}' reused — "
-                            f"{len(added)} tool(s) attached"
-                        )
+                        logger.debug(f"[MCP] Server '{server_name}' reused — {len(added)} tool(s) attached")
                     else:
                         booted_any = True
-                        logger.info(
-                            f"[MCP] Server '{server_name}' ready — "
-                            f"{len(added)} tool(s): {added}"
-                        )
+                        logger.info(f"[MCP] Server '{server_name}' ready — {len(added)} tool(s): {added}")
                 except Exception as e:
                     self._mcp_status[server_name] = "failed"
                     logger.warning(f"[MCP] Server '{server_name}' load failed: {e}")
@@ -686,6 +637,7 @@ class ToolManager:
             return ([], [])
 
         from agent.tools.mcp.mcp_tool import McpTool
+
         current = self._mcp_tool_instances
         # A sub agent kept to a `tools` list only gets the MCP tools it names.
         allowlist = tool_allowlist(agent)
@@ -696,10 +648,7 @@ class ToolManager:
         agent_tools = agent.tools
 
         if isinstance(agent_tools, dict):
-            agent_mcp_names = {
-                name for name, tool in agent_tools.items()
-                if isinstance(tool, McpTool)
-            }
+            agent_mcp_names = {name for name, tool in agent_tools.items() if isinstance(tool, McpTool)}
             added = registry_names - agent_mcp_names
             removed = agent_mcp_names - registry_names
             if not (added or removed):
@@ -710,18 +659,13 @@ class ToolManager:
                 agent_tools.pop(name, None)
 
         elif isinstance(agent_tools, list):
-            agent_mcp_names = {
-                t.name for t in agent_tools if isinstance(t, McpTool)
-            }
+            agent_mcp_names = {t.name for t in agent_tools if isinstance(t, McpTool)}
             added = registry_names - agent_mcp_names
             removed = agent_mcp_names - registry_names
             if not (added or removed):
                 return ([], [])
             if removed:
-                agent.tools = [
-                    t for t in agent_tools
-                    if not (isinstance(t, McpTool) and t.name in removed)
-                ]
+                agent.tools = [t for t in agent_tools if not (isinstance(t, McpTool) and t.name in removed)]
             for name in added:
                 agent.tools.append(current[name])
 
@@ -812,6 +756,7 @@ class ToolManager:
         if not self._embedding_provider_initialized:
             try:
                 from agent.memory.embedding import create_default_embedding_provider
+
                 self._embedding_provider = create_default_embedding_provider()
             except Exception as e:
                 logger.warning(f"[ToolManager] embedding provider init failed: {e}")
@@ -819,7 +764,7 @@ class ToolManager:
             self._embedding_provider_initialized = True
         return self._embedding_provider
 
-    def create_tool(self, name: str) -> BaseTool:
+    def create_tool(self, name: str) -> Optional[BaseTool]:
         """
         Get a new instance of a tool by name.
 
@@ -838,7 +783,7 @@ class ToolManager:
                 tool_instance = tool_class(tool_config)
             else:
                 tool_instance = tool_class()
-                if hasattr(self, 'tool_configs') and name in self.tool_configs:
+                if hasattr(self, "tool_configs") and name in self.tool_configs:
                     # A copy: tools write per-run values (cwd) into their config,
                     # and this dict is the live config that gets saved to disk.
                     tool_config = self.tool_configs[name]
@@ -863,10 +808,9 @@ class ToolManager:
         for name, tool_class in self.tool_classes.items():
             # Create a temporary instance to get schema
             temp_instance = self.create_tool(name) if name == "bash" else tool_class()
-            result[name] = {
-                "description": temp_instance.description,
-                "parameters": temp_instance.get_json_schema()
-            }
+            if temp_instance is None:
+                continue
+            result[name] = {"description": temp_instance.description, "parameters": temp_instance.get_json_schema()}
 
         # Include MCP tool instances
         for name, mcp_tool in self._mcp_tool_instances.items():

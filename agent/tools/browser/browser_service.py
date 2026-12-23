@@ -38,6 +38,7 @@ _V8_HEAP_FRACTION = 0.4
 
 try:
     from playwright.sync_api import sync_playwright, Browser, BrowserContext, Page, Playwright
+
     _HAS_PLAYWRIGHT = True
 except ImportError:
     _HAS_PLAYWRIGHT = False
@@ -49,14 +50,43 @@ except ImportError:
 
 # Tags that typically carry useful content for an agent
 _INTERACTIVE_TAGS = {
-    "a", "button", "input", "textarea", "select", "option",
-    "label", "details", "summary",
+    "a",
+    "button",
+    "input",
+    "textarea",
+    "select",
+    "option",
+    "label",
+    "details",
+    "summary",
 }
 _SEMANTIC_TAGS = {
-    "h1", "h2", "h3", "h4", "h5", "h6",
-    "p", "li", "td", "th", "caption", "figcaption", "blockquote", "pre", "code",
-    "nav", "main", "article", "section", "header", "footer", "form", "table",
-    "img", "video", "audio",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "p",
+    "li",
+    "td",
+    "th",
+    "caption",
+    "figcaption",
+    "blockquote",
+    "pre",
+    "code",
+    "nav",
+    "main",
+    "article",
+    "section",
+    "header",
+    "footer",
+    "form",
+    "table",
+    "img",
+    "video",
+    "audio",
 }
 _KEEP_TAGS = _INTERACTIVE_TAGS | _SEMANTIC_TAGS
 
@@ -445,7 +475,7 @@ def _process_table() -> Dict[int, tuple]:
                 # comm is parenthesised and may itself contain spaces, so parse
                 # the numeric fields from after the last closing parenthesis;
                 # ppid is the second of them.
-                ppid = int(stat[stat.rfind(")") + 1:].split()[1])
+                ppid = int(stat[stat.rfind(")") + 1 :].split()[1])
                 with open(f"/proc/{pid}/cmdline", "rb") as f:
                     cmdline = f.read().decode("utf-8", "replace").replace("\0", " ")
             except (OSError, ValueError, IndexError):
@@ -455,9 +485,12 @@ def _process_table() -> Dict[int, tuple]:
 
     try:
         import subprocess
+
         out = subprocess.run(
             ["ps", "-eo", "pid=,ppid=,command="],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         ).stdout
     except Exception as e:
         logger.debug(f"[Browser] process listing unavailable: {e}")
@@ -534,7 +567,7 @@ def _flatten_tree(node, indent=0) -> List[str]:
             # Truncate long values
             s = str(val)
             if s.startswith("data:"):
-                s = s[:s.find(",") + 1] + "..." if "," in s[:60] else s[:20] + "..."
+                s = s[: s.find(",") + 1] + "..." if "," in s[:60] else s[:20] + "..."
             elif attr == "src" and len(s) > 80:
                 # The file name at the end tells images apart; keep both ends.
                 s = s[:40] + "..." + s[-37:]
@@ -594,6 +627,7 @@ def _to_css_pixels(path: str, css_width, dpr: float) -> Dict[str, Any]:
     """
     try:
         from PIL import Image
+
         with Image.open(path) as img:
             width, height = img.size
             if css_width and dpr > 1.01 and abs(width - css_width * dpr) < abs(width - css_width):
@@ -696,6 +730,7 @@ class BrowserService:
         if self._launch_mode != "cdp":
             try:
                 from agent.tools.browser.browser_env import resolve_engine
+
                 engine = resolve_engine(self._config)
                 if engine["mode"] == "system-chrome":
                     self._channel = engine["channel"]
@@ -707,8 +742,7 @@ class BrowserService:
                         self._launch_mode = "system-cdp"
                         if not self._user_data_dir:
                             self._user_data_dir = expand_path(_DEFAULT_USER_DATA_DIR)
-                    logger.info(f"[Browser] Engine resolved: {engine['reason']} "
-                                f"(spawn+CDP={bool(self._system_exe)})")
+                    logger.info(f"[Browser] Engine resolved: {engine['reason']} (spawn+CDP={bool(self._system_exe)})")
                 elif engine["mode"] == "playwright-chromium":
                     logger.info(f"[Browser] Engine resolved: {engine['reason']}")
                 else:
@@ -739,9 +773,7 @@ class BrowserService:
         self._notices_lock = threading.Lock()
 
         startup_cfg = self._config.get("startup_timeout")
-        self._startup_timeout: float = (
-            float(startup_cfg) if startup_cfg is not None else self._STARTUP_TIMEOUT_DEFAULT
-        )
+        self._startup_timeout: float = float(startup_cfg) if startup_cfg is not None else self._STARTUP_TIMEOUT_DEFAULT
 
         # Set when the browser / page is detected to have died externally
         # (e.g. user manually closed the window). The next _submit() will then
@@ -859,16 +891,12 @@ class BrowserService:
             # The caller already hit its budget and was told the action failed.
             # These calls are not idempotent — running a click or a form submit
             # now would perform it a second time once the model retries.
-            logger.warning(
-                "[Browser] Dropping a task whose caller timed out before it started"
-            )
+            logger.warning("[Browser] Dropping a task whose caller timed out before it started")
             return
         # Keep consuming instead of exiting, so no caller is left waiting on
         # a queue nobody reads; close() on the next request does the teardown.
         if self._driver_connection_lost():
-            result_slot["error"] = RuntimeError(
-                "Browser connection lost; it will be relaunched on the next request."
-            )
+            result_slot["error"] = RuntimeError("Browser connection lost; it will be relaunched on the next request.")
             result_slot["event"].set()
             self._needs_restart = True
             return
@@ -879,10 +907,7 @@ class BrowserService:
             result_slot["error"] = e
             if _is_browser_dead_error(e):
                 self._needs_restart = True
-                logger.warning(
-                    f"[Browser] Detected closed page/context ({e}); "
-                    "will relaunch on next request."
-                )
+                logger.warning(f"[Browser] Detected closed page/context ({e}); will relaunch on next request.")
         finally:
             self._task_session = None
             result_slot["event"].set()
@@ -949,6 +974,7 @@ class BrowserService:
         # bundled-Chromium fallback finds the browser downloaded to ~/.cow.
         try:
             from agent.tools.browser.browser_env import apply_browsers_path_env
+
             apply_browsers_path_env()
         except Exception as e:
             logger.debug(f"[Browser] apply_browsers_path_env skipped: {e}")
@@ -973,21 +999,23 @@ class BrowserService:
             launch_args.append("--no-sandbox")
 
         if is_cloud_deployment():
-            launch_args.extend([
-                "--disable-gpu",
-                "--disable-software-rasterizer",
-                "--disable-extensions",
-                "--disable-background-timer-throttling",
-                "--disable-renderer-backgrounding",
-                "--no-zygote",
-                # The agent drives a single tab, so keep cross-origin frames from
-                # adding renderers behind our back.
-                "--renderer-process-limit=1",
-                # A cached page holds a whole renderer's state alive. Re-fetching
-                # on back navigation is the better trade when memory is scarce.
-                "--disable-back-forward-cache",
-                f"--js-flags=--max-old-space-size={self._v8_heap_cap_mb()}",
-            ])
+            launch_args.extend(
+                [
+                    "--disable-gpu",
+                    "--disable-software-rasterizer",
+                    "--disable-extensions",
+                    "--disable-background-timer-throttling",
+                    "--disable-renderer-backgrounding",
+                    "--no-zygote",
+                    # The agent drives a single tab, so keep cross-origin frames from
+                    # adding renderers behind our back.
+                    "--renderer-process-limit=1",
+                    # A cached page holds a whole renderer's state alive. Re-fetching
+                    # on back navigation is the better trade when memory is scarce.
+                    "--disable-back-forward-cache",
+                    f"--js-flags=--max-old-space-size={self._v8_heap_cap_mb()}",
+                ]
+            )
             disabled_features.extend(["site-per-process", "IsolateOrigins", "TranslateUI"])
 
         # Chromium honours only the LAST --disable-features it receives, so every
@@ -1064,8 +1092,7 @@ class BrowserService:
         os.makedirs(self._user_data_dir, exist_ok=True)
         engine_label = f"system:{self._channel}" if self._channel else "chromium"
         logger.info(
-            f"[Browser] Launching {engine_label} (persistent, headless={self._headless}, "
-            f"profile={self._user_data_dir})"
+            f"[Browser] Launching {engine_label} (persistent, headless={self._headless}, profile={self._user_data_dir})"
         )
         persistent_kwargs: Dict[str, Any] = {
             "user_data_dir": self._user_data_dir,
@@ -1133,10 +1160,7 @@ class BrowserService:
         # The spawned Chrome opens its own default context (backed by
         # user_data_dir); reuse it so cookies / logins persist.
         contexts = self._browser.contexts
-        self._context = (
-            contexts[0] if contexts
-            else self._browser.new_context(**self._viewport_kwargs(viewport))
-        )
+        self._context = contexts[0] if contexts else self._browser.new_context(**self._viewport_kwargs(viewport))
         pages = self._context.pages
         self._page = pages[0] if pages else self._context.new_page()
         if viewport:
@@ -1175,6 +1199,7 @@ class BrowserService:
 
     def _wire_close_listeners(self):
         """Track tabs, and mark needs_restart when the browser / context dies externally."""
+
         def _on_dead(_obj=None):
             self._needs_restart = True
 
@@ -1230,8 +1255,7 @@ class BrowserService:
                 self._previous_shared_page = opener
                 self._page = popup
                 self._notify_all_users(
-                    opener, f"The page opened a new tab [{self._tab_ids.get(popup)}]; "
-                    "it is now the current tab."
+                    opener, f"The page opened a new tab [{self._tab_ids.get(popup)}]; it is now the current tab."
                 )
             return
         if owner is None:
@@ -1240,8 +1264,9 @@ class BrowserService:
         self._active_tab[owner] = popup
         self._tab_last_used[popup] = time.time()
         self._add_notice(
-            owner, f"Your page opened a new tab [{self._tab_ids.get(popup)}]; it is now your "
-            "current tab. Use switch_tab to go back."
+            owner,
+            f"Your page opened a new tab [{self._tab_ids.get(popup)}]; it is now your "
+            "current tab. Use switch_tab to go back.",
         )
 
     def _on_page_closed(self, page) -> None:
@@ -1331,7 +1356,7 @@ class BrowserService:
             self._add_notice(
                 self._tab_owner.get(reclaim),
                 f"Your tab [{self._tab_ids.get(reclaim)}] was closed to make room for another "
-                f"conversation (max_tabs={limit}). Navigate again if you still need the page."
+                f"conversation (max_tabs={limit}). Navigate again if you still need the page.",
             )
             self._agent_closed.add(reclaim)
             try:
@@ -1367,8 +1392,9 @@ class BrowserService:
             previous = self._last_user.get(page)
             if previous is not None and previous != session:
                 self._add_notice(
-                    session, "Another conversation used the browser since your last action, "
-                    "so the page may have changed. Take a snapshot before using element refs."
+                    session,
+                    "Another conversation used the browser since your last action, "
+                    "so the page may have changed. Take a snapshot before using element refs.",
                 )
             self._last_user[page] = session
             return page
@@ -1487,9 +1513,7 @@ class BrowserService:
             page = self._find_tab(tab_id)
             owner = self._tab_owner.get(page)
             if owner != session:
-                raise BrowserTabError(
-                    f"Tab [{tab_id}] is not yours; only tabs this conversation opened can be closed."
-                )
+                raise BrowserTabError(f"Tab [{tab_id}] is not yours; only tabs this conversation opened can be closed.")
         closed_id = self._tab_ids.get(page)
         remaining = [p for p in context.pages if p is not page and not _page_closed(p)]
         if not remaining:
@@ -1565,8 +1589,16 @@ class BrowserService:
         logger.info("[Browser] Browser closed")
 
     def _reset_tab_state(self) -> None:
-        for name in ("_tab_owner", "_active_tab", "_tab_ids", "_tab_last_used", "_ref_owner",
-                     "_last_user", "_tracked_pages", "_agent_closed"):
+        for name in (
+            "_tab_owner",
+            "_active_tab",
+            "_tab_ids",
+            "_tab_last_used",
+            "_ref_owner",
+            "_last_user",
+            "_tracked_pages",
+            "_agent_closed",
+        ):
             table = getattr(self, name, None)
             if table is not None:
                 table.clear()
@@ -1676,7 +1708,7 @@ class BrowserService:
     def _do_read_human_input(self) -> float:
         latest = 0.0
         context = self._context
-        for page in (context.pages if context else []):
+        for page in context.pages if context else []:
             try:
                 stamp = page.evaluate("() => window.__cowLastInput || 0")
                 latest = max(latest, float(stamp or 0) / 1000.0)
@@ -1696,10 +1728,7 @@ class BrowserService:
         """
         with self._lock:
             return bool(
-                self._alive
-                and not self._needs_restart
-                and self._thread is not None
-                and self._thread.is_alive()
+                self._alive and not self._needs_restart and self._thread is not None and self._thread.is_alive()
             )
 
     def close(self):
@@ -1746,10 +1775,7 @@ class BrowserService:
             logger.warning(f"[Browser] Failed to reclaim browser processes: {e}")
             return
         if killed:
-            logger.warning(
-                f"[Browser] Launch did not finish; force-killed {killed} leftover "
-                "browser process(es)"
-            )
+            logger.warning(f"[Browser] Launch did not finish; force-killed {killed} leftover browser process(es)")
 
     # ------------------------------------------------------------------
     # Actions  (each method is dispatched to the background thread)
@@ -1848,11 +1874,9 @@ class BrowserService:
             metrics = {}
         css_width = metrics.pop("pageWidth", None) if full_page else metrics.get("width")
         metrics.pop("pageWidth", None)
-        return {"path": filepath, **metrics,
-                **_to_css_pixels(filepath, css_width, metrics.get("dpr") or 1)}
+        return {"path": filepath, **metrics, **_to_css_pixels(filepath, css_width, metrics.get("dpr") or 1)}
 
-    def click(self, ref: Optional[int] = None, selector: Optional[str] = None,
-              timeout: int = 5000) -> Dict[str, Any]:
+    def click(self, ref: Optional[int] = None, selector: Optional[str] = None, timeout: int = 5000) -> Dict[str, Any]:
         return self._submit(self._do_click, ref, selector, _clamp_timeout(timeout, 5000))
 
     def click_at(self, x: float, y: float) -> Dict[str, Any]:
@@ -1875,18 +1899,21 @@ class BrowserService:
                 [x, y],
             )
             if target.get("outside"):
-                return {"error": (
-                    f"({x}, {y}) is outside the {target['width']}x{target['height']} viewport. "
-                    "Coordinates are CSS pixels of the visible viewport, as in a screenshot."
-                )}
+                return {
+                    "error": (
+                        f"({x}, {y}) is outside the {target['width']}x{target['height']} viewport. "
+                        "Coordinates are CSS pixels of the visible viewport, as in a screenshot."
+                    )
+                }
             page.mouse.click(x, y)
             page.wait_for_timeout(500)
             return {"clicked": True, **target}
         except Exception as e:
             return {"error": f"Click failed: {e}"}
 
-    def upload(self, files: List[str], ref: Optional[int] = None,
-               selector: Optional[str] = None, timeout: int = 10000) -> Dict[str, Any]:
+    def upload(
+        self, files: List[str], ref: Optional[int] = None, selector: Optional[str] = None, timeout: int = 10000
+    ) -> Dict[str, Any]:
         return self._submit(self._do_upload, files, ref, selector, _clamp_timeout(timeout, 10000))
 
     @contextmanager
@@ -1901,8 +1928,7 @@ class BrowserService:
             count = page.locator("input[type=file]").count()
             if count != 1:
                 raise ValueError(
-                    f"the page has {count} file inputs; pass the ref of the upload button "
-                    "or a selector for the input"
+                    f"the page has {count} file inputs; pass the ref of the upload button or a selector for the input"
                 )
             selector = "input[type=file]"
         # File inputs are usually hidden behind a styled button, so only
@@ -1946,9 +1972,7 @@ class BrowserService:
                 f"ref {ref} is stale: another conversation took the latest snapshot of this "
                 "page. Run snapshot again before using refs."
             )
-        handle = page.evaluate_handle(
-            "ref => (window.__cowRefMap && window.__cowRefMap[ref]) || null", ref
-        )
+        handle = page.evaluate_handle("ref => (window.__cowRefMap && window.__cowRefMap[ref]) || null", ref)
         try:
             element = handle.as_element()
             if element is None:
@@ -1998,8 +2022,9 @@ class BrowserService:
             cover = target.evaluate(_DOM_CLICK_JS)
         return {"covered_by": (cover or match.group(1))[:120]}
 
-    def fill(self, text: str, ref: Optional[int] = None,
-             selector: Optional[str] = None, timeout: int = 5000) -> Dict[str, Any]:
+    def fill(
+        self, text: str, ref: Optional[int] = None, selector: Optional[str] = None, timeout: int = 5000
+    ) -> Dict[str, Any]:
         return self._submit(self._do_fill, text, ref, selector, _clamp_timeout(timeout, 5000))
 
     def _do_fill(self, text, ref, selector, timeout) -> Dict[str, Any]:
@@ -2028,8 +2053,7 @@ class BrowserService:
         # Both waits share one timeout so the fill stays inside _submit()'s budget.
         deadline = time.monotonic() + timeout / 1000
         is_locator = hasattr(target, "wait_for")
-        state = (target.evaluate(_FIELD_STATE_JS, timeout=timeout) if is_locator
-                 else target.evaluate(_FIELD_STATE_JS))
+        state = target.evaluate(_FIELD_STATE_JS, timeout=timeout) if is_locator else target.evaluate(_FIELD_STATE_JS)
         name = f"<{state['tag']}{' type=' + state['type'] if state['tag'] == 'input' else ''}>"
         if state["tag"] == "select":
             raise ValueError(f"{name} is a dropdown; use the select action")
@@ -2054,8 +2078,9 @@ class BrowserService:
             )
         target.fill(text, timeout=max(1, round((deadline - time.monotonic()) * 1000)))
 
-    def select(self, value: str, ref: Optional[int] = None,
-               selector: Optional[str] = None, timeout: int = 5000) -> Dict[str, Any]:
+    def select(
+        self, value: str, ref: Optional[int] = None, selector: Optional[str] = None, timeout: int = 5000
+    ) -> Dict[str, Any]:
         return self._submit(self._do_select, value, ref, selector, _clamp_timeout(timeout, 5000))
 
     def _do_select(self, value, ref, selector, timeout) -> Dict[str, Any]:
@@ -2074,8 +2099,9 @@ class BrowserService:
         except Exception as e:
             return {"error": f"Select failed: {e}"}
 
-    def scroll(self, direction: str = "down", amount: int = 500, ref: Optional[int] = None,
-               selector: Optional[str] = None) -> Dict[str, Any]:
+    def scroll(
+        self, direction: str = "down", amount: int = 500, ref: Optional[int] = None, selector: Optional[str] = None
+    ) -> Dict[str, Any]:
         return self._submit(self._do_scroll, direction, amount, ref, selector)
 
     def _scroll_point(self, page, ref, selector):
@@ -2138,8 +2164,9 @@ class BrowserService:
             "scrollHeight": after["page"]["height"],
         }
 
-    def wait(self, selector: Optional[str] = None, timeout: int = 5000,
-             state: str = "visible", text: Optional[str] = None) -> Dict[str, Any]:
+    def wait(
+        self, selector: Optional[str] = None, timeout: int = 5000, state: str = "visible", text: Optional[str] = None
+    ) -> Dict[str, Any]:
         return self._submit(self._do_wait, selector, _clamp_timeout(timeout, 5000), state, text)
 
     def _do_wait(self, selector, timeout, state, text=None) -> Dict[str, Any]:

@@ -87,7 +87,9 @@ def install_codex(home, progress=None):
                     if not (destination.is_file() and os.access(destination, os.X_OK)):
                         raise
         except (OSError, tarfile.TarError, subprocess.SubprocessError) as exc:
-            raise InstallError(f"Could not install Codex CLI. Check access to GitHub Releases and free disk space. ({exc})") from exc
+            raise InstallError(
+                f"Could not install Codex CLI. Check access to GitHub Releases and free disk space. ({exc})"
+            ) from exc
     return str(destination.resolve())
 
 

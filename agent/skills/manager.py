@@ -62,8 +62,10 @@ def apply_install_fields(entry: dict, fields: dict) -> bool:
         value = _display_text(fields.get(key), max_len)
         if value:
             entry[key] = value
-    for key, value in (("icon", _display_url(fields.get("icon"))),
-                       ("version", _display_text(fields.get("version"), 64))):
+    for key, value in (
+        ("icon", _display_url(fields.get("icon"))),
+        ("version", _display_text(fields.get("version"), 64)),
+    ):
         if value:
             entry[key] = value
         else:
@@ -86,16 +88,12 @@ def build_skill_manager(
     from common import state_dir
     from common.runtime_identity import RuntimeIdentity, current_identity
 
-    identity = (
-        RuntimeIdentity(agent_id=agent_id) if agent_id else current_identity()
-    )
+    identity = RuntimeIdentity(agent_id=agent_id) if agent_id else current_identity()
     selection = None
     try:
         from agent.registry import get_agent_registry
 
-        profile = get_agent_registry().get(
-            identity.agent_id or None, require_enabled=False
-        )
+        profile = get_agent_registry().get(identity.agent_id or None, require_enabled=False)
         selection = profile.skills
     except Exception:
         # An unresolvable Agent must not cost the caller its skills; the
@@ -128,8 +126,8 @@ class SkillManager:
         :param selection: Names this Agent draws on. ``None`` means all of them.
         """
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        self.builtin_dir = builtin_dir or os.path.join(project_root, 'skills')
-        self.custom_dir = custom_dir or os.path.join(project_root, 'workspace', 'skills')
+        self.builtin_dir = builtin_dir or os.path.join(project_root, "skills")
+        self.custom_dir = custom_dir or os.path.join(project_root, "workspace", "skills")
         self.config = config or {}
         self._skills_config_path = os.path.join(self.custom_dir, SKILLS_CONFIG_FILE)
         # Which of the shared skills this Agent uses. Kept separate from
@@ -236,9 +234,7 @@ class SkillManager:
 
         for base_dir in (self.custom_dir, self.builtin_dir):
             for root, dirs, files in os.walk(base_dir):
-                dirs[:] = [
-                    d for d in dirs if not d.startswith(".") and d not in _SKIP_DIRS
-                ]
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _SKIP_DIRS]
                 if os.path.basename(root) == name and "SKILL.md" in files:
                     return True
             if os.path.isfile(os.path.join(base_dir, f"{name}.md")):
@@ -354,24 +350,24 @@ class SkillManager:
         :return: copy of skills_config
         """
         return dict(self.skills_config)
-    
+
     def get_skill(self, name: str) -> Optional[SkillEntry]:
         """
         Get a skill by name.
-        
+
         :param name: Skill name
         :return: SkillEntry or None if not found
         """
         return self.skills.get(name)
-    
+
     def list_skills(self) -> List[SkillEntry]:
         """
         Get all loaded skills.
-        
+
         :return: List of all skill entries
         """
         return list(self.skills.values())
-    
+
     @staticmethod
     def _normalize_skill_filter(skill_filter: Optional[List[str]]) -> Optional[List[str]]:
         """Normalize a skill_filter list into a flat list of stripped names."""
@@ -417,6 +413,7 @@ class SkillManager:
             entries = [e for e in entries if self.is_skill_enabled(e.skill.name)]
 
         from config import conf
+
         if not conf().get("knowledge", True):
             entries = [e for e in entries if e.skill.name != "knowledge-wiki"]
 
@@ -486,7 +483,7 @@ class SkillManager:
 
         logger.debug(f"[SkillManager] Generated prompt length: {len(result)}")
         return result
-    
+
     def build_skill_snapshot(
         self,
         skill_filter: Optional[List[str]] = None,
@@ -494,68 +491,70 @@ class SkillManager:
     ) -> SkillSnapshot:
         """
         Build a snapshot of skills for a specific run.
-        
+
         :param skill_filter: Optional list of skill names to include
         :param version: Optional version number for the snapshot
         :return: SkillSnapshot
         """
         entries = self.filter_skills(skill_filter=skill_filter, include_disabled=False)
         prompt = format_skill_entries_for_prompt(entries)
-        
+
         skills_info = []
         resolved_skills = []
-        
+
         for entry in entries:
-            skills_info.append({
-                'name': entry.skill.name,
-                'primary_env': entry.metadata.primary_env if entry.metadata else None,
-            })
+            skills_info.append(
+                {
+                    "name": entry.skill.name,
+                    "primary_env": entry.metadata.primary_env if entry.metadata else None,
+                }
+            )
             resolved_skills.append(entry.skill)
-        
+
         return SkillSnapshot(
             prompt=prompt,
             skills=skills_info,
             resolved_skills=resolved_skills,
             version=version,
         )
-    
+
     def sync_skills_to_workspace(self, target_workspace_dir: str):
         """
         Sync all loaded skills to a target workspace directory.
-        
+
         This is useful for sandbox environments where skills need to be copied.
-        
+
         :param target_workspace_dir: Target workspace directory
         """
         import shutil
-        
-        target_skills_dir = os.path.join(target_workspace_dir, 'skills')
-        
+
+        target_skills_dir = os.path.join(target_workspace_dir, "skills")
+
         # Remove existing skills directory
         if os.path.exists(target_skills_dir):
             shutil.rmtree(target_skills_dir)
-        
+
         # Create new skills directory
         os.makedirs(target_skills_dir, exist_ok=True)
-        
+
         # Copy each skill
         for entry in self.skills.values():
             skill_name = entry.skill.name
             source_dir = entry.skill.base_dir
             target_dir = os.path.join(target_skills_dir, skill_name)
-            
+
             try:
                 shutil.copytree(source_dir, target_dir)
                 logger.debug(f"Synced skill '{skill_name}' to {target_dir}")
             except Exception as e:
                 logger.warning(f"Failed to sync skill '{skill_name}': {e}")
-        
+
         logger.info(f"Synced {len(self.skills)} skills to {target_skills_dir}")
-    
+
     def get_skill_by_key(self, skill_key: str) -> Optional[SkillEntry]:
         """
         Get a skill by its skill key (which may differ from name).
-        
+
         :param skill_key: Skill key to look up
         :return: SkillEntry or None
         """

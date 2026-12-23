@@ -65,8 +65,7 @@ def device_id() -> str:
 
 def _macos_computer_name() -> str:
     try:
-        out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True,
-                             text=True, timeout=2)
+        out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=2)
         return out.stdout.strip() if out.returncode == 0 else ""
     except Exception:
         return ""

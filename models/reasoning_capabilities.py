@@ -60,13 +60,9 @@ DASHSCOPE_HIGH_MAX_MODELS = (
     "glm-5.1",
     "glm-5",
 )
-DASHSCOPE_MAX_ONLY_MODELS = (
-    "kimi/kimi-k3",
-)
+DASHSCOPE_MAX_ONLY_MODELS = ("kimi/kimi-k3",)
 # GLM-5.3 is always-thinking regardless of which gateway proxies it.
-ZHIPU_GLM53_MODELS = (
-    "glm-5.3",
-)
+ZHIPU_GLM53_MODELS = ("glm-5.3",)
 
 
 def _option(value: str) -> dict:
@@ -115,6 +111,7 @@ def get_reasoning_capability(provider_id: str, model_name: str = "") -> dict:
         # The CLI catalog is authoritative for all models it knows.
         try:
             from models.codex.app_server import cached_reasoning_capability
+
             known = cached_reasoning_capability(model)
             if known:
                 return known
@@ -255,9 +252,7 @@ def normalize_reasoning_effort(provider_id: str, model_name: str, value: object)
     return _validate_effort(effort, capability)
 
 
-def resolve_reasoning_effort(
-    provider_id: str, model_name: str, by_model: dict, legacy_value: object
-) -> Optional[str]:
+def resolve_reasoning_effort(provider_id: str, model_name: str, by_model: dict, legacy_value: object) -> Optional[str]:
     """Resolve the effective effort for an active provider/model.
 
     This is *config resolution*, not provider normalization: it reads a

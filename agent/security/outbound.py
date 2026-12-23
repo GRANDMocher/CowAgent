@@ -34,14 +34,37 @@ _POLL_SECONDS = 0.5
 _SUMMARY_LIMIT = 600
 _MAX_NESTING = 4
 
-_NETWORK_COMMANDS = frozenset({
-    "curl", "wget", "http", "https", "xh", "aria2c",
-    "nc", "ncat", "netcat", "socat", "telnet",
-    "ssh", "scp", "sftp", "rsync", "ftp", "lftp",
-    "sendmail", "mail", "mailx", "mutt",
-    # PowerShell
-    "invoke-webrequest", "invoke-restmethod", "iwr", "irm", "send-mailmessage",
-})
+_NETWORK_COMMANDS = frozenset(
+    {
+        "curl",
+        "wget",
+        "http",
+        "https",
+        "xh",
+        "aria2c",
+        "nc",
+        "ncat",
+        "netcat",
+        "socat",
+        "telnet",
+        "ssh",
+        "scp",
+        "sftp",
+        "rsync",
+        "ftp",
+        "lftp",
+        "sendmail",
+        "mail",
+        "mailx",
+        "mutt",
+        # PowerShell
+        "invoke-webrequest",
+        "invoke-restmethod",
+        "iwr",
+        "irm",
+        "send-mailmessage",
+    }
+)
 _GIT_SENDING = frozenset({"push", "send-email"})
 
 ASK_MESSAGE = (
@@ -60,6 +83,7 @@ def enabled() -> bool:
 # ---------------------------------------------------------------------------
 # What the context holds and what the call does
 # ---------------------------------------------------------------------------
+
 
 def read_external(messages: Optional[Iterable[dict]], tools: Optional[Dict[str, Any]]) -> bool:
     """Whether a result from an external-content tool is in ``messages``.
@@ -86,8 +110,9 @@ def read_external(messages: Optional[Iterable[dict]], tools: Optional[Dict[str, 
     return False
 
 
-def sends_out(tool: Any, tool_name: str, arguments: Dict[str, Any],
-              agent: Any = None, shell: Optional[str] = None) -> bool:
+def sends_out(
+    tool: Any, tool_name: str, arguments: Dict[str, Any], agent: Any = None, shell: Optional[str] = None
+) -> bool:
     if tool_name == "bash":
         command = str((arguments or {}).get("command") or "")
         return bool(command.strip()) and not _shell_offline(agent) and _shell_sends(command, shell)
@@ -112,7 +137,10 @@ def _shell_offline(agent: Any) -> bool:
 
 def _shell_sends(command: str, shell: Optional[str], depth: int = 0) -> bool:
     from agent.permission.policy import (
-        _GIT_GLOBAL_VALUE_OPTIONS, _SHELL_COMMANDS, _command_name, _parse_segments,
+        _GIT_GLOBAL_VALUE_OPTIONS,
+        _SHELL_COMMANDS,
+        _command_name,
+        _parse_segments,
     )
 
     segments = _parse_segments(command, shell) if depth <= _MAX_NESTING else None
@@ -168,6 +196,7 @@ def summary(tool_name: str, arguments: Dict[str, Any]) -> str:
 # Waiting for the user
 # ---------------------------------------------------------------------------
 
+
 class _Pending:
     __slots__ = ("event", "allowed")
 
@@ -200,8 +229,9 @@ def decide(confirm_id: str, allow: bool) -> bool:
     return True
 
 
-def wait(confirm_id: str, cancel_event: Optional[threading.Event] = None,
-         timeout: float = WAIT_SECONDS) -> Optional[bool]:
+def wait(
+    confirm_id: str, cancel_event: Optional[threading.Event] = None, timeout: float = WAIT_SECONDS
+) -> Optional[bool]:
     """True when allowed, False when refused, None when nobody answered in
     time or the run was stopped."""
     with _lock:
@@ -225,6 +255,7 @@ def wait(confirm_id: str, cancel_event: Optional[threading.Event] = None,
 # ---------------------------------------------------------------------------
 # Channels without cards: ask in the reply, allow once in the next turn
 # ---------------------------------------------------------------------------
+
 
 def remember_refused(agent: Any, tool_name: str) -> None:
     if agent is None:

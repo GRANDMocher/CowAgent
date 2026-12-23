@@ -10,9 +10,7 @@ import requests
 from channel.feishu.domain import FEISHU_DOMAIN
 from common.markdown_fence import transform_outside_fences
 
-_BLOCK_MARKDOWN = re.compile(
-    r"(?m)^\s{0,3}(?:#{1,6}\s|>\s|[-*+]\s|\d+[.)]\s|```|~~~)"
-)
+_BLOCK_MARKDOWN = re.compile(r"(?m)^\s{0,3}(?:#{1,6}\s|>\s|[-*+]\s|\d+[.)]\s|```|~~~)")
 _INLINE_MARKDOWN = re.compile(r"(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^]\n]+\]\([^)\n]+\))")
 _TABLE_SEPARATOR = re.compile(r"(?m)^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 # A URL may hold one level of balanced parentheses, as in Wikipedia file names.
@@ -29,11 +27,7 @@ def contains_markdown(text: str) -> bool:
     """Return whether *text* contains syntax that benefits from card Markdown."""
     if not text:
         return False
-    return bool(
-        _BLOCK_MARKDOWN.search(text)
-        or _INLINE_MARKDOWN.search(text)
-        or _TABLE_SEPARATOR.search(text)
-    )
+    return bool(_BLOCK_MARKDOWN.search(text) or _INLINE_MARKDOWN.search(text) or _TABLE_SEPARATOR.search(text))
 
 
 def build_markdown_card(text: str) -> dict:
@@ -67,7 +61,7 @@ def _outside_code(text: str, transform: Callable[[str], str]) -> str:
         parts = []
         last = 0
         for span in _CODE_SPAN.finditer(chunk):
-            parts.append(transform(chunk[last:span.start()]))
+            parts.append(transform(chunk[last : span.start()]))
             parts.append(span.group(0))
             last = span.end()
         parts.append(transform(chunk[last:]))

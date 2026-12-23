@@ -116,6 +116,7 @@ def resolve_size(size: str | None, aspect_ratio: str | None) -> str | None:
 # Image helpers
 # ---------------------------------------------------------------------------
 
+
 def _load_image(source: str) -> bytes:
     """Load image from a local file path or URL."""
     if os.path.isfile(source):
@@ -237,6 +238,7 @@ def _apply_attribution_headers(headers: dict) -> None:
 # Provider interface
 # ---------------------------------------------------------------------------
 
+
 class ImageProvider(ABC):
     """Abstract base class for image generation providers."""
 
@@ -276,6 +278,7 @@ def _default_quality(model: str, quality: str | None) -> str | None:
 # (gpt-image-2.6-flare, gpt-image-2.6-sunburst, gpt-image-2.5-flare,
 #  gpt-image-2.5-sunburst, gpt-image-2, gpt-image-1)
 # ---------------------------------------------------------------------------
+
 
 class OpenAIProvider(ImageProvider):
     """Provider for OpenAI Image API (generations + edits)."""
@@ -344,13 +347,17 @@ class OpenAIProvider(ImageProvider):
         boundary = uuid.uuid4().hex
         body = b""
         for key, val in fields.items():
-            body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{val}\r\n".encode()
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{val}\r\n'.encode()
         for field_name, (filename, filedata, content_type) in files:
             body += (
-                f"--{boundary}\r\n"
-                f"Content-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\n"
-                f"Content-Type: {content_type}\r\n\r\n"
-            ).encode() + filedata + b"\r\n"
+                (
+                    f"--{boundary}\r\n"
+                    f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'
+                    f"Content-Type: {content_type}\r\n\r\n"
+                ).encode()
+                + filedata
+                + b"\r\n"
+            )
         body += f"--{boundary}--\r\n".encode()
         headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         req = Request(url, data=body, headers=headers, method="POST")
@@ -437,6 +444,7 @@ class OpenAIProvider(ImageProvider):
 # ---------------------------------------------------------------------------
 # LinkAI provider (uses unified /v1/images/generations)
 # ---------------------------------------------------------------------------
+
 
 class LinkAIProvider(ImageProvider):
     """Provider for LinkAI unified image generation API."""
@@ -569,12 +577,14 @@ class GeminiProvider(ImageProvider):
             for u in urls:
                 data = _compress_image(_load_image(u))
                 mime = _guess_mime(data)
-                parts.append({
-                    "inline_data": {
-                        "mime_type": mime,
-                        "data": base64.b64encode(data).decode(),
+                parts.append(
+                    {
+                        "inline_data": {
+                            "mime_type": mime,
+                            "data": base64.b64encode(data).decode(),
+                        }
                     }
-                })
+                )
 
         payload: dict = {
             "contents": [{"parts": parts}],
@@ -681,11 +691,11 @@ def _pixels_to_ratio(pixel_str: str) -> str | None:
         return None
     # Reduce to a small ratio
     from math import gcd
+
     g = gcd(w, h)
     rw, rh = w // g, h // g
     candidate = f"{rw}:{rh}"
-    supported = {"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3",
-                 "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
+    supported = {"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
     return candidate if candidate in supported else None
 
 
@@ -958,7 +968,7 @@ class QwenProvider(ImageProvider):
         paths: list[str] = []
         choices = (result.get("output") or {}).get("choices") or []
         for ch in choices:
-            for part in ((ch.get("message") or {}).get("content") or []):
+            for part in (ch.get("message") or {}).get("content") or []:
                 u = part.get("image")
                 if u:
                     paths.append(_save_image(_load_image(u), output_dir))
@@ -1058,7 +1068,9 @@ class MinimaxProvider(ImageProvider):
             if resp.status_code >= 400:
                 try:
                     body = resp.json()
-                    msg = body.get("base_resp", {}).get("status_msg") or body.get("error", {}).get("message") or resp.text
+                    msg = (
+                        body.get("base_resp", {}).get("status_msg") or body.get("error", {}).get("message") or resp.text
+                    )
                 except Exception:
                     msg = resp.text or resp.reason
                 raise RuntimeError(f"API {resp.status_code}: {msg}")
@@ -1149,7 +1161,7 @@ def _build_custom_provider(
     if not isinstance(config, dict):
         return None
 
-    custom_id = provider_id[len("custom:"):]
+    custom_id = provider_id[len("custom:") :]
     if config.get("id") != custom_id:
         return None
     api_key = (config.get("api_key") or "").strip()
@@ -1259,6 +1271,7 @@ def _build_providers(model: str, provider_id: str = "") -> list[tuple[str, Image
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     if len(sys.argv) < 2:
         print(json.dumps({"error": "Usage: python generate.py '<json_args>'"}))
@@ -1270,7 +1283,7 @@ def main():
             args = json.loads(raw)
         except json.JSONDecodeError:
             # Curly quotes used as JSON delimiters; never straighten valid payloads.
-            raw = raw.replace('\u201c', '"').replace('\u201d', '"').replace('\u2018', "'").replace('\u2019', "'")
+            raw = raw.replace("\u201c", '"').replace("\u201d", '"').replace("\u2018", "'").replace("\u2019", "'")
             args = json.loads(raw)
     except json.JSONDecodeError as e:
         print(json.dumps({"error": f"Invalid JSON: {e}"}))
@@ -1312,23 +1325,33 @@ def main():
     providers = _build_providers(model, provider_id=provider_id)
     if not providers:
         if provider_id.startswith("custom:"):
-            print(json.dumps({
-                "error": (
-                    "The selected custom image provider is missing or "
-                    "has no API base or model configured. "
-                    "Update it in the Models settings before retrying."
+            print(
+                json.dumps(
+                    {
+                        "error": (
+                            "The selected custom image provider is missing or "
+                            "has no API base or model configured. "
+                            "Update it in the Models settings before retrying."
+                        )
+                    },
+                    ensure_ascii=False,
                 )
-            }, ensure_ascii=False))
+            )
             sys.exit(1)
         target = f"model '{model}'" if model else "image generation"
-        print(json.dumps({
-            "error": (
-                f"No API key configured for {target}. "
-                "Set at least one of OPENAI_API_KEY / GEMINI_API_KEY / "
-                "ARK_API_KEY / DASHSCOPE_API_KEY / MINIMAX_API_KEY / "
-                "COWAGENT_API_KEY / LINKAI_API_KEY via the env_config tool, then try again."
+        print(
+            json.dumps(
+                {
+                    "error": (
+                        f"No API key configured for {target}. "
+                        "Set at least one of OPENAI_API_KEY / GEMINI_API_KEY / "
+                        "ARK_API_KEY / DASHSCOPE_API_KEY / MINIMAX_API_KEY / "
+                        "COWAGENT_API_KEY / LINKAI_API_KEY via the env_config tool, then try again."
+                    )
+                },
+                ensure_ascii=False,
             )
-        }, ensure_ascii=False))
+        )
         sys.exit(1)
 
     errors = []
@@ -1349,8 +1372,7 @@ def main():
             # Resolved model id (after alias expansion) actually sent to the API
             actual_model = getattr(provider, "model", model)
             print(
-                f"[image-generation] ✅ {label} succeeded in {elapsed:.1f}s "
-                f"(model={actual_model})",
+                f"[image-generation] ✅ {label} succeeded in {elapsed:.1f}s (model={actual_model})",
                 file=sys.stderr,
             )
             result = {
@@ -1365,15 +1387,20 @@ def main():
             errors.append(f"{label}: {e}")
 
     hint = " | ".join(errors)
-    print(json.dumps({
-        "error": f"All providers failed — {hint}. "
-                 "This is likely an API key or base URL configuration issue. "
-                 "Do NOT retry with the same parameters. "
-                 "Ask the user to verify their API key / base URL "
-                 "(OPENAI_API_KEY, GEMINI_API_KEY, ARK_API_KEY, "
-                 "DASHSCOPE_API_KEY, MINIMAX_API_KEY, COWAGENT_API_KEY, or LINKAI_API_KEY) "
-                 "via env_config."
-    }, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "error": f"All providers failed — {hint}. "
+                "This is likely an API key or base URL configuration issue. "
+                "Do NOT retry with the same parameters. "
+                "Ask the user to verify their API key / base URL "
+                "(OPENAI_API_KEY, GEMINI_API_KEY, ARK_API_KEY, "
+                "DASHSCOPE_API_KEY, MINIMAX_API_KEY, COWAGENT_API_KEY, or LINKAI_API_KEY) "
+                "via env_config."
+            },
+            ensure_ascii=False,
+        )
+    )
     sys.exit(1)
 
 

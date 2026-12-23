@@ -53,8 +53,9 @@ def _skip_file(name: str) -> bool:
     return name in _SKIP_FILES or name.startswith(".") or name.endswith(_SKIP_SUFFIXES)
 
 
-def _listing(directory: Path, prefix: str, unread: Set[str], *,
-             follow_root_link: bool = False) -> Tuple[List[str], List[str]]:
+def _listing(
+    directory: Path, prefix: str, unread: Set[str], *, follow_root_link: bool = False
+) -> Tuple[List[str], List[str]]:
     """List real directories and regular files. A failed listing covers the whole prefix."""
     dirs, files = [], []
     try:
@@ -94,8 +95,11 @@ def _workspace(root: Path, prefix: str, unread: Set[str]) -> Iterator[Tuple[str,
                 if not _skip_file(name) and (tree != "memory" or name.endswith(".md")):
                     yield f"{rel_dir}{name}", directory / name
             shipped = _shipped_skills() if rel_dir == f"{prefix}skills/" else ()
-            pending.extend((directory / d, f"{rel_dir}{d}/") for d in reversed(dirs)
-                           if d not in _SKIP_DIRS and not d.startswith(".") and d not in shipped)
+            pending.extend(
+                (directory / d, f"{rel_dir}{d}/")
+                for d in reversed(dirs)
+                if d not in _SKIP_DIRS and not d.startswith(".") and d not in shipped
+            )
 
 
 def iter_assets(root: Path, unread: Optional[Set[str]] = None) -> Iterator[Tuple[str, Path]]:

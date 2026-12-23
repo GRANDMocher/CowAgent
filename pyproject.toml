@@ -18,6 +18,9 @@ cow = "cli.cli:main"
 [tool.setuptools.packages.find]
 include = ["cli*"]
 
+[tool.setuptools.package-data]
+cli = ["VERSION"]
+
 [tool.ruff]
 target-version = "py39"
 line-length = 120
@@ -25,14 +28,12 @@ extend-exclude = [
     "docs",
     ".venv",
     ".fuxi",
+    "plugins/banwords/lib",  # Vendored ToolGood.Words source.
 ]
 
 [tool.ruff.lint]
-# F = pyflakes (real bugs: unused imports, undefined names, dead code).
-# These are the violations we gate CI on: a stray F-error usually means a real
-# defect. E/W/B (style, whitespace, bugbear) are enabled for editor feedback but
-# deliberately NOT fatal: the codebase carries thousands of legacy E501 long
-# lines and B904 raise-without-from that would take a separate cleanup pass.
+# CI checks formatting and Pyflakes across the repository. E/W/B also
+# provide local feedback on long lines and legacy exception handling.
 # F403/F405: star-imports are an intentional re-export pattern across channels
 # and plugins (e.g. channel/chat_channel.py exposes Reply/ReplyType/ContextType
 # for every channel subclass). Flagging them adds noise without catching bugs.

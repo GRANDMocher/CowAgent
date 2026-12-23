@@ -19,7 +19,8 @@ import requests
 from common import const
 from common.media_download import MAX_FILE_BYTES, MediaTooLargeError, save_response
 from common.tmp_dir import TmpDir
-import datetime, random
+import datetime
+import random
 
 # Connect 5s, read 60s. Bounded like every other HTTP voice backend
 # (voice/zhipuai, voice/mimo, voice/linkai): a stalled transcription or
@@ -63,9 +64,9 @@ class OpenaiVoice(Voice):
         logger.debug("[Openai] voice file name={}".format(voice_file))
         try:
             api_base = (conf().get("open_ai_api_base") or "https://api.openai.com/v1").rstrip("/")
-            url = f'{api_base}/audio/transcriptions'
+            url = f"{api_base}/audio/transcriptions"
             headers = {
-                'Authorization': 'Bearer ' + conf().get("open_ai_api_key"),
+                "Authorization": "Bearer " + conf().get("open_ai_api_key"),
                 # 'Content-Type': 'multipart/form-data' # 加了会报错，不知道什么原因
             }
             # Override via `voice_to_text_model` (e.g. fall back to whisper-1).
@@ -100,11 +101,12 @@ class OpenaiVoice(Voice):
                 # reportable instead of letting the decode error mask the
                 # status code that explains what actually went wrong.
                 response_data = {"raw": response.text[:200]}
-            if response.status_code != 200 or not isinstance(response_data, dict) or not isinstance(response_data.get("text"), str):
-                logger.error(
-                    f"[Openai] voiceToText failed: status={response.status_code}, "
-                    f"resp={response_data}"
-                )
+            if (
+                response.status_code != 200
+                or not isinstance(response_data, dict)
+                or not isinstance(response_data.get("text"), str)
+            ):
+                logger.error(f"[Openai] voiceToText failed: status={response.status_code}, resp={response_data}")
                 reply = Reply(ReplyType.ERROR, "我暂时还无法听清您的语音，请稍后再试吧~")
             else:
                 text = response_data["text"]
@@ -114,7 +116,6 @@ class OpenaiVoice(Voice):
             logger.error(f"[Openai] voiceToText exception: {e}", exc_info=True)
             reply = Reply(ReplyType.ERROR, "我暂时还无法听清您的语音，请稍后再试吧~")
         return reply
-
 
     def textToVoice(self, text):
         model = (conf().get("text_to_voice_model") or "").strip()
@@ -158,13 +159,20 @@ class OpenaiVoice(Voice):
         )
         try:
             ws.send(json.dumps({"type": "session.update", "session": session}))
-            ws.send(json.dumps({"type": "response.create", "response": {
-                "conversation": "none",
-                "input": [],
-                "output_modalities": ["audio"],
-                "instructions": f"{READ_ALOUD_INSTRUCTIONS}\n<text>\n{text}\n</text>",
-                "max_output_tokens": "inf",
-            }}))
+            ws.send(
+                json.dumps(
+                    {
+                        "type": "response.create",
+                        "response": {
+                            "conversation": "none",
+                            "input": [],
+                            "output_modalities": ["audio"],
+                            "instructions": f"{READ_ALOUD_INSTRUCTIONS}\n<text>\n{text}\n</text>",
+                            "max_output_tokens": "inf",
+                        },
+                    }
+                )
+            )
             audio = bytearray()
             deadline = time.monotonic() + REALTIME_DEADLINE
             while True:
@@ -188,8 +196,9 @@ class OpenaiVoice(Voice):
         if not audio:
             raise RuntimeError("response carried no audio")
 
-        file_name = (TmpDir().path() + datetime.datetime.now().strftime('%Y%m%d%H%M%S')
-                     + str(random.randint(0, 1000)) + ".wav")
+        file_name = (
+            TmpDir().path() + datetime.datetime.now().strftime("%Y%m%d%H%M%S") + str(random.randint(0, 1000)) + ".wav"
+        )
         with wave.open(file_name, "wb") as wav:
             wav.setnchannels(1)
             wav.setsampwidth(2)
@@ -213,34 +222,28 @@ class OpenaiVoice(Voice):
     def _speech(self, text, model):
         try:
             api_base = (conf().get("open_ai_api_base") or "https://api.openai.com/v1").rstrip("/")
-            url = f'{api_base}/audio/speech'
-            headers = {
-                'Authorization': 'Bearer ' + conf().get("open_ai_api_key"),
-                'Content-Type': 'application/json'
-            }
-            data = {
-                'model': model,
-                'input': text,
-                'voice': conf().get("tts_voice_id") or "alloy"
-            }
-            response = requests.post(url, headers=headers, json=data, timeout=REQUEST_TIMEOUT,
-                                     stream=True)
+            url = f"{api_base}/audio/speech"
+            headers = {"Authorization": "Bearer " + conf().get("open_ai_api_key"), "Content-Type": "application/json"}
+            data = {"model": model, "input": text, "voice": conf().get("tts_voice_id") or "alloy"}
+            response = requests.post(url, headers=headers, json=data, timeout=REQUEST_TIMEOUT, stream=True)
             if response.status_code != 200:
                 logger.error(
-                    f"[OPENAI] text_to_Voice failed: status={response.status_code}, "
-                    f"resp={response.text[:200]}"
+                    f"[OPENAI] text_to_Voice failed: status={response.status_code}, resp={response.text[:200]}"
                 )
                 response.close()
                 reply = Reply(ReplyType.ERROR, "遇到了一点小问题，请稍后再问我吧")
                 return reply
-            file_name = TmpDir().path() + datetime.datetime.now().strftime('%Y%m%d%H%M%S') + str(random.randint(0, 1000)) + ".mp3"
+            file_name = (
+                TmpDir().path()
+                + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+                + str(random.randint(0, 1000))
+                + ".mp3"
+            )
             logger.debug(f"[OPENAI] text_to_Voice file_name={file_name}, input={text}")
             try:
                 save_response(response, file_name, MAX_FILE_BYTES)
             except MediaTooLargeError:
-                logger.error(
-                    f"[OPENAI] textToVoice audio too large: over {MAX_FILE_BYTES} bytes"
-                )
+                logger.error(f"[OPENAI] textToVoice audio too large: over {MAX_FILE_BYTES} bytes")
                 reply = Reply(ReplyType.ERROR, "遇到了一点小问题，请稍后再问我吧")
                 return reply
             logger.info("[OPENAI] text_to_Voice success")

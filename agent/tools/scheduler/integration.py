@@ -46,6 +46,7 @@ def _get_shared_recipient_store():
             if _recipient_store is None:
                 from agent.guest.contacts import ContactRecipients
                 from common.state_dir import scheduler_recipients_file
+
                 _recipient_store = ContactRecipients(str(scheduler_recipients_file()))
     return _recipient_store
 
@@ -112,9 +113,7 @@ def _migrate_legacy_task_stores(task_store) -> None:
                 incoming = legacy_store.load_tasks(strict=True)
             except Exception as e:
                 complete = False
-                logger.warning(
-                    f"[Scheduler] Skip legacy store {legacy_path}: {e}"
-                )
+                logger.warning(f"[Scheduler] Skip legacy store {legacy_path}: {e}")
                 continue
             imported = 0
             skipped = 0
@@ -142,14 +141,12 @@ def _migrate_legacy_task_stores(task_store) -> None:
             except OSError as e:
                 complete = False
                 logger.warning(
-                    f"[Scheduler] Imported {imported} task(s) from {legacy_path} "
-                    f"but could not rename it aside: {e}"
+                    f"[Scheduler] Imported {imported} task(s) from {legacy_path} but could not rename it aside: {e}"
                 )
             else:
                 logger.info(
                     f"[Scheduler] Migrated {imported} task(s) from {legacy_path} "
-                    f"into the global store"
-                    + (f" (skipped {skipped} duplicate id(s))" if skipped else "")
+                    f"into the global store" + (f" (skipped {skipped} duplicate id(s))" if skipped else "")
                 )
 
         _legacy_stores_migrated = complete
@@ -176,9 +173,7 @@ def _resolve_instance_agent_id(instance_id: str) -> str:
         if inst and (inst.agent_id or "").strip():
             return inst.agent_id.strip()
     except Exception as e:
-        logger.debug(
-            f"[Scheduler] Could not resolve agent for instance '{instance_id}': {e}"
-        )
+        logger.debug(f"[Scheduler] Could not resolve agent for instance '{instance_id}': {e}")
     return ""
 
 
@@ -204,6 +199,7 @@ def effective_task_agent_id(task: dict, registry=None, validate: bool = False) -
     if registry is None:
         try:
             from agent.registry import get_agent_registry
+
             registry = get_agent_registry()
         except Exception:
             registry = None
@@ -245,10 +241,7 @@ def _resolve_task_agent_id(agent_bridge, task: dict) -> str:
     id (the default when nothing else resolves).
     """
     registry = agent_bridge.agent_registry
-    return (
-        effective_task_agent_id(task, registry, validate=True)
-        or registry.default_agent_id
-    )
+    return effective_task_agent_id(task, registry, validate=True) or registry.default_agent_id
 
 
 def init_scheduler(agent_bridge, workspace_root: str = None, agent_id: str = None) -> bool:
@@ -351,6 +344,7 @@ def _is_live_channel_instance(channel) -> bool:
     """
     try:
         from common.channel_registry import get_channel_manager
+
         manager = get_channel_manager()
         if manager is None:
             return False
@@ -393,10 +387,7 @@ def _recover_instance_id_from_directory(channel_type: str, receiver: str) -> str
     try:
         store = _get_shared_recipient_store()
         for entry in store.list():
-            if (
-                entry.get("channel_type") == channel_type
-                and entry.get("receiver") == receiver
-            ):
+            if entry.get("channel_type") == channel_type and entry.get("receiver") == receiver:
                 iid = str(entry.get("instance_id") or "").strip()
                 if iid:
                     return iid
@@ -437,6 +428,7 @@ def _resolve_delivery_channel(channel_type: str, instance_id: str = "", receiver
     receiver = str(receiver or "").strip()
     try:
         from common.channel_registry import get_channel_manager
+
         manager = get_channel_manager()
         if manager is not None:
             # (1) Exact key: instance_id, or channel_type for legacy singletons.
@@ -480,12 +472,11 @@ def _resolve_delivery_channel(channel_type: str, instance_id: str = "", receiver
         logger.debug(f"[Scheduler] No live channel for instance '{instance_id}': {e}")
 
     from channel.channel_factory import create_channel
+
     return create_channel(channel_type)
 
 
-def _is_channel_ready(
-    channel_type: str, receiver: str, agent_id: str = None, instance_id: str = ""
-) -> bool:
+def _is_channel_ready(channel_type: str, receiver: str, agent_id: str = None, instance_id: str = "") -> bool:
     """Best-effort readiness probe for outbound channels.
 
     Returns False when we know the send will drop (e.g. weixin not yet
@@ -656,13 +647,10 @@ def _deliver_result(channel, reply, context, task: dict, output_sink: dict = Non
         except Exception as e:
             last_error = e
             if attempt < len(_DELIVERY_RETRY_DELAYS):
-                logger.warning(
-                    f"[Scheduler] Task {task.get('id')}: send failed ({e}), retrying"
-                )
+                logger.warning(f"[Scheduler] Task {task.get('id')}: send failed ({e}), retrying")
                 time.sleep(_DELIVERY_RETRY_DELAYS[attempt])
     logger.error(
-        f"[Scheduler] Task {task.get('id')}: failed to deliver the result after "
-        f"{attempts} attempts: {last_error}"
+        f"[Scheduler] Task {task.get('id')}: failed to deliver the result after {attempts} attempts: {last_error}"
     )
     if output_sink is not None:
         output_sink["delivery_error"] = f"delivery failed: {last_error}"
@@ -728,18 +716,13 @@ def _remember_delivered_output(
 
                 try:
                     params = inspect.signature(remember).parameters.values()
-                    if any(
-                        p.name == "run_id" or p.kind == inspect.Parameter.VAR_KEYWORD
-                        for p in params
-                    ):
+                    if any(p.name == "run_id" or p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
                         kwargs["run_id"] = run_id
                 except (TypeError, ValueError):
                     pass
             remember(session_id, str(content), **kwargs)
     except Exception as e:
-        logger.warning(
-            f"[Scheduler] Failed to remember delivered output for {session_id}: {e}"
-        )
+        logger.warning(f"[Scheduler] Failed to remember delivered output for {session_id}: {e}")
 
 
 # Longest delivered-content snippet stored on a scheduler run for at-a-glance
@@ -752,8 +735,7 @@ def _remember_delivered_output(
 _OUTPUT_PREVIEW_LIMIT = 1000
 
 
-def _record_scheduler_run(task: dict, agent_id: str, trigger: str = "scheduled",
-                          started_at: Optional[float] = None):
+def _record_scheduler_run(task: dict, agent_id: str, trigger: str = "scheduled", started_at: Optional[float] = None):
     """Open a ``runs`` row for one scheduler execution, or ``None`` if runs
     tracking is unavailable.
 
@@ -821,9 +803,7 @@ def _task_permission_mode(task: dict, agent_id: str = None) -> str:
     session_id = action.get("origin_session_id") or action.get("notify_session_id")
     if session_id:
         try:
-            pinned = session_prefs.get_prefs(
-                session_id, action.get("origin_agent_id") or agent_id
-            ).get("permission")
+            pinned = session_prefs.get_prefs(session_id, action.get("origin_agent_id") or agent_id).get("permission")
         except Exception as e:
             logger.warning(f"[Scheduler] Task {task.get('id')}: could not read session permission: {e}")
             pinned = None
@@ -835,9 +815,7 @@ def _task_permission_mode(task: dict, agent_id: str = None) -> str:
     return current
 
 
-def _run_scheduled_task(
-    task: dict, agent_bridge, agent_id: str, trigger: str = "scheduled"
-) -> bool:
+def _run_scheduled_task(task: dict, agent_bridge, agent_id: str, trigger: str = "scheduled") -> bool:
     """Dispatch one task, recording an execution ``run`` around the attempt.
 
     Readiness is checked first: a not-ready channel is a *deferral*, not an
@@ -869,6 +847,7 @@ def _run_scheduled_task(
     if action_type == "agent_task":
         try:
             from agent.task.runner import handoff_scheduled_task
+
             if handoff_scheduled_task(task, agent_id, trigger=trigger):
                 logger.info(f"[Scheduler] Task {task.get('id')}: handed to the task runner")
                 return True
@@ -925,9 +904,7 @@ def _run_scheduled_task(
                 logger.debug(f"[Scheduler] finish_run failed for {run_id}: {e}")
 
 
-_INVISIBLE_EMPTY_CHARS = frozenset(
-    chr(cp) for cp in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0)
-)
+_INVISIBLE_EMPTY_CHARS = frozenset(chr(cp) for cp in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0))
 
 _EMPTY_QUOTE_PAIRS = (
     ('"', '"'),
@@ -937,20 +914,13 @@ _EMPTY_QUOTE_PAIRS = (
     ("`", "`"),
 )
 
-_EMPTY_FENCE_RE = re.compile(
-    r"(?m)^(?P<fence>`{3,}|~{3,})[^\n`~]*\r?\n[ \t\r\n]*(?P=fence)[ \t]*$"
-)
-_WRAPPED_FENCE_RE = re.compile(
-    r"^(?P<fence>`{3,}|~{3,})[^\n`~]*\r?\n(?P<body>[\s\S]*?)\r?\n(?P=fence)$"
-)
+_EMPTY_FENCE_RE = re.compile(r"(?m)^(?P<fence>`{3,}|~{3,})[^\n`~]*\r?\n[ \t\r\n]*(?P=fence)[ \t]*$")
+_WRAPPED_FENCE_RE = re.compile(r"^(?P<fence>`{3,}|~{3,})[^\n`~]*\r?\n(?P<body>[\s\S]*?)\r?\n(?P=fence)$")
 _INLINE_EMPTY_FENCE_RE = re.compile(r"^(?P<fence>`{3,}|~{3,})[ \t]*(?P=fence)$")
 
 
 def _strip_invisible_chars(text: str) -> str:
-    return "".join(
-        ch for ch in text
-        if ch not in _INVISIBLE_EMPTY_CHARS and unicodedata.category(ch) != "Cf"
-    )
+    return "".join(ch for ch in text if ch not in _INVISIBLE_EMPTY_CHARS and unicodedata.category(ch) != "Cf")
 
 
 def _is_empty_scheduled_content(content) -> bool:
@@ -977,12 +947,8 @@ def _is_empty_scheduled_content(content) -> bool:
             text = wrapped.group("body").strip()
             continue
         for open_q, close_q in _EMPTY_QUOTE_PAIRS:
-            if (
-                len(text) >= len(open_q) + len(close_q)
-                and text.startswith(open_q)
-                and text.endswith(close_q)
-            ):
-                text = text[len(open_q):-len(close_q)].strip()
+            if len(text) >= len(open_q) + len(close_q) and text.startswith(open_q) and text.endswith(close_q):
+                text = text[len(open_q) : -len(close_q)].strip()
                 break
         if text == prev:
             break
@@ -1001,9 +967,7 @@ SCHEDULED_TASK_DIRECTIVE = (
 )
 
 
-def _execute_agent_task(
-    task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None
-) -> bool:
+def _execute_agent_task(task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None) -> bool:
     """
     Execute an agent_task action - let Agent handle the task.
     Returns True once the task has run (delivered or not), False to retry next tick.
@@ -1014,20 +978,22 @@ def _execute_agent_task(
         receiver = action.get("receiver")
         is_group = action.get("is_group", False)
         channel_type = _primary_channel_type(action.get("channel_type"))
-        
+
         if not task_description:
             logger.error(f"[Scheduler] Task {task['id']}: No task_description specified")
             return True  # malformed task, don't loop forever
-        
+
         console_only = is_console_only(action)
         if not receiver and not console_only:
             logger.error(f"[Scheduler] Task {task['id']}: No receiver specified")
             return True
-        
+
         # Check for unsupported channels
         if channel_type == "dingtalk":
-            logger.warning(f"[Scheduler] Task {task['id']}: DingTalk channel does not support scheduled messages (Stream mode limitation). Task will execute but message cannot be sent.")
-        
+            logger.warning(
+                f"[Scheduler] Task {task['id']}: DingTalk channel does not support scheduled messages (Stream mode limitation). Task will execute but message cannot be sent."
+            )
+
         logger.info(f"[Scheduler] Task {task['id']}: Executing agent task '{task_description}'")
 
         execution_prompt = f"{SCHEDULED_TASK_DIRECTIVE}\n\n任务描述：\n{task_description}"
@@ -1035,17 +1001,18 @@ def _execute_agent_task(
         # Create a unique session_id for this scheduled task to avoid polluting user's conversation
         # Format: scheduler_<receiver>_<task_id> to ensure isolation
         scheduler_session_id = f"scheduler_{receiver or 'console'}_{task['id']}"
-        
+
         # Create context for Agent
         context = Context(ContextType.TEXT, execution_prompt)
         context["receiver"] = receiver or scheduler_session_id
         context["isgroup"] = is_group
         context["session_id"] = scheduler_session_id
         context["agent_id"] = agent_id
-        
+
         # Channel-specific setup
         if channel_type == "web":
             import uuid
+
             request_id = f"scheduler_{task['id']}_{uuid.uuid4().hex[:8]}"
             context["request_id"] = request_id
             context["schedule_task_id"] = task["id"]
@@ -1066,7 +1033,7 @@ def _execute_agent_task(
         # Mark this as a scheduled task execution to prevent recursive task creation
         context["is_scheduled_task"] = True
         context["delegated_permission_mode"] = _task_permission_mode(task, agent_id)
-        
+
         try:
             # Each run starts clean: earlier runs of the task are not its context.
             reply = agent_bridge.agent_reply(execution_prompt, context=context, on_event=None, clear_history=True)
@@ -1075,15 +1042,11 @@ def _execute_agent_task(
                 # Empty is a valid outcome: the task ran and decided there was
                 # nothing worth reporting (conditional reminders, monitors with
                 # no alert). Send nothing rather than a placeholder message.
-                logger.info(
-                    f"[Scheduler] Task {task['id']}: agent produced no content, nothing to send"
-                )
+                logger.info(f"[Scheduler] Task {task['id']}: agent produced no content, nothing to send")
                 return True
 
             if action.get("silent", False):
-                logger.info(
-                    f"[Scheduler] Task {task['id']} executed successfully in silent mode"
-                )
+                logger.info(f"[Scheduler] Task {task['id']} executed successfully in silent mode")
                 return True
 
             if console_only:
@@ -1098,7 +1061,7 @@ def _execute_agent_task(
                 logger.error(f"[Scheduler] Failed to resolve channel: {channel_type}")
                 return False
 
-            if channel_type == "web" and hasattr(channel, 'request_to_session'):
+            if channel_type == "web" and hasattr(channel, "request_to_session"):
                 request_id = context.get("request_id")
                 if request_id:
                     channel.request_to_session[request_id] = receiver
@@ -1110,7 +1073,11 @@ def _execute_agent_task(
             if output_sink is not None:
                 output_sink["preview"] = str(reply.content)
             _remember_delivered_output(
-                agent_bridge, task, channel_type, reply.content, agent_id,
+                agent_bridge,
+                task,
+                channel_type,
+                reply.content,
+                agent_id,
                 run_id=(output_sink or {}).get("run_id", ""),
             )
             logger.info(f"[Scheduler] Task {task['id']} executed successfully, result sent to {receiver}")
@@ -1119,19 +1086,19 @@ def _execute_agent_task(
         except Exception as e:
             logger.error(f"[Scheduler] Failed to execute task via Agent: {e}")
             import traceback
+
             logger.error(f"[Scheduler] Traceback: {traceback.format_exc()}")
             return False
 
     except Exception as e:
         logger.error(f"[Scheduler] Error in _execute_agent_task: {e}")
         import traceback
+
         logger.error(f"[Scheduler] Traceback: {traceback.format_exc()}")
         return False
 
 
-def _execute_send_message(
-    task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None
-) -> bool:
+def _execute_send_message(task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None) -> bool:
     """Execute a send_message action. Returns True/False for delivery."""
     try:
         action = task.get("action", {})
@@ -1139,7 +1106,7 @@ def _execute_send_message(
         receiver = action.get("receiver")
         is_group = action.get("is_group", False)
         channel_type = _primary_channel_type(action.get("channel_type"))
-        
+
         if is_console_only(action):
             # Nothing to send: the run record carries the text, and the console
             # turns it into a notification.
@@ -1151,18 +1118,19 @@ def _execute_send_message(
         if not receiver:
             logger.error(f"[Scheduler] Task {task['id']}: No receiver specified")
             return True
-        
+
         # Create context for sending message
         context = Context(ContextType.TEXT, content)
         context["receiver"] = receiver
         context["isgroup"] = is_group
         context["session_id"] = receiver
         context["agent_id"] = agent_id
-        
+
         # Channel-specific context setup
         if channel_type == "web":
             # Web channel needs request_id
             import uuid
+
             request_id = f"scheduler_{task['id']}_{uuid.uuid4().hex[:8]}"
             context["request_id"] = request_id
             context["schedule_task_id"] = task["id"]
@@ -1174,7 +1142,9 @@ def _execute_send_message(
             # Keep isgroup as is, but set msg to None (no original message to reply to)
             # Feishu channel will detect this and send as new message instead of reply
             context["msg"] = None
-            logger.debug(f"[Scheduler] Feishu: receive_id_type={context['receive_id_type']}, is_group={is_group}, receiver={receiver}")
+            logger.debug(
+                f"[Scheduler] Feishu: receive_id_type={context['receive_id_type']}, is_group={is_group}, receiver={receiver}"
+            )
         elif channel_type == "dingtalk":
             # DingTalk channel setup
             context["msg"] = None
@@ -1198,7 +1168,7 @@ def _execute_send_message(
             logger.error(f"[Scheduler] Failed to resolve channel: {channel_type}")
             return False
 
-        if channel_type == "web" and hasattr(channel, 'request_to_session'):
+        if channel_type == "web" and hasattr(channel, "request_to_session"):
             channel.request_to_session[request_id] = receiver
 
         try:
@@ -1210,7 +1180,11 @@ def _execute_send_message(
         if output_sink is not None:
             output_sink["preview"] = str(content)
         _remember_delivered_output(
-            agent_bridge, task, channel_type, content, agent_id,
+            agent_bridge,
+            task,
+            channel_type,
+            content,
+            agent_id,
             run_id=(output_sink or {}).get("run_id", ""),
         )
         logger.info(f"[Scheduler] Task {task['id']} executed: sent message to {receiver}")
@@ -1219,13 +1193,12 @@ def _execute_send_message(
     except Exception as e:
         logger.error(f"[Scheduler] Error in _execute_send_message: {e}")
         import traceback
+
         logger.error(f"[Scheduler] Traceback: {traceback.format_exc()}")
         return False
 
 
-def _execute_tool_call(
-    task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None
-) -> bool:
+def _execute_tool_call(task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None) -> bool:
     """Execute a tool_call action. Returns True/False for delivery."""
     try:
         action = task.get("action", {})
@@ -1244,6 +1217,7 @@ def _execute_tool_call(
             return True
 
         from agent.tools.tool_manager import ToolManager
+
         tool = ToolManager().create_tool(tool_name)
         if not tool:
             logger.error(f"[Scheduler] Task {task['id']}: Tool '{tool_name}' not found")
@@ -1251,7 +1225,7 @@ def _execute_tool_call(
 
         logger.info(f"[Scheduler] Task {task['id']}: Executing tool '{tool_name}' with params {tool_params}")
         result = tool.execute(tool_params)
-        content = result.result if hasattr(result, 'result') else str(result)
+        content = result.result if hasattr(result, "result") else str(result)
         if result_prefix:
             content = f"{result_prefix}\n\n{content}"
 
@@ -1264,6 +1238,7 @@ def _execute_tool_call(
         request_id = None
         if channel_type == "web":
             import uuid
+
             request_id = f"scheduler_{task['id']}_{uuid.uuid4().hex[:8]}"
             context["request_id"] = request_id
         elif channel_type == "feishu":
@@ -1279,7 +1254,7 @@ def _execute_tool_call(
             logger.error(f"[Scheduler] Failed to resolve channel: {channel_type}")
             return False
 
-        if channel_type == "web" and request_id and hasattr(channel, 'request_to_session'):
+        if channel_type == "web" and request_id and hasattr(channel, "request_to_session"):
             channel.request_to_session[request_id] = receiver
 
         if not _deliver_result(channel, reply, context, task, output_sink):
@@ -1289,7 +1264,11 @@ def _execute_tool_call(
         if output_sink is not None:
             output_sink["preview"] = str(content)
         _remember_delivered_output(
-            agent_bridge, task, channel_type, content, agent_id,
+            agent_bridge,
+            task,
+            channel_type,
+            content,
+            agent_id,
             run_id=(output_sink or {}).get("run_id", ""),
         )
         logger.info(f"[Scheduler] Task {task['id']} executed: sent tool result to {receiver}")
@@ -1300,9 +1279,7 @@ def _execute_tool_call(
         return False
 
 
-def _execute_skill_call(
-    task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None
-) -> bool:
+def _execute_skill_call(task: dict, agent_bridge, agent_id: str = None, output_sink: dict = None) -> bool:
     """Execute a skill_call action by asking Agent to run the skill.
     Returns True/False for delivery."""
     try:
@@ -1337,6 +1314,7 @@ def _execute_skill_call(
 
         if channel_type == "web":
             import uuid
+
             request_id = f"scheduler_{task['id']}_{uuid.uuid4().hex[:8]}"
             context["request_id"] = request_id
         elif channel_type == "feishu":
@@ -1355,6 +1333,7 @@ def _execute_skill_call(
         except Exception as e:
             logger.error(f"[Scheduler] Failed to execute skill via Agent: {e}")
             import traceback
+
             logger.error(f"[Scheduler] Traceback: {traceback.format_exc()}")
             return False
 
@@ -1385,7 +1364,7 @@ def _execute_skill_call(
             logger.error(f"[Scheduler] Failed to resolve channel: {channel_type}")
             return False
 
-        if channel_type == "web" and hasattr(channel, 'request_to_session'):
+        if channel_type == "web" and hasattr(channel, "request_to_session"):
             req_id = context.get("request_id")
             if req_id:
                 channel.request_to_session[req_id] = receiver
@@ -1397,7 +1376,11 @@ def _execute_skill_call(
         if output_sink is not None:
             output_sink["preview"] = str(summary)
         _remember_delivered_output(
-            agent_bridge, task, channel_type, summary, agent_id,
+            agent_bridge,
+            task,
+            channel_type,
+            summary,
+            agent_id,
             run_id=(output_sink or {}).get("run_id", ""),
         )
         logger.info(f"[Scheduler] Task {task['id']} executed: skill result sent to {receiver}")
@@ -1406,6 +1389,7 @@ def _execute_skill_call(
     except Exception as e:
         logger.error(f"[Scheduler] Error in _execute_skill_call: {e}")
         import traceback
+
         logger.error(f"[Scheduler] Traceback: {traceback.format_exc()}")
         return False
 
@@ -1413,7 +1397,7 @@ def _execute_skill_call(
 def attach_scheduler_to_tool(tool, context: Context = None):
     """
     Attach scheduler components to a SchedulerTool instance
-    
+
     Args:
         tool: SchedulerTool instance
         context: Current context (optional)
@@ -1430,7 +1414,7 @@ def attach_scheduler_to_tool(tool, context: Context = None):
         if recipient_store:
             tool.recipient_store = recipient_store
         tool.current_context = context
-        
+
         channel_type = context.get("channel_type") or conf().get("channel_type", "unknown")
         if not tool.config:
             tool.config = {}

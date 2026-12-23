@@ -26,13 +26,15 @@ class Bridge(object):
             self.btype["chat"] = bot_type
         else:
             model_type = conf().get("model") or const.DEFAULT_MODEL
-            
+
             # Ensure model_type is string to prevent AttributeError when using startswith()
             # This handles cases where numeric model names (e.g., "1") are parsed as integers from YAML
             if not isinstance(model_type, str):
-                logger.warning(f"[Bridge] model_type is not a string: {model_type} (type: {type(model_type).__name__}), converting to string")
+                logger.warning(
+                    f"[Bridge] model_type is not a string: {model_type} (type: {type(model_type).__name__}), converting to string"
+                )
                 model_type = str(model_type)
-            
+
             if model_type in ["text-davinci-003"]:
                 self.btype["chat"] = const.OPEN_AI
             if conf().get("use_azure_chatgpt", False):
@@ -43,7 +45,9 @@ class Bridge(object):
                 self.btype["chat"] = const.XUNFEI
             if model_type in [const.QWEN, const.QWEN_TURBO, const.QWEN_PLUS, const.QWEN_MAX]:
                 self.btype["chat"] = const.QWEN_DASHSCOPE
-            if model_type and (model_type.startswith("qwen") or model_type.startswith("qwq") or model_type.startswith("qvq")):
+            if model_type and (
+                model_type.startswith("qwen") or model_type.startswith("qwq") or model_type.startswith("qvq")
+            ):
                 self.btype["chat"] = const.QWEN_DASHSCOPE
             if model_type and model_type.startswith("gemini"):
                 self.btype["chat"] = const.GEMINI
@@ -74,7 +78,7 @@ class Bridge(object):
 
             if model_type in [const.MODELSCOPE]:
                 self.btype["chat"] = const.MODELSCOPE
-            
+
             # MiniMax models
             if model_type and (model_type in ["abab6.5-chat", "abab6.5"] or model_type.lower().startswith("minimax")):
                 self.btype["chat"] = const.MiniMax
@@ -83,7 +87,11 @@ class Bridge(object):
                 self.btype["chat"] = const.LINKAI
                 if not conf().get("voice_to_text") or conf().get("voice_to_text") in ["openai"]:
                     self.btype["voice_to_text"] = const.LINKAI
-                if not conf().get("text_to_voice") or conf().get("text_to_voice") in ["openai", const.TTS_1, const.TTS_1_HD]:
+                if not conf().get("text_to_voice") or conf().get("text_to_voice") in [
+                    "openai",
+                    const.TTS_1,
+                    const.TTS_1_HD,
+                ]:
                     self.btype["text_to_voice"] = const.LINKAI
 
         self.bots = {}
@@ -102,7 +110,11 @@ class Bridge(object):
         if conf().get("use_linkai") and conf().get("linkai_api_key"):
             if not conf().get("voice_to_text") or conf().get("voice_to_text") in ["openai"]:
                 new_v2t = const.LINKAI
-            if not conf().get("text_to_voice") or conf().get("text_to_voice") in ["openai", const.TTS_1, const.TTS_1_HD]:
+            if not conf().get("text_to_voice") or conf().get("text_to_voice") in [
+                "openai",
+                const.TTS_1,
+                const.TTS_1_HD,
+            ]:
                 new_t2v = const.LINKAI
         self.btype["voice_to_text"] = new_v2t
         self.btype["text_to_voice"] = new_t2v
@@ -162,8 +174,7 @@ class Bridge(object):
         vendor that has an api key.
         """
         explicit = (conf().get("voice_to_text") or "").strip()
-        legacy_linkai = (explicit == "openai" and conf().get("use_linkai")
-                         and self._has_key("linkai_api_key"))
+        legacy_linkai = explicit == "openai" and conf().get("use_linkai") and self._has_key("linkai_api_key")
         if explicit and not legacy_linkai:
             return [explicit]
 
@@ -187,15 +198,20 @@ class Bridge(object):
         dashscope → mimo → cowagent → linkai. Falls back to 'google' (the
         historical default) when nothing is configured.
         """
-        return cls._pick_by_api_key((
-            ("deepseek_api_key", "deepseek"),
-            ("open_ai_api_key", "openai"),
-            ("minimax_api_key", "minimax"),
-            ("dashscope_api_key", "dashscope"),
-            ("mimo_api_key", "mimo"),
-            ("cowagent_api_key", "cowagent"),
-            ("linkai_api_key", "linkai"),
-        )) or "google"
+        return (
+            cls._pick_by_api_key(
+                (
+                    ("deepseek_api_key", "deepseek"),
+                    ("open_ai_api_key", "openai"),
+                    ("minimax_api_key", "minimax"),
+                    ("dashscope_api_key", "dashscope"),
+                    ("mimo_api_key", "mimo"),
+                    ("cowagent_api_key", "cowagent"),
+                    ("linkai_api_key", "linkai"),
+                )
+            )
+            or "google"
+        )
 
     # 模型对应的接口
     def get_bot(self, typename):
@@ -259,11 +275,13 @@ class Bridge(object):
         """
         if self._agent_bridge is None:
             from bridge.agent_bridge import AgentBridge
+
             self._agent_bridge = AgentBridge(self)
         return self._agent_bridge
 
-    def fetch_agent_reply(self, query: str, context: Context = None,
-                          on_event=None, clear_history: bool = False) -> Reply:
+    def fetch_agent_reply(
+        self, query: str, context: Context = None, on_event=None, clear_history: bool = False
+    ) -> Reply:
         """
         Use super agent to handle the query
 

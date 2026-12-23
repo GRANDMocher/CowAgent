@@ -91,6 +91,7 @@ def workspace_kind(workspace_dir: str) -> str:
 @dataclass
 class WorkspaceFiles:
     """Workspace file paths."""
+
     agent_path: str
     rule_path: str
     memory_path: str
@@ -98,7 +99,9 @@ class WorkspaceFiles:
 
 
 def ensure_workspace(
-    workspace_dir: str, create_templates: bool = True, kind: str = WORKSPACE_KIND_AGENT,
+    workspace_dir: str,
+    create_templates: bool = True,
+    kind: str = WORKSPACE_KIND_AGENT,
     default_files: Optional[Mapping[str, str]] = None,
 ) -> WorkspaceFiles:
     """
@@ -120,15 +123,15 @@ def ensure_workspace(
     persona_filename = DEFAULT_AVATAR_FILENAME if is_avatar else DEFAULT_AGENT_FILENAME
     agent_path = os.path.join(workspace_dir, persona_filename)
     is_new_workspace = not os.path.exists(agent_path)
-    
+
     # Ensure the directory exists
     os.makedirs(workspace_dir, exist_ok=True)
-    
+
     # Define file paths
     rule_path = os.path.join(workspace_dir, DEFAULT_RULE_FILENAME)
     memory_path = os.path.join(workspace_dir, DEFAULT_MEMORY_FILENAME)  # MEMORY.md at the root
     memory_dir = os.path.join(workspace_dir, "memory")  # daily memory subdirectory
-    
+
     # Create the memory subdirectory
     os.makedirs(memory_dir, exist_ok=True)
 
@@ -143,11 +146,12 @@ def ensure_workspace(
     state_dir.websites_dir(base=workspace_dir, ensure=True)
 
     from config import conf
+
     knowledge_enabled = conf().get("knowledge", True)
     knowledge_dir = None
     if knowledge_enabled:
         knowledge_dir = str(state_dir.knowledge_dir(base=workspace_dir, ensure=True))
-    
+
     # Create template files if requested
     if create_templates:
         defaults = effective_default_files(kind, default_files)
@@ -161,10 +165,7 @@ def ensure_workspace(
             _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
         _create_template_if_missing(memory_path, defaults[DEFAULT_MEMORY_FILENAME])
         if knowledge_enabled:
-            _create_template_if_missing(
-                os.path.join(knowledge_dir, "index.md"),
-                _get_knowledge_index_template()
-            )
+            _create_template_if_missing(os.path.join(knowledge_dir, "index.md"), _get_knowledge_index_template())
             # Older installs kept an operation log; the feature is retired.
             try:
                 legacy_log = os.path.join(knowledge_dir, "log.md")
@@ -172,16 +173,16 @@ def ensure_workspace(
                     os.unlink(legacy_log)
             except OSError:
                 pass
-        
+
         # Only create BOOTSTRAP.md for brand new regular Agent workspaces;
         # agent deletes it after completing onboarding. A twin is named in the
         # console and has no first-run identity onboarding.
         if is_new_workspace and not is_avatar:
             bootstrap_path = os.path.join(workspace_dir, DEFAULT_BOOTSTRAP_FILENAME)
             _create_template_if_missing(bootstrap_path, defaults[DEFAULT_BOOTSTRAP_FILENAME])
-        
+
         logger.debug(f"[Workspace] Initialized workspace at: {workspace_dir}")
-    
+
     return WorkspaceFiles(
         agent_path=agent_path,
         rule_path=rule_path,
@@ -224,23 +225,23 @@ def load_context_files(
             files_to_load = [
                 DEFAULT_AGENT_FILENAME,
                 DEFAULT_RULE_FILENAME,
-                DEFAULT_MEMORY_FILENAME,     # Long-term memory (frozen snapshot)
+                DEFAULT_MEMORY_FILENAME,  # Long-term memory (frozen snapshot)
                 DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
             ]
-    
+
     from agent.tools.utils.credentials import is_credential_path
 
     context_files = []
-    
+
     for filename in files_to_load:
         filepath = os.path.join(workspace_dir, filename)
-        
+
         if not os.path.exists(filepath):
             continue
         if is_credential_path(filepath):
             logger.warning(f"[Workspace] Skipped {filename}: it points at credential data")
             continue
-        
+
         # Onboarding ends here, not with the agent deleting the file: it may
         # have no shell to do so, and a written name is the real signal.
         if filename == DEFAULT_BOOTSTRAP_FILENAME:
@@ -251,11 +252,11 @@ def load_context_files(
                 except Exception:
                     pass
                 continue
-        
+
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
+            with open(filepath, "r", encoding="utf-8") as f:
                 content = f.read().strip()
-            
+
             # Skip empty files or files that only contain template placeholders
             if not content or _is_template_placeholder(content):
                 continue
@@ -263,17 +264,14 @@ def load_context_files(
             # Truncate MEMORY.md to protect context window (frozen snapshot)
             if filename == DEFAULT_MEMORY_FILENAME:
                 content = _truncate_memory_content(content)
-            
-            context_files.append(ContextFile(
-                path=filename,
-                content=content
-            ))
-            
+
+            context_files.append(ContextFile(path=filename, content=content))
+
             logger.debug(f"[Workspace] Loaded context file: {filename}")
-            
+
         except Exception as e:
             logger.warning(f"[Workspace] Failed to load {filename}: {e}")
-    
+
     return context_files
 
 
@@ -304,7 +302,7 @@ def _create_template_if_missing(filepath: str, template_content: str):
     """Create the template file if it does not exist."""
     if not os.path.exists(filepath):
         try:
-            with open(filepath, 'x', encoding='utf-8') as f:
+            with open(filepath, "x", encoding="utf-8") as f:
                 f.write(template_content)
             logger.debug(f"[Workspace] Created template: {os.path.basename(filepath)}")
         except FileExistsError:
@@ -325,7 +323,7 @@ def _truncate_memory_content(content: str) -> str:
     subject to 200 lines / 25 KB limits (whichever is hit first).
     Prepends a hint when truncated so the model knows older content exists.
     """
-    lines = content.split('\n')
+    lines = content.split("\n")
     truncated = False
 
     if len(lines) > _MEMORY_MAX_LINES:
@@ -337,11 +335,11 @@ def _truncate_memory_content(content: str) -> str:
     # text joined before the loop never notices the pops, so the condition
     # stays true until `lines` is empty and the whole file collapses to the
     # hint alone.
-    while lines and len('\n'.join(lines).encode('utf-8')) > _MEMORY_MAX_BYTES:
+    while lines and len("\n".join(lines).encode("utf-8")) > _MEMORY_MAX_BYTES:
         lines.pop(0)
         truncated = True
 
-    result = '\n'.join(lines)
+    result = "\n".join(lines)
     if truncated:
         result = "...(older entries truncated, use `memory_search` or `memory_get` for full content)\n\n" + result
     return result
@@ -360,16 +358,16 @@ def _is_template_placeholder(content: str) -> bool:
         "*(optional)",
         "*(how the user",
     ]
-    
-    lines = content.split('\n')
-    non_empty_lines = [line.strip() for line in lines if line.strip() and not line.strip().startswith('#')]
-    
+
+    lines = content.split("\n")
+    non_empty_lines = [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
+
     # If there's no real content (only headings and placeholders)
     if len(non_empty_lines) <= 3:
         for placeholder in placeholders:
             if any(placeholder in line for line in non_empty_lines):
                 return True
-    
+
     return False
 
 
@@ -392,7 +390,7 @@ def _is_onboarding_done(workspace_dir: str) -> bool:
         if not os.path.exists(path):
             continue
         try:
-            with open(path, 'r', encoding='utf-8') as f:
+            with open(path, "r", encoding="utf-8") as f:
                 content = f.read()
         except Exception:
             continue
@@ -403,10 +401,12 @@ def _is_onboarding_done(workspace_dir: str) -> bool:
 
 # ============= Template content =============
 
+
 def _is_en_lang() -> bool:
     """True when the resolved UI language is English."""
     try:
         from common import i18n
+
         return i18n.get_language() == "en"
     except Exception:
         return False
@@ -942,6 +942,7 @@ def _get_bootstrap_template() -> str:
     """
     try:
         from common import i18n
+
         if i18n.get_language() == "en":
             return _BOOTSTRAP_TEMPLATE_EN
     except Exception:
@@ -1022,4 +1023,3 @@ When AGENT.md's core fields and the user profile are filled in, onboarding is co
 def _get_knowledge_index_template() -> str:
     """Knowledge wiki index template — empty file, generated by the service."""
     return ""
-

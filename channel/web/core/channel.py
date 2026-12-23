@@ -28,14 +28,34 @@ from bridge.reply import Reply, ReplyType
 from channel.chat_channel import ChatChannel, check_prefix
 from channel.web.core import providers
 from channel.web.core._common import (
-    _addressed_agent_id, _attachment_refs, _build_artifact_payload, _build_preview_url, _cancel_reply_text,
-    _desktop_token_matches, _first_value, _get_upload_dir, _get_workspace_root,
-    IMAGE_EXTENSIONS, _is_loopback_request, _is_password_enabled,
-    _is_within_directory, _log_bind_failure, MAX_LOCAL_IMPORT_BYTES,
-    _multipart_lists, _read_uploaded_file_bytes, _request_user_id,
-    _resolve_upload_path, _rewrite_relative_media, _sanitize_upload_id,
-    _scoped_agent_id, SERVING, _session_roster, SSEStreamState,
-    _steer_reply_text, VIDEO_EXTENSIONS, WebMessage,
+    _addressed_agent_id,
+    _attachment_refs,
+    _build_artifact_payload,
+    _build_preview_url,
+    _cancel_reply_text,
+    _desktop_token_matches,
+    _first_value,
+    _get_upload_dir,
+    _get_workspace_root,
+    IMAGE_EXTENSIONS,
+    _is_loopback_request,
+    _is_password_enabled,
+    _is_within_directory,
+    _log_bind_failure,
+    MAX_LOCAL_IMPORT_BYTES,
+    _multipart_lists,
+    _read_uploaded_file_bytes,
+    _request_user_id,
+    _resolve_upload_path,
+    _rewrite_relative_media,
+    _sanitize_upload_id,
+    _scoped_agent_id,
+    SERVING,
+    _session_roster,
+    SSEStreamState,
+    _steer_reply_text,
+    VIDEO_EXTENSIONS,
+    WebMessage,
 )
 from common import i18n
 from common.log import logger
@@ -94,26 +114,20 @@ class WebChannel(ChatChannel):
         with self._sse_streams_lock:
             state = self.sse_streams.get(request_id)
         if state is None:
-            logger.warning(
-                f"[WebChannel] dropped SSE event for unknown request "
-                f"{request_id}: type={event.get('type')}"
-            )
+            logger.warning(f"[WebChannel] dropped SSE event for unknown request {request_id}: type={event.get('type')}")
             return False
 
         with state.condition:
             if state.closed or state.stream_complete:
                 reason = "closed" if state.closed else "complete"
                 logger.warning(
-                    f"[WebChannel] dropped SSE event for {reason} stream "
-                    f"{request_id}: type={event.get('type')}"
+                    f"[WebChannel] dropped SSE event for {reason} stream {request_id}: type={event.get('type')}"
                 )
                 return False
             item = dict(event)
             item["seq"] = state.next_seq
             state.next_seq += 1
-            encoded_size = len(json.dumps(
-                item, ensure_ascii=False, separators=(",", ":")
-            ).encode("utf-8"))
+            encoded_size = len(json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             state.events.append((item, encoded_size))
             state.total_bytes += encoded_size
             state.last_active = time.monotonic()
@@ -121,8 +135,7 @@ class WebChannel(ChatChannel):
             # Keep at least the newest event even if it alone exceeds the byte
             # budget. Cursor expiry is reported explicitly by stream_response.
             while len(state.events) > 1 and (
-                len(state.events) > self.SSE_REPLAY_MAX_EVENTS
-                or state.total_bytes > self.SSE_REPLAY_MAX_BYTES
+                len(state.events) > self.SSE_REPLAY_MAX_EVENTS or state.total_bytes > self.SSE_REPLAY_MAX_BYTES
             ):
                 _, removed_size = state.events.popleft()
                 state.total_bytes -= removed_size
@@ -139,18 +152,19 @@ class WebChannel(ChatChannel):
         return True
 
     @staticmethod
-    def _session_queue_key(session_id: str, agent_id: str = None) -> str:
+    def _session_queue_key(session_id: str, agent_id: Optional[str] = None) -> str:
         from agent.registry import get_agent_registry
+
         registry = get_agent_registry()
         resolved = registry.get(agent_id).id
         if resolved == registry.default_agent_id:
             return session_id
         return f"{resolved}::{session_id}"
 
-    def has_session_queue(self, session_id: str, agent_id: str = None) -> bool:
+    def has_session_queue(self, session_id: str, agent_id: Optional[str] = None) -> bool:
         return self._session_queue_key(session_id, agent_id) in self.session_queues
 
-    def _fetch_latest_pair_seqs(self, session_id: str, agent_id: str = None):
+    def _fetch_latest_pair_seqs(self, session_id: str, agent_id: Optional[str] = None):
         """Query the conversation store for the latest user/bot message seqs.
 
         Returned as ``{"user_seq": int|None, "bot_seq": int|None}``; used to
@@ -161,10 +175,9 @@ class WebChannel(ChatChannel):
         try:
             from agent.registry import get_agent_registry
             from agent.memory import get_conversation_store
+
             profile = get_agent_registry().get(agent_id)
-            return get_conversation_store(profile.workspace).get_latest_pair_seqs(
-                session_id
-            )
+            return get_conversation_store(profile.workspace).get_latest_pair_seqs(session_id)
         except Exception as e:
             logger.debug(f"[WebChannel] _fetch_latest_pair_seqs failed: {e}")
             return {"user_seq": None, "bot_seq": None}
@@ -199,19 +212,22 @@ class WebChannel(ChatChannel):
                 # Intermediate status lines (e.g. /install-browser phases) must NOT use "done",
                 # or the frontend closes EventSource and drops subsequent events.
                 if getattr(reply, "sse_phase", False):
-                    self._publish_sse_event(request_id, {
-                        "type": "phase",
-                        "content": content,
-                        "request_id": request_id,
-                        "timestamp": time.time(),
-                    })
+                    self._publish_sse_event(
+                        request_id,
+                        {
+                            "type": "phase",
+                            "content": content,
+                            "request_id": request_id,
+                            "timestamp": time.time(),
+                        },
+                    )
                     logger.debug(f"SSE phase for request {request_id}")
                     return
 
                 # Files are already pushed via on_event (file_to_send) during agent execution.
                 # Skip duplicate file pushes here; just let the done event through.
                 if reply.type in (ReplyType.IMAGE_URL, ReplyType.FILE) and content.startswith("file://"):
-                    text_content = getattr(reply, 'text_content', '')
+                    text_content = getattr(reply, "text_content", "")
                     with self._sse_streams_lock:
                         state = self.sse_streams.get(request_id)
                     already_done = False
@@ -222,23 +238,22 @@ class WebChannel(ChatChannel):
                     # and deliberately left the stream open for auto-TTS. In
                     # that case this duplicate media reply must not end it.
                     if text_content and not already_done:
-                        seqs = self._fetch_latest_pair_seqs(
-                            session_id, context.get("agent_id")
+                        seqs = self._fetch_latest_pair_seqs(session_id, context.get("agent_id"))
+                        published = self._publish_sse_event(
+                            request_id,
+                            {
+                                "type": "done",
+                                "content": text_content,
+                                "request_id": request_id,
+                                "timestamp": time.time(),
+                                "user_seq": seqs.get("user_seq"),
+                                "bot_seq": seqs.get("bot_seq"),
+                                "usage": seqs.get("usage"),
+                                "output_truncated": context.get("output_truncated", False),
+                            },
                         )
-                        published = self._publish_sse_event(request_id, {
-                            "type": "done",
-                            "content": text_content,
-                            "request_id": request_id,
-                            "timestamp": time.time(),
-                            "user_seq": seqs.get("user_seq"),
-                            "bot_seq": seqs.get("bot_seq"),
-                            "usage": seqs.get("usage"),
-                            "output_truncated": context.get("output_truncated", False),
-                        })
                         if published:
-                            self._publish_sse_event(
-                                request_id, {"type": "stream_end"}
-                            )
+                            self._publish_sse_event(request_id, {"type": "stream_end"})
                     logger.debug(f"SSE skipped duplicate file for request {request_id}")
                     return
 
@@ -249,30 +264,29 @@ class WebChannel(ChatChannel):
                     logger.debug(f"SSE skipped http media reply for request {request_id}")
                     return
 
-                seqs = self._fetch_latest_pair_seqs(
-                    session_id, context.get("agent_id")
-                )
+                seqs = self._fetch_latest_pair_seqs(session_id, context.get("agent_id"))
                 # Absolutize workspace-relative media so images/videos the agent
                 # embedded render for non-default agents too. Only affects the
                 # displayed copy; TTS below still reads the original text.
                 display_content = content
                 if reply.type == ReplyType.TEXT and content:
                     try:
-                        display_content = _rewrite_relative_media(
-                            content, _get_workspace_root(session_id, agent_id)
-                        )
+                        display_content = _rewrite_relative_media(content, _get_workspace_root(session_id, agent_id))
                     except Exception as e:
                         logger.debug(f"[WebChannel] media rewrite skipped: {e}")
-                self._publish_sse_event(request_id, {
-                    "type": "done",
-                    "content": display_content,
-                    "request_id": request_id,
-                    "timestamp": time.time(),
-                    "user_seq": seqs.get("user_seq"),
-                    "bot_seq": seqs.get("bot_seq"),
-                    "usage": seqs.get("usage"),
-                    "output_truncated": context.get("output_truncated", False),
-                })
+                self._publish_sse_event(
+                    request_id,
+                    {
+                        "type": "done",
+                        "content": display_content,
+                        "request_id": request_id,
+                        "timestamp": time.time(),
+                        "user_seq": seqs.get("user_seq"),
+                        "bot_seq": seqs.get("bot_seq"),
+                        "usage": seqs.get("usage"),
+                        "output_truncated": context.get("output_truncated", False),
+                    },
+                )
                 logger.debug(f"SSE done sent for request {request_id}")
                 # Auto-trigger TTS once the bot finishes its text reply. The
                 # synthesis runs in the background so the chat stream is never
@@ -280,9 +294,7 @@ class WebChannel(ChatChannel):
                 # `voice_attach` SSE event and persisted to messages.extras.
                 tts_pending = False
                 if reply.type == ReplyType.TEXT and content.strip():
-                    tts_pending = self._maybe_dispatch_auto_tts(
-                        request_id, session_id, content, context
-                    )
+                    tts_pending = self._maybe_dispatch_auto_tts(request_id, session_id, content, context)
                 if not tts_pending:
                     self._publish_sse_event(request_id, {"type": "stream_end"})
                 return
@@ -313,9 +325,7 @@ class WebChannel(ChatChannel):
                     return
                 if reply.type == ReplyType.TEXT and content:
                     try:
-                        content = _rewrite_relative_media(
-                            content, _get_workspace_root(session_id, agent_id)
-                        )
+                        content = _rewrite_relative_media(content, _get_workspace_root(session_id, agent_id))
                     except Exception as e:
                         logger.debug(f"[WebChannel] media rewrite skipped: {e}")
                 response_data = {
@@ -355,10 +365,12 @@ class WebChannel(ChatChannel):
         # fallback (which would otherwise overwrite the real error).
         streamed_error: List[str] = []
 
+        def publish(item):
+            return self._publish_sse_event(request_id, item)
+
         def on_event(event: dict):
             if request_id not in self.sse_streams:
                 return
-            publish = lambda item: self._publish_sse_event(request_id, item)
             event_type = event.get("type")
             data = event.get("data", {})
 
@@ -370,10 +382,12 @@ class WebChannel(ChatChannel):
                 if remaining <= 0:
                     if not reasoning_capped_notified[0]:
                         reasoning_capped_notified[0] = True
-                        publish({
-                            "type": "reasoning",
-                            "content": "\n\n... [reasoning truncated for display] ...",
-                        })
+                        publish(
+                            {
+                                "type": "reasoning",
+                                "content": "\n\n... [reasoning truncated for display] ...",
+                            }
+                        )
                     return
                 if len(delta) > remaining:
                     delta = delta[:remaining]
@@ -392,22 +406,26 @@ class WebChannel(ChatChannel):
                 # A teammate takes over for a stretch of this turn. What follows
                 # is its reply, in the same event types as any other, until the
                 # matching end marker hands the floor back.
-                publish({
-                    "type": "peer_start",
-                    "card_id": data.get("card_id"),
-                    "agent_id": data.get("agent_id"),
-                    "agent_name": data.get("agent_name"),
-                    "source_id": data.get("source_id"),
-                    "source_name": data.get("source_name"),
-                })
+                publish(
+                    {
+                        "type": "peer_start",
+                        "card_id": data.get("card_id"),
+                        "agent_id": data.get("agent_id"),
+                        "agent_name": data.get("agent_name"),
+                        "source_id": data.get("source_id"),
+                        "source_name": data.get("source_name"),
+                    }
+                )
 
             elif event_type == "peer_message_end":
-                publish({
-                    "type": "peer_end",
-                    "card_id": data.get("card_id"),
-                    "agent_id": data.get("agent_id"),
-                    "status": data.get("status", "done"),
-                })
+                publish(
+                    {
+                        "type": "peer_end",
+                        "card_id": data.get("card_id"),
+                        "agent_id": data.get("agent_id"),
+                        "status": data.get("status", "done"),
+                    }
+                )
 
             elif event_type == "tool_retrieval":
                 # Additive MCP retrieval diagnostics. Forward only the
@@ -415,9 +433,15 @@ class WebChannel(ChatChannel):
                 # never included by the emitter and must never reach the client).
                 payload = {"type": "tool_retrieval"}
                 for key in (
-                    "mode", "total_mcp_tools", "selected_mcp_tools",
-                    "builtin_tools", "top_k", "candidate_count",
-                    "selected_tools", "ranked_tools", "fallback_reason",
+                    "mode",
+                    "total_mcp_tools",
+                    "selected_mcp_tools",
+                    "builtin_tools",
+                    "top_k",
+                    "candidate_count",
+                    "selected_tools",
+                    "ranked_tools",
+                    "fallback_reason",
                 ):
                     if key in data:
                         payload[key] = data[key]
@@ -426,24 +450,35 @@ class WebChannel(ChatChannel):
             elif event_type == "model_fallback":
                 # The selected model failed and the rest of the turn runs on a
                 # backup, so the reply must say which model actually answered.
-                publish({
-                    "type": "model_fallback",
-                    "model": data.get("model", ""),
-                    "reason": str(data.get("reason", ""))[:1000],
-                })
+                publish(
+                    {
+                        "type": "model_fallback",
+                        "model": data.get("model", ""),
+                        "reason": str(data.get("reason", ""))[:1000],
+                    }
+                )
 
             elif event_type == "tool_execution_start":
                 tool_name = data.get("tool_name", "tool")
                 arguments = data.get("arguments", {})
-                publish({"type": "tool_start", "tool_call_id": data.get("tool_call_id"), "tool": tool_name, "arguments": arguments})
+                publish(
+                    {
+                        "type": "tool_start",
+                        "tool_call_id": data.get("tool_call_id"),
+                        "tool": tool_name,
+                        "arguments": arguments,
+                    }
+                )
 
             elif event_type == "tool_execution_progress":
-                publish({
-                    "type": "tool_progress",
-                    "tool_call_id": data.get("tool_call_id"),
-                    "tool": data.get("tool_name", "tool"),
-                    "content": str(data.get("message", ""))[-4 * 1024:],
-                })
+                publish(
+                    {
+                        "type": "tool_progress",
+                        "tool_call_id": data.get("tool_call_id"),
+                        "tool": data.get("tool_name", "tool"),
+                        "content": str(data.get("message", ""))[-4 * 1024 :],
+                    }
+                )
 
             elif event_type == "tool_execution_end":
                 tool_name = data.get("tool_name", "tool")
@@ -460,7 +495,7 @@ class WebChannel(ChatChannel):
                     "tool": tool_name,
                     "status": status,
                     "result": result_str,
-                    "execution_time": round(exec_time, 2)
+                    "execution_time": round(exec_time, 2),
                 }
                 # Carry the permission-refusal marker so the UI can offer a
                 # one-click "switch permission" hint rather than a generic error.
@@ -479,35 +514,41 @@ class WebChannel(ChatChannel):
                 publish(payload)
 
             elif event_type == "tool_confirm_request":
-                publish({
-                    "type": "tool_confirm",
-                    "confirm_id": data.get("confirm_id"),
-                    "tool": data.get("tool_name", "tool"),
-                    "summary": str(data.get("summary", "")),
-                })
+                publish(
+                    {
+                        "type": "tool_confirm",
+                        "confirm_id": data.get("confirm_id"),
+                        "tool": data.get("tool_name", "tool"),
+                        "summary": str(data.get("summary", "")),
+                    }
+                )
 
             elif event_type == "tool_confirm_resolved":
-                publish({
-                    "type": "tool_confirm_done",
-                    "confirm_id": data.get("confirm_id"),
-                    "allowed": bool(data.get("allowed")),
-                })
+                publish(
+                    {
+                        "type": "tool_confirm_done",
+                        "confirm_id": data.get("confirm_id"),
+                        "allowed": bool(data.get("allowed")),
+                    }
+                )
 
             elif event_type == "subagent_step":
                 # A tool call made by a sub agent, relayed so the card for
                 # that sub agent can show what it is doing instead of
                 # spinning for minutes.
-                publish({
-                    "type": "subagent_step",
-                    "card_id": data.get("card_id"),
-                    "step_id": data.get("step_id"),
-                    "phase": data.get("phase"),
-                    "tool": data.get("tool_name", "tool"),
-                    "arguments": data.get("arguments") or {},
-                    "status": data.get("status"),
-                    "error": data.get("error"),
-                    "execution_time": data.get("execution_time", 0),
-                })
+                publish(
+                    {
+                        "type": "subagent_step",
+                        "card_id": data.get("card_id"),
+                        "step_id": data.get("step_id"),
+                        "phase": data.get("phase"),
+                        "tool": data.get("tool_name", "tool"),
+                        "arguments": data.get("arguments") or {},
+                        "status": data.get("status"),
+                        "error": data.get("error"),
+                        "execution_time": data.get("execution_time", 0),
+                    }
+                )
 
             elif event_type == "message_end":
                 tool_calls = data.get("tool_calls", [])
@@ -519,20 +560,19 @@ class WebChannel(ChatChannel):
                 # real message instead of letting the empty-response fallback
                 # below hide it as "(模型未返回任何内容)".
                 err_msg = data.get("error") or "unknown error"
-                logger.warning(
-                    f"[WebChannel] agent_stream emitted error for "
-                    f"request {request_id}: {err_msg}"
-                )
+                logger.warning(f"[WebChannel] agent_stream emitted error for request {request_id}: {err_msg}")
                 # Remember it so the agent_end handler below knows not to
                 # rewrite the message into a generic empty-response notice.
                 streamed_error.append(err_msg)
-                publish({
-                    "type": "done",
-                    "content": f"❌ {err_msg}",
-                    "error_detail": data.get("detail") or "",
-                    "request_id": request_id,
-                    "timestamp": time.time(),
-                })
+                publish(
+                    {
+                        "type": "done",
+                        "content": f"❌ {err_msg}",
+                        "error_detail": data.get("detail") or "",
+                        "request_id": request_id,
+                        "timestamp": time.time(),
+                    }
+                )
                 publish({"type": "stream_end"})
 
             elif event_type == "agent_cancelled":
@@ -540,12 +580,14 @@ class WebChannel(ChatChannel):
                 # marks the bubble as stopped. A trailing "done" still
                 # arrives with the partial answer.
                 final_response = data.get("final_response", "")
-                publish({
-                    "type": "cancelled",
-                    "content": final_response,
-                    "request_id": request_id,
-                    "timestamp": time.time(),
-                })
+                publish(
+                    {
+                        "type": "cancelled",
+                        "content": final_response,
+                        "request_id": request_id,
+                        "timestamp": time.time(),
+                    }
+                )
 
             elif event_type == "agent_end":
                 # Safety net: if the agent finishes with an empty final_response,
@@ -564,15 +606,17 @@ class WebChannel(ChatChannel):
                             f"[WebChannel] agent_end with empty final_response for "
                             f"request {request_id}, sending fallback done"
                         )
-                        publish({
-                            "type": "done",
-                            "content": i18n.t(
-                                "(模型未返回任何内容，请重试或换一种方式描述你的需求)",
-                                "(The model returned no content. Please retry or rephrase your request.)",
-                            ),
-                            "request_id": request_id,
-                            "timestamp": time.time(),
-                        })
+                        publish(
+                            {
+                                "type": "done",
+                                "content": i18n.t(
+                                    "(模型未返回任何内容，请重试或换一种方式描述你的需求)",
+                                    "(The model returned no content. Please retry or rephrase your request.)",
+                                ),
+                                "request_id": request_id,
+                                "timestamp": time.time(),
+                            }
+                        )
                         publish({"type": "stream_end"})
 
             elif event_type == "file_to_send":
@@ -589,6 +633,7 @@ class WebChannel(ChatChannel):
                     web_url = remote_url
                 else:
                     from urllib.parse import quote
+
                     web_url = f"/api/file?path={quote(file_path)}"
                 is_image = file_type == "image"
                 payload = {
@@ -605,21 +650,23 @@ class WebChannel(ChatChannel):
                     payload["abs_path"] = file_path
                     # Lets the web console show the file as a regular file card.
                     if data.get("kind"):
-                        payload.update({
-                            "rel_path": data.get("rel_path") or file_name,
-                            "kind": data["kind"],
-                            "previewable": bool(data.get("previewable")),
-                            "size": data.get("size", 0),
-                            "preview_url": _build_preview_url(file_path),
-                        })
+                        payload.update(
+                            {
+                                "rel_path": data.get("rel_path") or file_name,
+                                "kind": data["kind"],
+                                "previewable": bool(data.get("previewable")),
+                                "size": data.get("size", 0),
+                                "preview_url": _build_preview_url(file_path),
+                            }
+                        )
                     if has_remote:
                         payload["public_url"] = remote_url
                 publish(payload)
 
             elif event_type == "artifact":
-                payload = _build_artifact_payload(data)
-                if payload:
-                    publish(payload)
+                artifact = _build_artifact_payload(data)
+                if artifact:
+                    publish(artifact)
 
             elif event_type in ("agent_start", "turn_end"):
                 self._mark_stored_point(request_id, advance_only=event_type == "turn_end")
@@ -643,6 +690,7 @@ class WebChannel(ChatChannel):
         try:
             from agent.registry import get_agent_registry
             from agent.memory import get_conversation_store
+
             profile = get_agent_registry().get(self.request_to_agent.get(request_id))
             stored_seq = get_conversation_store(profile.workspace).latest_seq(session_id)
         except Exception as e:
@@ -656,7 +704,7 @@ class WebChannel(ChatChannel):
             state.stored_seq = stored_seq
             state.stored_event_seq = state.next_seq - 1
 
-    def resumable_stream(self, session_id: str, agent_id: str = None) -> Optional[dict]:
+    def resumable_stream(self, session_id: str, agent_id: Optional[str] = None) -> Optional[dict]:
         """The unfinished reply a session is streaming, for a page loaded mid-reply.
 
         Returns ``{"request_id", "stored_seq", "after_seq"}``: render the
@@ -667,7 +715,8 @@ class WebChannel(ChatChannel):
         """
         try:
             from agent.registry import get_agent_registry
-            owner = get_agent_registry().get(agent_id).id
+
+            owner: Optional[str] = get_agent_registry().get(agent_id).id
         except Exception:
             owner = agent_id
         for request_id, sid in reversed(list(self.request_to_session.items())):
@@ -712,6 +761,7 @@ class WebChannel(ChatChannel):
         if (conf().get("text_to_voice") or "").strip():
             return True
         from channel.web.api.models import ModelsHandler
+
         for pid in ModelsHandler._TTS_PROVIDERS:
             meta = providers.PROVIDER_MODELS.get(pid) or {}
             key_field = meta.get("api_key_field")
@@ -752,16 +802,14 @@ class WebChannel(ChatChannel):
         request_id: str,
         session_id: str,
         text: str,
-        agent_id: str = None,
+        agent_id: Optional[str] = None,
     ) -> None:
         try:
             from bridge.bridge import Bridge
+
             reply = Bridge().fetch_text_to_voice(text)
             if reply is None or reply.type != ReplyType.VOICE or not reply.content:
-                logger.warning(
-                    f"[WebChannel] TTS produced no audio for request {request_id}: "
-                    f"reply={reply}"
-                )
+                logger.warning(f"[WebChannel] TTS produced no audio for request {request_id}: reply={reply}")
                 return
             url = self._publish_tts_audio(reply.content, agent_id)
             if not url:
@@ -771,24 +819,25 @@ class WebChannel(ChatChannel):
             try:
                 from agent.memory import get_conversation_store
                 from agent.registry import get_agent_registry
+
                 profile = get_agent_registry().get(agent_id)
-                get_conversation_store(
-                    profile.workspace
-                ).attach_extras_to_last_assistant(session_id, payload)
+                get_conversation_store(profile.workspace).attach_extras_to_last_assistant(session_id, payload)
             except Exception as e:
                 logger.debug(f"[WebChannel] tts persist skipped: {e}")
             if request_id not in self.sse_streams:
                 logger.warning(
-                    f"[WebChannel] TTS ready but SSE stream already closed "
-                    f"for request {request_id} (url={url})"
+                    f"[WebChannel] TTS ready but SSE stream already closed for request {request_id} (url={url})"
                 )
                 return
-            self._publish_sse_event(request_id, {
-                "type": "voice_attach",
-                "url": url,
-                "request_id": request_id,
-                "timestamp": time.time(),
-            })
+            self._publish_sse_event(
+                request_id,
+                {
+                    "type": "voice_attach",
+                    "url": url,
+                    "request_id": request_id,
+                    "timestamp": time.time(),
+                },
+            )
             logger.info(f"[WebChannel] TTS voice_attach pushed for request {request_id}: {url}")
         except Exception as e:
             # TTS failures are intentionally silent (no user-facing error).
@@ -797,7 +846,7 @@ class WebChannel(ChatChannel):
             self._publish_sse_event(request_id, {"type": "stream_end"})
 
     @staticmethod
-    def _publish_tts_audio(src_path: str, agent_id: str = None) -> str:
+    def _publish_tts_audio(src_path: str, agent_id: Optional[str] = None) -> str:
         """Move a TTS file into uploads/ and return its public URL."""
         try:
             if not src_path or not os.path.isfile(src_path):
@@ -886,7 +935,9 @@ class WebChannel(ChatChannel):
             if not directory_rel_paths and relative_path:
                 directory_rel_paths = [relative_path]
 
-            is_directory_upload = bool(directory_files) or bool(directory_rel_paths) or bool(relative_path) or bool(upload_id)
+            is_directory_upload = (
+                bool(directory_files) or bool(directory_rel_paths) or bool(relative_path) or bool(upload_id)
+            )
 
             # Multipart uploads carry the agent in the query string only: the
             # client deliberately keeps it out of the form body (a field in
@@ -932,16 +983,19 @@ class WebChannel(ChatChannel):
                     raise ValueError("Invalid directory upload path")
 
                 logger.info(f"[WebChannel] Directory uploaded: {root_name} -> {root_path} ({saved_files} files)")
-                return json.dumps({
-                    "status": "success",
-                    "file_path": root_path,
-                    "file_name": root_name,
-                    "file_type": "directory",
-                    "file_count": saved_files,
-                    "root_path": root_path,
-                    "root_name": root_name,
-                    "upload_type": "directory",
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "file_path": root_path,
+                        "file_name": root_name,
+                        "file_type": "directory",
+                        "file_count": saved_files,
+                        "root_path": root_path,
+                        "root_name": root_name,
+                        "upload_type": "directory",
+                    },
+                    ensure_ascii=False,
+                )
 
             if file_obj is None or not hasattr(file_obj, "filename") or not file_obj.filename:
                 return _reject(f"No file uploaded (form fields: {sorted(params.keys())})")
@@ -965,6 +1019,7 @@ class WebChannel(ChatChannel):
                 file_type = "file"
 
             from urllib.parse import quote
+
             # Uploads land in the agent's own workspace, so the URL has to name
             # the agent: without it /uploads/ resolves against the default
             # agent's tmp and every non-default agent's preview 404s.
@@ -973,13 +1028,16 @@ class WebChannel(ChatChannel):
 
             logger.info(f"[WebChannel] File uploaded: {original_name} -> {save_path} ({file_type})")
 
-            return json.dumps({
-                "status": "success",
-                "file_path": save_path,
-                "file_name": display_name,
-                "file_type": file_type,
-                "preview_url": preview_url,
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "file_path": save_path,
+                    "file_name": display_name,
+                    "file_type": file_type,
+                    "preview_url": preview_url,
+                },
+                ensure_ascii=False,
+            )
 
         except Exception as e:
             logger.error(f"[WebChannel] File upload error: {e}", exc_info=True)
@@ -1044,13 +1102,16 @@ class WebChannel(ChatChannel):
                 f"[WebChannel] File imported by path: {original_name} -> {save_path} ({file_type}, {size} bytes)"
             )
             suffix = f"?agent_id={quote(str(agent_id), safe='')}" if agent_id else ""
-            return json.dumps({
-                "status": "success",
-                "file_path": save_path,
-                "file_name": original_name,
-                "file_type": file_type,
-                "preview_url": f"/uploads/{quote(safe_name, safe='/')}{suffix}",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "file_path": save_path,
+                    "file_name": original_name,
+                    "file_type": file_type,
+                    "preview_url": f"/uploads/{quote(safe_name, safe='/')}{suffix}",
+                },
+                ensure_ascii=False,
+            )
         except Exception as e:
             logger.error(f"[WebChannel] Local file import error: {e}", exc_info=True)
             return json.dumps({"status": "error", "message": str(e)})
@@ -1064,22 +1125,23 @@ class WebChannel(ChatChannel):
         try:
             data = web.data()
             json_data = json.loads(data)
-            session_id = json_data.get('session_id', f'session_{int(time.time())}')
+            session_id = json_data.get("session_id", f"session_{int(time.time())}")
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             resolved_agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=json_data.get("agent_id"),
             )
-            prompt = json_data.get('message', '')
+            prompt = json_data.get("message", "")
             # Kept before any prefixing or attachment lines, so mention parsing
             # still sees what the user actually typed.
             typed_prompt = prompt
-            use_sse = json_data.get('stream', True)
-            attachments = json_data.get('attachments', [])
+            use_sse = json_data.get("stream", True)
+            attachments = json_data.get("attachments", [])
             # Tag the message as originating from voice input so the post-reply
             # TTS hook can honour the `voice_if_voice` policy (mirrors the
             # desire_rtype concept used by other channels).
-            is_voice_input = bool(json_data.get('is_voice', False))
+            is_voice_input = bool(json_data.get("is_voice", False))
 
             # Fast path for /cancel: bypass the session queue and SSE setup.
             # Web frontend (stream=true) only listens to SSE, so we return an
@@ -1087,61 +1149,56 @@ class WebChannel(ChatChannel):
             stripped_prompt = (prompt or "").strip().lower()
             if stripped_prompt == "/cancel":
                 from agent.protocol import get_cancel_registry
+
                 scoped_session_id = agent_bridge._cancel_key(
                     resolved_agent_id,
                     session_id,
                     agent_bridge.agent_registry.default_agent_id,
                 )
                 cancelled = get_cancel_registry().cancel_session(scoped_session_id)
-                lang = (json_data.get('lang') or 'zh').lower()
+                lang = (json_data.get("lang") or "zh").lower()
                 msg_text = _cancel_reply_text(cancelled, lang)
-                logger.info(
-                    f"[WebChannel] /cancel fast-path: session={session_id}, cancelled={cancelled}, lang={lang}"
+                logger.info(f"[WebChannel] /cancel fast-path: session={session_id}, cancelled={cancelled}, lang={lang}")
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "request_id": "",
+                        "stream": False,
+                        "inline_reply": msg_text,
+                    }
                 )
-                return json.dumps({
-                    "status": "success",
-                    "request_id": "",
-                    "stream": False,
-                    "inline_reply": msg_text,
-                })
 
             # Explicit steering also bypasses the normal session queue. The
             # Web button sends ``steer: true`` with raw input; typed /steer
             # commands use the same endpoint and semantics as IM channels.
             steer_requested = bool(json_data.get("steer", False))
-            is_steer_command = (
-                re.match(r"^/steer(?:\s|$)", stripped_prompt) is not None
-            )
+            is_steer_command = re.match(r"^/steer(?:\s|$)", stripped_prompt) is not None
             if steer_requested or is_steer_command:
                 instruction = (
-                    (prompt or "").strip()[len("/steer"):].strip()
-                    if is_steer_command
-                    else (prompt or "").strip()
+                    (prompt or "").strip()[len("/steer") :].strip() if is_steer_command else (prompt or "").strip()
                 )
-                result = agent_bridge.steer_session(
-                    session_id, instruction, resolved_agent_id
-                )
+                result = agent_bridge.steer_session(session_id, instruction, resolved_agent_id)
                 lang = (json_data.get("lang") or "zh").lower()
                 msg_text = _steer_reply_text(result.status, lang)
                 logger.info(
-                    f"[WebChannel] steer fast-path: session={session_id}, "
-                    f"status={result.status.value}, lang={lang}"
+                    f"[WebChannel] steer fast-path: session={session_id}, status={result.status.value}, lang={lang}"
                 )
-                return json.dumps({
-                    "status": "success",
-                    "request_id": "",
-                    "stream": False,
-                    "steered": result.accepted,
-                    "inline_reply": msg_text,
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "request_id": "",
+                        "stream": False,
+                        "steered": result.accepted,
+                        "inline_reply": msg_text,
+                    },
+                    ensure_ascii=False,
+                )
 
             # Append file references to the prompt (same format as QQ channel)
             if attachments:
                 # workspace_ref paths resolve against the session's working root
                 # (project dir when opened, else the workspace).
-                file_refs = _attachment_refs(
-                    attachments, _get_workspace_root(session_id, resolved_agent_id)
-                )
+                file_refs = _attachment_refs(attachments, _get_workspace_root(session_id, resolved_agent_id))
                 if file_refs:
                     prompt = prompt + "\n" + "\n".join(file_refs)
                     logger.info(f"[WebChannel] Attached {len(file_refs)} file(s) to message")
@@ -1150,9 +1207,7 @@ class WebChannel(ChatChannel):
             self.request_to_session[request_id] = session_id
             self.request_to_agent[request_id] = resolved_agent_id
 
-            session_queue_key = self._session_queue_key(
-                session_id, resolved_agent_id
-            )
+            session_queue_key = self._session_queue_key(session_id, resolved_agent_id)
             if session_queue_key not in self.session_queues:
                 self.session_queues[session_queue_key] = Queue()
 
@@ -1182,6 +1237,7 @@ class WebChannel(ChatChannel):
             context["agent_id"] = resolved_agent_id
             # 当前模拟用户：会话首次落库时记为对话创建者，供项目列表展示。
             from agent.users import DEFAULT_USER_ID
+
             context["creator_user_id"] = _request_user_id() or DEFAULT_USER_ID
             # Addressing a teammate hands them the turn. The conversation still
             # belongs to `resolved_agent_id`, so this only changes who answers.
@@ -1213,14 +1269,16 @@ class WebChannel(ChatChannel):
 
             threading.Thread(target=self.produce, args=(context,)).start()
 
-            return json.dumps({
-                "status": "success",
-                "request_id": request_id,
-                "stream": use_sse,
-                # Lets the live bubble carry the right name and face while the
-                # reply streams, before any of it has been persisted.
-                "speaker": context.get("speaker_agent_id") or "",
-            })
+            return json.dumps(
+                {
+                    "status": "success",
+                    "request_id": request_id,
+                    "stream": use_sse,
+                    # Lets the live bubble carry the right name and face while the
+                    # reply streams, before any of it has been persisted.
+                    "speaker": context.get("speaker_agent_id") or "",
+                }
+            )
 
         except Exception as e:
             logger.error(f"Error processing message: {e}")
@@ -1247,12 +1305,15 @@ class WebChannel(ChatChannel):
         if complete:
             return
         if not main_done:
-            self._publish_sse_event(request_id, {
-                "type": "done",
-                "content": content,
-                "request_id": request_id,
-                "timestamp": time.time(),
-            })
+            self._publish_sse_event(
+                request_id,
+                {
+                    "type": "done",
+                    "content": content,
+                    "request_id": request_id,
+                    "timestamp": time.time(),
+                },
+            )
         self._publish_sse_event(request_id, {"type": "stream_end"})
 
     def _drop_sse_request(self, request_id: str):
@@ -1279,8 +1340,7 @@ class WebChannel(ChatChannel):
                     state.main_done
                     and not state.stream_complete
                     and state.main_done_at is not None
-                    and now - state.main_done_at
-                    >= self.SSE_POST_DONE_TAIL_SECONDS
+                    and now - state.main_done_at >= self.SSE_POST_DONE_TAIL_SECONDS
                 ):
                     overdue.append(request_id)
         for request_id in overdue:
@@ -1292,15 +1352,9 @@ class WebChannel(ChatChannel):
         for request_id, state in states:
             with state.condition:
                 if state.stream_complete and state.completed_at is not None:
-                    expired = (
-                        now - state.completed_at
-                        >= self.SSE_COMPLETED_TTL_SECONDS
-                    )
+                    expired = now - state.completed_at >= self.SSE_COMPLETED_TTL_SECONDS
                 else:
-                    expired = (
-                        now - state.last_active
-                        >= self.SSE_IDLE_TIMEOUT_SECONDS
-                    )
+                    expired = now - state.last_active >= self.SSE_IDLE_TIMEOUT_SECONDS
             if expired:
                 stale.append(request_id)
 
@@ -1356,19 +1410,13 @@ class WebChannel(ChatChannel):
                 try:
                     reclaimed = self._sweep_sse_streams()
                     if reclaimed:
-                        logger.info(
-                            f"[WebChannel] SSE janitor reclaimed {reclaimed} "
-                            f"idle stream(s)"
-                        )
+                        logger.info(f"[WebChannel] SSE janitor reclaimed {reclaimed} idle stream(s)")
                 except Exception as e:
                     logger.warning(f"[WebChannel] SSE janitor error: {e}")
                 try:
                     forgotten = self._sweep_untracked_requests()
                     if forgotten:
-                        logger.debug(
-                            f"[WebChannel] SSE janitor forgot {forgotten} "
-                            f"non-streaming request(s)"
-                        )
+                        logger.debug(f"[WebChannel] SSE janitor forgot {forgotten} non-streaming request(s)")
                 except Exception as e:
                     logger.warning(f"[WebChannel] request janitor error: {e}")
 
@@ -1387,10 +1435,7 @@ class WebChannel(ChatChannel):
             # Logs live in memory only, so a restart forgets every request the
             # previous process was streaming. The reason lets the client say so
             # instead of reporting a generic send failure.
-            yield (
-                b"data: {\"type\": \"error\", \"message\": \"invalid request_id\", "
-                b"\"reason\": \"unknown_request\"}\n\n"
-            )
+            yield (b'data: {"type": "error", "message": "invalid request_id", "reason": "unknown_request"}\n\n')
             return
         try:
             cursor = max(0, int(after_seq))
@@ -1416,8 +1461,7 @@ class WebChannel(ChatChannel):
                         state.main_done
                         and not state.stream_complete
                         and state.main_done_at is not None
-                        and now - state.main_done_at
-                        >= self.SSE_POST_DONE_TAIL_SECONDS
+                        and now - state.main_done_at >= self.SSE_POST_DONE_TAIL_SECONDS
                     )
                     if state.events:
                         first_seq = state.events[0][0]["seq"]
@@ -1436,22 +1480,14 @@ class WebChannel(ChatChannel):
                                 "after_seq": cursor,
                                 "latest_available_seq": latest_seq,
                             }
-                    pending = [
-                        event for event, _ in state.events
-                        if event["seq"] > cursor
-                    ]
+                    pending = [event for event, _ in state.events if event["seq"] > cursor]
                     complete = state.stream_complete
                     closed = state.closed
-                    if (
-                        resync_payload is None
-                        and not pending and not complete and not closed
-                    ):
+                    if resync_payload is None and not pending and not complete and not closed:
                         state.condition.wait(timeout=1)
 
                 if force_stream_end:
-                    self._publish_sse_event(
-                        request_id, {"type": "stream_end"}
-                    )
+                    self._publish_sse_event(request_id, {"type": "stream_end"})
                     continue
 
                 if resync_payload is not None:
@@ -1466,14 +1502,9 @@ class WebChannel(ChatChannel):
                     continue
 
                 for item in pending:
-                    deadline = time.monotonic() + (
-                        CANCEL_GRACE_SECONDS if cancelled else idle_timeout
-                    )
+                    deadline = time.monotonic() + (CANCEL_GRACE_SECONDS if cancelled else idle_timeout)
                     payload = json.dumps(item, ensure_ascii=False)
-                    yield (
-                        f"id: {item['seq']}\n"
-                        f"data: {payload}\n\n"
-                    ).encode("utf-8")
+                    yield (f"id: {item['seq']}\ndata: {payload}\n\n").encode("utf-8")
                     cursor = item["seq"]
                     if item.get("type") == "cancelled":
                         cancelled = True
@@ -1507,6 +1538,7 @@ class WebChannel(ChatChannel):
             lang = (json_data.get("lang") or "zh").lower()
             from bridge.bridge import Bridge
             from agent.routing import AgentUnavailableError
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = self.request_to_agent.get(request_id)
             if not agent_id:
@@ -1541,21 +1573,26 @@ class WebChannel(ChatChannel):
                 cancelled = registry.cancel_session(scoped_session_id)
 
             if request_id and request_id in self.sse_streams:
-                self._publish_sse_event(request_id, {
-                    "type": "cancelled",
-                    "content": "🛑 Cancelled" if lang.startswith("en") else "🛑 已中止",
-                    "request_id": request_id,
-                    "timestamp": time.time(),
-                })
+                self._publish_sse_event(
+                    request_id,
+                    {
+                        "type": "cancelled",
+                        "content": "🛑 Cancelled" if lang.startswith("en") else "🛑 已中止",
+                        "request_id": request_id,
+                        "timestamp": time.time(),
+                    },
+                )
 
             logger.info(
                 f"[WebChannel] cancel request: request_id={request_id!r}, "
                 f"session_id={session_id!r}, cancelled={cancelled}"
             )
-            return json.dumps({
-                "status": "success",
-                "cancelled": cancelled,
-            })
+            return json.dumps(
+                {
+                    "status": "success",
+                    "cancelled": cancelled,
+                }
+            )
 
         except Exception as e:
             logger.error(f"[WebChannel] cancel_request error: {e}")
@@ -1568,9 +1605,10 @@ class WebChannel(ChatChannel):
         try:
             data = web.data()
             json_data = json.loads(data)
-            session_id = json_data.get('session_id')
+            session_id = json_data.get("session_id")
             from bridge.bridge import Bridge
             from agent.routing import AgentUnavailableError
+
             agent_bridge = Bridge().get_agent_bridge()
             try:
                 agent_id = agent_bridge.agent_router.resolve(
@@ -1581,11 +1619,13 @@ class WebChannel(ChatChannel):
                 # or disabled (a stale client selection). Polling is read-only,
                 # so there is nothing to answer - report no content instead of
                 # raising every tick, which otherwise floods the log.
-                return json.dumps({
-                    "status": "success",
-                    "has_content": False,
-                    "agent_unavailable": True,
-                })
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "has_content": False,
+                        "agent_unavailable": True,
+                    }
+                )
             if not session_id:
                 return json.dumps({"status": "error", "message": "Invalid session ID"})
 
@@ -1606,15 +1646,17 @@ class WebChannel(ChatChannel):
                 response = self.session_queues[session_queue_key].get(block=False)
 
                 # 返回响应，包含请求ID以区分不同请求
-                return json.dumps({
-                    "status": "success",
-                    "has_content": True,
-                    "content": response["content"],
-                    "request_id": response["request_id"],
-                    "timestamp": response["timestamp"],
-                    "output_truncated": response.get("output_truncated", False),
-                    "schedule_task_id": response.get("schedule_task_id", ""),
-                })
+                return json.dumps(
+                    {
+                        "status": "success",
+                        "has_content": True,
+                        "content": response["content"],
+                        "request_id": response["request_id"],
+                        "timestamp": response["timestamp"],
+                        "output_truncated": response.get("output_truncated", False),
+                        "schedule_task_id": response.get("schedule_task_id", ""),
+                    }
+                )
 
             except Empty:
                 # 没有新响应
@@ -1641,7 +1683,8 @@ class WebChannel(ChatChannel):
             # Print available channel types (ordered by language: prioritize
             # locally-popular channels for the current UI language)
             logger.info(
-                "[WebChannel] Available channels (edit `channel_type` in config.json to switch, separate multiple with commas):")
+                "[WebChannel] Available channels (edit `channel_type` in config.json to switch, separate multiple with commas):"
+            )
             zh_channels = [
                 ("web", "Web"),
                 ("terminal", "Terminal"),
@@ -1679,17 +1722,24 @@ class WebChannel(ChatChannel):
             logger.info("[WebChannel] ✅ Web console is running")
             logger.info(f"[WebChannel] 🌐 Local access: {scheme}://localhost:{port}")
             if host in ("0.0.0.0", "::"):
-                logger.info(f"[WebChannel] 🌍 Server access: {scheme}://YOUR_IP:{port} (replace YOUR_IP with your server IP)")
+                logger.info(
+                    f"[WebChannel] 🌍 Server access: {scheme}://YOUR_IP:{port} (replace YOUR_IP with your server IP)"
+                )
                 if not _is_password_enabled():
-                    logger.info("[WebChannel] ⚠️  Listening on 0.0.0.0 without web_password set; set an access password in config.json for public deployment")
+                    logger.info(
+                        "[WebChannel] ⚠️  Listening on 0.0.0.0 without web_password set; set an access password in config.json for public deployment"
+                    )
             else:
-                logger.info(f"[WebChannel] 🔒 Listening on {host} only (local access). For public access, set web_host to 0.0.0.0 and configure web_password")
+                logger.info(
+                    f"[WebChannel] 🔒 Listening on {host} only (local access). For public access, set web_host to 0.0.0.0 and configure web_password"
+                )
 
             # The desktop app renders the UI itself, so don't pop a browser
             # window (also avoids issues when running detached/headless).
             if not is_app_bundled():
                 try:
                     import webbrowser
+
                     webbrowser.open(f"{scheme}://localhost:{port}")
                     logger.debug(f"[WebChannel] Opened browser at {scheme}://localhost:{port}")
                 except Exception as e:
@@ -1698,7 +1748,7 @@ class WebChannel(ChatChannel):
         # Ensure the static dir exists. In a packaged build it ships read-only
         # inside the bundle, so swallow errors instead of failing startup.
         web_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        static_dir = os.path.join(web_dir, 'static')
+        static_dir = os.path.join(web_dir, "static")
         if not os.path.exists(static_dir):
             try:
                 os.makedirs(static_dir)
@@ -1712,6 +1762,7 @@ class WebChannel(ChatChannel):
         # channel_factory only ever reaches this class through that module, so
         # it is already imported by the time startup() runs.
         from channel.web.web_channel import build_app
+
         app = build_app()
 
         # 完全禁用web.py的HTTP日志输出
@@ -1740,10 +1791,12 @@ class WebChannel(ChatChannel):
         except ValueError as e:
             logger.error(f"[WebChannel] HTTPS misconfigured: {e}")
             raise
+
         def build(bind_host, bind_port):
             server = web.httpserver.WSGIServer((bind_host, bind_port), func)
             if certfile:
                 from cheroot.ssl.builtin import BuiltinSSLAdapter
+
                 server.ssl_adapter = BuiltinSSLAdapter(certfile, keyfile)
             server.daemon_threads = True
             # Default request_queue_size(5) / timeout(10s) / numthreads(10) are
@@ -1787,6 +1840,7 @@ class WebChannel(ChatChannel):
             server.prepare()
         from channel.web.api.integrations import record_listen
         from channel.web.core import local_control
+
         record_listen(host, port, scheme)
         local_control.publish(host, port, scheme)
         self._serve_loopback(build, host, port)
@@ -1896,6 +1950,7 @@ class WebChannel(ChatChannel):
 
     def stop(self):
         from channel.web.core import local_control
+
         local_control.withdraw()
         self._stop_loopback()
         if self._http_server:

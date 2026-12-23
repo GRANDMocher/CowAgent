@@ -34,10 +34,11 @@ def _require_owned_agent(params) -> str:
 class MemoryHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.memory.service import MemoryService
-            params = web.input(page='1', page_size='20', agent_id='')
+
+            params = web.input(page="1", page_size="20", agent_id="")
             agent_id = _require_owned_agent(params)
             workspace_root = _get_workspace_root(agent_id=agent_id)
             service = MemoryService(workspace_root)
@@ -47,7 +48,8 @@ class MemoryHandler:
             # ValueError inside the handler, and the view showed the Python
             # message instead of the first page.
             result = service.list_files(
-                page=params.page, page_size=params.page_size,
+                page=params.page,
+                page_size=params.page_size,
             )
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except PermissionError as e:
@@ -60,10 +62,11 @@ class MemoryHandler:
 class MemoryContentHandler:
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.memory.service import MemoryService
-            params = web.input(filename='', agent_id='')
+
+            params = web.input(filename="", agent_id="")
             if not params.filename:
                 return json.dumps({"status": "error", "message": "filename required"})
             agent_id = _require_owned_agent(params)
@@ -87,9 +90,10 @@ class MemoryDeleteHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.memory.service import MemoryService
+
             body = json.loads(web.data() or b"{}")
             filename = (body.get("filename") or "").strip()
             if not filename:
@@ -100,10 +104,7 @@ class MemoryDeleteHandler:
             # The search index is built from the files on disk; flag it stale
             # so the next search drops the deleted file's chunks.
             _mark_memory_dirty(agent_id)
-            logger.info(
-                f"[WebChannel] Memory file deleted: {result['filename']} "
-                f"(agent={agent_id or 'default'})"
-            )
+            logger.info(f"[WebChannel] Memory file deleted: {result['filename']} (agent={agent_id or 'default'})")
             return json.dumps({"status": "success", **result}, ensure_ascii=False)
         except ValueError as e:
             return json.dumps({"status": "error", "message": str(e)})

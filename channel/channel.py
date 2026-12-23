@@ -15,6 +15,7 @@ class Channel(object):
 
     def __init__(self):
         import threading
+
         self._startup_event = threading.Event()
         self._startup_error = None
         self.cloud_mode = False  # set to True by ChannelManager when running with cloud client
@@ -106,6 +107,7 @@ class Channel(object):
         retained under their original ids rather than reassigned to another bot.
         """
         from channel.channel_instances import cached_channel_instances, scoped_session_id
+
         iid = context.get("instance_id") or getattr(self, "instance_id", "")
         ctype = context.get("channel_type") or self.channel_type
         instances = cached_channel_instances(conf())
@@ -129,6 +131,7 @@ class Channel(object):
         self._startup_event.set()
         try:
             from agent.guest.contacts import warn_if_unclaimed
+
             warn_if_unclaimed(self.channel_type, self.instance_id or self.channel_type)
         except Exception as e:
             logger.debug(f"[{self.channel_type}] Admin check skipped: {e}")
@@ -191,12 +194,7 @@ class Channel(object):
                 on_event = context.get("on_event") if context else None
 
                 # Use agent bridge to handle the query
-                return Bridge().fetch_agent_reply(
-                    query=query,
-                    context=context,
-                    on_event=on_event,
-                    clear_history=False
-                )
+                return Bridge().fetch_agent_reply(query=query, context=context, on_event=on_event, clear_history=False)
             except Exception as e:
                 logger.error(f"[Channel] Agent mode failed, fallback to normal mode: {e}")
                 # Fallback to normal mode if agent fails

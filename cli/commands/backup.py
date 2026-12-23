@@ -104,9 +104,7 @@ def _configured_workspaces(config: dict, fallback: Path):
         return registry.list(), True, registry.default_agent_id
     from agent.registry import AgentProfile
 
-    return [
-        AgentProfile("default", "Default", str(Path(fallback).resolve()))
-    ], False, "default"
+    return [AgentProfile("default", "Default", str(Path(fallback).resolve()))], False, "default"
 
 
 def _legacy_user_data_path(data_root: Path, config: dict) -> Path:
@@ -132,7 +130,8 @@ def _iter_workspace_files(
     for current, dirnames, filenames in os.walk(str(workspace), followlinks=False):
         current_path = Path(current)
         dirnames[:] = [
-            name for name in dirnames
+            name
+            for name in dirnames
             if name not in _SKIP_DIRS
             and not (current_path / name).is_symlink()
             and (current_path / name).resolve() not in pruned
@@ -173,10 +172,7 @@ def create_backup_archive(
             config = _team().resolve({**config, "agent_workspace": str(workspace)})
         legacy_path = _legacy_user_data_path(data_root, config)
     profiles, explicit_registry, default_agent_id = _configured_workspaces(config, workspace)
-    sources = {
-        profile.id: Path(profile.workspace).expanduser().resolve()
-        for profile in profiles
-    }
+    sources = {profile.id: Path(profile.workspace).expanduser().resolve() for profile in profiles}
     workspace_entries = []
     for profile in profiles:
         source = sources[profile.id]
@@ -197,11 +193,7 @@ def create_backup_archive(
         databases = {p for p in files if p.relative_to(source) in _DATABASES and _is_sqlite(p)}
         sidecars = {path for db in databases for path in _sidecars(db)}
         files = [p for p in files if p not in sidecars]
-        archive_root = (
-            f"agents/{profile.id}/workspace"
-            if explicit_registry
-            else "workspace"
-        )
+        archive_root = f"agents/{profile.id}/workspace" if explicit_registry else "workspace"
         workspace_entries.append((profile, source, archive_root, files, databases))
 
     manifest = {
@@ -230,9 +222,7 @@ def create_backup_archive(
     temp_dir = Path(tempfile.mkdtemp(prefix="cowagent-backup-", dir=str(output.parent)))
     temp_archive = temp_dir / "backup.zip"
     try:
-        with zipfile.ZipFile(
-            str(temp_archive), "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True
-        ) as archive:
+        with zipfile.ZipFile(str(temp_archive), "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
             if manifest["contents"]["config"]:
                 # The archive keeps the roster inside config.json even though a
                 # live install stores it separately. An archive is a snapshot,
@@ -258,15 +248,17 @@ def create_backup_archive(
                     else:
                         archive.write(str(path), member)
                     size += archive.getinfo(member).file_size
-                manifest["agents"].append({
-                    "id": profile.id,
-                    "name": profile.name,
-                    "enabled": profile.enabled,
-                    "workspace_source": str(source),
-                    "archive_root": archive_root,
-                    "workspace_files": len(files),
-                    "workspace_bytes": size,
-                })
+                manifest["agents"].append(
+                    {
+                        "id": profile.id,
+                        "name": profile.name,
+                        "enabled": profile.enabled,
+                        "workspace_source": str(source),
+                        "archive_root": archive_root,
+                        "workspace_files": len(files),
+                        "workspace_bytes": size,
+                    }
+                )
                 manifest["contents"]["workspace_files"] += len(files)
                 manifest["contents"]["workspace_bytes"] += size
             archive.writestr(
@@ -301,10 +293,7 @@ def _validate_archive(archive: zipfile.ZipFile) -> dict:
     except (ValueError, UnicodeDecodeError) as exc:
         raise ValueError("archive manifest is invalid") from exc
     version = manifest.get("version")
-    if (
-        manifest.get("format") != BACKUP_FORMAT
-        or version not in _SUPPORTED_BACKUP_VERSIONS
-    ):
+    if manifest.get("format") != BACKUP_FORMAT or version not in _SUPPORTED_BACKUP_VERSIONS:
         raise ValueError("unsupported CowAgent backup format or version")
 
     # The user dimension is declared but not yet produced. Checked at any
@@ -348,9 +337,7 @@ def _validate_archive(archive: zipfile.ZipFile) -> dict:
         if mode == stat.S_IFLNK:
             raise ValueError(f"symbolic links are not allowed in backups: {name!r}")
         if allowed_agent_roots:
-            allowed = name.startswith("data/") or any(
-                name.startswith(root) for root in allowed_agent_roots
-            )
+            allowed = name.startswith("data/") or any(name.startswith(root) for root in allowed_agent_roots)
         else:
             allowed = name.startswith(("data/", "workspace/"))
         if name != "manifest.json" and not allowed:
@@ -379,9 +366,7 @@ def _extract_validated(archive: zipfile.ZipFile, destination: Path) -> dict:
     return file_modes
 
 
-def _atomic_copy(
-    source: Path, destination: Path, private: bool = False, mode: Optional[int] = None
-) -> None:
+def _atomic_copy(source: Path, destination: Path, private: bool = False, mode: Optional[int] = None) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=destination.name + ".", dir=str(destination.parent))
     os.close(fd)
@@ -473,9 +458,7 @@ def _multi_agent_destinations(
         # same layout the registry derives keeps the workspace keys in the
         # restored config redundant rather than load-bearing, so hand-removing
         # one later cannot relocate an Agent away from its restored data.
-        destination = (
-            base if agent_id == default_agent_id else base / "agents" / agent_id
-        )
+        destination = base if agent_id == default_agent_id else base / "agents" / agent_id
         if not _is_within(destination, base):
             raise ValueError(f"unsafe Agent workspace destination: {agent_id}")
         destinations[agent_id] = destination
@@ -518,10 +501,7 @@ def restore_backup_archive(
             archived_config = value
 
         restored_config = dict(archived_config)
-        multi_agent = (
-            manifest.get("version", 1) >= 2
-            and manifest.get("layout") == "agents"
-        )
+        multi_agent = manifest.get("version", 1) >= 2 and manifest.get("layout") == "agents"
         destinations = {}
         if multi_agent:
             if not restored_config.get("agents"):
@@ -568,8 +548,9 @@ def restore_backup_archive(
         restored_files = 0
         restored_agents = []
         if multi_agent:
-            roots = [(item["id"], destinations[item["id"]], temp_dir / item["archive_root"])
-                     for item in manifest["agents"]]
+            roots = [
+                (item["id"], destinations[item["id"]], temp_dir / item["archive_root"]) for item in manifest["agents"]
+            ]
         else:
             roots = [(None, target_workspace, temp_dir / "workspace")]
 
@@ -601,18 +582,12 @@ def restore_backup_archive(
             # install keeps: the roster travels inside config.json, but it is
             # not read from there any more.
             team = _team()
-            published = {
-                key: value
-                for key, value in restored_config.items()
-                if key not in team.TEAM_KEYS
-            }
+            published = {key: value for key, value in restored_config.items() if key not in team.TEAM_KEYS}
             if multi_agent:
                 team.write(
                     published,
                     {
-                        "agents": team.compact(
-                            restored_config["agents"], published, default_agent_id
-                        ),
+                        "agents": team.compact(restored_config["agents"], published, default_agent_id),
                         "default_agent_id": default_agent_id,
                         "channel_instances": restored_config.get("channel_instances") or [],
                     },
@@ -678,9 +653,7 @@ def restore_command(archive: Path, workspace: Optional[Path], yes: bool):
 
     pid = _read_pid()
     if pid:
-        raise click.ClickException(
-            f"CowAgent is running (PID: {pid}). Run 'cow stop' before restoring."
-        )
+        raise click.ClickException(f"CowAgent is running (PID: {pid}). Run 'cow stop' before restoring.")
     if not yes:
         click.confirm(
             "Restore this archive and overwrite matching config/workspace files?",
@@ -709,8 +682,11 @@ def restore_command(archive: Path, workspace: Optional[Path], yes: bool):
     def backup_target(agent_id, target, paths):
         if target == covered_workspace:
             return
-        existing = [path for path in dict.fromkeys(paths)
-                    if path.is_file() and not path.is_symlink() and _is_within(path, target)]
+        existing = [
+            path
+            for path in dict.fromkeys(paths)
+            if path.is_file() and not path.is_symlink() and _is_within(path, target)
+        ]
         if existing:
             suffix = f"-{agent_id}" if agent_id else ""
             output = archive.with_name(f"cow-pre-restore-workspace-{stamp}{suffix}.zip")
@@ -719,7 +695,9 @@ def restore_command(archive: Path, workspace: Optional[Path], yes: bool):
             click.echo(f"  Restore target (--workspace): {target}")
 
     result = restore_backup_archive(
-        archive, data_root, workspace,
+        archive,
+        data_root,
+        workspace,
         before_workspace_restore=backup_target if workspace is not None else None,
     )
     click.echo(click.style("✓ Backup restored", fg="green"))

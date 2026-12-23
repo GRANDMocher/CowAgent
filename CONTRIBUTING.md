@@ -14,7 +14,7 @@ pull requests, code comments, and commit messages in English.**
 
 ## Reporting issues
 
-Found a bug or have an idea? [Open an issue](https://github.com/zhayujie/CowAgent/issues/new/choose).
+Found a bug or have an idea? [Open an issue](https://github.com/GRANDMocher/CowAgent/issues/new/choose).
 
 Before opening one, please search existing issues (including closed ones) to
 avoid duplicates, and make sure you're on the latest version.
@@ -44,11 +44,10 @@ docs: clarify Docker setup
 
 ## Development setup
 
-See the [Install from Source](https://docs.cowagent.ai/guide/manual-install)
-guide. In short:
+See the [source setup instructions](README.md#快速开始).
 
 ```bash
-git clone https://github.com/zhayujie/CowAgent.git
+git clone https://github.com/GRANDMocher/CowAgent.git
 cd CowAgent
 pip install -r requirements.txt
 pip install -e .

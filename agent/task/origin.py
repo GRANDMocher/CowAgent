@@ -101,9 +101,7 @@ def send_to_origin(origin: dict, reply: Reply) -> bool:
 
         channel_type = origin.get("channel_type")
         context = delivery_context(origin, str(reply.content or ""))
-        channel = _resolve_delivery_channel(
-            channel_type, origin.get("instance_id") or "", origin.get("receiver") or ""
-        )
+        channel = _resolve_delivery_channel(channel_type, origin.get("instance_id") or "", origin.get("receiver") or "")
         if channel is None:
             logger.warning(f"[Task] No channel to deliver to: {channel_type}")
             return False

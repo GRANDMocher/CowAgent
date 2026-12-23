@@ -33,10 +33,10 @@ _CREATE = (
 _SPLIT = (
     "- create inside a background task (title, prompt, key): split the work into separate "
     "tasks, one per item it is about (an issue, a pull request, an email), so each runs and "
-    "reports on its own. `key` names the item, e.g. \"github:owner/repo#123\": an item whose "
+    'reports on its own. `key` names the item, e.g. "github:owner/repo#123": an item whose '
     "key already has a task is not created again and its existing task is returned, so going "
-    "over the same list again is safe. Add a version to the key (\"github:owner/repo#123@<head "
-    "sha>\") when an item that changed should be handled again. Each `prompt` must stand on "
+    'over the same list again is safe. Add a version to the key ("github:owner/repo#123@<head '
+    'sha>") when an item that changed should be handled again. Each `prompt` must stand on '
     "its own. A task can split off at most {limit} tasks, and those cannot split further."
 )
 _SPLIT_ONLY = " This is the only action available inside a background task.\n"
@@ -47,15 +47,15 @@ _END_SCHEDULE = (
 )
 _MANAGE = (
     "- follow (task_id, message): pass the user's new instruction to an existing task, "
-    "e.g. \"add a chart to #3\". A running task reads it after its current step and a "
+    'e.g. "add a chart to #3". A running task reads it after its current step and a '
     "finished one carries on with its full context.\n"
     "- cancel (task_id): stop a task the user wants stopped. If they would rather have "
-    "it done here (\"do it now\", \"直接做\"), cancel it and do the work in this reply.\n"
+    'it done here ("do it now", "直接做"), cancel it and do the work in this reply.\n'
     "- delete (task_id): remove a task and its record; only when the user explicitly "
     "asks to delete it.\n\n"
     "When the user is talking about an existing task, act on that task with follow or "
     "cancel; do not do its work here yourself or create a new task for it. A message "
-    "quoting a task's notice (\"【任务 #3 …】\", \"[Task #3 …]\", or an approval card naming "
+    'quoting a task\'s notice ("【任务 #3 …】", "[Task #3 …]", or an approval card naming '
     "task #3) is about that task, though a question about the result can just be "
     "answered. If it is unclear which task they mean, ask. After {after}, tell the "
     "user in one sentence what happens next and end the turn."
@@ -74,7 +74,7 @@ _CREATE_PARAMS = {
         "items": {"type": "string"},
         "description": (
             "For create: points where the task must stop and check with the user before "
-            "going on, in the user's words, e.g. [\"show me the PR summary before merging\"]. "
+            'going on, in the user\'s words, e.g. ["show me the PR summary before merging"]. '
             "Only those the user asked for."
         ),
     },
@@ -82,14 +82,14 @@ _CREATE_PARAMS = {
         "type": "string",
         "description": (
             "For create inside a background task (required there): a stable name for the item "
-            "the new task handles, e.g. \"github:owner/repo#123\"."
+            'the new task handles, e.g. "github:owner/repo#123".'
         ),
     },
     "notify_to": {
         "type": "string",
         "description": (
             "For create: only when the user names somewhere else for the result and approvals, "
-            "e.g. \"飞书\", \"产品群\", \"Feishu Alice\". Leave empty to report back here."
+            'e.g. "飞书", "产品群", "Feishu Alice". Leave empty to report back here.'
         ),
     },
     "model": {
@@ -105,11 +105,14 @@ def _follow_text(mode, tid: int):
     if mode == "steer":
         return i18n.t(f"已补充给正在执行的任务 #{tid}。", f"Passed on to task #{tid}, which is running.")
     if mode == "queued":
-        return i18n.t(f"已记下，任务 #{tid} 接着做时会一并处理。",
-                      f"Noted; task #{tid} takes it up when it carries on.")
+        return i18n.t(
+            f"已记下，任务 #{tid} 接着做时会一并处理。", f"Noted; task #{tid} takes it up when it carries on."
+        )
     if mode == "reopened":
-        return i18n.t(f"任务 #{tid} 接着处理中，完成后结果会发回这个对话。",
-                      f"Task #{tid} is carrying on; its result will be sent back to this conversation.")
+        return i18n.t(
+            f"任务 #{tid} 接着处理中，完成后结果会发回这个对话。",
+            f"Task #{tid} is carrying on; its result will be sent back to this conversation.",
+        )
     return None
 
 
@@ -122,8 +125,9 @@ def _model_note(model: str) -> str:
     if resolve(model):
         return ""
     names = ", ".join(n for g in available_models() for n in g.get("models") or [])[:300]
-    return (f"\nModel \"{model}\" is not available here, so the task runs on the Agent's own model."
-            + (f" Available: {names}." if names else ""))
+    return f'\nModel "{model}" is not available here, so the task runs on the Agent\'s own model.' + (
+        f" Available: {names}." if names else ""
+    )
 
 
 def created_display(task: Dict[str, Any]) -> str:
@@ -219,10 +223,12 @@ class TaskTool(BaseTool):
             return self._list(context)
         if action == "create":
             if not self._offers_create():
-                return ToolResult.fail(i18n.t(
-                    "对话中创建后台任务已关闭，请直接在这次回复里完成。",
-                    "Creating background tasks from a conversation is turned off; do the work in this reply.",
-                ))
+                return ToolResult.fail(
+                    i18n.t(
+                        "对话中创建后台任务已关闭，请直接在这次回复里完成。",
+                        "Creating background tasks from a conversation is turned off; do the work in this reply.",
+                    )
+                )
             return self._create(args, context)
         task = self._own_task(args.get("task_id"), context)
         if isinstance(task, ToolResult):
@@ -242,10 +248,12 @@ class TaskTool(BaseTool):
 
         tasks = overview.conversation_tasks(overview.conversation_of(context))
         if not tasks:
-            return ToolResult.success(i18n.t(
-                "这个对话目前没有后台任务（6 小时内也没有已结束的）。",
-                "This conversation has no background tasks (none finished in the last 6 hours either).",
-            ))
+            return ToolResult.success(
+                i18n.t(
+                    "这个对话目前没有后台任务（6 小时内也没有已结束的）。",
+                    "This conversation has no background tasks (none finished in the last 6 hours either).",
+                )
+            )
         return ToolResult.success("\n".join(overview.task_lines(tasks)))
 
     def _own_task(self, raw_id, context):
@@ -260,12 +268,13 @@ class TaskTool(BaseTool):
             return ToolResult.fail("Error: task_id is required and must be a number")
         task = st.get_task_store().get_task(task_id)
         conversation = overview.conversation_of(context)
-        if not task or (conversation.get("channel_type") != "web"
-                        and not overview.belongs_to(task, conversation)):
-            return ToolResult.fail(i18n.t(
-                f"没有找到这个对话的任务 #{task_id}。",
-                f"No task #{task_id} in this conversation.",
-            ))
+        if not task or (conversation.get("channel_type") != "web" and not overview.belongs_to(task, conversation)):
+            return ToolResult.fail(
+                i18n.t(
+                    f"没有找到这个对话的任务 #{task_id}。",
+                    f"No task #{task_id} in this conversation.",
+                )
+            )
         return task
 
     def _create(self, args: Dict[str, Any], context) -> ToolResult:
@@ -311,14 +320,14 @@ class TaskTool(BaseTool):
         )
         if target is not None:
             where = targets.describe(task.get("origin"))["label"]
-            dest_zh, dest_en = f"发到「{where}」", f"sent to \"{where}\""
+            dest_zh, dest_en = f"发到「{where}」", f'sent to "{where}"'
         else:
             dest_zh, dest_en = "发回这个对话", "sent back to this conversation"
         text = i18n.t(
             f"已创建后台任务 #{task['id']}「{task['title']}」，完成后结果会{dest_zh}。"
             "现在用一句话回复用户：说清楚要做的具体事情和完成后会拿到什么，并带上任务编号，"
             f"例如「好的，后台整理本周周报，完成后发给你（#{task['id']}）」。然后结束本轮，不要自己再做这件事。",
-            f"Background task #{task['id']} \"{task['title']}\" is created; its result will be "
+            f'Background task #{task["id"]} "{task["title"]}" is created; its result will be '
             f"{dest_en}. Reply to the user in one sentence naming the concrete "
             "work and what they will get when it is done, with the task number, e.g. \"Sure, I'll "
             f"put together this week's report in the background and send it to you (#{task['id']}).\" "
@@ -326,21 +335,27 @@ class TaskTool(BaseTool):
         )
         if checkpoints:
             labels = i18n.t("；", "; ").join(checkpoints)
-            text += i18n.t(f"\n这些地方会先请用户确认：{labels}。可以顺带告诉用户。",
-                           f"\nIt will check with the user at: {labels}. You may mention this.")
+            text += i18n.t(
+                f"\n这些地方会先请用户确认：{labels}。可以顺带告诉用户。",
+                f"\nIt will check with the user at: {labels}. You may mention this.",
+            )
         text += _model_note(model)
         if notify_to and target is None:
-            known = "、".join(targets.describe(targets.apply_target({}, t))["label"]
-                             for t in targets.list_targets()[:8])
+            known = "、".join(
+                targets.describe(targets.apply_target({}, t))["label"] for t in targets.list_targets()[:8]
+            )
             text += i18n.t(
                 f"\n没能确定「{notify_to}」是哪个会话，结果仍会发回这个对话。告诉用户这一点，"
                 + (f"并说明可选的有：{known}；" if known else "并说明需要先在那个渠道给机器人发一条消息；")
                 + "用户也可以在任务详情里修改「通知到」。",
-                f"\nCould not tell which chat \"{notify_to}\" means, so the result still comes back "
+                f'\nCould not tell which chat "{notify_to}" means, so the result still comes back '
                 "here. Tell the user, "
-                + (f"listing the options: {known}; " if known else
-                   "and that they need to message the bot in that channel first; ")
-                + "they can also change \"Notify\" in the task's details.",
+                + (
+                    f"listing the options: {known}; "
+                    if known
+                    else "and that they need to message the bot in that channel first; "
+                )
+                + 'they can also change "Notify" in the task\'s details.',
             )
         return ToolResult.success(text, display=created_display(task))
 
@@ -361,7 +376,9 @@ class TaskTool(BaseTool):
         model = str(args.get("model") or "").strip()
         try:
             task = split_task(
-                parent, title=str(args.get("title") or "").strip()[:60], prompt=prompt,
+                parent,
+                title=str(args.get("title") or "").strip()[:60],
+                prompt=prompt,
                 dedupe_key=str(args.get("key") or ""),
                 checkpoints=normalize_checkpoints(args.get("checkpoints")),
                 model=model,
@@ -376,7 +393,7 @@ class TaskTool(BaseTool):
                 display=created_display(task),
             )
         return ToolResult.success(
-            f"Created task #{task['id']} \"{task['title']}\"; it runs and reports on its own. "
+            f'Created task #{task["id"]} "{task["title"]}"; it runs and reports on its own. '
             "Do not do its work in this run." + _model_note(model),
             display=created_display(task),
         )
@@ -401,13 +418,13 @@ class TaskTool(BaseTool):
             return ToolResult.fail("Error: the schedule this run belongs to no longer exists")
         name = schedule.get("name") or schedule_id
         if (schedule.get("schedule") or {}).get("type") == "once":
-            return ToolResult.success(f"Schedule \"{name}\" runs only once; there is nothing to end.")
+            return ToolResult.success(f'Schedule "{name}" runs only once; there is nothing to end.')
         if not schedule.get("enabled", True):
-            return ToolResult.success(f"Schedule \"{name}\" is already turned off.")
+            return ToolResult.success(f'Schedule "{name}" is already turned off.')
         sched_store.enable_task(schedule_id, False)
         logger.info(f"[task] Run #{run['id']} ended schedule {schedule_id}")
         return ToolResult.success(
-            f"Schedule \"{name}\" is turned off and will not run again; the user can turn it "
+            f'Schedule "{name}" is turned off and will not run again; the user can turn it '
             "back on. Say in your result that it has ended."
         )
 
@@ -419,18 +436,22 @@ class TaskTool(BaseTool):
         if not message:
             return ToolResult.fail("Error: message is required for follow")
         if task.get("source") == st.SOURCE_SCHEDULE:
-            return ToolResult.fail(i18n.t(
-                f"任务 #{task['id']} 是定时任务的一次执行，它的后续结果不会发回这里。"
-                "要改以后每次的执行内容，请修改对应的定时任务。",
-                f"Task #{task['id']} is one run of a schedule; what it does next is not sent "
-                "back here. To change future runs, edit the schedule instead.",
-            ))
+            return ToolResult.fail(
+                i18n.t(
+                    f"任务 #{task['id']} 是定时任务的一次执行，它的后续结果不会发回这里。"
+                    "要改以后每次的执行内容，请修改对应的定时任务。",
+                    f"Task #{task['id']} is one run of a schedule; what it does next is not sent "
+                    "back here. To change future runs, edit the schedule instead.",
+                )
+            )
         text = _follow_text(reply_to_task(task["id"], message), task["id"])
         if not text:
-            return ToolResult.fail(i18n.t(
-                f"任务 #{task['id']} 现在没能接收这条补充，请稍后再试。",
-                f"Task #{task['id']} could not take this instruction right now; try again shortly.",
-            ))
+            return ToolResult.fail(
+                i18n.t(
+                    f"任务 #{task['id']} 现在没能接收这条补充，请稍后再试。",
+                    f"Task #{task['id']} could not take this instruction right now; try again shortly.",
+                )
+            )
         return ToolResult.success(
             text + i18n.t("用一句话告诉用户，然后结束本轮。", " Tell the user in one sentence and end this turn."),
             display=f"{task_link(task)} ← {message[:80]}",
@@ -441,18 +462,22 @@ class TaskTool(BaseTool):
         from agent.task.runner import cancel_task
 
         if task["status"] not in st.ACTIVE_STATUSES:
-            return ToolResult.success(i18n.t(
-                f"任务 #{task['id']} 已经结束，不需要停止。",
-                f"Task #{task['id']} has already finished; nothing to stop.",
-            ))
+            return ToolResult.success(
+                i18n.t(
+                    f"任务 #{task['id']} 已经结束，不需要停止。",
+                    f"Task #{task['id']} has already finished; nothing to stop.",
+                )
+            )
         if not cancel_task(task["id"]):
             return ToolResult.fail(i18n.t(f"没能停止任务 #{task['id']}。", f"Could not stop task #{task['id']}."))
         current = st.get_task_store().get_task(task["id"])
         if current and current["status"] == st.STOPPING:
-            return ToolResult.success(i18n.t(
-                f"任务 #{task['id']} 正在停止，当前这一步结束后会完全停止。",
-                f"Task #{task['id']} is stopping; it stops fully once its current step ends.",
-            ))
+            return ToolResult.success(
+                i18n.t(
+                    f"任务 #{task['id']} 正在停止，当前这一步结束后会完全停止。",
+                    f"Task #{task['id']} is stopping; it stops fully once its current step ends.",
+                )
+            )
         return ToolResult.success(i18n.t(f"已停止任务 #{task['id']}。", f"Task #{task['id']} is stopped."))
 
     def _delete(self, task: dict) -> ToolResult:

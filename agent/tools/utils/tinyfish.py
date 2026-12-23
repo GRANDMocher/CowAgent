@@ -52,16 +52,35 @@ def _check_status(response, **kwargs):
     raise TinyFishError(f"TinyFish returned HTTP {status}.")
 
 
-def request_json(method: str, url: str, key: str, *, params: dict = None, payload: dict = None,
-                 connect_timeout: int, read_timeout: int, max_bytes: int, read_seconds: int) -> dict:
+def request_json(
+    method: str,
+    url: str,
+    key: str,
+    *,
+    params: dict = None,
+    payload: dict = None,
+    connect_timeout: int,
+    read_timeout: int,
+    max_bytes: int,
+    read_seconds: int,
+) -> dict:
     if not key:
         raise TinyFishError("Set tools.web_search.tinyfish_api_key or TINYFISH_API_KEY.")
     try:
         response = requests.request(
-            method, url, params=params, json=payload,
-            headers={"X-API-Key": key, "X-TF-Client-Name": CLIENT_NAME,
-                     "Accept": "application/json", "Accept-Encoding": "identity"},
-            timeout=(connect_timeout, read_timeout), stream=True, allow_redirects=False,
+            method,
+            url,
+            params=params,
+            json=payload,
+            headers={
+                "X-API-Key": key,
+                "X-TF-Client-Name": CLIENT_NAME,
+                "Accept": "application/json",
+                "Accept-Encoding": "identity",
+            },
+            timeout=(connect_timeout, read_timeout),
+            stream=True,
+            allow_redirects=False,
             hooks={"response": _check_status},
         )
         try:

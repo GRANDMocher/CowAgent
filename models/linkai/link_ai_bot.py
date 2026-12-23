@@ -38,7 +38,7 @@ def _linkai_base_url():
     base = (conf().get("linkai_api_base") or "https://api.link-ai.tech").strip()
     base = base.rstrip("/")
     if base.endswith("/v1"):
-        base = base[:-len("/v1")]
+        base = base[: -len("/v1")]
     return base
 
 
@@ -113,6 +113,7 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
         for prefix, module, class_name in cls._VISION_DELEGATES:
             if name.startswith(prefix):
                 import importlib
+
                 try:
                     vendor = getattr(importlib.import_module(module), class_name)
                 except Exception as e:
@@ -127,17 +128,17 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
         super().__init__()
         self.sessions = LinkAISessionManager(LinkAISession, model=conf().get("model") or "gpt-3.5-turbo")
         self.args = {}
-    
+
     def get_api_config(self):
         """Get API configuration for OpenAI-compatible base class"""
         return {
-            'api_key': conf().get("linkai_api_key"),
-            'api_base': f"{_linkai_base_url()}/v1",
-            'model': conf().get("model", "gpt-3.5-turbo"),
-            'default_temperature': conf().get("temperature", 0.9),
-            'default_top_p': conf().get("top_p", 1.0),
-            'default_frequency_penalty': conf().get("frequency_penalty", 0.0),
-            'default_presence_penalty': conf().get("presence_penalty", 0.0),
+            "api_key": conf().get("linkai_api_key"),
+            "api_base": f"{_linkai_base_url()}/v1",
+            "model": conf().get("model", "gpt-3.5-turbo"),
+            "default_temperature": conf().get("temperature", 0.9),
+            "default_top_p": conf().get("top_p", 1.0),
+            "default_frequency_penalty": conf().get("frequency_penalty", 0.0),
+            "default_presence_penalty": conf().get("presence_penalty", 0.0),
         }
 
     def reply(self, query, context: Context = None) -> Reply:
@@ -145,7 +146,7 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
             return self._chat(query, context)
         elif context.type == ContextType.IMAGE_CREATE:
             if not conf().get("text_to_image"):
-                logger.warn("[LinkAI] text_to_image is not enabled, ignore the IMAGE_CREATE request")
+                logger.warning("[LinkAI] text_to_image is not enabled, ignore the IMAGE_CREATE request")
                 return Reply(ReplyType.TEXT, "")
             ok, res = self.create_img(query, 0)
             if ok:
@@ -167,13 +168,15 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
         """
         if retry_count > 2:
             # exit from retry 2 times
-            logger.warn("[LINKAI] failed after maximum number of retry times")
+            logger.warning("[LINKAI] failed after maximum number of retry times")
             return Reply(ReplyType.TEXT, "请再问我一次吧")
 
         try:
             # load config
             if context.get("generate_breaked_by"):
-                logger.info(f"[LINKAI] won't set appcode because a plugin ({context['generate_breaked_by']}) affected the context")
+                logger.info(
+                    f"[LINKAI] won't set appcode because a plugin ({context['generate_breaked_by']}) affected the context"
+                )
                 app_code = None
             else:
                 plugin_app_code = self._find_group_mapping_code(context)
@@ -187,7 +190,9 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
             # image process
             img_cache = memory.USER_IMAGE_CACHE.get(session_id)
             if img_cache:
-                messages = self._process_image_msg(app_code=app_code, session_id=session_id, query=query, img_cache=img_cache)
+                messages = self._process_image_msg(
+                    app_code=app_code, session_id=session_id, query=query, img_cache=img_cache
+                )
                 if messages:
                     session_message = messages
 
@@ -199,17 +204,20 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
             body = {
                 "app_code": app_code,
                 "messages": session_message,
-                "model": model,     # 对话模型的名称, 支持 gpt-3.5-turbo, gpt-3.5-turbo-16k, gpt-4, wenxin, xunfei
+                "model": model,  # 对话模型的名称, 支持 gpt-3.5-turbo, gpt-3.5-turbo-16k, gpt-4, wenxin, xunfei
                 "temperature": conf().get("temperature"),
                 "top_p": conf().get("top_p", 1),
-                "frequency_penalty": conf().get("frequency_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
+                "frequency_penalty": conf().get(
+                    "frequency_penalty", 0.0
+                ),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
                 "presence_penalty": conf().get("presence_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
                 "session_id": session_id,
                 "sender_id": session_id,
-                "channel_type": context.get("channel_type") or conf().get("channel_type", "web")
+                "channel_type": context.get("channel_type") or conf().get("channel_type", "web"),
             }
             try:
                 from linkai import LinkAIClient
+
                 client_id = LinkAIClient.fetch_client_id()
                 if client_id:
                     body["client_id"] = client_id
@@ -237,17 +245,21 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
 
             # do http request
             base_url = _linkai_base_url()
-            res = requests.post(url=base_url + "/v1/chat/completions", json=body, headers=headers,
-                                timeout=conf().get("request_timeout", 180))
+            res = requests.post(
+                url=base_url + "/v1/chat/completions",
+                json=body,
+                headers=headers,
+                timeout=conf().get("request_timeout", 180),
+            )
             if res.status_code == 200:
                 # execute success
                 response = res.json()
                 reply_content = response["choices"][0]["message"]["content"]
                 total_tokens = response["usage"]["total_tokens"]
-                res_code = response.get('code')
+                res_code = response.get("code")
                 logger.info(f"[LINKAI] reply={reply_content}, total_tokens={total_tokens}, res_code={res_code}")
                 if res_code == 429:
-                    logger.warn(f"[LINKAI] 用户访问超出限流配置，sender_id={body.get('sender_id')}")
+                    logger.warning(f"[LINKAI] 用户访问超出限流配置，sender_id={body.get('sender_id')}")
                 else:
                     self.sessions.session_reply(reply_content, session_id, total_tokens, query=query)
                 agent_suffix = self._fetch_agent_suffix(response)
@@ -259,7 +271,10 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
                         reply_content += knowledge_suffix
                 # image process
                 if response["choices"][0].get("img_urls"):
-                    thread = threading.Thread(target=self._send_image, args=(context.get("channel"), context, response["choices"][0].get("img_urls")))
+                    thread = threading.Thread(
+                        target=self._send_image,
+                        args=(context.get("channel"), context, response["choices"][0].get("img_urls")),
+                    )
                     thread.start()
                     reply_content = response["choices"][0].get("text_content")
                 if reply_content:
@@ -268,13 +283,12 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
 
             else:
                 error_msg, error_kind = _linkai_error_body(res)
-                logger.error(f"[LINKAI] chat failed, status_code={res.status_code}, "
-                             f"msg={error_msg}, type={error_kind}")
+                logger.error(f"[LINKAI] chat failed, status_code={res.status_code}, msg={error_msg}, type={error_kind}")
 
                 if res.status_code >= 500:
                     # server error, need retry
                     time.sleep(2)
-                    logger.warn(f"[LINKAI] do retry, times={retry_count}")
+                    logger.warning(f"[LINKAI] do retry, times={retry_count}")
                     return self._chat(query, context, retry_count + 1)
 
                 error_reply = "提问太快啦，请休息一下再问我吧"
@@ -286,10 +300,10 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
             logger.exception(e)
             # retry
             time.sleep(2)
-            logger.warn(f"[LINKAI] do retry, times={retry_count}")
+            logger.warning(f"[LINKAI] do retry, times={retry_count}")
             return self._chat(query, context, retry_count + 1)
 
-    def _process_image_msg(self, app_code: str, session_id: str, query:str, img_cache: dict):
+    def _process_image_msg(self, app_code: str, session_id: str, query: str, img_cache: dict):
         try:
             enable_image_input = False
             app_info = self._fetch_app_info(app_code)
@@ -329,22 +343,16 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
         try:
             suffix = utils.get_path_suffix(path)
             with open(path, "rb") as file:
-                base64_str = base64.b64encode(file.read()).decode('utf-8')
-                messages = [{
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": query
-                        },
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/{suffix};base64,{base64_str}"
-                            }
-                        }
-                    ]
-                }]
+                base64_str = base64.b64encode(file.read()).decode("utf-8")
+                messages = [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": query},
+                            {"type": "image_url", "image_url": {"url": f"data:image/{suffix};base64,{base64_str}"}},
+                        ],
+                    }
+                ]
                 return messages
         except Exception as e:
             logger.exception(e)
@@ -352,21 +360,20 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
     def reply_text(self, session: ChatGPTSession, app_code="", retry_count=0) -> dict:
         if retry_count >= 2:
             # exit from retry 2 times
-            logger.warn("[LINKAI] failed after maximum number of retry times")
-            return {
-                "total_tokens": 0,
-                "completion_tokens": 0,
-                "content": "请再问我一次吧"
-            }
+            logger.warning("[LINKAI] failed after maximum number of retry times")
+            return {"total_tokens": 0, "completion_tokens": 0, "content": "请再问我一次吧"}
 
         try:
             body = {
                 "app_code": app_code,
                 "messages": session.messages,
-                "model": conf().get("model") or "gpt-3.5-turbo",  # 对话模型的名称, 支持 gpt-3.5-turbo, gpt-3.5-turbo-16k, gpt-4, wenxin, xunfei
+                "model": conf().get("model")
+                or "gpt-3.5-turbo",  # 对话模型的名称, 支持 gpt-3.5-turbo, gpt-3.5-turbo-16k, gpt-4, wenxin, xunfei
                 "temperature": conf().get("temperature"),
                 "top_p": conf().get("top_p", 1),
-                "frequency_penalty": conf().get("frequency_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
+                "frequency_penalty": conf().get(
+                    "frequency_penalty", 0.0
+                ),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
                 "presence_penalty": conf().get("presence_penalty", 0.0),  # [-2,2]之间，该值越大则更倾向于产生不同的内容
             }
             if self.args.get("max_tokens"):
@@ -380,8 +387,12 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
 
             # do http request
             base_url = _linkai_base_url()
-            res = requests.post(url=base_url + "/v1/chat/completions", json=body, headers=headers,
-                                timeout=conf().get("request_timeout", 180))
+            res = requests.post(
+                url=base_url + "/v1/chat/completions",
+                json=body,
+                headers=headers,
+                timeout=conf().get("request_timeout", 180),
+            )
             if res.status_code == 200:
                 # execute success
                 response = res.json()
@@ -396,26 +407,21 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
 
             else:
                 error_msg, error_kind = _linkai_error_body(res)
-                logger.error(f"[LINKAI] chat failed, status_code={res.status_code}, "
-                             f"msg={error_msg}, type={error_kind}")
+                logger.error(f"[LINKAI] chat failed, status_code={res.status_code}, msg={error_msg}, type={error_kind}")
 
                 if res.status_code >= 500:
                     # server error, need retry
                     time.sleep(2)
-                    logger.warn(f"[LINKAI] do retry, times={retry_count}")
+                    logger.warning(f"[LINKAI] do retry, times={retry_count}")
                     return self.reply_text(session, app_code, retry_count + 1)
 
-                return {
-                    "total_tokens": 0,
-                    "completion_tokens": 0,
-                    "content": "提问太快啦，请休息一下再问我吧"
-                }
+                return {"total_tokens": 0, "completion_tokens": 0, "content": "提问太快啦，请休息一下再问我吧"}
 
         except Exception as e:
             logger.exception(e)
             # retry
             time.sleep(2)
-            logger.warn(f"[LINKAI] do retry, times={retry_count}")
+            logger.warning(f"[LINKAI] do retry, times={retry_count}")
             return self.reply_text(session, app_code, retry_count + 1)
 
     def _fetch_app_info(self, app_code: str):
@@ -432,10 +438,7 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
     def create_img(self, query, retry_count=0, api_key=None):
         try:
             logger.info("[LinkImage] image_query={}".format(query))
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {conf().get('linkai_api_key')}"
-            }
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {conf().get('linkai_api_key')}"}
             utils.apply_client_source(headers)
             utils.apply_cloud_user(headers)
             data = {
@@ -443,7 +446,7 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
                 "n": 1,
                 "model": conf().get("text_to_image") or "dall-e-2",
                 "response_format": "url",
-                "img_proxy": conf().get("image_proxy")
+                "img_proxy": conf().get("image_proxy"),
             }
             url = _linkai_base_url() + "/v1/images/generations"
             res = requests.post(url, headers=headers, json=data, timeout=(5, 90))
@@ -455,7 +458,6 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
             logger.error(format(e))
             return False, "画图出现问题，请休息一下再问我吧"
 
-
     def _fetch_knowledge_search_suffix(self, response) -> str:
         try:
             if response.get("knowledge_base"):
@@ -463,7 +465,11 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
                 first_similarity = response.get("knowledge_base").get("first_similarity")
                 logger.info(f"[LINKAI] knowledge base, search_hit={search_hit}, first_similarity={first_similarity}")
                 plugin_config = pconf("linkai")
-                if plugin_config and plugin_config.get("knowledge_base") and plugin_config.get("knowledge_base").get("search_miss_text_enabled"):
+                if (
+                    plugin_config
+                    and plugin_config.get("knowledge_base")
+                    and plugin_config.get("knowledge_base").get("search_miss_text_enabled")
+                ):
                     search_miss_similarity = plugin_config.get("knowledge_base").get("search_miss_similarity")
                     search_miss_text = plugin_config.get("knowledge_base").get("search_miss_suffix")
                     if not search_hit:
@@ -473,27 +479,30 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
         except Exception as e:
             logger.exception(e)
 
-
     def _fetch_agent_suffix(self, response):
         try:
             plugin_list = []
             logger.debug(f"[LinkAgent] res={response}")
-            if response.get("agent") and response.get("agent").get("chain") and response.get("agent").get("need_show_plugin"):
+            if (
+                response.get("agent")
+                and response.get("agent").get("chain")
+                and response.get("agent").get("need_show_plugin")
+            ):
                 chain = response.get("agent").get("chain")
                 suffix = "\n\n- - - - - - - - - - - -"
                 i = 0
                 for turn in chain:
-                    plugin_name = turn.get('plugin_name')
+                    plugin_name = turn.get("plugin_name")
                     suffix += "\n"
                     need_show_thought = response.get("agent").get("need_show_thought")
                     if turn.get("thought") and plugin_name and need_show_thought:
                         suffix += f"{turn.get('thought')}\n"
                     if plugin_name:
-                        plugin_list.append(turn.get('plugin_name'))
-                        if turn.get('plugin_icon'):
+                        plugin_list.append(turn.get("plugin_name"))
+                        if turn.get("plugin_icon"):
                             suffix += f"{turn.get('plugin_icon')} "
                         suffix += f"{turn.get('plugin_name')}"
-                        if turn.get('plugin_input'):
+                        if turn.get("plugin_input"):
                             suffix += f"：{turn.get('plugin_input')}"
                     if i < len(chain) - 1:
                         suffix += "\n"
@@ -505,9 +514,11 @@ class LinkAIBot(Bot, OpenAICompatibleBot):
 
     def _process_url(self, text):
         try:
-            url_pattern = re.compile(r'\[(.*?)\]\((http[s]?://.*?)\)')
+            url_pattern = re.compile(r"\[(.*?)\]\((http[s]?://.*?)\)")
+
             def replace_markdown_url(match):
                 return f"{match.group(2)}"
+
             return url_pattern.sub(replace_markdown_url, text)
         except Exception as e:
             logger.error(e)
@@ -553,7 +564,7 @@ def _download_file(url: str):
         download_to_file(url, str(file_path), MAX_FILE_BYTES, timeout=(5, 60))
         return str(file_path)
     except Exception as e:
-        logger.warn(e)
+        logger.warning(e)
 
 
 class LinkAISessionManager(SessionManager):
@@ -617,16 +628,12 @@ class LinkAISession(ChatGPTSession):
         for index in range(1, len(self.messages)):
             if self.messages[index].get("role") != "user":
                 continue
-            if index + 1 < len(self.messages) and \
-                    self.messages[index + 1].get("role") == "assistant":
+            if index + 1 < len(self.messages) and self.messages[index + 1].get("role") == "assistant":
                 if self._is_last_turn(index):
                     # The current turn alone exceeds the budget. Keep it,
                     # like the other sessions keep the current question,
                     # and stop trimming.
-                    logger.warning(
-                        "user message exceed max_tokens. total_tokens={}".format(
-                            self.calc_tokens())
-                    )
+                    logger.warning("user message exceed max_tokens. total_tokens={}".format(self.calc_tokens()))
                     return False
                 # Drop the whole turn: the question and its answer.
                 self.messages.pop(index + 1)
@@ -635,10 +642,7 @@ class LinkAISession(ChatGPTSession):
             if len(self.messages) == 2:
                 # The current question alone exceeds the budget. Keep it,
                 # like the other sessions do, and stop trimming.
-                logger.warning(
-                    "user message exceed max_tokens. total_tokens={}".format(
-                        self.calc_tokens())
-                )
+                logger.warning("user message exceed max_tokens. total_tokens={}".format(self.calc_tokens()))
                 return False
             # A question without an answer after it: drop it on its own.
             self.messages.pop(index)
@@ -660,13 +664,13 @@ def _linkai_call_with_tools(self, messages, tools=None, stream=False, **kwargs):
     """
     Call LinkAI API with tool support for agent integration
     LinkAI is fully compatible with OpenAI's tool calling format
-    
+
     Args:
         messages: List of messages
         tools: List of tool definitions (OpenAI format)
         stream: Whether to use streaming
         **kwargs: Additional parameters (max_tokens, temperature, etc.)
-        
+
     Returns:
         Formatted response in OpenAI format or generator for streaming
     """
@@ -674,23 +678,23 @@ def _linkai_call_with_tools(self, messages, tools=None, stream=False, **kwargs):
         # Convert messages from Claude format to OpenAI format
         # This is important because Agent uses Claude format internally
         messages = self._convert_messages_to_openai_format(messages)
-        
+
         # Convert tools from Claude format to OpenAI format
         if tools:
             tools = self._convert_tools_to_openai_format(tools)
-        
+
         # Handle system prompt (OpenAI uses system message, Claude uses separate parameter)
-        system_prompt = kwargs.get('system')
+        system_prompt = kwargs.get("system")
         if system_prompt:
             # Add system message at the beginning if not already present
-            if not messages or messages[0].get('role') != 'system':
+            if not messages or messages[0].get("role") != "system":
                 messages = [{"role": "system", "content": system_prompt}] + messages
             else:
                 # Replace existing system message
                 messages[0] = {"role": "system", "content": system_prompt}
-        
+
         logger.debug(f"[LinkAI] messages: {len(messages)}, tools: {len(tools) if tools else 0}, stream: {stream}")
-        
+
         # Build request parameters (LinkAI uses OpenAI-compatible format)
         raw_ct = conf().get("channel_type", "web")
         if isinstance(raw_ct, list):
@@ -720,6 +724,7 @@ def _linkai_call_with_tools(self, messages, tools=None, stream=False, **kwargs):
 
         try:
             from linkai import LinkAIClient
+
             client_id = LinkAIClient.fetch_client_id()
             if client_id:
                 body["client_id"] = client_id
@@ -756,29 +761,24 @@ def _linkai_call_with_tools(self, messages, tools=None, stream=False, **kwargs):
         utils.apply_client_source(headers)
         utils.apply_cloud_user(headers)
         base_url = _linkai_base_url()
-        
+
         if stream:
             return self._handle_linkai_stream_response(base_url, headers, body)
         else:
             return self._handle_linkai_sync_response(base_url, headers, body)
-            
+
     except Exception as e:
         error_msg = str(e)
         logger.error(f"[LinkAI] call_with_tools error: {e}")
         if stream:
+
             def error_generator():
-                yield {
-                    "error": True,
-                    "message": error_msg,
-                    "status_code": 500
-                }
+                yield {"error": True, "message": error_msg, "status_code": 500}
+
             return error_generator()
         else:
-            return {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
+            return {"error": True, "message": str(e), "status_code": 500}
+
 
 def _handle_linkai_sync_response(self, base_url, headers, body):
     """Handle synchronous LinkAI API response"""
@@ -787,24 +787,27 @@ def _handle_linkai_sync_response(self, base_url, headers, body):
             url=base_url + "/v1/chat/completions",
             json=body,
             headers=headers,
-            timeout=conf().get("request_timeout", 180)
+            timeout=conf().get("request_timeout", 180),
         )
-        
+
         if res.status_code == 200:
             response = res.json()
-            logger.debug(f"[LinkAI] reply: model={response.get('model')}, "
-                        f"tokens={response.get('usage', {}).get('total_tokens', 0)}")
-            
+            logger.debug(
+                f"[LinkAI] reply: model={response.get('model')}, "
+                f"tokens={response.get('usage', {}).get('total_tokens', 0)}"
+            )
+
             # LinkAI response is already in OpenAI-compatible format
             return response
         else:
             error_msg, _kind = _linkai_error_body(res)
             error_msg = _explain_linkai_error(res.status_code, error_msg)
             raise Exception(f"LinkAI API error: {res.status_code} - {error_msg}")
-            
+
     except Exception as e:
         logger.error(f"[LinkAI] sync response error: {e}")
         raise
+
 
 def _handle_linkai_stream_response(self, base_url, headers, body):
     """Handle streaming LinkAI API response"""
@@ -815,9 +818,9 @@ def _handle_linkai_stream_response(self, base_url, headers, body):
             json=body,
             headers=headers,
             timeout=conf().get("request_timeout", 180),
-            stream=True
+            stream=True,
         )
-        
+
         if res.status_code != 200:
             error_text = res.text
             try:
@@ -827,22 +830,17 @@ def _handle_linkai_stream_response(self, base_url, headers, body):
                 error_msg = error_text or "Unknown error"
             error_msg = _explain_linkai_error(res.status_code, error_msg)
 
-            yield {
-                "error": True,
-                "status_code": res.status_code,
-                "message": error_msg
-            }
+            yield {"error": True, "status_code": res.status_code, "message": error_msg}
             return
-        
+
         # Process streaming response (OpenAI-compatible SSE format)
         for line in res.iter_lines():
             if line:
-                line = line.decode('utf-8')
+                line = line.decode("utf-8")
                 if line.startswith(":"):
                     if time.monotonic() - last_data_at > STREAM_KEEPALIVE_MAX_SECONDS:
                         logger.error(
-                            f"[LinkAI] Stream timeout: only keep-alive received for "
-                            f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
+                            f"[LinkAI] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s"
                         )
                         yield {
                             "error": True,
@@ -854,9 +852,9 @@ def _handle_linkai_stream_response(self, base_url, headers, body):
                     yield {}
                     continue
                 last_data_at = time.monotonic()
-                if line.startswith('data: '):
+                if line.startswith("data: "):
                     line = line[6:]  # Remove 'data: ' prefix
-                    if line == '[DONE]':
+                    if line == "[DONE]":
                         break
                     try:
                         chunk = json.loads(line)
@@ -870,29 +868,26 @@ def _handle_linkai_stream_response(self, base_url, headers, body):
                         isinstance(chunk.get("error"), dict) and "message" in chunk.get("error", {})
                     ):
                         error_data = chunk.get("error", {})
-                        error_msg = error_data.get("message", "Unknown error") if isinstance(error_data, dict) else str(error_data)
+                        error_msg = (
+                            error_data.get("message", "Unknown error")
+                            if isinstance(error_data, dict)
+                            else str(error_data)
+                        )
                         http_code = error_data.get("http_code", "") if isinstance(error_data, dict) else ""
                         status_code = int(http_code) if http_code and str(http_code).isdigit() else 400
                         logger.error(f"[LinkAI] stream error: {error_msg} (http_code={http_code})")
-                        yield {
-                            "error": True,
-                            "message": error_msg,
-                            "status_code": status_code
-                        }
+                        yield {"error": True, "message": error_msg, "status_code": status_code}
                         return
 
                     # Forward SSE JSON as-is so extensions (e.g. delta._gemini_raw_parts
                     # for Gemini via LinkAI) reach agent_stream and are stored on assistant
                     # messages for the next request. Standard OpenAI fields are unchanged.
                     yield chunk
-                        
+
     except Exception as e:
         logger.error(f"[LinkAI] stream response error: {e}")
-        yield {
-            "error": True,
-            "message": str(e),
-            "status_code": 500
-        }
+        yield {"error": True, "message": str(e), "status_code": 500}
+
 
 def _linkai_convert_messages_to_openai_format(self, messages):
     """
@@ -923,9 +918,7 @@ def _linkai_convert_messages_to_openai_format(self, messages):
             has_tool_call_history = True
             break
         content = src.get("content")
-        if isinstance(content, list) and any(
-            isinstance(b, dict) and b.get("type") == "tool_use" for b in content
-        ):
+        if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content):
             has_tool_call_history = True
             break
 
@@ -939,8 +932,7 @@ def _linkai_convert_messages_to_openai_format(self, messages):
         reasoning_parts = []
         if isinstance(content, list):
             reasoning_parts = [
-                b.get("thinking", "") for b in content
-                if isinstance(b, dict) and b.get("type") == "thinking"
+                b.get("thinking", "") for b in content if isinstance(b, dict) and b.get("type") == "thinking"
             ]
         # Locate the corresponding assistant entry in the converted list.
         while dst_idx < len(openai_messages) and openai_messages[dst_idx].get("role") != "assistant":

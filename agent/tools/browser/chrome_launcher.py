@@ -30,9 +30,9 @@ from common.log import logger
 class ChromeLauncher:
     """Own the lifecycle of a debugging-enabled Chrome/Edge child process."""
 
-    def __init__(self, executable: str, user_data_dir: str,
-                 extra_args: Optional[List[str]] = None,
-                 headless: bool = False):
+    def __init__(
+        self, executable: str, user_data_dir: str, extra_args: Optional[List[str]] = None, headless: bool = False
+    ):
         self._executable = executable
         self._user_data_dir = user_data_dir
         self._extra_args = extra_args or []
@@ -92,7 +92,9 @@ class ChromeLauncher:
             try:
                 result = subprocess.run(
                     ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                    capture_output=True, text=True, errors="replace",
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
                     timeout=5,
                 )
             except (OSError, subprocess.SubprocessError):
@@ -108,7 +110,10 @@ class ChromeLauncher:
         try:
             state = subprocess.run(
                 ["ps", "-p", str(pid), "-o", "state="],
-                capture_output=True, text=True, errors="replace", timeout=5,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=5,
             ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return True
@@ -150,7 +155,10 @@ class ChromeLauncher:
         try:
             listing = subprocess.run(
                 ["ps", "-Aww", "-o", "pid=,state=,command="],
-                capture_output=True, text=True, errors="replace", timeout=5,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=5,
             ).stdout
         except (OSError, subprocess.SubprocessError):
             return []
@@ -197,15 +205,19 @@ class ChromeLauncher:
         script = (
             "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
             f"Get-CimInstance Win32_Process -Filter \"Name='{image}'\" | "
-            "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }"
+            'ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }'
         )
         # -EncodedCommand sidesteps how Windows PowerShell re-parses embedded quotes.
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         try:
             listing = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             ).stdout
         except (OSError, subprocess.SubprocessError) as e:
             logger.warning(f"[Browser] could not list {image} processes: {e}")
@@ -218,8 +230,9 @@ class ChromeLauncher:
             except ValueError:
                 continue
         if not processes:
-            logger.warning(f"[Browser] profile is in use but no {image} process "
-                           f"could be found holding it ({self._user_data_dir})")
+            logger.warning(
+                f"[Browser] profile is in use but no {image} process could be found holding it ({self._user_data_dir})"
+            )
         return processes
 
     def _clear_stale_singleton_locks(self):
@@ -258,9 +271,7 @@ class ChromeLauncher:
     @staticmethod
     def _cdp_reachable(port: int) -> bool:
         try:
-            with urllib.request.urlopen(
-                f"http://127.0.0.1:{port}/json/version", timeout=2
-            ) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as response:
                 return response.status == 200
         except Exception:
             return False
@@ -271,10 +282,10 @@ class ChromeLauncher:
             return
         logger.info(f"[Browser] stopping orphaned Chrome (pid {pid}) on our profile")
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
-                           capture_output=True, timeout=10)
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=10)
             return
         import signal
+
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.kill(pid, sig)
@@ -305,8 +316,7 @@ class ChromeLauncher:
         if adopt:
             for pid, port in occupants:
                 if port and self._cdp_reachable(port):
-                    logger.info(f"[Browser] reusing Chrome already on our profile "
-                                f"(pid {pid}, CDP port {port})")
+                    logger.info(f"[Browser] reusing Chrome already on our profile (pid {pid}, CDP port {port})")
                     self._port = port
                     self._adopted_pid = pid
                     return self.endpoint
@@ -341,17 +351,18 @@ class ChromeLauncher:
         popen_kwargs = {}
         if sys.platform == "win32":
             # Detach from any console and never flash a window on Windows.
-            popen_kwargs["creationflags"] = (
-                getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                | getattr(subprocess, "DETACHED_PROCESS", 0)
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+                subprocess, "DETACHED_PROCESS", 0
             )
         else:
             # New session so the child isn't tied to the parent's controlling
             # terminal / process group (clean teardown, no signal bleed).
             popen_kwargs["start_new_session"] = True
 
-        logger.info(f"[Browser] Spawning {os.path.basename(self._executable)} "
-                    f"on CDP port {self._port} (profile={self._user_data_dir})")
+        logger.info(
+            f"[Browser] Spawning {os.path.basename(self._executable)} "
+            f"on CDP port {self._port} (profile={self._user_data_dir})"
+        )
         self._proc = subprocess.Popen(
             args,
             stdout=subprocess.DEVNULL,
@@ -363,10 +374,7 @@ class ChromeLauncher:
             # Capture the port before close() clears it, so the error is useful.
             port = self._port
             self.close()
-            raise RuntimeError(
-                f"Chrome did not expose a CDP endpoint on port {port} "
-                f"within {ready_timeout:.0f}s"
-            )
+            raise RuntimeError(f"Chrome did not expose a CDP endpoint on port {port} within {ready_timeout:.0f}s")
 
     def _wait_ready(self, timeout: float) -> bool:
         """Poll DevTools /json/version until Chrome is listening (or times out)."""
@@ -376,8 +384,7 @@ class ChromeLauncher:
             # Bail out early if the process died on startup.
             if self._proc and self._proc.poll() is not None:
                 logger.error(
-                    f"[Browser] Chrome exited early (code={self._proc.returncode}) "
-                    "before opening the CDP port"
+                    f"[Browser] Chrome exited early (code={self._proc.returncode}) before opening the CDP port"
                 )
                 return False
             try:

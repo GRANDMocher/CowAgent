@@ -47,6 +47,7 @@ def get_host() -> PluginHost:
             if _host is None:
                 host = PluginHost()
                 from agent.plugin.admin import register_admin_command
+
                 register_admin_command(host)
                 _host = host
     return _host
@@ -66,6 +67,7 @@ def _active() -> Optional[PluginHost]:
 
 
 # -- messages and commands ---------------------------------------------------
+
 
 def _parse_command(text: str):
     text = (text or "").strip()
@@ -122,8 +124,7 @@ def on_message(text: str, **info) -> Dict[str, Any]:
         if not host.hooks.get(MESSAGE_IN):
             return out
         fields = {"text": text, "reply": None, **info}
-        fields = host.run_hooks(MESSAGE_IN, fields, mutable=("text", "reply"),
-                                channel_type=info.get("channel_type"))
+        fields = host.run_hooks(MESSAGE_IN, fields, mutable=("text", "reply"), channel_type=info.get("channel_type"))
         if isinstance(fields.get("text"), str):
             out["text"] = fields["text"]
         if fields.get("reply") is not None:
@@ -139,8 +140,9 @@ def render_reply(reply, **info):
     if host is None or not host.hooks.get(REPLY_RENDER) or reply is None:
         return reply
     try:
-        fields = host.run_hooks(REPLY_RENDER, {"reply": copy.copy(reply), **info},
-                                mutable=("reply",), channel_type=info.get("channel_type"))
+        fields = host.run_hooks(
+            REPLY_RENDER, {"reply": copy.copy(reply), **info}, mutable=("reply",), channel_type=info.get("channel_type")
+        )
         return fields.get("reply") or reply
     except Exception as e:
         logger.warning(f"[Plugin] reply.render failed: {e}")
@@ -148,6 +150,7 @@ def render_reply(reply, **info):
 
 
 # -- agent loop ----------------------------------------------------------------
+
 
 def prompt_sections(**info) -> List[str]:
     """``prompt.build`` hooks: short, labeled sections for the system prompt."""
@@ -157,8 +160,11 @@ def prompt_sections(**info) -> List[str]:
     lines: List[str] = []
     try:
         for plugin_id, result in host.collect(PROMPT_BUILD, info):
-            title, body = (result if isinstance(result, tuple) and len(result) == 2
-                           else (host.records[plugin_id].manifest.title, result))
+            title, body = (
+                result
+                if isinstance(result, tuple) and len(result) == 2
+                else (host.records[plugin_id].manifest.title, result)
+            )
             body = str(body).strip()
             if not body:
                 continue
@@ -181,7 +187,8 @@ def after_tool(tool_name: str, arguments: dict, result: Any) -> Any:
         for hook in host.hooks.get(TOOL_AFTER, ()):
             before = result
             fields = host.run_hook(
-                hook, {"tool_name": tool_name, "arguments": arguments, "result": result},
+                hook,
+                {"tool_name": tool_name, "arguments": arguments, "result": result},
                 mutable=("result",),
             )
             result = fields.get("result", result)
@@ -255,14 +262,19 @@ def resolve_identity(**fields) -> Optional[Dict[str, Any]]:
     if host is None or not host.hooks.get(IDENTITY_RESOLVE):
         return None
     try:
-        return host.run_hooks(IDENTITY_RESOLVE, fields, mutable=("role", "guest_profile", "user_id"),
-                              channel_type=fields.get("channel_type"))
+        return host.run_hooks(
+            IDENTITY_RESOLVE,
+            fields,
+            mutable=("role", "guest_profile", "user_id"),
+            channel_type=fields.get("channel_type"),
+        )
     except Exception as e:
         logger.warning(f"[Plugin] identity.resolve failed: {e}")
         return None
 
 
 # -- slots -------------------------------------------------------------------
+
 
 def _device_present(device) -> bool:
     if device.available is None:

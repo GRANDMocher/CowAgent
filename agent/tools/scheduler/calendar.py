@@ -9,6 +9,7 @@ Runs that match no slot (a manual "run now", an interval schedule's runs, a
 deleted schedule's runs) are listed on their own. A task that fires many times
 a day is summed up per day instead of listed slot by slot.
 """
+
 from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime
@@ -26,8 +27,12 @@ CATCH_UP_SECONDS = 600
 EARLY_SECONDS = 120
 
 _BOARD_STATUS = {
-    "queued": "running", "running": "running", "waiting": "waiting",
-    "done": "done", "failed": "failed", "cancelled": "cancelled",
+    "queued": "running",
+    "running": "running",
+    "waiting": "waiting",
+    "done": "done",
+    "failed": "failed",
+    "cancelled": "cancelled",
 }
 _RUN_STATUS = {"done": "done", "error": "failed", "running": "running"}
 
@@ -58,18 +63,20 @@ def executions_from_board(tasks: List[dict]) -> List[dict]:
         if not task.get("schedule_id"):
             continue
         origin = task.get("origin") or {}
-        found.append({
-            "schedule_id": str(task["schedule_id"]),
-            "at": float(task.get("created_at") or 0),
-            "status": _BOARD_STATUS.get(task.get("status"), "running"),
-            "trigger": origin.get("trigger") or "scheduled",
-            "name": task.get("title") or "",
-            "agent_id": task.get("agent_id") or "",
-            "board_task_id": task.get("id"),
-            # None while the task is still going.
-            "until": float(task["finished_at"]) if task.get("finished_at") else None,
-            "run": None,
-        })
+        found.append(
+            {
+                "schedule_id": str(task["schedule_id"]),
+                "at": float(task.get("created_at") or 0),
+                "status": _BOARD_STATUS.get(task.get("status"), "running"),
+                "trigger": origin.get("trigger") or "scheduled",
+                "name": task.get("title") or "",
+                "agent_id": task.get("agent_id") or "",
+                "board_task_id": task.get("id"),
+                # None while the task is still going.
+                "until": float(task["finished_at"]) if task.get("finished_at") else None,
+                "run": None,
+            }
+        )
     return found
 
 
@@ -84,17 +91,19 @@ def executions_from_runs(runs: List[dict], board_task_ids) -> List[dict]:
         board_id = run.get("background_task_id")
         if board_id is not None and board_id in board_task_ids:
             continue
-        found.append({
-            "schedule_id": str(run["task_id"]),
-            "at": float(run.get("started_at") or 0),
-            "status": status,
-            "trigger": run.get("trigger") or "scheduled",
-            "name": run.get("task_name") or "",
-            "agent_id": run.get("agent_id") or "",
-            "board_task_id": None,
-            "until": float(run["ended_at"]) if run.get("ended_at") else None,
-            "run": run,
-        })
+        found.append(
+            {
+                "schedule_id": str(run["task_id"]),
+                "at": float(run.get("started_at") or 0),
+                "status": status,
+                "trigger": run.get("trigger") or "scheduled",
+                "name": run.get("task_name") or "",
+                "agent_id": run.get("agent_id") or "",
+                "board_task_id": None,
+                "until": float(run["ended_at"]) if run.get("ended_at") else None,
+                "run": run,
+            }
+        )
     return found
 
 
@@ -105,9 +114,7 @@ def _slots(schedule: dict, start: float, end: float, now: float) -> List[float]:
         if not schedule.get("enabled", True) or end <= now:
             return []
         frm = max(start, now)
-        ahead = upcoming_occurrences(
-            schedule, datetime.fromtimestamp(end), MAX_SLOTS, now=datetime.fromtimestamp(frm)
-        )
+        ahead = upcoming_occurrences(schedule, datetime.fromtimestamp(end), MAX_SLOTS, now=datetime.fromtimestamp(frm))
         return [t for t in ahead if frm <= t < end]
     return occurrences_between(schedule, start, end, limit=MAX_SLOTS)
 
@@ -122,8 +129,7 @@ def _blocker(on_board: List[dict], at: float) -> Optional[dict]:
     return None
 
 
-def build_calendar(schedules: List[dict], executions: List[dict],
-                   bounds: List[float], now: float) -> Dict[str, list]:
+def build_calendar(schedules: List[dict], executions: List[dict], bounds: List[float], now: float) -> Dict[str, list]:
     """Items and per-day summaries for the days between consecutive ``bounds``
     (epoch seconds, ascending: the client's local midnights)."""
     start, end = bounds[0], bounds[-1]
@@ -155,9 +161,7 @@ def build_calendar(schedules: List[dict], executions: List[dict],
         created = _created_ts(schedule)
         # Interval slots are projections from the next run. Earlier executions
         # keep their actual timestamps, even inside a future slot's early window.
-        mine = (
-            [] if _spec(schedule).get("type") == "interval" else by_schedule.get(sid, [])
-        )
+        mine = [] if _spec(schedule).get("type") == "interval" else by_schedule.get(sid, [])
         on_board = [ex for ex in mine if ex["board_task_id"] is not None]
         slots = _slots(schedule, start, end, now)
         first = 0
@@ -194,8 +198,7 @@ def build_calendar(schedules: List[dict], executions: List[dict],
                     used.add(id(match))
                     items.append(item(at, match["status"], schedule, match, made_up_at=match["at"]))
                 elif blocker is not None:
-                    items.append(item(at, "skipped", schedule,
-                                      blocked_by=blocker["board_task_id"]))
+                    items.append(item(at, "skipped", schedule, blocked_by=blocker["board_task_id"]))
                 else:
                     items.append(item(at, "missed", schedule))
 
@@ -222,16 +225,18 @@ def build_calendar(schedules: List[dict], executions: List[dict],
             counts[it["status"]] += 1
         first = min(group, key=lambda it: it["at"])
         schedule = known.get(str(first["schedule_id"] or "")) or {}
-        summaries.append({
-            "schedule_id": first["schedule_id"],
-            "name": first["name"],
-            "agent_id": first["agent_id"],
-            "day": day,
-            "count": len(group),
-            "counts": dict(counts),
-            "first_at": first["at"],
-            "every_seconds": _spec(schedule).get("seconds"),
-        })
+        summaries.append(
+            {
+                "schedule_id": first["schedule_id"],
+                "name": first["name"],
+                "agent_id": first["agent_id"],
+                "day": day,
+                "count": len(group),
+                "counts": dict(counts),
+                "first_at": first["at"],
+                "every_seconds": _spec(schedule).get("seconds"),
+            }
+        )
     shown.sort(key=lambda it: it["at"])
     summaries.sort(key=lambda s: (s["day"], s["first_at"]))
     return {"items": shown, "summaries": summaries}

@@ -24,6 +24,7 @@ from agent.memory.vector_backend import (
 
 try:
     import numpy as np
+
     _HAS_NUMPY = True
 except ImportError:
     _HAS_NUMPY = False
@@ -41,15 +42,15 @@ _HAS_UPSERT = sqlite3.sqlite_version_info >= (3, 24, 0)
 #         CJK Compatibility Ideographs, and CJK Extension B–F.
 # ---------------------------------------------------------------------------
 _CJK_RANGES = (
-    r'\u3000-\u30ff'          # CJK Symbols/Punctuation + Japanese kana
-    r'\u3400-\u9fff'          # CJK Unified Ideographs (incl. Extension A)
-    r'\uac00-\ud7af'          # Korean syllables (Hangul)
-    r'\uf900-\ufaff'          # CJK Compatibility Ideographs
-    r'\U00020000-\U0002fa1f'  # CJK Extension B–F
+    r"\u3000-\u30ff"  # CJK Symbols/Punctuation + Japanese kana
+    r"\u3400-\u9fff"  # CJK Unified Ideographs (incl. Extension A)
+    r"\uac00-\ud7af"  # Korean syllables (Hangul)
+    r"\uf900-\ufaff"  # CJK Compatibility Ideographs
+    r"\U00020000-\U0002fa1f"  # CJK Extension B–F
 )
-_RE_CONTAINS_CJK   = re.compile(f'[{_CJK_RANGES}]')
-_RE_CJK_WORDS      = re.compile(f'[{_CJK_RANGES}]+')
-_RE_TRIGRAM_TOKENS = re.compile(rf'[{_CJK_RANGES}]+|[^\W{_CJK_RANGES}]+')
+_RE_CONTAINS_CJK = re.compile(f"[{_CJK_RANGES}]")
+_RE_CJK_WORDS = re.compile(f"[{_CJK_RANGES}]+")
+_RE_TRIGRAM_TOKENS = re.compile(rf"[{_CJK_RANGES}]+|[^\W{_CJK_RANGES}]+")
 
 # sqlite3.OperationalError subclasses DatabaseError, so "database is locked",
 # "disk I/O error" and friends must be told apart from actual corruption before
@@ -104,6 +105,7 @@ def _split_fts5_damage(report: str) -> tuple[list[str], list[str]]:
 @dataclass
 class MemoryChunk:
     """Represents a memory chunk with text and embedding"""
+
     id: str
     user_id: Optional[str]
     scope: str  # "shared" | "user" | "session"
@@ -125,6 +127,7 @@ class SearchResult:
     long line share (path, start_line, end_line) but have distinct ids, so any
     per-chunk keying (fusion dedup, hit bookkeeping) must use the id.
     """
+
     path: str
     start_line: int
     end_line: int
@@ -137,7 +140,7 @@ class SearchResult:
 
 class MemoryStorage:
     """SQLite-based storage with FTS5 for keyword search"""
-    
+
     def __init__(
         self,
         db_path: Path,
@@ -157,7 +160,7 @@ class MemoryStorage:
         if self.vector_backend is None:
             assert self.conn is not None
             self.vector_backend = SQLiteVectorBackend(self.conn)
-    
+
     def _check_fts5_support(self) -> bool:
         """Check if SQLite has FTS5 support"""
         try:
@@ -205,12 +208,15 @@ class MemoryStorage:
             _maintenance_started.add(key)
             _maintenance_running.add(key)
         threading.Thread(
-            target=self._run_maintenance, args=(key, scan),
-            daemon=True, name="memory-db-maintenance",
+            target=self._run_maintenance,
+            args=(key, scan),
+            daemon=True,
+            name="memory-db-maintenance",
         ).start()
 
     def _run_maintenance(self, key: str, scan: bool):
         from common.log import logger
+
         conn = None
         try:
             conn = self._open_conn()
@@ -227,19 +233,15 @@ class MemoryStorage:
 
     def _scan_integrity(self, conn: sqlite3.Connection, key: str):
         from common.log import logger
+
         report = self._integrity_report(conn)
         if report is None:
             return
         fts5_lines, other_lines = _split_fts5_damage(report)
         if fts5_lines:
-            logger.warning(
-                f"[MemoryStorage] FTS5 index damaged, rebuilding from chunks: "
-                f"{'; '.join(fts5_lines)}"
-            )
+            logger.warning(f"[MemoryStorage] FTS5 index damaged, rebuilding from chunks: {'; '.join(fts5_lines)}")
             trigram = any("chunks_fts_trigram" in ln for ln in fts5_lines)
-            unicode = any(
-                "chunks_fts" in ln and "chunks_fts_trigram" not in ln for ln in fts5_lines
-            )
+            unicode = any("chunks_fts" in ln and "chunks_fts_trigram" not in ln for ln in fts5_lines)
             if not (trigram or unicode):
                 trigram = unicode = True
             with conn:
@@ -261,9 +263,11 @@ class MemoryStorage:
     def _integrity_report(conn: sqlite3.Connection) -> Optional[str]:
         """Run the check; None when the database is fine or could not be checked."""
         from common.log import logger
+
         pragma = "quick_check"
         try:
             from config import conf
+
             if conf().get("memory_integrity_check", False):
                 pragma = "integrity_check"
         except Exception:
@@ -285,9 +289,11 @@ class MemoryStorage:
         if not self.fts5_available:
             return
         from common.log import logger
+
         with self._lock:
             flags = {
-                row[0] for row in conn.execute(
+                row[0]
+                for row in conn.execute(
                     "SELECT key FROM _meta WHERE key IN (?, ?)",
                     (_FTS_REBUILD_PENDING, _TRIGRAM_DONE),
                 )
@@ -301,9 +307,7 @@ class MemoryStorage:
             if self.trigram_fts5_available and _TRIGRAM_DONE not in flags:
                 if conn.execute("SELECT 1 FROM chunks LIMIT 1").fetchone():
                     logger.info("[MemoryStorage] Rebuilding trigram index from chunks.")
-                    self._recreate(
-                        conn, self._drop_trigram_objects, self._create_trigram_objects
-                    )
+                    self._recreate(conn, self._drop_trigram_objects, self._create_trigram_objects)
                     self._refill_index(conn, "chunks_fts_trigram")
                 with conn:
                     conn.execute(
@@ -334,8 +338,7 @@ class MemoryStorage:
         last = conn.execute("SELECT MIN(rowid) FROM chunks").fetchone()[0] - 1
         while last < top:
             row = conn.execute(
-                "SELECT rowid FROM chunks WHERE rowid > ? AND rowid <= ? "
-                "ORDER BY rowid LIMIT 1 OFFSET ?",
+                "SELECT rowid FROM chunks WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT 1 OFFSET ?",
                 (last, top, _REFILL_BATCH - 1),
             ).fetchone()
             end = row[0] if row else top
@@ -363,6 +366,7 @@ class MemoryStorage:
                 # where it is for manual repair rather than being moved away.
                 if _is_corruption_error(e):
                     from common.log import logger
+
                     logger.error(
                         f"[MemoryStorage] Database unreadable, left in place "
                         f"(repair manually, e.g. sqlite3 .recover): {self.db_path}: {e}"
@@ -373,6 +377,7 @@ class MemoryStorage:
             self.fts5_available = self._check_fts5_support()
             if not _HAS_UPSERT:
                 from common.log import logger
+
                 logger.warning(
                     "[MemoryStorage] SQLite %s < 3.24 — UPSERT unavailable. "
                     "Falling back to INSERT OR REPLACE; FTS5 rowid may drift on "
@@ -381,9 +386,11 @@ class MemoryStorage:
                 )
             if not self.fts5_available:
                 from common.log import logger
+
                 logger.debug("[MemoryStorage] FTS5 not available, using LIKE-based keyword search")
         except Exception as e:
             from common.log import logger
+
             logger.error(f"[MemoryStorage] Unexpected error during database initialization: {e}")
             raise
 
@@ -445,6 +452,7 @@ class MemoryStorage:
         if self.fts5_available:
             if self._fts5_state_inconsistent(self.conn):
                 from common.log import logger
+
                 logger.warning(
                     "[MemoryStorage] FTS5 state inconsistent (triggers/table mismatch). "
                     "Rebuilding chunks_fts in the background."
@@ -472,16 +480,17 @@ class MemoryStorage:
                 self.trigram_fts5_available = True
                 # An empty chunks table has nothing to backfill; its trigram
                 # index is kept complete by the triggers from here on.
-                if not self.conn.execute(
-                    "SELECT 1 FROM chunks LIMIT 1"
-                ).fetchone():
+                if not self.conn.execute("SELECT 1 FROM chunks LIMIT 1").fetchone():
                     self.conn.execute(
                         "INSERT OR IGNORE INTO _meta(key, value) VALUES(?, '1')",
                         (_TRIGRAM_DONE,),
                     )
             except Exception:
                 from common.log import logger
-                logger.warning("[MemoryStorage] trigram FTS5 unavailable, CJK search will use LIKE fallback", exc_info=True)
+
+                logger.warning(
+                    "[MemoryStorage] trigram FTS5 unavailable, CJK search will use LIKE fallback", exc_info=True
+                )
                 self._disable_trigram_index()
 
         # Create files metadata table
@@ -521,6 +530,7 @@ class MemoryStorage:
             self.conn.execute("DELETE FROM _meta WHERE key = ?", (_TRIGRAM_DONE,))
         except Exception:
             from common.log import logger
+
             logger.warning("[MemoryStorage] Failed to drop trigram triggers", exc_info=True)
 
     def _migrate_hit_columns(self):
@@ -531,9 +541,7 @@ class MemoryStorage:
         """
         cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(chunks)")}
         if "hit_count" not in cols:
-            self.conn.execute(
-                "ALTER TABLE chunks ADD COLUMN hit_count INTEGER NOT NULL DEFAULT 0"
-            )
+            self.conn.execute("ALTER TABLE chunks ADD COLUMN hit_count INTEGER NOT NULL DEFAULT 0")
         if "last_hit_at" not in cols:
             self.conn.execute("ALTER TABLE chunks ADD COLUMN last_hit_at INTEGER")
 
@@ -570,9 +578,7 @@ class MemoryStorage:
     def _fts5_state_inconsistent(conn: sqlite3.Connection) -> bool:
         """Detect a half-broken FTS5 setup (e.g. trigger exists but table doesn't)."""
         try:
-            row = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='chunks_fts'"
-            ).fetchone()
+            row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='chunks_fts'").fetchone()
             table_exists = row is not None
             row = conn.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' "
@@ -702,9 +708,7 @@ class MemoryStorage:
         process crashed mid-write or wrote with a different SQLite build.
         A cheap MATCH probe surfaces it immediately."""
         try:
-            conn.execute(
-                "SELECT bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH 'a' LIMIT 1"
-            ).fetchone()
+            conn.execute("SELECT bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH 'a' LIMIT 1").fetchone()
             return False
         except sqlite3.DatabaseError as e:
             msg = str(e).lower()
@@ -753,8 +757,14 @@ class MemoryStorage:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s', 'now'))
             """
         params = (
-            chunk.id, chunk.user_id, chunk.scope, chunk.source, chunk.path,
-            chunk.start_line, chunk.end_line, chunk.text,
+            chunk.id,
+            chunk.user_id,
+            chunk.scope,
+            chunk.source,
+            chunk.path,
+            chunk.start_line,
+            chunk.end_line,
+            chunk.text,
             None,
             chunk.hash,
             json.dumps(chunk.metadata) if chunk.metadata else None,
@@ -806,8 +816,14 @@ class MemoryStorage:
             """
         params_list = [
             (
-                c.id, c.user_id, c.scope, c.source, c.path,
-                c.start_line, c.end_line, c.text,
+                c.id,
+                c.user_id,
+                c.scope,
+                c.source,
+                c.path,
+                c.start_line,
+                c.end_line,
+                c.text,
                 None,
                 c.hash,
                 json.dumps(c.metadata) if c.metadata else None,
@@ -834,9 +850,7 @@ class MemoryStorage:
             if self.fts5_available:
                 self._create_fts5_objects(conn)
             self._upsert_chunks(conn, backend, chunks)
-            conn.executemany(
-                "INSERT INTO files (path, source, hash, mtime, size) VALUES (?, ?, ?, ?, ?)", files
-            )
+            conn.executemany("INSERT INTO files (path, source, hash, mtime, size) VALUES (?, ?, ?, ?, ?)", files)
             conn.execute(
                 "INSERT OR REPLACE INTO _meta(key, value) VALUES('chunker_version', ?)",
                 (str(chunker_version),),
@@ -845,13 +859,16 @@ class MemoryStorage:
 
     def get_chunk(self, chunk_id: str) -> Optional[MemoryChunk]:
         """Get a chunk by ID"""
-        row = self.conn.execute("""
+        row = self.conn.execute(
+            """
             SELECT * FROM chunks WHERE id = ?
-        """, (chunk_id,)).fetchone()
-        
+        """,
+            (chunk_id,),
+        ).fetchone()
+
         if not row:
             return None
-        
+
         return self._row_to_chunk(row)
 
     def record_hits(self, keys: List[Tuple[Optional[str], str, int, int]]):
@@ -874,8 +891,7 @@ class MemoryStorage:
             try:
                 if by_id:
                     self.conn.executemany(
-                        "UPDATE chunks SET hit_count = hit_count + 1, "
-                        "last_hit_at = strftime('%s', 'now') WHERE id = ?",
+                        "UPDATE chunks SET hit_count = hit_count + 1, last_hit_at = strftime('%s', 'now') WHERE id = ?",
                         [(chunk_id,) for chunk_id in by_id],
                     )
                 if triples:
@@ -916,11 +932,7 @@ class MemoryStorage:
         return stats
 
     def search_vector(
-        self,
-        query_embedding: List[float],
-        user_id: Optional[str] = None,
-        scopes: List[str] = None,
-        limit: int = 10
+        self, query_embedding: List[float], user_id: Optional[str] = None, scopes: List[str] = None, limit: int = 10
     ) -> List[SearchResult]:
         """Search the configured vector backend."""
         if scopes is None:
@@ -948,13 +960,9 @@ class MemoryStorage:
             )
             for match in matches
         ]
-    
+
     def search_keyword(
-        self,
-        query: str,
-        user_id: Optional[str] = None,
-        scopes: List[str] = None,
-        limit: int = 10
+        self, query: str, user_id: Optional[str] = None, scopes: List[str] = None, limit: int = 10
     ) -> List[SearchResult]:
         """
         Keyword search using FTS5 + LIKE fallback
@@ -977,9 +985,7 @@ class MemoryStorage:
         # "Python教程") and silently discard the CJK part.  Those queries go
         # directly to Step 2 (trigram), which handles both ASCII and CJK together.
         fts1_attempted = False
-        if (self.fts5_available
-                and not MemoryStorage._contains_cjk(query)
-                and MemoryStorage._build_fts_query(query)):
+        if self.fts5_available and not MemoryStorage._contains_cjk(query) and MemoryStorage._build_fts_query(query):
             fts1_attempted = True
             fts_results = self._search_fts5(query, user_id, scopes, limit)
             if fts_results:
@@ -988,37 +994,27 @@ class MemoryStorage:
         # Step 2: Trigram FTS5 — CJK/mixed queries, plus fallback when unicode61
         # returned nothing (trigram indexes all scripts with 3-char sliding windows,
         # so it can catch terms that unicode61 tokenisation misses).
-        if self.trigram_fts5_available and (
-            MemoryStorage._contains_cjk(query) or fts1_attempted
-        ):
+        if self.trigram_fts5_available and (MemoryStorage._contains_cjk(query) or fts1_attempted):
             trigram_results = self._search_fts5_trigram(query, user_id, scopes, limit)
             if trigram_results:
                 return trigram_results
 
         # Step 3: LIKE fallback — last resort (FTS5 unavailable, CJK queries
         # trigram cannot match, or an FTS5 stage that found nothing).
-        if (not self.fts5_available
-                or MemoryStorage._contains_cjk(query)
-                or fts1_attempted):
+        if not self.fts5_available or MemoryStorage._contains_cjk(query) or fts1_attempted:
             return self._search_like(query, user_id, scopes, limit)
 
         return []
-    
-    def _search_fts5(
-        self,
-        query: str,
-        user_id: Optional[str],
-        scopes: List[str],
-        limit: int
-    ) -> List[SearchResult]:
+
+    def _search_fts5(self, query: str, user_id: Optional[str], scopes: List[str], limit: int) -> List[SearchResult]:
         """FTS5 full-text search"""
         fts_query = self._build_fts_query(query)
         if not fts_query:
             return []
-        
-        scope_placeholders = ','.join('?' * len(scopes))
+
+        scope_placeholders = ",".join("?" * len(scopes))
         params = [fts_query] + scopes
-        
+
         if user_id:
             sql_query = f"""
                 SELECT chunks.*, bm25(chunks_fts) as rank
@@ -1042,34 +1038,29 @@ class MemoryStorage:
                 LIMIT ?
             """
             params.append(limit)
-        
+
         try:
             rows = self.conn.execute(sql_query, params).fetchall()
             return [
                 SearchResult(
-                    path=row['path'],
-                    start_line=row['start_line'],
-                    end_line=row['end_line'],
-                    score=self._bm25_rank_to_score(row['rank']),
-                    snippet=self._truncate_text(row['text'], self.snippet_max_chars),
-                    source=row['source'],
-                    user_id=row['user_id'],
-                    chunk_id=row['id'],
+                    path=row["path"],
+                    start_line=row["start_line"],
+                    end_line=row["end_line"],
+                    score=self._bm25_rank_to_score(row["rank"]),
+                    snippet=self._truncate_text(row["text"], self.snippet_max_chars),
+                    source=row["source"],
+                    user_id=row["user_id"],
+                    chunk_id=row["id"],
                 )
                 for row in rows
             ]
         except Exception:
             from common.log import logger
+
             logger.warning("[MemoryStorage] _search_fts5 failed, returning empty", exc_info=True)
             return []
 
-    def _search_like(
-        self,
-        query: str,
-        user_id: Optional[str],
-        scopes: List[str],
-        limit: int
-    ) -> List[SearchResult]:
+    def _search_like(self, query: str, user_id: Optional[str], scopes: List[str], limit: int) -> List[SearchResult]:
         """LIKE-based search.
 
         Used as the keyword-search fallback when FTS5 is unavailable, fails,
@@ -1083,36 +1074,34 @@ class MemoryStorage:
         cjk_words = []
         for run in _RE_CJK_WORDS.findall(query):
             if len(run) >= 4:
-                cjk_words.extend(run[i:i + 3] for i in range(len(run) - 2))
+                cjk_words.extend(run[i : i + 3] for i in range(len(run) - 2))
             else:
                 cjk_words.append(run)
-        word_text = _RE_CONTAINS_CJK.sub(' ', query)
-        words = cjk_words + [t for t in re.findall(r'\w+', word_text) if len(t) >= 3]
+        word_text = _RE_CONTAINS_CJK.sub(" ", query)
+        words = cjk_words + [t for t in re.findall(r"\w+", word_text) if len(t) >= 3]
         if not words:
             return []
 
-        scope_placeholders = ','.join('?' * len(scopes))
+        scope_placeholders = ",".join("?" * len(scopes))
 
         # Build LIKE conditions for each word (case-insensitive for ASCII)
         like_conditions = []
         params = []
         for word in words:
             like_conditions.append("LOWER(text) LIKE ?")
-            params.append(f'%{word.lower()}%')
-        
-        where_clause = ' OR '.join(like_conditions)
+            params.append(f"%{word.lower()}%")
+
+        where_clause = " OR ".join(like_conditions)
 
         columns = "id, path, start_line, end_line, text, source, user_id"
         # With several words, rank by how many each row matches before the
         # LIMIT, or the best rows can be cut. Ordering forces a full scan, so a
         # single word keeps the early-exit LIMIT: every row ranks the same.
         if len(words) > 1:
-            score_expr = " + ".join(
-                "(CASE WHEN LOWER(text) LIKE ? THEN 1 ELSE 0 END)" for _ in words
-            )
+            score_expr = " + ".join("(CASE WHEN LOWER(text) LIKE ? THEN 1 ELSE 0 END)" for _ in words)
             select = f"SELECT {columns}, ({score_expr}) AS matched_words"
             order_by = "ORDER BY matched_words DESC"
-            score_params = [f'%{word.lower()}%' for word in words]
+            score_params = [f"%{word.lower()}%" for word in words]
         else:
             select = f"SELECT {columns}"
             order_by = ""
@@ -1139,7 +1128,7 @@ class MemoryStorage:
                 LIMIT ?
             """
             params = score_params + params + scopes + [limit]
-        
+
         try:
             rows = self.conn.execute(sql_query, params).fetchall()
             results = []
@@ -1148,25 +1137,28 @@ class MemoryStorage:
                 # Use all tokens (CJK + ASCII) so pure-ASCII queries are not skipped.
                 # matched_count is always ≥1 because the WHERE clause uses OR, but
                 # guard defensively so unexpected zero-match rows are never surfaced.
-                text_lower = row['text'].lower()
+                text_lower = row["text"].lower()
                 matched_count = sum(1 for w in words if w.lower() in text_lower)
                 if matched_count == 0:
                     continue
                 score = min(0.85, 0.3 + 0.15 * matched_count)
-                results.append(SearchResult(
-                    path=row['path'],
-                    start_line=row['start_line'],
-                    end_line=row['end_line'],
-                    score=score,
-                    snippet=self._truncate_text(row['text'], self.snippet_max_chars),
-                    source=row['source'],
-                    user_id=row['user_id'],
-                    chunk_id=row['id'],
-                ))
+                results.append(
+                    SearchResult(
+                        path=row["path"],
+                        start_line=row["start_line"],
+                        end_line=row["end_line"],
+                        score=score,
+                        snippet=self._truncate_text(row["text"], self.snippet_max_chars),
+                        source=row["source"],
+                        user_id=row["user_id"],
+                        chunk_id=row["id"],
+                    )
+                )
             results.sort(key=lambda r: r.score, reverse=True)
             return results
         except Exception:
             from common.log import logger
+
             logger.warning("[MemoryStorage] _search_like failed, returning empty", exc_info=True)
             return []
 
@@ -1186,9 +1178,7 @@ class MemoryStorage:
     def get_meta(self, key: str) -> Optional[str]:
         """Read a persistent flag from the _meta table, or None if unset."""
         try:
-            row = self.conn.execute(
-                "SELECT value FROM _meta WHERE key = ?", (key,)
-            ).fetchone()
+            row = self.conn.execute("SELECT value FROM _meta WHERE key = ?", (key,)).fetchone()
         except Exception:
             return None
         return row["value"] if row else None
@@ -1204,47 +1194,51 @@ class MemoryStorage:
 
     def get_file_hash(self, path: str) -> Optional[str]:
         """Get stored file hash"""
-        row = self.conn.execute("""
+        row = self.conn.execute(
+            """
             SELECT hash FROM files WHERE path = ?
-        """, (path,)).fetchone()
-        return row['hash'] if row else None
+        """,
+            (path,),
+        ).fetchone()
+        return row["hash"] if row else None
 
     def list_paths(self, source: str) -> List[str]:
         """Every path currently indexed under a source."""
-        rows = self.conn.execute(
-            "SELECT path FROM files WHERE source = ?", (source,)
-        ).fetchall()
-        return [row['path'] for row in rows]
+        rows = self.conn.execute("SELECT path FROM files WHERE source = ?", (source,)).fetchall()
+        return [row["path"] for row in rows]
 
     def update_file_metadata(self, path: str, source: str, file_hash: str, mtime: int, size: int):
         """Update file metadata"""
         with self._lock:
-            self.conn.execute("""
+            self.conn.execute(
+                """
                 INSERT OR REPLACE INTO files (path, source, hash, mtime, size, updated_at)
                 VALUES (?, ?, ?, ?, ?, strftime('%s', 'now'))
-            """, (path, source, file_hash, mtime, size))
+            """,
+                (path, source, file_hash, mtime, size),
+            )
             self.conn.commit()
-    
+
     def get_stats(self) -> Dict[str, int]:
         """Get storage statistics"""
         chunks_count = self.conn.execute("""
             SELECT COUNT(*) as cnt FROM chunks
-        """).fetchone()['cnt']
+        """).fetchone()["cnt"]
 
         files_count = self.conn.execute("""
             SELECT COUNT(*) as cnt FROM files
-        """).fetchone()['cnt']
+        """).fetchone()["cnt"]
 
         embedded_count = self.conn.execute("""
             SELECT COUNT(*) as cnt FROM chunks WHERE embedding IS NOT NULL
-        """).fetchone()['cnt']
+        """).fetchone()["cnt"]
 
         return {
-            'chunks': chunks_count,
-            'files': files_count,
-            'embedded': embedded_count,
+            "chunks": chunks_count,
+            "files": files_count,
+            "embedded": embedded_count,
         }
-    
+
     def close(self):
         """Close database connection"""
         if self.conn:
@@ -1254,15 +1248,16 @@ class MemoryStorage:
                 self.conn = None  # Mark as closed
             except Exception as e:
                 from common.log import logger
+
                 logger.warning("[MemoryStorage] Error closing database connection: %s", e)
-    
+
     def __del__(self):
         """Destructor to ensure connection is closed"""
         try:
             self.close()
         except Exception:
             pass  # Ignore errors during cleanup
-    
+
     # Helper methods
 
     @staticmethod
@@ -1292,32 +1287,33 @@ class MemoryStorage:
             if _HAS_NUMPY:
                 return np.frombuffer(raw, dtype=np.float32).tolist()
             import struct
+
             n = len(raw) // 4
-            return list(struct.unpack(f'{n}f', raw))
+            return list(struct.unpack(f"{n}f", raw))
         # Legacy JSON format written by older versions
         return json.loads(raw)
 
     def _row_to_chunk(self, row) -> MemoryChunk:
         """Convert database row to MemoryChunk"""
         return MemoryChunk(
-            id=row['id'],
-            user_id=row['user_id'],
-            scope=row['scope'],
-            source=row['source'],
-            path=row['path'],
-            start_line=row['start_line'],
-            end_line=row['end_line'],
-            text=row['text'],
-            embedding=self._decode_embedding(row['embedding']),
-            hash=row['hash'],
-            metadata=json.loads(row['metadata']) if row['metadata'] else None
+            id=row["id"],
+            user_id=row["user_id"],
+            scope=row["scope"],
+            source=row["source"],
+            path=row["path"],
+            start_line=row["start_line"],
+            end_line=row["end_line"],
+            text=row["text"],
+            embedding=self._decode_embedding(row["embedding"]),
+            hash=row["hash"],
+            metadata=json.loads(row["metadata"]) if row["metadata"] else None,
         )
-    
+
     @staticmethod
     def _contains_cjk(text: str) -> bool:
         """Check if text contains CJK or related characters (Chinese, Japanese, Korean)."""
         return bool(_RE_CONTAINS_CJK.search(text))
-    
+
     @staticmethod
     def _build_trigram_query(raw_query: str) -> Optional[str]:
         """
@@ -1345,25 +1341,21 @@ class MemoryStorage:
         terms = []
         for token in tokens:
             if _RE_CONTAINS_CJK.search(token) and len(token) >= 4:
-                shingles = [token[i:i + 3] for i in range(len(token) - 2)]
+                shingles = [token[i : i + 3] for i in range(len(token) - 2)]
                 terms.append("(" + " OR ".join(_quote(sh) for sh in shingles) + ")")
             else:
                 terms.append(_quote(token))
-        return ' AND '.join(terms)
+        return " AND ".join(terms)
 
     def _search_fts5_trigram(
-        self,
-        query: str,
-        user_id: Optional[str],
-        scopes: List[str],
-        limit: int
+        self, query: str, user_id: Optional[str], scopes: List[str], limit: int
     ) -> List[SearchResult]:
         """Trigram FTS5 search — handles CJK and mixed queries with BM25 ranking."""
         trigram_query = self._build_trigram_query(query)
         if not trigram_query:
             return []
 
-        scope_placeholders = ','.join('?' * len(scopes))
+        scope_placeholders = ",".join("?" * len(scopes))
         params = [trigram_query] + list(scopes)
 
         if user_id:
@@ -1394,19 +1386,20 @@ class MemoryStorage:
             rows = self.conn.execute(sql, params).fetchall()
             return [
                 SearchResult(
-                    path=row['path'],
-                    start_line=row['start_line'],
-                    end_line=row['end_line'],
-                    score=self._bm25_rank_to_score(row['rank']),
-                    snippet=self._truncate_text(row['text'], self.snippet_max_chars),
-                    source=row['source'],
-                    user_id=row['user_id'],
-                    chunk_id=row['id'],
+                    path=row["path"],
+                    start_line=row["start_line"],
+                    end_line=row["end_line"],
+                    score=self._bm25_rank_to_score(row["rank"]),
+                    snippet=self._truncate_text(row["text"], self.snippet_max_chars),
+                    source=row["source"],
+                    user_id=row["user_id"],
+                    chunk_id=row["id"],
                 )
                 for row in rows
             ]
         except Exception:
             from common.log import logger
+
             logger.warning("[MemoryStorage] _search_fts5_trigram failed, returning empty", exc_info=True)
             return []
 
@@ -1414,20 +1407,20 @@ class MemoryStorage:
     def _build_fts_query(raw_query: str) -> Optional[str]:
         """
         Build FTS5 query from raw text
-        
+
         Works best for English and word-based languages.
         For CJK characters, LIKE search will be used as fallback.
         """
         # SQLite's unicode61 tokenizer supports words outside the ASCII alphabet.
-        tokens = re.findall(r'\w+', raw_query)
+        tokens = re.findall(r"\w+", raw_query)
         if not tokens:
             return None
-        
+
         # Quote tokens for exact matching
         quoted = [f'"{t}"' for t in tokens]
         # Use OR for more flexible matching
-        return ' OR '.join(quoted)
-    
+        return " OR ".join(quoted)
+
     @staticmethod
     def _bm25_rank_to_score(rank: float) -> float:
         """Convert SQLite BM25 rank to a [0, 1) relevance score.
@@ -1446,15 +1439,15 @@ class MemoryStorage:
         # min_score thresholds (default 0.1).  Small-corpus ranks close to
         # 0 would otherwise produce score≈0 and be filtered out downstream.
         return 0.3 + 0.69 * (abs(rank) / (1.0 + abs(rank)))
-    
+
     @staticmethod
     def _truncate_text(text: str, max_chars: int) -> str:
         """Truncate text to max characters"""
         if len(text) <= max_chars:
             return text
         return text[:max_chars] + "..."
-    
+
     @staticmethod
     def compute_hash(content: str) -> str:
         """Compute SHA256 hash of content"""
-        return hashlib.sha256(content.encode('utf-8')).hexdigest()
+        return hashlib.sha256(content.encode("utf-8")).hexdigest()

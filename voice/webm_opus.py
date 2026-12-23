@@ -9,6 +9,7 @@ so moving them across needs no codec, no ffmpeg and no third-party package.
 References: RFC 7845 (Ogg Opus), RFC 6716 section 3.1 (TOC byte),
 RFC 3533 (Ogg), RFC 9559 (Matroska).
 """
+
 import random
 import struct
 
@@ -89,7 +90,7 @@ def _read_vint(buf, pos: int, keep_marker: bool):
     if pos + length > len(buf):
         raise ValueError("truncated EBML data")
     value = first if keep_marker else first & (mask - 1)
-    for b in buf[pos + 1:pos + length]:
+    for b in buf[pos + 1 : pos + length]:
         value = (value << 8) | b
     unknown = not keep_marker and value == (1 << (7 * length)) - 1
     return value, length, unknown

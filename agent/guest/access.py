@@ -57,13 +57,9 @@ class LoginLimiter:
             return
         self._last_sweep = now
         self._client = {
-            key: hits for key, hits in self._client.items()
-            if hits and now - hits[-1] <= CLIENT_LOCK_SECONDS
+            key: hits for key, hits in self._client.items() if hits and now - hits[-1] <= CLIENT_LOCK_SECONDS
         }
-        self._client_locked = {
-            key: until for key, until in self._client_locked.items()
-            if until > now
-        }
+        self._client_locked = {key: until for key, until in self._client_locked.items() if until > now}
 
     def failed(self, slug: str, client: str, now: float = None) -> None:
         now = now or time.time()

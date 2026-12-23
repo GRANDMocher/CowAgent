@@ -37,8 +37,9 @@ def _format_list(host: "PluginHost") -> str:
         lines.append(f"[{state}] {row['id']} {row['version']}" + (" (built-in)" if row["builtin"] else ""))
         if row["description"]:
             lines.append(f"    {row['description']}")
-        provided = [f"{k}: {', '.join(map(str, v))}" for k, v in row["provides"].items()
-                    if v and not isinstance(v, int)]
+        provided = [
+            f"{k}: {', '.join(map(str, v))}" for k, v in row["provides"].items() if v and not isinstance(v, int)
+        ]
         if row["provides"]["skills"]:
             provided.append(f"skills: {row['provides']['skills']} dir(s)")
         if provided:
@@ -74,8 +75,10 @@ def handle(host: "PluginHost", args: str, ev) -> str:
         ok, result = host.install(target)
         if not ok:
             return result
-        return (f"Installed '{result}' (off). {_format_permissions(host, result)}\n"
-                f"Run /plugin enable {result} to turn it on.")
+        return (
+            f"Installed '{result}' (off). {_format_permissions(host, result)}\n"
+            f"Run /plugin enable {result} to turn it on."
+        )
     if action == "enable":
         ok, err = host.enable(target)
         return f"Enabled '{target}'. {_format_permissions(host, target)}" if ok else f"Cannot enable '{target}': {err}"

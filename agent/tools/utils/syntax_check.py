@@ -24,19 +24,19 @@ from typing import Optional, Tuple
 
 # Extensions whose content is an atomic structured blob: refuse to write when
 # it does not parse.
-BLOCKING_EXTS = frozenset({'.json', '.yaml', '.yml', '.toml'})
+BLOCKING_EXTS = frozenset({".json", ".yaml", ".yml", ".toml"})
 
 # A JSON string (group 1, kept as is), or a comment / trailing comma outside of
 # one - so "https://..." or "@/*" inside a string is never taken for a comment.
 _JSON_STRING = r'("(?:\\.|[^"\\])*")'
-_JSONC_COMMENT = re.compile(_JSON_STRING + r'|//[^\n]*|/\*.*?\*/', re.DOTALL)
-_JSONC_TRAILING_COMMA = re.compile(_JSON_STRING + r'|,(?=\s*[\]}])')
+_JSONC_COMMENT = re.compile(_JSON_STRING + r"|//[^\n]*|/\*.*?\*/", re.DOTALL)
+_JSONC_TRAILING_COMMA = re.compile(_JSON_STRING + r"|,(?=\s*[\]}])")
 
 # Go template syntax, the language of Helm charts: whitespace trimming
 # ({{- ... -}}) or a field or variable reference ({{ .Values.x }}, {{ $name }}).
 # Only looked for in YAML under a templates/ directory, where Helm keeps them,
 # or in a file that already failed to parse because of them.
-_GO_TEMPLATE = re.compile(r'\{\{-|-\}\}|\{\{(?:[^{}]*?[\s(])?[.$]\w')
+_GO_TEMPLATE = re.compile(r"\{\{-|-\}\}|\{\{(?:[^{}]*?[\s(])?[.$]\w")
 
 
 def _check_json(text: str) -> Optional[str]:
@@ -50,7 +50,7 @@ def _check_json(text: str) -> Optional[str]:
 def _blank(match: re.Match) -> str:
     # Keep strings; space out comments and trailing commas rather than drop
     # them, so error positions still match the file.
-    return match.group(1) or re.sub(r'[^\n]', ' ', match.group())
+    return match.group(1) or re.sub(r"[^\n]", " ", match.group())
 
 
 def _check_jsonc(text: str) -> Optional[str]:
@@ -68,9 +68,9 @@ def _is_jsonc(path: str) -> bool:
     """
     name = os.path.basename(path).lower()
     return (
-        name.startswith(('tsconfig', 'jsconfig'))
-        or name in ('devcontainer.json', '.devcontainer.json', '.eslintrc.json')
-        or os.path.basename(os.path.dirname(path)).lower() == '.vscode'
+        name.startswith(("tsconfig", "jsconfig"))
+        or name in ("devcontainer.json", ".devcontainer.json", ".eslintrc.json")
+        or os.path.basename(os.path.dirname(path)).lower() == ".vscode"
     )
 
 
@@ -86,14 +86,14 @@ def _check_yaml(text: str) -> Optional[str]:
         for _ in yaml.parse(text):
             pass
     except Exception as e:
-        return str(e).replace('\n', ' ')
+        return str(e).replace("\n", " ")
     return None
 
 
 def _is_helm_template(path: str) -> bool:
     """Whether this YAML file sits in a templates/ directory, the only place
     Helm renders chart templates from."""
-    return 'templates' in os.path.normpath(os.path.dirname(path)).lower().split(os.sep)
+    return "templates" in os.path.normpath(os.path.dirname(path)).lower().split(os.sep)
 
 
 def _check_helm_template(text: str) -> Optional[str]:
@@ -130,20 +130,20 @@ def _check_python(text: str) -> Optional[str]:
 
 
 _CHECKERS = {
-    '.json': _check_json,
-    '.yaml': _check_yaml,
-    '.yml': _check_yaml,
-    '.toml': _check_toml,
-    '.py': _check_python,
+    ".json": _check_json,
+    ".yaml": _check_yaml,
+    ".yml": _check_yaml,
+    ".toml": _check_toml,
+    ".py": _check_python,
 }
 
 
 # The lenient reading of a format whose own tools accept more than the strict
 # parser does: JSON with comments, YAML with template actions.
 _LENIENT_CHECKERS = {
-    '.json': _check_jsonc,
-    '.yaml': _check_helm_template,
-    '.yml': _check_helm_template,
+    ".json": _check_jsonc,
+    ".yaml": _check_helm_template,
+    ".yml": _check_helm_template,
 }
 
 
@@ -161,7 +161,7 @@ def _pick_checker(path: str, old_text: Optional[str]):
     lenient = _LENIENT_CHECKERS.get(ext)
     if lenient is None:
         return strict
-    if _is_jsonc(path) if ext == '.json' else _is_helm_template(path):
+    if _is_jsonc(path) if ext == ".json" else _is_helm_template(path):
         return lenient
     # A file that already relies on the lenient form under a name we do not
     # know (VS Code user settings, wrangler.json, a chart kept outside
@@ -204,7 +204,7 @@ def review(path: str, old_text: Optional[str], new_text: str) -> Tuple[Optional[
     if is_blocking(path):
         ext = os.path.splitext(path)[1].lower()
         hint = ""
-        if ext == '.json' and _run(_check_jsonc, new_text) is None:
+        if ext == ".json" and _run(_check_jsonc, new_text) is None:
             hint = " This file is strict JSON: comments and trailing commas are not allowed."
         return (
             f"Refusing to write {os.path.basename(path)}: the content is not valid "

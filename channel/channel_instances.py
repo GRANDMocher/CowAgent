@@ -102,16 +102,12 @@ CREDENTIAL_KEYS: Dict[str, tuple] = {
         "qq_app_id",
         "qq_app_secret",
     ),
-    const.TELEGRAM: (
-        "telegram_token",
-    ),
+    const.TELEGRAM: ("telegram_token",),
     const.SLACK: (
         "slack_bot_token",
         "slack_app_token",
     ),
-    const.DISCORD: (
-        "discord_token",
-    ),
+    const.DISCORD: ("discord_token",),
 }
 
 # Short human labels used only to seed a new instance's default name (e.g.
@@ -131,16 +127,18 @@ _CHANNEL_TYPE_LABELS: Dict[str, str] = {
 # Channel types that actually support running more than one instance today.
 # Others may appear in channel_instances but will run as a single instance
 # (their @singleton is not yet bypassed); we log and fall back gracefully.
-MULTI_INSTANCE_READY = frozenset({
-    const.FEISHU,
-    const.DINGTALK,
-    const.QQ,
-    const.TELEGRAM,
-    const.SLACK,
-    const.DISCORD,
-    const.WEIXIN,
-    const.WECOM_BOT,
-})
+MULTI_INSTANCE_READY = frozenset(
+    {
+        const.FEISHU,
+        const.DINGTALK,
+        const.QQ,
+        const.TELEGRAM,
+        const.SLACK,
+        const.DISCORD,
+        const.WEIXIN,
+        const.WECOM_BOT,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -186,11 +184,11 @@ def _normalize_type(channel_type: str) -> str:
 
 def _parse_channel_type(raw) -> List[str]:
     """Legacy channel_type -> list of type names (string / CSV / list)."""
-    if isinstance(raw, list):
-        return [str(ch).strip() for ch in raw if str(ch).strip()]
     if isinstance(raw, str):
-        return [ch.strip() for ch in raw.split(",") if ch.strip()]
-    return []
+        raw = raw.split(",")
+    if not isinstance(raw, list):
+        return []
+    return [name.strip() for name in raw if isinstance(name, str) and name.strip()]
 
 
 def _legacy_instances(settings: Mapping[str, Any]) -> List[ChannelInstance]:
@@ -220,9 +218,7 @@ def _explicit_instances(raw_list: list) -> List[ChannelInstance]:
             continue
         instance_id = str(raw.get("instance_id") or "").strip() or channel_type
         if instance_id in seen_ids:
-            logger.warning(
-                f"[ChannelInstances] duplicate instance_id '{instance_id}', skipping"
-            )
+            logger.warning(f"[ChannelInstances] duplicate instance_id '{instance_id}', skipping")
             continue
         seen_ids.add(instance_id)
 
@@ -291,8 +287,7 @@ def resolve_channel_instances(settings: Mapping[str, Any]) -> List[ChannelInstan
         if instances:
             return instances
         logger.warning(
-            "[ChannelInstances] channel_instances present but yielded nothing; "
-            "falling back to legacy channel_type"
+            "[ChannelInstances] channel_instances present but yielded nothing; falling back to legacy channel_type"
         )
     return _legacy_instances(settings)
 
@@ -304,6 +299,7 @@ def resolve_channel_instances(settings: Mapping[str, Any]) -> List[ChannelInstan
 # leave the legacy ``channel_type`` + flat credentials path completely alone, so
 # an install that never opts into multiple instances is never touched.
 # ---------------------------------------------------------------------------
+
 
 def _filtered_credentials(channel_type: str, source: Mapping[str, Any]) -> Dict[str, Any]:
     """Keep only the credential keys meaningful for *channel_type*."""
@@ -337,14 +333,8 @@ def bootstrap_legacy_instances(
 
     Returns the (possibly extended) channel_instances list.
     """
-    records = [
-        dict(item)
-        for item in (roster.get("channel_instances") or [])
-        if isinstance(item, Mapping)
-    ]
-    have_types = {
-        _normalize_type(str(r.get("channel_type") or "").strip()) for r in records
-    }
+    records = [dict(item) for item in (roster.get("channel_instances") or []) if isinstance(item, Mapping)]
+    have_types = {_normalize_type(str(r.get("channel_type") or "").strip()) for r in records}
     default_id = (default_agent_id or roster.get("default_agent_id") or "").strip()
 
     for name in _parse_channel_type(settings.get("channel_type", "")):
@@ -477,11 +467,7 @@ def default_instance_name(channel_type: str, records: Iterable[Mapping[str, Any]
     """
     ctype = _normalize_type((channel_type or "").strip())
     label = _CHANNEL_TYPE_LABELS.get(ctype, ctype)
-    same_type = sum(
-        1
-        for r in records
-        if _normalize_type(str(r.get("channel_type") or "").strip()) == ctype
-    )
+    same_type = sum(1 for r in records if _normalize_type(str(r.get("channel_type") or "").strip()) == ctype)
     return label if same_type == 0 else f"{label} {same_type + 1}"
 
 
@@ -507,9 +493,7 @@ _SESSION_PREFIX = "channel:"
 
 def scoped_session_id(instance_id: str, session_id: str) -> str:
     """Namespace *session_id* under its channel instance."""
-    return _SESSION_PREFIX + json.dumps(
-        [instance_id, session_id], separators=(",", ":"), ensure_ascii=True
-    )
+    return _SESSION_PREFIX + json.dumps([instance_id, session_id], separators=(",", ":"), ensure_ascii=True)
 
 
 def channel_project_dir(session_id: str) -> str:
@@ -524,7 +508,7 @@ def channel_project_dir(session_id: str) -> str:
     try:
         from config import conf
 
-        iid, _ = json.loads(session_id[len(_SESSION_PREFIX):])
+        iid, _ = json.loads(session_id[len(_SESSION_PREFIX) :])
         inst = get_instance(conf(), str(iid))
     except Exception as e:
         logger.warning(f"[ChannelInstances] channel project lookup failed for '{session_id}': {e}")
@@ -601,9 +585,7 @@ def upsert_instance(
         # Editing a legacy channel's directory must keep its flat credentials;
         # team.write's bootstrap skips any type that already has a record.
         legacy_roster = team.read(settings)
-        records = bootstrap_legacy_instances(
-            settings, legacy_roster, legacy_roster.get("default_agent_id") or ""
-        )
+        records = bootstrap_legacy_instances(settings, legacy_roster, legacy_roster.get("default_agent_id") or "")
     taken = {str(r.get("instance_id") or "").strip() for r in records}
 
     target_id = (instance_id or "").strip()

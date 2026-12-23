@@ -16,15 +16,17 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 # read by the kernel: write-class permissions make the plugin's tools count as
 # state-changing under the read-only permission mode, and modify hooks are
 # refused unless ``hook.modify`` is declared.
-KNOWN_PERMISSIONS = frozenset({
-    "network",      # talks to remote services
-    "fs.read",      # reads files outside its own directory
-    "fs.write",     # writes files outside its own data directory
-    "shell",        # runs commands or subprocesses
-    "send",         # sends messages on the owner's behalf
-    "hook.modify",  # rewrites messages, tool results or replies, or refuses tool calls
-    "identity",     # decides who a channel sender is and what role they get
-})
+KNOWN_PERMISSIONS = frozenset(
+    {
+        "network",  # talks to remote services
+        "fs.read",  # reads files outside its own directory
+        "fs.write",  # writes files outside its own data directory
+        "shell",  # runs commands or subprocesses
+        "send",  # sends messages on the owner's behalf
+        "hook.modify",  # rewrites messages, tool results or replies, or refuses tool calls
+        "identity",  # decides who a channel sender is and what role they get
+    }
+)
 WRITE_PERMISSIONS = frozenset({"fs.write", "shell", "send"})
 
 
@@ -86,6 +88,7 @@ def load_manifest(plugin_dir: Path) -> Manifest:
             data = json.loads(text)
         else:
             import yaml
+
             data = yaml.safe_load(text)
     except Exception as e:
         raise ManifestError(f"cannot parse {path.name}: {e}") from e
@@ -94,9 +97,7 @@ def load_manifest(plugin_dir: Path) -> Manifest:
 
     plugin_id = str(data.get("id") or plugin_dir.name).strip().lower()
     if not ID_RE.match(plugin_id):
-        raise ManifestError(
-            f"invalid plugin id {plugin_id!r}: use lowercase letters, digits, '-' or '_'"
-        )
+        raise ManifestError(f"invalid plugin id {plugin_id!r}: use lowercase letters, digits, '-' or '_'")
 
     def _list(key) -> List[str]:
         value = data.get(key) or []

@@ -14,13 +14,22 @@ from cli.utils import _config_json_path, ensure_sys_path, get_cli_language
 
 _POLL_SECONDS = 0.5
 _ERRORS = {
-    "cowagent_login_network": ("无法连接到 CowAgent 账号服务，请检查网络后重试",
-                               "Couldn't reach the CowAgent account service. Check your network and retry"),
-    "cowagent_login_unavailable": ("CowAgent 账号服务暂不可用，请稍后重试",
-                                   "The CowAgent account service is unavailable. Please try again later"),
-    "cowagent_login_rate_limited": ("登录请求过于频繁，请稍后再试", "Too many sign-in attempts. Please try again later"),
-    "cowagent_login_quota": ("账号的 API Key 数量已达上限，请先在控制台删除不用的 Key",
-                             "Your account has reached its API key limit. Remove an unused key in the console first"),
+    "cowagent_login_network": (
+        "无法连接到 CowAgent 账号服务，请检查网络后重试",
+        "Couldn't reach the CowAgent account service. Check your network and retry",
+    ),
+    "cowagent_login_unavailable": (
+        "CowAgent 账号服务暂不可用，请稍后重试",
+        "The CowAgent account service is unavailable. Please try again later",
+    ),
+    "cowagent_login_rate_limited": (
+        "登录请求过于频繁，请稍后再试",
+        "Too many sign-in attempts. Please try again later",
+    ),
+    "cowagent_login_quota": (
+        "账号的 API Key 数量已达上限，请先在控制台删除不用的 Key",
+        "Your account has reached its API key limit. Remove an unused key in the console first",
+    ),
 }
 
 
@@ -78,7 +87,9 @@ def _check_key(api_base: str, api_key: str) -> None:
         click.echo(t("暂时无法验证这个 Key，已先保存", "Couldn't verify the key right now; saved it anyway"))
         return
     if resp.status_code in (401, 403):
-        raise click.ClickException(t("这个 Key 无效，或不属于所选站点", "This key is invalid or belongs to the other site"))
+        raise click.ClickException(
+            t("这个 Key 无效，或不属于所选站点", "This key is invalid or belongs to the other site")
+        )
 
 
 def _sign_in(api_base: str, previous: str):
@@ -107,7 +118,12 @@ def _sign_in(api_base: str, previous: str):
             if phase == "waiting" and not shown:
                 shown = True
                 url = state.get("verification_uri_complete") or state.get("verification_uri")
-                click.echo(t("请在电脑或手机的浏览器中打开以下链接，登录并确认授权：", "Open this link in a browser on any device, sign in and approve:"))
+                click.echo(
+                    t(
+                        "请在电脑或手机的浏览器中打开以下链接，登录并确认授权：",
+                        "Open this link in a browser on any device, sign in and approve:",
+                    )
+                )
                 click.echo(f"  {url}")
                 click.echo(t(f"  核对码：{state.get('user_code', '')}", f"  Code: {state.get('user_code', '')}"))
                 if _can_open_browser():
@@ -121,7 +137,9 @@ def _sign_in(api_base: str, previous: str):
                 elif phase == "expired":
                     message = t("授权已超时，请重试", "The sign-in timed out. Please try again")
                 else:
-                    zh, en = _ERRORS.get(state.get("message_key"), ("登录失败，请重试", "Sign-in failed. Please try again"))
+                    zh, en = _ERRORS.get(
+                        state.get("message_key"), ("登录失败，请重试", "Sign-in failed. Please try again")
+                    )
                     message = t(zh, en)
                 raise click.ClickException(message)
             time.sleep(_POLL_SECONDS)
@@ -134,12 +152,22 @@ def _sign_in(api_base: str, previous: str):
 
 
 @click.command(context_settings={"help_option_names": ["--help"]})
-@click.option("--site", type=click.Choice(["cn", "global"]), help="cowagent.cn or cowagent.ai; follows the language by default.")
+@click.option(
+    "--site", type=click.Choice(["cn", "global"]), help="cowagent.cn or cowagent.ai; follows the language by default."
+)
 @click.option("--lang", type=click.Choice(["zh", "en"]), help="Language of the messages.")
-@click.option("--key-stdin", is_flag=True, hidden=True,
-              help="Use an API key read from stdin instead of the browser sign-in (used by the installer).")
-@click.option("--output", type=click.Path(dir_okay=False), hidden=True,
-              help="Write the result to this file instead of config.json (used by the installer).")
+@click.option(
+    "--key-stdin",
+    is_flag=True,
+    hidden=True,
+    help="Use an API key read from stdin instead of the browser sign-in (used by the installer).",
+)
+@click.option(
+    "--output",
+    type=click.Path(dir_okay=False),
+    hidden=True,
+    help="Write the result to this file instead of config.json (used by the installer).",
+)
 def login(site, lang, key_stdin, output):
     """Sign in to the CowAgent model service and use it for chat."""
     ensure_sys_path()
@@ -178,11 +206,23 @@ def login(site, lang, key_stdin, output):
     else:
         _write_json(config_path, {**config, **result})
     if key_stdin:
-        click.echo(t(f"✅ 已保存 CowAgent API Key，聊天模型已设为 CowAgent（{result['model']}）",
-                     f"✅ CowAgent API key saved. Chat now uses CowAgent ({result['model']})"))
+        click.echo(
+            t(
+                f"✅ 已保存 CowAgent API Key，聊天模型已设为 CowAgent（{result['model']}）",
+                f"✅ CowAgent API key saved. Chat now uses CowAgent ({result['model']})",
+            )
+        )
     else:
-        click.echo(t(f"✅ 已登录{f' {name}' if name else ''}，聊天模型已设为 CowAgent（{result['model']}）",
-                     f"✅ Signed in{f' as {name}' if name else ''}. Chat now uses CowAgent ({result['model']})"))
+        click.echo(
+            t(
+                f"✅ 已登录{f' {name}' if name else ''}，聊天模型已设为 CowAgent（{result['model']}）",
+                f"✅ Signed in{f' as {name}' if name else ''}. Chat now uses CowAgent ({result['model']})",
+            )
+        )
     if not output:
-        click.echo(t("如果 CowAgent 正在运行，执行 cow restart 使配置生效",
-                     "If CowAgent is running, run 'cow restart' to apply"))
+        click.echo(
+            t(
+                "如果 CowAgent 正在运行，执行 cow restart 使配置生效",
+                "If CowAgent is running, run 'cow restart' to apply",
+            )
+        )

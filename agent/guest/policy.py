@@ -33,15 +33,38 @@ from agent.tools.utils.url_safety import host_allowed
 # Files and directories inside an Agent workspace a visitor may never read,
 # not even when the owner points a reference directory at them.
 _WORKSPACE_PRIVATE = (
-    "memory", "guests", "system", "scheduler", "tmp", "runs", "users",
-    "AGENT.md", "AVATAR.md", "USER.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md",
-    ".env", "mcp.json",
+    "memory",
+    "guests",
+    "system",
+    "scheduler",
+    "tmp",
+    "runs",
+    "users",
+    "AGENT.md",
+    "AVATAR.md",
+    "USER.md",
+    "RULE.md",
+    "MEMORY.md",
+    "BOOTSTRAP.md",
+    ".env",
+    "mcp.json",
 )
 # Credential stores under the home directory.
 _HOME_PRIVATE = (
-    ".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker", ".netrc",
-    ".cow", ".git-credentials", ".npmrc", ".pypirc", "Library/Keychains",
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".config",
+    ".kube",
+    ".docker",
+    ".netrc",
+    ".cow",
+    ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    "Library/Keychains",
 )
+
 
 def path_key(path: str) -> str:
     """A comparable form of ``path``: symlinks resolved, case folded where the
@@ -217,7 +240,9 @@ def meet(confirmed: Dict[str, Any], current: Dict[str, Any]) -> Tuple[Dict[str, 
             eff["limits"][key] = c_val
 
     if _expiry(current.get("expires_at")) > _expiry(confirmed.get("expires_at")):
-        pending.append(f"expires_at: {confirmed.get('expires_at') or 'never'} -> {current.get('expires_at') or 'never'}")
+        pending.append(
+            f"expires_at: {confirmed.get('expires_at') or 'never'} -> {current.get('expires_at') or 'never'}"
+        )
         eff["expires_at"] = confirmed.get("expires_at") or ""
 
     c_access, n_access = confirmed.get("access") or {}, current.get("access") or {}

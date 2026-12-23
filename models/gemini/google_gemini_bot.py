@@ -122,7 +122,6 @@ def _close_response(response) -> None:
 
 # OpenAI对话模型API (可用)
 class GoogleGeminiBot(Bot):
-
     def __init__(self):
         super().__init__()
         self.sessions = SessionManager(ChatGPTSession, model=conf().get("model") or "gpt-3.5-turbo")
@@ -142,14 +141,14 @@ class GoogleGeminiBot(Bot):
     def api_base(self):
         base = conf().get("gemini_api_base", "").strip()
         if base:
-            return base.rstrip('/')
+            return base.rstrip("/")
         return "https://generativelanguage.googleapis.com"
 
     def reply(self, query, context: Context = None) -> Reply:
         session_id = None
         try:
             if context.type != ContextType.TEXT:
-                logger.warn(f"[Gemini] Unsupported message type, type={context.type}")
+                logger.warning(f"[Gemini] Unsupported message type, type={context.type}")
                 return Reply(ReplyType.TEXT, None)
             logger.info(f"[Gemini] query={query}")
             session_id = context["session_id"]
@@ -157,12 +156,7 @@ class GoogleGeminiBot(Bot):
             filtered_messages = self.filter_messages(session.messages)
             logger.debug(f"[Gemini] messages={filtered_messages}")
 
-            response = self.call_with_tools(
-                messages=filtered_messages,
-                tools=None,
-                stream=False,
-                model=self.model
-            )
+            response = self.call_with_tools(messages=filtered_messages, tools=None, stream=False, model=self.model)
 
             if isinstance(response, dict) and response.get("error"):
                 error_message = response.get("message", "Failed to invoke [Gemini] api!")
@@ -189,14 +183,14 @@ class GoogleGeminiBot(Bot):
             error_message = "No valid response generated due to safety constraints."
             self.sessions.session_reply(error_message, session_id)
             return Reply(ReplyType.ERROR, error_message)
-                    
+
         except Exception as e:
             logger.error(f"[Gemini] Error generating response: {str(e)}", exc_info=True)
             error_message = "Failed to invoke [Gemini] api!"
             if session_id:
                 self.sessions.session_reply(error_message, session_id)
             return Reply(ReplyType.ERROR, error_message)
-            
+
     def _convert_to_gemini_messages(self, messages: list):
         res = []
         for msg in messages:
@@ -208,10 +202,7 @@ class GoogleGeminiBot(Bot):
                 role = "user"
             else:
                 continue
-            res.append({
-                "role": role,
-                "parts": [{"text": msg.get("content")}]
-            })
+            res.append({"role": role, "parts": [{"text": msg.get("content")}]})
         return res
 
     @staticmethod
@@ -241,11 +232,13 @@ class GoogleGeminiBot(Bot):
             return "", []
         pattern = r"\[图片:\s*([^\]]+)\]"
         image_paths = [m.strip().strip("'\"") for m in re.findall(pattern, content) if m.strip()]
+
         # Replace markers with path-only hints so the model still knows the
         # original file location (needed when it calls tools like vision).
         def _replace_with_hint(m):
             path = m.group(1).strip().strip("'\"")
             return f"[attached image: {path}]"
+
         cleaned_text = re.sub(pattern, _replace_with_hint, content)
         cleaned_text = re.sub(r"\n{3,}", "\n\n", cleaned_text).strip()
         return cleaned_text, image_paths
@@ -270,7 +263,8 @@ class GoogleGeminiBot(Bot):
                 # Reading it first and checking afterwards would already have
                 # paid the memory cost, and base64 adds another third on top.
                 logger.warning(
-                    f"[Gemini] Image too large to inline ({size} bytes, limit {MAX_IMAGE_BYTES}): {image_path}")
+                    f"[Gemini] Image too large to inline ({size} bytes, limit {MAX_IMAGE_BYTES}): {image_path}"
+                )
                 return None
 
             with open(image_path, "rb") as f:
@@ -280,12 +274,7 @@ class GoogleGeminiBot(Bot):
             if not mime_type.startswith("image/"):
                 mime_type = "image/png"
 
-            return {
-                "inlineData": {
-                    "mimeType": mime_type,
-                    "data": base64.b64encode(image_bytes).decode("utf-8")
-                }
-            }
+            return {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(image_bytes).decode("utf-8")}}
         except Exception as e:
             logger.warning(f"[Gemini] Failed to build inline image part from path={image_path}, err={e}")
             return None
@@ -305,12 +294,7 @@ class GoogleGeminiBot(Bot):
             if not match:
                 logger.warning("[Gemini] Invalid data URL for image block")
                 return None
-            return {
-                "inlineData": {
-                    "mimeType": match.group(1),
-                    "data": match.group(2).strip()
-                }
-            }
+            return {"inlineData": {"mimeType": match.group(1), "data": match.group(2).strip()}}
 
         if image_url.startswith("file://") or os.path.exists(os.path.expanduser(image_url)):
             return GoogleGeminiBot._build_image_inline_part(image_url)
@@ -324,12 +308,7 @@ class GoogleGeminiBot(Bot):
             if not fetched:
                 return None
             mime_type, image_bytes = fetched
-            return {
-                "inlineData": {
-                    "mimeType": mime_type,
-                    "data": base64.b64encode(image_bytes).decode("utf-8")
-                }
-            }
+            return {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(image_bytes).decode("utf-8")}}
 
         logger.warning(f"[Gemini] Unsupported image URL format: {image_url[:120]}")
         return None
@@ -359,8 +338,7 @@ class GoogleGeminiBot(Bot):
         response = get(image_url, stream=True, timeout=_REMOTE_IMAGE_TIMEOUT)
         try:
             if response.status_code != 200:
-                logger.warning(
-                    f"[Gemini] Failed to fetch remote image: status={response.status_code}, url={image_url}")
+                logger.warning(f"[Gemini] Failed to fetch remote image: status={response.status_code}, url={image_url}")
                 return None
             mime_type = (response.headers.get("Content-Type") or "").split(";")[0].strip()
             if not mime_type.startswith("image/"):
@@ -371,9 +349,7 @@ class GoogleGeminiBot(Bot):
         finally:
             response.close()
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image using Gemini REST API."""
         try:
             model_name = model or self.model or "gemini-2.0-flash"
@@ -382,10 +358,12 @@ class GoogleGeminiBot(Bot):
                 return {"error": True, "message": f"Cannot process image URL: {image_url[:120]}"}
 
             payload = {
-                "contents": [{
-                    "role": "user",
-                    "parts": [image_part, {"text": question}],
-                }],
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [image_part, {"text": question}],
+                    }
+                ],
                 "generationConfig": {"maxOutputTokens": max_tokens},
                 "safetySettings": [
                     {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
@@ -425,19 +403,19 @@ class GoogleGeminiBot(Bot):
     def call_with_tools(self, messages, tools=None, stream=False, **kwargs):
         """
         Call Gemini API with tool support using REST API (following official docs)
-        
+
         Args:
             messages: List of messages (OpenAI format)
             tools: List of tool definitions (OpenAI/Claude format)
             stream: Whether to use streaming
             **kwargs: Additional parameters (system, max_tokens, temperature, etc.)
-            
+
         Returns:
             Formatted response compatible with OpenAI format or generator for streaming
         """
         try:
             model_name = kwargs.get("model", self.model or "gemini-1.5-flash")
-            
+
             # Build REST API payload
             payload = {"contents": []}
             inline_image_count = 0
@@ -449,7 +427,7 @@ class GoogleGeminiBot(Bot):
                 {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
                 {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
             ]
-            
+
             # Extract and set system instruction
             system_prompt = kwargs.get("system", "")
             if not system_prompt:
@@ -457,44 +435,37 @@ class GoogleGeminiBot(Bot):
                     if msg.get("role") == "system":
                         system_prompt = msg["content"]
                         break
-            
+
             if system_prompt:
-                payload["system_instruction"] = {
-                    "parts": [{"text": system_prompt}]
-                }
-            
+                payload["system_instruction"] = {"parts": [{"text": system_prompt}]}
+
             # "[图片: path]" markers are inlined for the latest user message only,
             # so earlier images are not re-sent with every turn.
-            last_user_idx = max(
-                (i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1
-            )
+            last_user_idx = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
 
             # Convert messages to Gemini format
             for msg_idx, msg in enumerate(messages):
                 role = msg.get("role")
                 content = msg.get("content", "")
-                
+
                 if role == "system":
                     continue
-                
+
                 # Convert role
                 gemini_role = "user" if role in ["user", "tool"] else "model"
-                
+
                 # For model messages that carry original Gemini parts (with
                 # thoughtSignature etc.), use them directly instead of
                 # reconstructing from Claude-format tool_use blocks.
                 if gemini_role == "model" and "_gemini_raw_parts" in msg:
                     raw_parts = msg["_gemini_raw_parts"]
                     if raw_parts:
-                        payload["contents"].append({
-                            "role": "model",
-                            "parts": raw_parts
-                        })
+                        payload["contents"].append({"role": "model", "parts": raw_parts})
                         continue
-                
+
                 # Handle different content formats
                 parts = []
-                
+
                 if isinstance(content, str) and msg_idx != last_user_idx:
                     if content:
                         parts.append({"text": content})
@@ -513,7 +484,7 @@ class GoogleGeminiBot(Bot):
                             inline_image_count += 1
                     if not cleaned_text and not image_added and content:
                         parts.append({"text": content})
-                    
+
                 elif isinstance(content, list):
                     # List of content blocks (Claude format)
                     for block in content:
@@ -521,9 +492,9 @@ class GoogleGeminiBot(Bot):
                             if isinstance(block, str):
                                 parts.append({"text": block})
                             continue
-                        
+
                         block_type = block.get("type")
-                        
+
                         if block_type == "text":
                             # Agent messages: the agent attaches the current
                             # query's images as image_url blocks itself.
@@ -541,7 +512,7 @@ class GoogleGeminiBot(Bot):
                                     image_part = {
                                         "inlineData": {
                                             "mimeType": source.get("media_type", "image/png"),
-                                            "data": source.get("data")
+                                            "data": source.get("data"),
                                         }
                                     }
                                 elif block.get("image_url"):
@@ -554,23 +525,18 @@ class GoogleGeminiBot(Bot):
                                 inline_image_count += 1
                             else:
                                 logger.warning(f"[Gemini] Skip invalid image block: {str(block)[:200]}")
-                            
+
                         elif block_type == "tool_use":
                             # Convert Claude tool_use to Gemini functionCall
                             fc_name = block.get("name", "unknown")
                             fc_args = block.get("input") or {}
-                            parts.append({
-                                "functionCall": {
-                                    "name": fc_name,
-                                    "args": fc_args
-                                }
-                            })
+                            parts.append({"functionCall": {"name": fc_name, "args": fc_args}})
 
                         elif block_type == "tool_result":
                             # Convert Claude tool_result to Gemini functionResponse
                             tool_use_id = block.get("tool_use_id")
                             tool_content = block.get("content", "")
-                            
+
                             # Try to parse tool content as JSON
                             try:
                                 if isinstance(tool_content, str):
@@ -584,7 +550,7 @@ class GoogleGeminiBot(Bot):
                             # MCP tool returning a JSON array) is wrapped.
                             if not isinstance(tool_result_data, dict):
                                 tool_result_data = {"result": tool_result_data}
-                            
+
                             # Find the tool name from previous messages
                             tool_name = None
                             for prev_msg in reversed(messages):
@@ -598,29 +564,23 @@ class GoogleGeminiBot(Bot):
                                                     break
                                     if tool_name:
                                         break
-                            
+
                             # Gemini functionResponse format (Gemini 3 requires `id`)
-                            fn_response = {
-                                "name": tool_name or "unknown",
-                                "response": tool_result_data
-                            }
+                            fn_response = {"name": tool_name or "unknown", "response": tool_result_data}
                             if tool_use_id:
                                 fn_response["id"] = tool_use_id
                             parts.append({"functionResponse": fn_response})
-                            
+
                         elif "text" in block:
                             # Generic text field
                             parts.append({"text": block["text"]})
-                
+
                 if parts:
-                    payload["contents"].append({
-                        "role": gemini_role,
-                        "parts": parts
-                    })
+                    payload["contents"].append({"role": gemini_role, "parts": parts})
 
             if inline_image_count > 0:
                 logger.info(f"[Gemini] Multimodal request includes {inline_image_count} image part(s)")
-            
+
             # Generation config
             gen_config = {}
             # The agent passes the model's catalogued max_output_tokens as
@@ -638,32 +598,25 @@ class GoogleGeminiBot(Bot):
 
             if gen_config:
                 payload["generationConfig"] = gen_config
-            
+
             # Convert tools to Gemini format (REST API style)
             if tools:
                 gemini_tools = self._convert_tools_to_gemini_rest_format(tools)
                 if gemini_tools:
                     payload["tools"] = gemini_tools
-            
+
             # Make REST API call
             base_url = f"{self.api_base}/v1beta"
             endpoint = f"{base_url}/models/{model_name}:generateContent"
             if stream:
                 endpoint = f"{base_url}/models/{model_name}:streamGenerateContent?alt=sse"
-            
-            headers = {
-                "x-goog-api-key": self.api_key,
-                "Content-Type": "application/json"
-            }
-            
+
+            headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+
             response = requests.post(
-                endpoint,
-                headers=headers,
-                json=payload,
-                stream=stream,
-                timeout=_request_timeout(model_name)
+                endpoint, headers=headers, json=payload, stream=stream, timeout=_request_timeout(model_name)
             )
-            
+
             # Check HTTP status for stream mode (for non-stream, it's checked in handler)
             if stream and response.status_code != 200:
                 status_code = response.status_code
@@ -672,46 +625,38 @@ class GoogleGeminiBot(Bot):
                 finally:
                     _close_response(response)
                 logger.error(f"[Gemini] API error ({status_code}): {error_text}")
+
                 def error_generator():
-                    yield {
-                        "error": True,
-                        "message": f"Gemini API error: {error_text}",
-                        "status_code": status_code
-                    }
+                    yield {"error": True, "message": f"Gemini API error: {error_text}", "status_code": status_code}
+
                 return error_generator()
-            
+
             if stream:
                 return self._handle_gemini_rest_stream_response(response, model_name)
             else:
                 return self._handle_gemini_rest_sync_response(response, model_name)
-                
+
         except Exception as e:
             logger.error(f"[Gemini] call_with_tools error: {e}", exc_info=True)
             error_msg = str(e)  # Capture error message before creating generator
             if stream:
+
                 def error_generator():
-                    yield {
-                        "error": True,
-                        "message": error_msg,
-                        "status_code": 500
-                    }
+                    yield {"error": True, "message": error_msg, "status_code": 500}
+
                 return error_generator()
             else:
-                return {
-                    "error": True,
-                    "message": str(e),
-                    "status_code": 500
-                }
-    
+                return {"error": True, "message": str(e), "status_code": 500}
+
     def _convert_tools_to_gemini_rest_format(self, tools_list):
         """
         Convert tools to Gemini REST API format
-        
+
         Handles both OpenAI and Claude/Agent formats.
         Returns: [{"functionDeclarations": [...]}]
         """
         function_declarations = []
-        
+
         for tool in tools_list:
             # Extract name, description, and parameters based on format
             if tool.get("type") == "function":
@@ -725,11 +670,11 @@ class GoogleGeminiBot(Bot):
                 name = tool.get("name")
                 description = tool.get("description", "")
                 parameters = tool.get("input_schema", {})
-            
+
             if not name:
                 logger.warning(f"[Gemini] Skipping tool without name: {tool}")
                 continue
-            
+
             declaration = {"name": name, "description": description}
             # `parameters` only takes Google's OpenAPI subset and rejects
             # standard JSON Schema keys MCP servers emit (additionalProperties,
@@ -737,12 +682,10 @@ class GoogleGeminiBot(Bot):
             if parameters:
                 declaration["parametersJsonSchema"] = parameters
             function_declarations.append(declaration)
-        
+
         # All functionDeclarations must be in a single tools object (per Gemini REST API spec)
-        return [{
-            "functionDeclarations": function_declarations
-        }] if function_declarations else []
-    
+        return [{"functionDeclarations": function_declarations}] if function_declarations else []
+
     def _handle_gemini_rest_sync_response(self, response, model_name):
         """Handle Gemini REST API sync response and convert to OpenAI format"""
         try:
@@ -752,12 +695,12 @@ class GoogleGeminiBot(Bot):
                 return {
                     "error": True,
                     "message": f"Gemini API error: {error_text}",
-                    "status_code": response.status_code
+                    "status_code": response.status_code,
                 }
-            
+
             data = response.json()
             logger.debug(f"[Gemini] Response data: {json.dumps(data, ensure_ascii=False)[:500]}")
-            
+
             # Extract from Gemini response format
             candidates = data.get("candidates", [])
             if not candidates:
@@ -767,75 +710,69 @@ class GoogleGeminiBot(Bot):
                     "error": True,
                     "message": "No candidates in response",
                     "status_code": 500,
-                    "safety_ratings": prompt_feedback.get("safetyRatings", [])
+                    "safety_ratings": prompt_feedback.get("safetyRatings", []),
                 }
-            
+
             candidate = candidates[0]
             content = candidate.get("content", {})
             parts = content.get("parts", [])
             safety_ratings = candidate.get("safetyRatings", [])
-            
+
             logger.debug(f"[Gemini] Candidate parts count: {len(parts)}")
-            
+
             # Extract text and function calls
             text_content = ""
             tool_calls = []
-            
+
             for part in parts:
                 # Check for text
                 if "text" in part:
                     text_content += part["text"]
                     logger.debug(f"[Gemini] Text part: {part['text'][:100]}...")
-                
+
                 # Check for functionCall (per REST API docs)
                 if "functionCall" in part:
                     fc = part["functionCall"]
                     fc_id = fc.get("id") or f"call_{int(time.time() * 1000000)}"
                     logger.info(f"[Gemini] Function call detected: {fc.get('name')} (id={fc_id})")
-                    
-                    tool_calls.append({
-                        "id": fc_id,
-                        "type": "function",
-                        "function": {
-                            "name": fc.get("name"),
-                            "arguments": json.dumps(fc.get("args", {}))
+
+                    tool_calls.append(
+                        {
+                            "id": fc_id,
+                            "type": "function",
+                            "function": {"name": fc.get("name"), "arguments": json.dumps(fc.get("args", {}))},
                         }
-                    })
-            
+                    )
+
             logger.info(f"[Gemini] Response: text={len(text_content)} chars, tool_calls={len(tool_calls)}")
-            
+
             # Build OpenAI format response
-            message_dict = {
-                "role": "assistant",
-                "content": text_content or None
-            }
+            message_dict = {"role": "assistant", "content": text_content or None}
             if tool_calls:
                 message_dict["tool_calls"] = tool_calls
-            
+
             return {
                 "id": f"chatcmpl-{time.time()}",
                 "object": "chat.completion",
                 "created": int(time.time()),
                 "model": model_name,
-                "choices": [{
-                    "index": 0,
-                    "message": message_dict,
-                    "finish_reason": "tool_calls" if tool_calls else _map_finish_reason(
-                        candidate.get("finishReason")
-                    )
-                }],
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": message_dict,
+                        "finish_reason": "tool_calls"
+                        if tool_calls
+                        else _map_finish_reason(candidate.get("finishReason")),
+                    }
+                ],
                 "usage": _openai_usage(data.get("usageMetadata")),
-                "safety_ratings": safety_ratings
+                "safety_ratings": safety_ratings,
             }
-            
+
         except Exception as e:
             logger.error(f"[Gemini] sync response error: {e}", exc_info=True)
-            return {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
-    
+            return {"error": True, "message": str(e), "status_code": 500}
+
     def _handle_gemini_rest_stream_response(self, response, model_name):
         """Handle Gemini REST API stream response"""
         try:
@@ -850,23 +787,22 @@ class GoogleGeminiBot(Bot):
             non_text_part_keys = []  # Track non-text/functionCall part keys (e.g. thoughtSignature)
             last_usage_meta = None  # Gemini reports usageMetadata (cumulative) per chunk
             last_data_at = time.monotonic()
-            
+
             for line in response.iter_lines():
                 if not line:
                     continue
-                
-                line = line.decode('utf-8')
-                
+
+                line = line.decode("utf-8")
+
                 # A comment line is not JSON, so the decoder below would
                 # silently swallow it while it resets the socket timeout.
                 # Forward an empty chunk instead so the caller's cancel
                 # probe runs, and fail once only comments have arrived for
                 # STREAM_KEEPALIVE_MAX_SECONDS.
-                if line.startswith(':'):
+                if line.startswith(":"):
                     if time.monotonic() - last_data_at > STREAM_KEEPALIVE_MAX_SECONDS:
                         logger.error(
-                            f"[Gemini] Stream timeout: only keep-alive received for "
-                            f"{STREAM_KEEPALIVE_MAX_SECONDS}s"
+                            f"[Gemini] Stream timeout: only keep-alive received for {STREAM_KEEPALIVE_MAX_SECONDS}s"
                         )
                         yield {
                             "error": True,
@@ -879,12 +815,12 @@ class GoogleGeminiBot(Bot):
                 last_data_at = time.monotonic()
 
                 # Skip SSE prefixes
-                if line.startswith('data: '):
+                if line.startswith("data: "):
                     line = line[6:]
-                
-                if not line or line == '[DONE]':
+
+                if not line or line == "[DONE]":
                     continue
-                
+
                 try:
                     chunk_data = json.loads(line)
                     chunk_count += 1
@@ -904,21 +840,21 @@ class GoogleGeminiBot(Bot):
                         else:
                             logger.debug(f"[Gemini] No candidates in chunk: {chunk_data}")
                         continue
-                    
+
                     candidate = candidates[0]
-                    
+
                     # 记录 finish_reason 和 safety_ratings
                     if "finishReason" in candidate:
                         last_finish_reason = candidate["finishReason"]
                     if "safetyRatings" in candidate:
                         last_safety_ratings = candidate["safetyRatings"]
-                    
+
                     content = candidate.get("content", {})
                     parts = content.get("parts", [])
-                    
+
                     if not parts:
                         logger.debug(f"[Gemini] No parts in candidate content, candidate={candidate}")
-                    
+
                     # Stream text content
                     for part in parts:
                         # Track unknown part types for diagnostics
@@ -934,36 +870,31 @@ class GoogleGeminiBot(Bot):
                                 "object": "chat.completion.chunk",
                                 "created": int(time.time()),
                                 "model": model_name,
-                                "choices": [{
-                                    "index": 0,
-                                    "delta": {"content": part["text"]},
-                                    "finish_reason": None
-                                }]
+                                "choices": [{"index": 0, "delta": {"content": part["text"]}, "finish_reason": None}],
                             }
-                        
+
                         # Collect function calls
                         if "functionCall" in part:
                             fc = part["functionCall"]
                             logger.info(f"[Gemini] Function call: {fc.get('name')} (id={fc.get('id')})")
                             # Prefer Gemini's native id; fall back to generated one
                             fc_id = fc.get("id") or f"call_{int(time.time() * 1000000)}_{len(all_tool_calls)}"
-                            all_tool_calls.append({
-                                "index": len(all_tool_calls),
-                                "id": fc_id,
-                                "type": "function",
-                                "function": {
-                                    "name": fc.get("name"),
-                                    "arguments": json.dumps(fc.get("args", {}))
+                            all_tool_calls.append(
+                                {
+                                    "index": len(all_tool_calls),
+                                    "id": fc_id,
+                                    "type": "function",
+                                    "function": {"name": fc.get("name"), "arguments": json.dumps(fc.get("args", {}))},
                                 }
-                            })
+                            )
 
                     # Preserve all raw parts for round-trip (thoughtSignature, etc.)
                     all_raw_parts.extend(parts)
-                    
+
                 except json.JSONDecodeError as je:
                     logger.debug(f"[Gemini] JSON decode error: {je}, line={line[:500]}")
                     continue
-            
+
             # Send tool calls if any were collected
             if all_tool_calls and not has_sent_tool_calls:
                 delta = {"tool_calls": all_tool_calls}
@@ -974,11 +905,7 @@ class GoogleGeminiBot(Bot):
                     "object": "chat.completion.chunk",
                     "created": int(time.time()),
                     "model": model_name,
-                    "choices": [{
-                        "index": 0,
-                        "delta": delta,
-                        "finish_reason": None
-                    }]
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
                 }
                 has_sent_tool_calls = True
             elif not has_sent_tool_calls and all_raw_parts:
@@ -989,13 +916,9 @@ class GoogleGeminiBot(Bot):
                     "object": "chat.completion.chunk",
                     "created": int(time.time()),
                     "model": model_name,
-                    "choices": [{
-                        "index": 0,
-                        "delta": {"_gemini_raw_parts": all_raw_parts},
-                        "finish_reason": None
-                    }]
+                    "choices": [{"index": 0, "delta": {"_gemini_raw_parts": all_raw_parts}, "finish_reason": None}],
                 }
-            
+
             # 如果返回空响应，dump 完整原始 chunks 以便诊断
             if not has_content and not all_tool_calls:
                 logger.warning(
@@ -1014,42 +937,38 @@ class GoogleGeminiBot(Bot):
                         logger.warning(f"[Gemini] raw chunk[{i}]: {ch_str}")
                 except Exception as dump_err:
                     logger.warning(f"[Gemini] Failed to dump raw chunks: {dump_err}")
-            
+
             # Final chunk (+ usage when Gemini reported usageMetadata)
             final_chunk = {
                 "id": f"chatcmpl-{time.time()}",
                 "object": "chat.completion.chunk",
                 "created": int(time.time()),
                 "model": model_name,
-                "choices": [{
-                    "index": 0,
-                    "delta": {},
-                    "finish_reason": "tool_calls" if all_tool_calls else _map_finish_reason(
-                        last_finish_reason
-                    )
-                }]
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {},
+                        "finish_reason": "tool_calls" if all_tool_calls else _map_finish_reason(last_finish_reason),
+                    }
+                ],
             }
             usage = _openai_usage(last_usage_meta)
             if usage:
                 # prompt_tokens is what the context indicator needs.
                 final_chunk["usage"] = usage
             yield final_chunk
-                    
+
         except Exception as e:
             logger.error(f"[Gemini] stream response error: {e}", exc_info=True)
             error_msg = str(e)
-            yield {
-                "error": True,
-                "message": error_msg,
-                "status_code": 500
-            }
+            yield {"error": True, "message": error_msg, "status_code": 500}
         finally:
             _close_response(response)
-    
+
     def _convert_tools_to_gemini_format(self, openai_tools):
         """Convert OpenAI tool format to Gemini function declarations"""
         import google.generativeai as genai
-        
+
         gemini_functions = []
         for tool in openai_tools:
             if tool.get("type") == "function":
@@ -1058,95 +977,81 @@ class GoogleGeminiBot(Bot):
                     genai.protos.FunctionDeclaration(
                         name=func.get("name"),
                         description=func.get("description", ""),
-                        parameters=func.get("parameters", {})
+                        parameters=func.get("parameters", {}),
                     )
                 )
-        
+
         if gemini_functions:
             return [genai.protos.Tool(function_declarations=gemini_functions)]
         return None
-    
+
     def _handle_gemini_sync_response(self, model, messages, request_params, model_name):
         """Handle synchronous Gemini API response"""
         import json
-        
+
         response = model.generate_content(messages, **request_params)
-        
+
         # Extract text content and function calls
         text_content = ""
         tool_calls = []
-        
+
         if response.candidates and response.candidates[0].content:
             for part in response.candidates[0].content.parts:
-                if hasattr(part, 'text') and part.text:
+                if hasattr(part, "text") and part.text:
                     text_content += part.text
-                elif hasattr(part, 'function_call') and part.function_call:
+                elif hasattr(part, "function_call") and part.function_call:
                     # Convert Gemini function call to OpenAI format
                     func_call = part.function_call
-                    tool_calls.append({
-                        "id": f"call_{hash(func_call.name)}",
-                        "type": "function",
-                        "function": {
-                            "name": func_call.name,
-                            "arguments": json.dumps(dict(func_call.args))
+                    tool_calls.append(
+                        {
+                            "id": f"call_{hash(func_call.name)}",
+                            "type": "function",
+                            "function": {"name": func_call.name, "arguments": json.dumps(dict(func_call.args))},
                         }
-                    })
-        
+                    )
+
         # Build message in OpenAI format
-        message = {
-            "role": "assistant",
-            "content": text_content
-        }
+        message = {"role": "assistant", "content": text_content}
         if tool_calls:
             message["tool_calls"] = tool_calls
-        
+
         # Format response to match OpenAI structure
         formatted_response = {
             "id": f"gemini_{int(time.time())}",
             "object": "chat.completion",
             "created": int(time.time()),
             "model": model_name,
-            "choices": [
-                {
-                    "index": 0,
-                    "message": message,
-                    "finish_reason": "stop" if not tool_calls else "tool_calls"
-                }
-            ],
+            "choices": [{"index": 0, "message": message, "finish_reason": "stop" if not tool_calls else "tool_calls"}],
             "usage": {
                 "prompt_tokens": 0,  # Gemini doesn't provide token counts in the same way
                 "completion_tokens": 0,
-                "total_tokens": 0
-            }
+                "total_tokens": 0,
+            },
         }
-        
+
         logger.info(f"[Gemini] call_with_tools reply, model={model_name}")
         return formatted_response
-    
+
     def _handle_gemini_stream_response(self, model, messages, request_params, model_name):
         """Handle streaming Gemini API response"""
         import json
-        
+
         try:
             response_stream = model.generate_content(messages, stream=True, **request_params)
-            
+
             for chunk in response_stream:
                 if chunk.candidates and chunk.candidates[0].content:
                     for part in chunk.candidates[0].content.parts:
-                        if hasattr(part, 'text') and part.text:
+                        if hasattr(part, "text") and part.text:
                             # Text content
                             yield {
                                 "id": f"gemini_{int(time.time())}",
                                 "object": "chat.completion.chunk",
                                 "created": int(time.time()),
                                 "model": model_name,
-                                "choices": [{
-                                    "index": 0,
-                                    "delta": {"content": part.text},
-                                    "finish_reason": None
-                                }]
+                                "choices": [{"index": 0, "delta": {"content": part.text}, "finish_reason": None}],
                             }
-                        elif hasattr(part, 'function_call') and part.function_call:
+                        elif hasattr(part, "function_call") and part.function_call:
                             # Function call
                             func_call = part.function_call
                             yield {
@@ -1154,27 +1059,27 @@ class GoogleGeminiBot(Bot):
                                 "object": "chat.completion.chunk",
                                 "created": int(time.time()),
                                 "model": model_name,
-                                "choices": [{
-                                    "index": 0,
-                                    "delta": {
-                                        "tool_calls": [{
-                                            "index": 0,
-                                            "id": f"call_{hash(func_call.name)}",
-                                            "type": "function",
-                                            "function": {
-                                                "name": func_call.name,
-                                                "arguments": json.dumps(dict(func_call.args))
-                                            }
-                                        }]
-                                    },
-                                    "finish_reason": None
-                                }]
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {
+                                            "tool_calls": [
+                                                {
+                                                    "index": 0,
+                                                    "id": f"call_{hash(func_call.name)}",
+                                                    "type": "function",
+                                                    "function": {
+                                                        "name": func_call.name,
+                                                        "arguments": json.dumps(dict(func_call.args)),
+                                                    },
+                                                }
+                                            ]
+                                        },
+                                        "finish_reason": None,
+                                    }
+                                ],
                             }
-                            
+
         except Exception as e:
             logger.error(f"[Gemini] stream response error: {e}")
-            yield {
-                "error": True,
-                "message": str(e),
-                "status_code": 500
-            }
+            yield {"error": True, "message": str(e), "status_code": 500}

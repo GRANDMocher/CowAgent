@@ -2,6 +2,7 @@
 文件缓存管理器
 用于缓存单独发送的文件消息（图片、视频、文档等），在用户提问时自动附加
 """
+
 import logging
 import threading
 
@@ -34,9 +35,9 @@ class FileCache:
         """
         # Every add rewrites the entry, so the TTL runs from the most recent
         # file: a burst of files is one batch and must not lose its head.
-        file_info = {'path': file_path, 'type': file_type}
+        file_info = {"path": file_path, "type": file_type}
         if source is not None:
-            file_info['source'] = source
+            file_info["source"] = source
         with self._lock:
             files = self.cache.get(session_id) or []
             added = file_info not in files

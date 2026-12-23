@@ -44,14 +44,16 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
 
     def fail(error: str, agent_id: str = addressed_id, agent_name: str = "") -> None:
         logger.warning(f"[MultiAgent] hand-off {request_id or '?'} refused: {error}")
-        send_chunk({
-            "chunk_type": CHUNK_RESULT,
-            "request_id": request_id,
-            "status": "failed",
-            "error": error,
-            "agent_id": agent_id,
-            "agent_name": agent_name,
-        })
+        send_chunk(
+            {
+                "chunk_type": CHUNK_RESULT,
+                "request_id": request_id,
+                "status": "failed",
+                "error": error,
+                "agent_id": agent_id,
+                "agent_name": agent_name,
+            }
+        )
 
     mode = str(payload.get("mode") or "").strip()
 
@@ -74,8 +76,7 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
     if not policy.enabled:
         return fail("Agent delegation is disabled", target.id, target.name)
     if target.is_external:
-        return fail(f"'{target.id}' runs on an external engine and is not served to peers",
-                    target.id, target.name)
+        return fail(f"'{target.id}' runs on an external engine and is not served to peers", target.id, target.name)
     # Enforce this side's allowlist too; a clear drops a transcript, so it is
     # gated the same way.
     if not policy.allows(source_id, target.id):
@@ -87,14 +88,10 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
 
     if mode == MODE_CLEAR:
         # Not a turn: no roster, nothing to stream.
-        return _serve_clear(
-            payload, send_chunk, target=target, request_id=request_id
-        )
+        return _serve_clear(payload, send_chunk, target=target, request_id=request_id)
 
     if len(task) > policy.max_message_chars:
-        return fail(
-            f"Delegated task exceeds {policy.max_message_chars} characters", target.id, target.name
-        )
+        return fail(f"Delegated task exceeds {policy.max_message_chars} characters", target.id, target.name)
 
     # The caller may know this Agent by another id; fold every such alias onto
     # the local id so the chain and roster compare against what runs here.
@@ -120,9 +117,7 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
     # Derived from the chain, never from the payload's own depth field.
     depth = len(trace) - 1
     if depth > policy.max_depth:
-        return fail(
-            f"Delegation depth {depth} exceeds the maximum {policy.max_depth}", target.id, target.name
-        )
+        return fail(f"Delegation depth {depth} exceeds the maximum {policy.max_depth}", target.id, target.name)
 
     members = []
     for member_id in payload.get("members") or []:
@@ -134,7 +129,8 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
     transport = get_transport()
     if transport is not None:
         transport.register_peers(
-            p for p in (payload.get("peers") or [])
+            p
+            for p in (payload.get("peers") or [])
             if isinstance(p, dict) and str(p.get("id") or "").strip() not in aliases
         )
 
@@ -142,8 +138,14 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
 
     if mode == MODE_SPEAK:
         return _serve_speak(
-            payload, agent_bridge, send_chunk, target=target, local=local,
-            members=members, request_id=request_id, task=task,
+            payload,
+            agent_bridge,
+            send_chunk,
+            target=target,
+            local=local,
+            members=members,
+            request_id=request_id,
+            task=task,
             root_session_id=root_session_id,
         )
 
@@ -194,9 +196,7 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
     if not lock.acquire(timeout=timeout):
         return fail("timed out waiting for the teammate to be free", target.id, target.name)
     started_at = time.monotonic()
-    logger.info(
-        f"[MultiAgent] serving hand-off {request_id or '?'}: {source_id} -> {target.id}, depth={depth}"
-    )
+    logger.info(f"[MultiAgent] serving hand-off {request_id or '?'}: {source_id} -> {target.id}, depth={depth}")
     try:
         reply = agent_bridge.agent_reply(
             delegated_prompt(source_name, source_id, task), context=context, on_event=forward
@@ -209,15 +209,17 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
 
     if reply is not None and reply.type == ReplyType.ERROR:
         return fail(str(reply.content), target.id, target.name)
-    send_chunk({
-        "chunk_type": CHUNK_RESULT,
-        "request_id": request_id,
-        "status": "done",
-        "content": delegated_result_text(reply),
-        "agent_id": target.id,
-        "agent_name": target.name,
-        "duration": round(duration, 3),
-    })
+    send_chunk(
+        {
+            "chunk_type": CHUNK_RESULT,
+            "request_id": request_id,
+            "status": "done",
+            "content": delegated_result_text(reply),
+            "agent_id": target.id,
+            "agent_name": target.name,
+            "duration": round(duration, 3),
+        }
+    )
 
 
 def _narrowed_mode(payload: dict) -> str:
@@ -248,14 +250,16 @@ def _serve_speak(
 
     def fail(error: str) -> None:
         logger.warning(f"[MultiAgent] speaking turn {request_id or '?'} failed: {error}")
-        send_chunk({
-            "chunk_type": CHUNK_RESULT,
-            "request_id": request_id,
-            "status": "failed",
-            "error": error,
-            "agent_id": target.id,
-            "agent_name": target.name,
-        })
+        send_chunk(
+            {
+                "chunk_type": CHUNK_RESULT,
+                "request_id": request_id,
+                "status": "failed",
+                "error": error,
+                "agent_id": target.id,
+                "agent_name": target.name,
+            }
+        )
 
     session_id = _speak_session_id(root_session_id)
     transcript = _attributed_history(payload.get("history"), local, target.id)
@@ -272,11 +276,13 @@ def _serve_speak(
         if chunk.get("chunk_type") == "content":
             spoken.append(str(chunk.get("delta") or ""))
         try:
-            send_chunk({
-                "chunk_type": CHUNK_EVENT,
-                "request_id": request_id,
-                "event": {"type": "chunk", "data": chunk},
-            })
+            send_chunk(
+                {
+                    "chunk_type": CHUNK_EVENT,
+                    "request_id": request_id,
+                    "event": {"type": "chunk", "data": chunk},
+                }
+            )
         except Exception as exc:
             logger.debug(f"[MultiAgent] chunk forward failed: {exc}")
 
@@ -300,16 +306,18 @@ def _serve_speak(
     except Exception as exc:
         return fail(str(exc))
 
-    send_chunk({
-        "chunk_type": CHUNK_RESULT,
-        "request_id": request_id,
-        "status": "done",
-        "content": "".join(spoken),
-        "output_truncated": output_truncated,
-        "agent_id": target.id,
-        "agent_name": target.name,
-        "duration": round(time.monotonic() - started_at, 3),
-    })
+    send_chunk(
+        {
+            "chunk_type": CHUNK_RESULT,
+            "request_id": request_id,
+            "status": "done",
+            "content": "".join(spoken),
+            "output_truncated": output_truncated,
+            "agent_id": target.id,
+            "agent_name": target.name,
+            "duration": round(time.monotonic() - started_at, 3),
+        }
+    )
 
 
 def _serve_clear(payload: dict, send_chunk: Callable[[dict], None], *, target, request_id: str) -> None:
@@ -328,9 +336,7 @@ def _serve_clear(payload: dict, send_chunk: Callable[[dict], None], *, target, r
         send_chunk({**result, "status": "failed", "error": "root_session_id is required"})
         return
     try:
-        SessionService().clear_context(
-            _speak_session_id(root_session_id), agent_id=target.id, fanout=False
-        )
+        SessionService().clear_context(_speak_session_id(root_session_id), agent_id=target.id, fanout=False)
         logger.info(f"[MultiAgent] cleared {target.id}'s context for conversation {root_session_id}")
     except Exception as exc:
         send_chunk({**result, "status": "failed", "error": str(exc)})

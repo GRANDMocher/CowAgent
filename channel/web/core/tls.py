@@ -25,14 +25,9 @@ def resolve_tls_config(
             "set it to the PEM certificate file (full chain recommended)"
         )
     if not keyfile:
-        raise ValueError(
-            "web_https_enabled is true but web_ssl_keyfile is empty; "
-            "set it to the PEM private key file"
-        )
+        raise ValueError("web_https_enabled is true but web_ssl_keyfile is empty; set it to the PEM private key file")
     for label, path in (("web_ssl_certfile", certfile), ("web_ssl_keyfile", keyfile)):
         expanded = os.path.expanduser(path)
         if not (os.path.isfile(expanded) and os.access(expanded, os.R_OK)):
-            raise ValueError(
-                f"{label} points at {path!r}, which is not a readable file"
-            )
+            raise ValueError(f"{label} points at {path!r}, which is not a readable file")
     return os.path.expanduser(certfile), os.path.expanduser(keyfile)

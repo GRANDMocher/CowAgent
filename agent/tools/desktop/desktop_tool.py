@@ -51,9 +51,7 @@ class DesktopTool(BaseTool):
             },
             "window": {
                 "type": "string",
-                "description": (
-                    "Window id returned by list_windows (for 'screenshot')."
-                ),
+                "description": ("Window id returned by list_windows (for 'screenshot')."),
             },
             "x": {
                 "type": "integer",
@@ -106,9 +104,7 @@ class DesktopTool(BaseTool):
             return self._list_windows()
         if action == "screenshot":
             return self._screenshot(args)
-        return ToolResult.fail(
-            "Error: unknown action. Use 'list_windows' or 'screenshot'."
-        )
+        return ToolResult.fail("Error: unknown action. Use 'list_windows' or 'screenshot'.")
 
     def _list_windows(self) -> ToolResult:
         root = self._workspace_root()
@@ -153,8 +149,12 @@ class DesktopTool(BaseTool):
 
         try:
             shot = desktop_service.capture_region(
-                root, str(raw_window).strip(),
-                values["x"], values["y"], values["width"], values["height"],
+                root,
+                str(raw_window).strip(),
+                values["x"],
+                values["y"],
+                values["width"],
+                values["height"],
             )
         except desktop_service.DesktopError as e:
             return ToolResult.fail(f"Error: {e}")
@@ -181,11 +181,14 @@ class DesktopTool(BaseTool):
             f"x={region['x']}, y={region['y']}, "
             f"{region['width']}x{region['height']} px."
         )
-        return ToolResult.success({
-            "path": path,
-            "window": window,
-            "region": region,
-            "width": image.size[0],
-            "height": image.size[1],
-            "message": message,
-        }, ext_data={"images": [path]})
+        return ToolResult.success(
+            {
+                "path": path,
+                "window": window,
+                "region": region,
+                "width": image.size[0],
+                "height": image.size[1],
+                "message": message,
+            },
+            ext_data={"images": [path]},
+        )

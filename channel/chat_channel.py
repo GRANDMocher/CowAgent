@@ -4,6 +4,7 @@ import re
 import threading
 import time
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from typing import Optional
 
 from bridge.context import *
 from bridge.reply import *
@@ -101,7 +102,9 @@ class ChatChannel(Channel):
             else:
                 context["session_id"] = cmsg.other_user_id
                 context["receiver"] = cmsg.other_user_id
-            e_context = PluginManager().emit_event(EventContext(Event.ON_RECEIVE_MESSAGE, {"channel": self, "context": context}))
+            e_context = PluginManager().emit_event(
+                EventContext(Event.ON_RECEIVE_MESSAGE, {"channel": self, "context": context})
+            )
             context = e_context["context"]
             if e_context.is_pass() or context is None:
                 return context
@@ -163,20 +166,26 @@ class ChatChannel(Channel):
                 match_prefix = check_prefix(content, conf().get("single_chat_prefix", [""]))
                 if match_prefix is not None:  # 判断如果匹配到自定义前缀，则返回过滤掉前缀+空格后的内容
                     content = content.replace(match_prefix, "", 1).strip()
-                elif context["origin_ctype"] == ContextType.VOICE:  # 如果源消息是私聊的语音消息，允许不匹配前缀，放宽条件
+                elif (
+                    context["origin_ctype"] == ContextType.VOICE
+                ):  # 如果源消息是私聊的语音消息，允许不匹配前缀，放宽条件
                     pass
                 else:
                     logger.info("[chat_channel]receive single chat msg, but checkprefix didn't match")
                     return None
             content = content.strip()
-            img_match_prefix = check_prefix(content, conf().get("image_create_prefix",[""]))
+            img_match_prefix = check_prefix(content, conf().get("image_create_prefix", [""]))
             if img_match_prefix:
                 content = content.replace(img_match_prefix, "", 1)
                 context.type = ContextType.IMAGE_CREATE
             else:
                 context.type = ContextType.TEXT
             context.content = content.strip()
-            if "desire_rtype" not in context and conf().get("always_reply_voice") and ReplyType.VOICE not in self.NOT_SUPPORT_REPLYTYPE:
+            if (
+                "desire_rtype" not in context
+                and conf().get("always_reply_voice")
+                and ReplyType.VOICE not in self.NOT_SUPPORT_REPLYTYPE
+            ):
                 context["desire_rtype"] = ReplyType.VOICE
         elif context.type == ContextType.VOICE:
             # Voice input replies with voice when either voice_reply_voice
@@ -187,6 +196,42 @@ class ChatChannel(Channel):
                 and ReplyType.VOICE not in self.NOT_SUPPORT_REPLYTYPE
             ):
                 context["desire_rtype"] = ReplyType.VOICE
+        return context
+
+    def _compose_filtered_context(self, ctype: ContextType, content, **kwargs):
+        """Build context after a channel has already checked group membership and mentions."""
+        context = Context(ctype, content)
+        context.kwargs = kwargs
+        if "channel_type" not in context:
+            context["channel_type"] = self.channel_type
+        self.stamp_instance_context(context)
+        if "origin_ctype" not in context:
+            context["origin_ctype"] = ctype
+
+        cmsg = context["msg"]
+        if cmsg.is_group:
+            if conf().get("group_shared_session", True):
+                context["session_id"] = cmsg.other_user_id
+            else:
+                context["session_id"] = f"{cmsg.from_user_id}:{cmsg.other_user_id}"
+        else:
+            context["session_id"] = cmsg.from_user_id
+        context["receiver"] = cmsg.other_user_id
+
+        if ctype == ContextType.TEXT:
+            img_match_prefix = check_prefix(content, conf().get("image_create_prefix"))
+            if img_match_prefix:
+                content = content.replace(img_match_prefix, "", 1)
+                context.type = ContextType.IMAGE_CREATE
+            else:
+                context.type = ContextType.TEXT
+            context.content = (content or "").strip()
+            if "desire_rtype" not in context and conf().get("always_reply_voice"):
+                context["desire_rtype"] = ReplyType.VOICE
+        elif ctype == ContextType.VOICE:
+            if "desire_rtype" not in context and (conf().get("voice_reply_voice") or conf().get("always_reply_voice")):
+                context["desire_rtype"] = ReplyType.VOICE
+
         return context
 
     def _handle(self, context: Context):
@@ -231,24 +276,29 @@ class ChatChannel(Channel):
             "context": context,
         }
 
-    def _generate_reply(self, context: Context, reply: Reply = Reply()) -> Reply:
+    def _generate_reply(self, context: Context, reply: Optional[Reply] = None) -> Optional[Reply]:
         # Before any plugin or command: guests must not reach the owner's.
         access = context.get("access")
         if access is not None:
             if access.reply is not None:
                 return Reply(ReplyType.TEXT, access.reply)
             if access.role == contacts.BLOCKED:
-                logger.info(f"[chat_channel] {access.sender_id or 'An unknown sender'} is not an admin of "
-                            f"{access.instance_id}, which only answers its admins; message ignored")
+                logger.info(
+                    f"[chat_channel] {access.sender_id or 'An unknown sender'} is not an admin of "
+                    f"{access.instance_id}, which only answers its admins; message ignored"
+                )
                 return Reply()
             if access.role == contacts.GUEST:
                 if context.type != ContextType.TEXT:
-                    logger.info(f"[chat_channel] Guest {access.sender_id} on {access.instance_id} sent a "
-                                f"{context.type.name} message; guests can only send text, ignored")
+                    logger.info(
+                        f"[chat_channel] Guest {access.sender_id} on {access.instance_id} sent a "
+                        f"{context.type.name} message; guests can only send text, ignored"
+                    )
                     return Reply()
                 return contacts.answer_as_guest(context, access) or Reply()
         if context.type == ContextType.TEXT and isinstance(context.content, str):
             from agent import plugin
+
             handled = plugin.on_message(context.content, **self._plugin_info(context))
             if handled["reply"] is not None:
                 return Reply(ReplyType.TEXT, handled["reply"])
@@ -256,7 +306,7 @@ class ChatChannel(Channel):
         e_context = PluginManager().emit_event(
             EventContext(
                 Event.ON_HANDLE_CONTEXT,
-                {"channel": self, "context": context, "reply": reply},
+                {"channel": self, "context": context, "reply": reply if reply is not None else Reply()},
             )
         )
         reply = e_context["reply"]
@@ -296,13 +346,12 @@ class ChatChannel(Channel):
                     else:
                         return
             elif context.type == ContextType.IMAGE:  # 图片消息，当前仅做下载保存到本地的逻辑
-                memory.USER_IMAGE_CACHE[context["session_id"]] = {
-                    "path": context.content,
-                    "msg": context.get("msg")
-                }
+                memory.USER_IMAGE_CACHE[context["session_id"]] = {"path": context.content, "msg": context.get("msg")}
             elif context.type == ContextType.SHARING:  # 分享信息，当前无默认逻辑
                 pass
-            elif context.type == ContextType.FUNCTION or context.type == ContextType.FILE:  # 文件消息及函数调用等，当前无默认逻辑
+            elif (
+                context.type == ContextType.FUNCTION or context.type == ContextType.FILE
+            ):  # 文件消息及函数调用等，当前无默认逻辑
                 pass
             else:
                 logger.warning("[chat_channel] unknown context type: {}".format(context.type))
@@ -355,6 +404,7 @@ class ChatChannel(Channel):
     def _decorate_reply(self, context: Context, reply: Reply) -> Reply:
         if reply and reply.type:
             from agent import plugin
+
             reply = plugin.render_reply(reply, **self._plugin_info(context))
             e_context = PluginManager().emit_event(
                 EventContext(
@@ -384,19 +434,43 @@ class ChatChannel(Channel):
                     if context.get("isgroup", False):
                         if not context.get("no_need_at", False):
                             reply_text = "@" + context["msg"].actual_user_nickname + "\n" + reply_text.strip()
-                        reply_text = conf().get("group_chat_reply_prefix", "") + reply_text + conf().get("group_chat_reply_suffix", "")
+                        reply_text = (
+                            conf().get("group_chat_reply_prefix", "")
+                            + reply_text
+                            + conf().get("group_chat_reply_suffix", "")
+                        )
                     else:
-                        reply_text = conf().get("single_chat_reply_prefix", "") + reply_text + conf().get("single_chat_reply_suffix", "")
+                        reply_text = (
+                            conf().get("single_chat_reply_prefix", "")
+                            + reply_text
+                            + conf().get("single_chat_reply_suffix", "")
+                        )
                     reply.content = reply_text
                 elif reply.type == ReplyType.ERROR or reply.type == ReplyType.INFO:
                     reply.content = "[" + str(reply.type) + "]\n" + reply.content
-                elif reply.type == ReplyType.IMAGE_URL or reply.type == ReplyType.VOICE or reply.type == ReplyType.IMAGE or reply.type == ReplyType.FILE or reply.type == ReplyType.VIDEO or reply.type == ReplyType.VIDEO_URL:
+                elif (
+                    reply.type == ReplyType.IMAGE_URL
+                    or reply.type == ReplyType.VOICE
+                    or reply.type == ReplyType.IMAGE
+                    or reply.type == ReplyType.FILE
+                    or reply.type == ReplyType.VIDEO
+                    or reply.type == ReplyType.VIDEO_URL
+                ):
                     pass
                 else:
                     logger.error("[chat_channel] unknown reply type: {}".format(reply.type))
                     return
-            if reply and desire_rtype and desire_rtype != reply.type and reply.type not in [ReplyType.ERROR, ReplyType.INFO]:
-                logger.warning("[chat_channel] desire_rtype: {}, but reply type: {}".format(context.get("desire_rtype"), reply.type))
+            if (
+                reply
+                and desire_rtype
+                and desire_rtype != reply.type
+                and reply.type not in [ReplyType.ERROR, ReplyType.INFO]
+            ):
+                logger.warning(
+                    "[chat_channel] desire_rtype: {}, but reply type: {}".format(
+                        context.get("desire_rtype"), reply.type
+                    )
+                )
             return reply
 
     def _send_reply(self, context: Context, reply: Reply):
@@ -410,7 +484,7 @@ class ChatChannel(Channel):
             reply = e_context["reply"]
             if not e_context.is_pass() and reply and reply.type:
                 logger.debug("[chat_channel] sending reply: {}, context: {}".format(reply, context))
-                
+
                 # 如果是文本回复，尝试提取并发送图片
                 # Web channel renders images/videos inline via renderMarkdown,
                 # so skip the extract-and-send step to avoid duplicate media.
@@ -422,7 +496,7 @@ class ChatChannel(Channel):
                 elif reply.type == ReplyType.TEXT:
                     self._send(reply, context)
                 # 如果是图片回复但带有文本内容，先发文本再发图片
-                elif reply.type == ReplyType.IMAGE_URL and hasattr(reply, 'text_content') and reply.text_content:
+                elif reply.type == ReplyType.IMAGE_URL and hasattr(reply, "text_content") and reply.text_content:
                     # 先发送文本
                     text_reply = Reply(ReplyType.TEXT, reply.text_content)
                     self._send(text_reply, context)
@@ -434,9 +508,12 @@ class ChatChannel(Channel):
                     self._send(image_reply, context)
                 # Send text bubble before voice, unless channel already streamed
                 # the text (feishu) or natively renders STT under the voice (wechatcom).
-                elif reply.type == ReplyType.VOICE and context.get("voice_reply_text") \
-                        and not context.get("feishu_streamed") \
-                        and context.get("channel_type") not in ("wechatcom_app",):
+                elif (
+                    reply.type == ReplyType.VOICE
+                    and context.get("voice_reply_text")
+                    and not context.get("feishu_streamed")
+                    and context.get("channel_type") not in ("wechatcom_app",)
+                ):
                     text_reply = Reply(ReplyType.TEXT, context.get("voice_reply_text"))
                     self._send(text_reply, context)
                     time.sleep(0.3)
@@ -460,23 +537,23 @@ class ChatChannel(Channel):
         """
         content = reply.content
         media_items = []  # [(url, type), ...]
-        
+
         # 正则提取各种格式的媒体URL
         patterns = [
-            (r'\[图片:\s*([^\]]+)\]', 'image'),   # [图片: /path/to/image.png]
-            (r'\[视频:\s*([^\]]+)\]', 'video'),   # [视频: /path/to/video.mp4]
-            (r'!\[.*?\]\(([^\)]+)\)', 'image'),   # ![alt](url) - 默认图片
-            (r'<img[^>]+src=["\']([^"\']+)["\']', 'image'),  # <img src="url">
-            (r'<video[^>]+src=["\']([^"\']+)["\']', 'video'),  # <video src="url">
-            (r'https?://[^\s]+\.(?:jpg|jpeg|png|gif|webp)', 'image'),  # 直接的图片URL
-            (r'https?://[^\s]+\.(?:mp4|avi|mov|wmv|flv)', 'video'),  # 直接的视频URL
+            (r"\[图片:\s*([^\]]+)\]", "image"),  # [图片: /path/to/image.png]
+            (r"\[视频:\s*([^\]]+)\]", "video"),  # [视频: /path/to/video.mp4]
+            (r"!\[.*?\]\(([^\)]+)\)", "image"),  # ![alt](url) - 默认图片
+            (r'<img[^>]+src=["\']([^"\']+)["\']', "image"),  # <img src="url">
+            (r'<video[^>]+src=["\']([^"\']+)["\']', "video"),  # <video src="url">
+            (r"https?://[^\s]+\.(?:jpg|jpeg|png|gif|webp)", "image"),  # 直接的图片URL
+            (r"https?://[^\s]+\.(?:mp4|avi|mov|wmv|flv)", "video"),  # 直接的视频URL
         ]
-        
+
         for pattern, media_type in patterns:
             matches = re.findall(pattern, content, re.IGNORECASE)
             for match in matches:
                 media_items.append((match, media_type))
-        
+
         # 去重（保持顺序）并限制最多5个
         seen = set()
         unique_items = []
@@ -485,26 +562,26 @@ class ChatChannel(Channel):
                 seen.add(url)
                 unique_items.append((url, mtype))
         media_items = unique_items[:5]
-        
+
         if media_items:
             logger.info(f"[chat_channel] Extracted {len(media_items)} media item(s) from reply")
-            
+
             # Send text first (the frontend will embed video players via renderMarkdown).
             logger.info(f"[chat_channel] Sending text content before media: {reply.content[:100]}...")
             self._send(reply, context)
             logger.info(f"[chat_channel] Text sent, now sending {len(media_items)} media item(s)")
-            
+
             for i, (url, media_type) in enumerate(media_items):
                 try:
                     # Determine whether it is a remote URL or a local file.
-                    if url.startswith(('http://', 'https://')):
-                        if media_type == 'video':
+                    if url.startswith(("http://", "https://")):
+                        if media_type == "video":
                             media_reply = Reply(ReplyType.VIDEO_URL, url)
                             media_reply.file_name = os.path.basename(url)
                         else:
                             media_reply = Reply(ReplyType.IMAGE_URL, url)
                     elif os.path.exists(url):
-                        if media_type == 'video':
+                        if media_type == "video":
                             media_reply = Reply(ReplyType.VIDEO, f"file://{url}")
                             media_reply.file_name = os.path.basename(url)
                         else:
@@ -512,17 +589,17 @@ class ChatChannel(Channel):
                     else:
                         logger.warning(f"[chat_channel] Media file not found or invalid URL: {url}")
                         continue
-                    
+
                     if i > 0:
                         time.sleep(0.5)
                     self._send(media_reply, context)
-                    logger.info(f"[chat_channel] Sent {media_type} {i+1}/{len(media_items)}: {url[:50]}...")
-                    
+                    logger.info(f"[chat_channel] Sent {media_type} {i + 1}/{len(media_items)}: {url[:50]}...")
+
                 except Exception as e:
                     logger.error(f"[chat_channel] Failed to send {media_type} {url}: {e}")
         else:
             # 没有媒体文件，正常发送文本
-                self._send(reply, context)
+            self._send(reply, context)
 
     def _send(self, reply: Reply, context: Context, retry_cnt=0):
         try:
@@ -541,7 +618,7 @@ class ChatChannel(Channel):
 
     def _release_claim(self, context: Context, session_id: str) -> None:
         """Release the "a task is in flight for this conversation" marker.
-        
+
         Normally cleared by the Future done-callback. Paths that answer without
         queueing (/cancel, /steer, a disabled agent) create no Future, and on a
         passive-reply channel a stale marker would ignore the user from then on.
@@ -581,21 +658,25 @@ class ChatChannel(Channel):
         session_id = context["session_id"]
         try:
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = agent_bridge.route_context(context)
-            queue_key = agent_bridge._cancel_key(
-                agent_id, session_id, agent_bridge.agent_registry.default_agent_id
-            )
+            queue_key = agent_bridge._cancel_key(agent_id, session_id, agent_bridge.agent_registry.default_agent_id)
         except AgentUnavailableError as e:
             # This conversation is bound to an agent that is off. Answering it
             # with the default agent would silently swap persona and memory, so
             # say so instead.
             logger.warning(f"[chat_channel] {e}")
-            self._send_reply(context, Reply(
-                ReplyType.TEXT,
-                _t("该助手当前已停用，请联系管理员。",
-                   "This assistant is currently disabled. Please contact an administrator."),
-            ))
+            self._send_reply(
+                context,
+                Reply(
+                    ReplyType.TEXT,
+                    _t(
+                        "该助手当前已停用，请联系管理员。",
+                        "This assistant is currently disabled. Please contact an administrator.",
+                    ),
+                ),
+            )
             self._release_claim(context, session_id)
             return
         except Exception as e:
@@ -611,7 +692,7 @@ class ChatChannel(Channel):
                 self._release_claim(context, session_id)
                 return
             if re.match(r"^/steer(?:\s|$)", stripped):
-                instruction = context.content.strip()[len("/steer"):].strip()
+                instruction = context.content.strip()[len("/steer") :].strip()
                 self._handle_steer_command(context, session_id, instruction)
                 self._release_claim(context, session_id)
                 return
@@ -635,6 +716,7 @@ class ChatChannel(Channel):
         quoting a task's notice to that task; True when handled."""
         try:
             from agent.task.commands import try_handle
+
             text = try_handle(
                 context.content,
                 context.get("channel_type") or "",
@@ -660,6 +742,7 @@ class ChatChannel(Channel):
             from bridge.reply import Reply, ReplyType
 
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = agent_bridge.route_context(context)
             scoped_session_id = agent_bridge._cancel_key(
@@ -667,13 +750,9 @@ class ChatChannel(Channel):
             )
             cancelled = get_cancel_registry().cancel_session(scoped_session_id)
             text = (
-                _t("🛑 已中止", "🛑 Cancelled")
-                if cancelled > 0
-                else _t("当前没有可中止的任务。", "Nothing to cancel.")
+                _t("🛑 已中止", "🛑 Cancelled") if cancelled > 0 else _t("当前没有可中止的任务。", "Nothing to cancel.")
             )
-            logger.info(
-                f"[chat_channel] /cancel fast-path: session={session_id}, cancelled={cancelled}"
-            )
+            logger.info(f"[chat_channel] /cancel fast-path: session={session_id}, cancelled={cancelled}")
             self._send_reply(context, Reply(ReplyType.TEXT, text))
         except Exception as e:
             logger.warning(f"[chat_channel] /cancel fast-path failed: {e}")
@@ -690,19 +769,11 @@ class ChatChannel(Channel):
             from bridge.bridge import Bridge
 
             agent_bridge = Bridge().get_agent_bridge()
-            result = agent_bridge.steer_session(
-                session_id, instruction, agent_bridge.route_context(context)
-            )
+            result = agent_bridge.steer_session(session_id, instruction, agent_bridge.route_context(context))
             messages = {
-                SteerStatus.ACCEPTED: _t(
-                    "↪️ 已引导当前任务。", "↪️ Active task redirected."
-                ),
-                SteerStatus.INACTIVE: _t(
-                    "当前没有可引导的任务。", "No active task to steer."
-                ),
-                SteerStatus.CLOSING: _t(
-                    "当前任务已结束，无法再引导。", "The active task is already finishing."
-                ),
+                SteerStatus.ACCEPTED: _t("↪️ 已引导当前任务。", "↪️ Active task redirected."),
+                SteerStatus.INACTIVE: _t("当前没有可引导的任务。", "No active task to steer."),
+                SteerStatus.CLOSING: _t("当前任务已结束，无法再引导。", "The active task is already finishing."),
                 SteerStatus.AMBIGUOUS: _t(
                     "当前会话有多个任务在运行，无法确定引导目标。",
                     "Multiple tasks are active in this session; the steering target is ambiguous.",
@@ -711,15 +782,10 @@ class ChatChannel(Channel):
                     "引导指令过多，请等待当前任务处理后再试。",
                     "Too many steering updates are pending; try again after the agent processes them.",
                 ),
-                SteerStatus.INVALID: _t(
-                    "用法：/steer <引导指令>", "Usage: /steer <instruction>"
-                ),
+                SteerStatus.INVALID: _t("用法：/steer <引导指令>", "Usage: /steer <instruction>"),
             }
             text = messages[result.status]
-            logger.info(
-                f"[chat_channel] /steer fast-path: session={session_id}, "
-                f"status={result.status.value}"
-            )
+            logger.info(f"[chat_channel] /steer fast-path: session={session_id}, status={result.status.value}")
             self._send_reply(context, Reply(ReplyType.TEXT, text))
         except Exception as e:
             logger.warning(f"[chat_channel] /steer fast-path failed: {e}")
@@ -761,7 +827,9 @@ class ChatChannel(Channel):
                 if session_id not in self.futures:
                     self.futures[session_id] = []
                 self.futures[session_id].append(future)
-        elif semaphore._initial_value == semaphore._value + 1:  # 除了当前，没有任务再申请到信号量，说明所有任务都处理完毕
+        elif (
+            semaphore._initial_value == semaphore._value + 1
+        ):  # 除了当前，没有任务再申请到信号量，说明所有任务都处理完毕
             with self.lock:
                 # The empty() check above ran without the lock, so produce()
                 # may have filed a message since then (cancel_session() may
@@ -789,7 +857,7 @@ class ChatChannel(Channel):
         else:
             semaphore.release()
 
-    def _queue_key(self, session_id: str, agent_id: str = None) -> str:
+    def _queue_key(self, session_id: str, agent_id: Optional[str] = None) -> str:
         """Return the key produce() filed this session's queue under.
 
         Session ids are only unique within one Agent, so produce() namespaces
@@ -798,15 +866,15 @@ class ChatChannel(Channel):
         """
         try:
             from bridge.bridge import Bridge
+
             return Bridge().get_agent_bridge().scoped_session_key(session_id, agent_id)
         except Exception as e:
             logger.warning(
-                "[chat_channel] Agent scope unavailable for {}, cancelling by bare id: {}".format(
-                    session_id, e)
+                "[chat_channel] Agent scope unavailable for {}, cancelling by bare id: {}".format(session_id, e)
             )
             return session_id
 
-    def cancel_message(self, session_id: str, message_id: str, agent_id: str = None):
+    def cancel_message(self, session_id: str, message_id: str, agent_id: Optional[str] = None):
         """Cancel one channel message without disturbing later queued work.
 
         Queued contexts are matched by their original channel message ID. An
@@ -852,7 +920,7 @@ class ChatChannel(Channel):
             future.cancel()
 
     # 取消session_id对应的所有任务，只能取消排队的消息和已提交线程池但未执行的任务
-    def cancel_session(self, session_id, agent_id: str = None):
+    def cancel_session(self, session_id, agent_id: Optional[str] = None):
         queue_key = self._queue_key(session_id, agent_id)
         pending = []
         with self.lock:

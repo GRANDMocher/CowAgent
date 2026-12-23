@@ -67,6 +67,7 @@ def _store_path() -> str:
     """Path to the catalog overlay under the instance's shared workspace
     (``<workspace>/system/models.json``, e.g. ``~/cow/system/models.json``)."""
     from common import state_dir
+
     return str(state_dir.models_catalog_file())
 
 
@@ -157,6 +158,7 @@ def _migrate_legacy_config() -> dict:
     key in place and yields {}."""
     try:
         from config import conf
+
         legacy = conf().get(LEGACY_CATALOG_KEY)
     except Exception:
         return {}
@@ -336,10 +338,7 @@ def save_catalog(provider_id, models, hidden=None) -> list:
         _write_store(store)
         _invalidate()
 
-    logger.info(
-        f"[ModelCatalog] provider {provider_id} saved: "
-        f"{len(entries)} overrides, {len(tombstones)} hidden"
-    )
+    logger.info(f"[ModelCatalog] provider {provider_id} saved: {len(entries)} overrides, {len(tombstones)} hidden")
     return entries
 
 

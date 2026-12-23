@@ -47,9 +47,14 @@ _MAX_REMOTE_MEDIA_SECONDS = 60
 def _download_remote_media(url, media_type):
     """Bound a remote download before handing it to the WeChat upload API."""
     try:
-        return io.BytesIO(download_bytes(
-            url, _MAX_REMOTE_MEDIA_BYTES, timeout=(5, 30), max_seconds=_MAX_REMOTE_MEDIA_SECONDS,
-        ))
+        return io.BytesIO(
+            download_bytes(
+                url,
+                _MAX_REMOTE_MEDIA_BYTES,
+                timeout=(5, 30),
+                max_seconds=_MAX_REMOTE_MEDIA_SECONDS,
+            )
+        )
     except (requests.RequestException, OSError, ValueError) as exc:
         logger.warning("[wechatmp] {} download failed: {}".format(media_type, type(exc).__name__))
         return None
@@ -65,7 +70,7 @@ def _local_media_stream(storage):
     """
     if not isinstance(storage, str):
         return storage
-    path = storage[len("file://"):] if storage.startswith("file://") else storage
+    path = storage[len("file://") :] if storage.startswith("file://") else storage
     with open(path, "rb") as f:
         return io.BytesIO(f.read())
 
@@ -179,7 +184,11 @@ class WechatMPChannel(ChatChannel):
                     owned.append(voice_file_path)
                     duration, files = split_audio(voice_file_path, 60 * 1000)
                     if len(files) > 1:
-                        logger.info("[wechatmp] voice too long {}s > 60s , split into {} parts".format(duration / 1000.0, len(files)))
+                        logger.info(
+                            "[wechatmp] voice too long {}s > 60s , split into {} parts".format(
+                                duration / 1000.0, len(files)
+                            )
+                        )
                     owned += files
 
                     for path in files:
@@ -213,7 +222,7 @@ class WechatMPChannel(ChatChannel):
                 image_storage = io.BytesIO()
                 if img_url.startswith("file://") or os.path.isfile(img_url):
                     # Local file produced by the agent (e.g. a generated image)
-                    local_path = img_url[len("file://"):] if img_url.startswith("file://") else img_url
+                    local_path = img_url[len("file://") :] if img_url.startswith("file://") else img_url
                     with open(local_path, "rb") as f:
                         image_storage.write(f.read())
                 else:
@@ -253,7 +262,7 @@ class WechatMPChannel(ChatChannel):
                 video_storage = _download_remote_media(video_url, "video")
                 if video_storage is None:
                     return
-                video_type = 'mp4'
+                video_type = "mp4"
                 filename = receiver + "-" + str(context["msg"].msg_id) + "." + video_type
                 content_type = "video/" + video_type
                 try:
@@ -269,7 +278,7 @@ class WechatMPChannel(ChatChannel):
             elif reply.type == ReplyType.VIDEO:  # 从文件读取视频
                 video_storage = _local_media_stream(reply.content)
                 video_storage.seek(0)
-                video_type = 'mp4'
+                video_type = "mp4"
                 filename = receiver + "-" + str(context["msg"].msg_id) + "." + video_type
                 content_type = "video/" + video_type
                 try:
@@ -296,9 +305,7 @@ class WechatMPChannel(ChatChannel):
                     except Exception as e:
                         rejected += 1
                         reason = str(e)
-                        logger.error(
-                            "[wechatmp] Failed to send text part {}/{}: {}".format(
-                                i + 1, len(texts), e))
+                        logger.error("[wechatmp] Failed to send text part {}/{}: {}".format(i + 1, len(texts), e))
                     if i != len(texts) - 1:
                         time.sleep(0.5)  # 休眠0.5秒，防止发送过快乱序
                 logger.info("[wechatmp] Do send text to {}: {}".format(receiver, reply_text))
@@ -308,8 +315,9 @@ class WechatMPChannel(ChatChannel):
                     # would repeat every part that already went out. Only a
                     # total failure is worth that retry. (Same rule as
                     # `weixin_channel._send_text`.)
-                    summary = ("[wechatmp] {}/{} text part(s) rejected for {}: {}"
-                               .format(rejected, len(texts), receiver, reason))
+                    summary = "[wechatmp] {}/{} text part(s) rejected for {}: {}".format(
+                        rejected, len(texts), receiver, reason
+                    )
                     if rejected == len(texts):
                         raise RuntimeError(summary)
                     logger.error(summary)
@@ -335,7 +343,11 @@ class WechatMPChannel(ChatChannel):
                     media_ids = []
                     duration, files = split_audio(file_path, 60 * 1000)
                     if len(files) > 1:
-                        logger.info("[wechatmp] voice too long {}s > 60s , split into {} parts".format(duration / 1000.0, len(files)))
+                        logger.info(
+                            "[wechatmp] voice too long {}s > 60s , split into {} parts".format(
+                                duration / 1000.0, len(files)
+                            )
+                        )
                     owned += files
                     for path in files:
                         # support: <2M, <60s, AMR\MP3
@@ -366,7 +378,7 @@ class WechatMPChannel(ChatChannel):
                 image_storage = io.BytesIO()
                 if img_url.startswith("file://") or os.path.isfile(img_url):
                     # Local file produced by the agent (e.g. a generated image)
-                    local_path = img_url[len("file://"):] if img_url.startswith("file://") else img_url
+                    local_path = img_url[len("file://") :] if img_url.startswith("file://") else img_url
                     with open(local_path, "rb") as f:
                         image_storage.write(f.read())
                 else:
@@ -404,7 +416,7 @@ class WechatMPChannel(ChatChannel):
                 video_storage = _download_remote_media(video_url, "video")
                 if video_storage is None:
                     return
-                video_type = 'mp4'
+                video_type = "mp4"
                 filename = receiver + "-" + str(context["msg"].msg_id) + "." + video_type
                 content_type = "video/" + video_type
                 try:
@@ -418,7 +430,7 @@ class WechatMPChannel(ChatChannel):
             elif reply.type == ReplyType.VIDEO:  # 从文件读取视频
                 video_storage = _local_media_stream(reply.content)
                 video_storage.seek(0)
-                video_type = 'mp4'
+                video_type = "mp4"
                 filename = receiver + "-" + str(context["msg"].msg_id) + "." + video_type
                 content_type = "video/" + video_type
                 try:
@@ -452,12 +464,12 @@ class WechatMPChannel(ChatChannel):
         """Drop one user's cached reply and delete any media it uploaded."""
         for reply_type, content in self.cache_dict.pop(key, []):
             if reply_type != "text" and content:
-                asyncio.run_coroutine_threadsafe(
-                    self.delete_media(content), self.delete_media_loop
-                )
+                asyncio.run_coroutine_threadsafe(self.delete_media(content), self.delete_media_loop)
 
     def _fail_callback(self, session_id, exception, context, **kwargs):  # 线程异常结束时的回调函数
-        logger.exception("[wechatmp] Fail to generate reply to user, msgId={}, exception={}".format(context["msg"].msg_id, exception))
+        logger.exception(
+            "[wechatmp] Fail to generate reply to user, msgId={}, exception={}".format(context["msg"].msg_id, exception)
+        )
         if self.passive_reply:
             key = self._passive_reply_key(session_id, context)
             if key in self.cache_dict:

@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 from bridge.context import Context, ContextType
 from bridge.reply import Reply, ReplyType
-from channel.chat_channel import ChatChannel, check_prefix
+from channel.chat_channel import ChatChannel
 from channel.discord.discord_message import DiscordMessage
 from common import state_dir
 from common.expired_dict import ExpiredDict
@@ -78,10 +78,7 @@ class DiscordChannel(ChatChannel):
         try:
             import discord
         except ImportError:
-            err = (
-                "[Discord] discord.py is not installed. "
-                "Run: pip install discord.py"
-            )
+            err = "[Discord] discord.py is not installed. Run: pip install discord.py"
             logger.error(err)
             self.report_startup_error(err)
             return
@@ -222,6 +219,7 @@ class DiscordChannel(ChatChannel):
             dc_msg.is_at = is_group  # if we reached here in a guild, bot is mentioned/replied
 
             from channel.file_cache import get_file_cache
+
             file_cache = get_file_cache()
             session_id = self._compute_session_id(message, is_group)
 
@@ -272,6 +270,7 @@ class DiscordChannel(ChatChannel):
                 context["discord_channel_id"] = message.channel.id
                 context["discord_reply_to_msg_id"] = message.id if is_group else None
                 from agent.team_addressing import stamp_speaker_from_channel
+
                 stamp_speaker_from_channel(self, context, dc_msg.content)
                 self.produce(context)
             logger.debug(f"[Discord] received: type={ctype}, content={str(dc_msg.content)[:80]}")
@@ -284,6 +283,7 @@ class DiscordChannel(ChatChannel):
         try:
             from agent.protocol import get_cancel_registry
             from bridge.bridge import Bridge
+
             agent_bridge = Bridge().get_agent_bridge()
             agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=getattr(self, "bound_agent_id", "") or None,
@@ -400,41 +400,7 @@ class DiscordChannel(ChatChannel):
     # ------------------------------------------------------------------
 
     def _compose_context(self, ctype: ContextType, content, **kwargs):
-        context = Context(ctype, content)
-        context.kwargs = kwargs
-        if "channel_type" not in context:
-            context["channel_type"] = self.channel_type
-        self.stamp_instance_context(context)
-        if "origin_ctype" not in context:
-            context["origin_ctype"] = ctype
-
-        cmsg = context["msg"]
-        if cmsg.is_group:
-            if conf().get("group_shared_session", True):
-                context["session_id"] = cmsg.other_user_id
-            else:
-                context["session_id"] = f"{cmsg.from_user_id}:{cmsg.other_user_id}"
-        else:
-            context["session_id"] = cmsg.from_user_id
-        context["receiver"] = cmsg.other_user_id
-
-        if ctype == ContextType.TEXT:
-            img_match_prefix = check_prefix(content, conf().get("image_create_prefix"))
-            if img_match_prefix:
-                content = content.replace(img_match_prefix, "", 1)
-                context.type = ContextType.IMAGE_CREATE
-            else:
-                context.type = ContextType.TEXT
-            context.content = (content or "").strip()
-            if "desire_rtype" not in context and conf().get("always_reply_voice"):
-                context["desire_rtype"] = ReplyType.VOICE
-        elif ctype == ContextType.VOICE:
-            if "desire_rtype" not in context and (
-                conf().get("voice_reply_voice") or conf().get("always_reply_voice")
-            ):
-                context["desire_rtype"] = ReplyType.VOICE
-
-        return context
+        return self._compose_filtered_context(ctype, content, **kwargs)
 
     # ------------------------------------------------------------------
     # Outbound: ChatChannel.send -> Discord Gateway/REST
@@ -456,20 +422,18 @@ class DiscordChannel(ChatChannel):
             receiver = str(context.get("receiver") or "").strip()
             channel_id = int(receiver) if receiver.isdigit() else None
         if channel_id is None:
-            raise RuntimeError(
-                "[Discord] no channel to send to: discord_channel_id/receiver both empty"
-            )
+            raise RuntimeError("[Discord] no channel to send to: discord_channel_id/receiver both empty")
 
         progress = {"sent": False}
         downloaded = None
         try:
-            if reply.type in (ReplyType.VOICE, ReplyType.FILE, ReplyType.VIDEO) \
-                    and isinstance(reply.content, str) \
-                    and reply.content.startswith(("http://", "https://")):
+            if (
+                reply.type in (ReplyType.VOICE, ReplyType.FILE, ReplyType.VIDEO)
+                and isinstance(reply.content, str)
+                and reply.content.startswith(("http://", "https://"))
+            ):
                 reply, downloaded = self._download_file_reply(reply)
-            future = asyncio.run_coroutine_threadsafe(
-                self._async_send(reply, channel_id, progress), self._loop
-            )
+            future = asyncio.run_coroutine_threadsafe(self._async_send(reply, channel_id, progress), self._loop)
             future.result(timeout=180)
         except concurrent.futures.TimeoutError:
             # The send may still finish on the loop, so a retry could post it twice.
@@ -490,8 +454,9 @@ class DiscordChannel(ChatChannel):
         """
         url_path = urlparse(reply.content).path
         path = state_dir.tmp_file("discord_file", os.path.splitext(url_path)[1] or ".bin")
-        download_to_file(reply.content, path, MAX_FILE_BYTES, timeout=60,
-                         max_seconds=_MAX_REMOTE_FILE_SECONDS, guarded=True)
+        download_to_file(
+            reply.content, path, MAX_FILE_BYTES, timeout=60, max_seconds=_MAX_REMOTE_FILE_SECONDS, guarded=True
+        )
         local = copy.copy(reply)
         local.content = "file://" + path
         # The published URL's last segment is a random hash, not the user's file name.

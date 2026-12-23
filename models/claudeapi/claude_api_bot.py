@@ -21,6 +21,7 @@ from config import conf
 # Optional OpenAI image support
 try:
     from models.openai.open_ai_image import OpenAIImage
+
     _openai_image_available = True
 except Exception as e:
     logger.warning(f"OpenAI image support not available: {e}")
@@ -250,7 +251,9 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                         result["content"],
                     )
                     logger.debug(
-                        "[CLAUDE_API] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(str(session), session_id, reply_content, completion_tokens)
+                        "[CLAUDE_API] new_query={}, session_id={}, reply_cont={}, completion_tokens={}".format(
+                            str(session), session_id, reply_content, completion_tokens
+                        )
                     )
 
                     if total_tokens == 0:
@@ -273,11 +276,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             actual_model = self._model_mapping(conf().get("model"))
 
             # Prepare headers
-            headers = {
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json"
-            }
+            headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
 
             # Extract system prompt if present and prepare Claude-compatible messages
             system_prompt = conf().get("character_desc", "")
@@ -293,7 +292,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             data = {
                 "model": actual_model,
                 "messages": claude_messages,
-                "max_tokens": self._get_max_tokens(actual_model)
+                "max_tokens": self._get_max_tokens(actual_model),
             }
 
             if system_prompt:
@@ -305,11 +304,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             # Make HTTP request
             proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
             response = requests.post(
-                f"{self.api_base}/messages",
-                headers=headers,
-                json=data,
-                proxies=proxies,
-                timeout=180
+                f"{self.api_base}/messages", headers=headers, json=data, proxies=proxies, timeout=180
             )
 
             if response.status_code != 200:
@@ -325,11 +320,9 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                 if block.get("type") == "text":
                     res_content += block.get("text", "")
                 elif block.get("type") == "tool_use":
-                    tool_calls.append({
-                        "id": block.get("id", ""),
-                        "name": block.get("name", ""),
-                        "arguments": block.get("input", {})
-                    })
+                    tool_calls.append(
+                        {"id": block.get("id", ""), "name": block.get("name", ""), "arguments": block.get("input", {})}
+                    )
 
             res_content = res_content.strip().replace("<|endoftext|>", "")
             usage = claude_response.get("usage", {})
@@ -357,26 +350,26 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             # Handle different types of errors
             error_str = str(e).lower()
             if "rate" in error_str or "limit" in error_str:
-                logger.warn("[CLAUDE_API] RateLimitError: {}".format(e))
+                logger.warning("[CLAUDE_API] RateLimitError: {}".format(e))
                 result["content"] = "提问太快啦，请休息一下再问我吧"
                 if need_retry:
                     time.sleep(20)
             elif "timeout" in error_str:
-                logger.warn("[CLAUDE_API] Timeout: {}".format(e))
+                logger.warning("[CLAUDE_API] Timeout: {}".format(e))
                 result["content"] = "我没有收到你的消息"
                 if need_retry:
                     time.sleep(5)
             elif "connection" in error_str or "network" in error_str:
-                logger.warn("[CLAUDE_API] APIConnectionError: {}".format(e))
+                logger.warning("[CLAUDE_API] APIConnectionError: {}".format(e))
                 need_retry = False
                 result["content"] = "我连接不到你的网络"
             else:
-                logger.warn("[CLAUDE_API] Exception: {}".format(e))
+                logger.warning("[CLAUDE_API] Exception: {}".format(e))
                 need_retry = False
                 self.sessions.clear_session(session.session_id)
 
             if need_retry:
-                logger.warn("[CLAUDE_API] 第{}次重试".format(retry_count + 1))
+                logger.warning("[CLAUDE_API] 第{}次重试".format(retry_count + 1))
                 return self.reply_text(session, retry_count + 1, tools)
             else:
                 return result
@@ -467,18 +460,14 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                 return None
             return {
                 "type": "image",
-                "source": {"type": "base64",
-                           "media_type": media_type or "image/jpeg",
-                           "data": b64_data},
+                "source": {"type": "base64", "media_type": media_type or "image/jpeg", "data": b64_data},
             }
         return {
             "type": "image",
             "source": {"type": "url", "url": image_url},
         }
 
-    def call_vision(self, image_url: str, question: str,
-                    model: Optional[str] = None,
-                    max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: Optional[str] = None, max_tokens: int = 1000) -> dict:
         """Analyze an image using Claude Messages API (native image blocks)."""
         try:
             actual_model = model or self._model_mapping(conf().get("model"))
@@ -490,13 +479,15 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             data = {
                 "model": actual_model,
                 "max_tokens": max_tokens,
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        image_block,
-                        {"type": "text", "text": question},
-                    ],
-                }],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            image_block,
+                            {"type": "text", "text": question},
+                        ],
+                    }
+                ],
             }
 
             headers = {
@@ -505,15 +496,13 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                 "content-type": "application/json",
             }
             proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
-            resp = requests.post(f"{self.api_base}/messages",
-                                 headers=headers, json=data, proxies=proxies, timeout=180)
+            resp = requests.post(f"{self.api_base}/messages", headers=headers, json=data, proxies=proxies, timeout=180)
 
             if resp.status_code != 200:
                 return {"error": True, "message": f"HTTP {resp.status_code}: {resp.text[:300]}"}
 
             body = resp.json()
-            text_parts = [b.get("text", "") for b in body.get("content", [])
-                          if b.get("type") == "text"]
+            text_parts = [b.get("text", "") for b in body.get("content", []) if b.get("type") == "text"]
             usage = body.get("usage", {})
             return {
                 "model": actual_model,
@@ -537,7 +526,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             tools: List of tool definitions
             stream: Whether to use streaming
             **kwargs: Additional parameters
-            
+
         Returns:
             Formatted response compatible with OpenAI format or generator for streaming
         """
@@ -562,7 +551,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             "model": actual_model,
             "max_tokens": kwargs.get("max_tokens", self._get_max_tokens(actual_model)),
             "messages": claude_messages,
-            "stream": stream
+            "stream": stream,
         }
 
         if system_prompt:
@@ -570,14 +559,19 @@ class ClaudeAPIBot(Bot, OpenAIImage):
 
         if tools:
             if stream:
-                tools = [dict(t, **{EAGER_INPUT_STREAMING: True}) if isinstance(t, dict) and "input_schema" in t else t
-                         for t in tools]
+                tools = [
+                    dict(t, **{EAGER_INPUT_STREAMING: True}) if isinstance(t, dict) and "input_schema" in t else t
+                    for t in tools
+                ]
             request_params["tools"] = tools
             # Agent turns resend the same long prefix on every step of the tool
             # loop, so cache it; one-off calls without tools are left alone.
             system, request_params["messages"] = self._apply_prompt_cache(
-                request_params.get("system"), claude_messages, tools,
-                system_ttl=conf().get("claude_cache_ttl", CACHE_TTL_1H))
+                request_params.get("system"),
+                claude_messages,
+                tools,
+                system_ttl=conf().get("claude_cache_ttl", CACHE_TTL_1H),
+            )
             if system:
                 request_params["system"] = system
 
@@ -590,9 +584,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
         if output_config:
             request_params["output_config"] = output_config
 
-        thinking_params = self._thinking_params(
-            actual_model, kwargs.get("thinking"), request_params["max_tokens"]
-        )
+        thinking_params = self._thinking_params(actual_model, kwargs.get("thinking"), request_params["max_tokens"])
         if thinking_params:
             request_params["thinking"] = thinking_params
         elif stream and (actual_model or "").lower().startswith(ADAPTIVE_THINKING_MODELS):
@@ -612,20 +604,12 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             if stream:
                 # Return error generator for stream
                 def error_generator():
-                    yield {
-                        "error": True,
-                        "message": error_msg,
-                        "status_code": 500
-                    }
+                    yield {"error": True, "message": error_msg, "status_code": 500}
 
                 return error_generator()
             else:
                 # Return error response for sync
-                return {
-                    "error": True,
-                    "message": str(e),
-                    "status_code": 500
-                }
+                return {"error": True, "message": str(e), "status_code": 500}
 
     @staticmethod
     def _can_mark_cache(block) -> bool:
@@ -766,10 +750,9 @@ class ClaudeAPIBot(Bot, OpenAIImage):
         if msg.get("role") != "assistant":
             return msg
         cleaned = [
-            block for block in content
-            if not (isinstance(block, dict)
-                    and block.get("type") == "thinking"
-                    and "signature" not in block)
+            block
+            for block in content
+            if not (isinstance(block, dict) and block.get("type") == "thinking" and "signature" not in block)
         ]
         if len(cleaned) == len(content):
             return msg
@@ -799,20 +782,12 @@ class ClaudeAPIBot(Bot, OpenAIImage):
     def _handle_sync_response(self, request_params):
         """Handle synchronous Claude API response"""
         # Prepare headers
-        headers = {
-            "x-api-key": self.api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json"
-        }
+        headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
 
         # Make HTTP request
         proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
         response = requests.post(
-            f"{self.api_base}/messages",
-            headers=headers,
-            json=request_params,
-            proxies=proxies,
-            timeout=180
+            f"{self.api_base}/messages", headers=headers, json=request_params, proxies=proxies, timeout=180
         )
 
         if response.status_code != 200:
@@ -832,20 +807,16 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             elif block.get("type") == "thinking":
                 reasoning_content += block.get("thinking", "")
             elif block.get("type") == "tool_use":
-                tool_calls.append({
-                    "id": block.get("id", ""),
-                    "type": "function",
-                    "function": {
-                        "name": block.get("name", ""),
-                        "arguments": json.dumps(block.get("input", {}))
+                tool_calls.append(
+                    {
+                        "id": block.get("id", ""),
+                        "type": "function",
+                        "function": {"name": block.get("name", ""), "arguments": json.dumps(block.get("input", {}))},
                     }
-                })
+                )
 
         # Build message in OpenAI format
-        message = {
-            "role": "assistant",
-            "content": _strip_control_tags(text_content)
-        }
+        message = {"role": "assistant", "content": _strip_control_tags(text_content)}
         if reasoning_content:
             message["reasoning_content"] = reasoning_content
         if tool_calls:
@@ -858,16 +829,13 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             "object": "chat.completion",
             "created": int(time.time()),
             "model": claude_response.get("model", request_params["model"]),
-            "choices": [
-                {
-                    "index": 0,
-                    "message": message,
-                    "finish_reason": claude_response.get("stop_reason", "stop")
-                }
-            ],
+            "choices": [{"index": 0, "message": message, "finish_reason": claude_response.get("stop_reason", "stop")}],
             "usage": self._build_usage(
-                usage.get("input_tokens"), usage.get("output_tokens"),
-                usage.get("cache_creation_input_tokens"), usage.get("cache_read_input_tokens"))
+                usage.get("input_tokens"),
+                usage.get("output_tokens"),
+                usage.get("cache_creation_input_tokens"),
+                usage.get("cache_read_input_tokens"),
+            ),
         }
 
         return formatted_response
@@ -899,18 +867,16 @@ class ClaudeAPIBot(Bot, OpenAIImage):
             if lowered is None:
                 yield stalled_chunk
                 return
-            logger.warning(f"[Claude] Stream went silent while thinking; retrying with "
-                           f"{lowered.get('output_config', {}).get('effort') or lowered.get('thinking')}")
+            logger.warning(
+                f"[Claude] Stream went silent while thinking; retrying with "
+                f"{lowered.get('output_config', {}).get('effort') or lowered.get('thinking')}"
+            )
             request_params = lowered
 
     def _stream_once(self, request_params):
         """Handle streaming Claude API response using HTTP requests"""
         # Prepare headers
-        headers = {
-            "x-api-key": self.api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json"
-        }
+        headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
 
         # Add stream parameter
         request_params["stream"] = True
@@ -950,7 +916,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                 json=request_params,
                 proxies=proxies,
                 stream=True,
-                timeout=180
+                timeout=180,
             )
 
             if response.status_code == 400 and EAGER_INPUT_STREAMING in response.text:
@@ -968,7 +934,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                     json=request_params,
                     proxies=proxies,
                     stream=True,
-                    timeout=180
+                    timeout=180,
                 )
 
             if response.status_code != 200:
@@ -979,22 +945,18 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                 except Exception:
                     error_msg = error_text or "Unknown error"
 
-                yield {
-                    "error": True,
-                    "status_code": response.status_code,
-                    "message": error_msg
-                }
+                yield {"error": True, "status_code": response.status_code, "message": error_msg}
                 return
 
             # Process streaming response
             watchdog = _StallWatchdog(response)
             for line in response.iter_lines():
                 if line:
-                    line = line.decode('utf-8')
-                    if line.startswith('data: '):
+                    line = line.decode("utf-8")
+                    if line.startswith("data: "):
                         watchdog.beat()
                         line = line[6:]  # Remove 'data: ' prefix
-                        if line == '[DONE]':
+                        if line == "[DONE]":
                             break
                         try:
                             event = json.loads(line)
@@ -1027,7 +989,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                     tool_uses_map[current_tool_use_index] = {
                                         "id": block.get("id", ""),
                                         "name": block.get("name", ""),
-                                        "input": ""
+                                        "input": "",
                                     }
 
                             elif event_type == "content_block_delta":
@@ -1045,14 +1007,13 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                         native["thinking"] += thinking_text
                                     if thinking_text:
                                         yield {
-                                            "choices": [{
-                                                "index": 0,
-                                                "delta": {
-                                                    "role": "assistant",
-                                                    "reasoning_content": thinking_text
-                                                },
-                                                "finish_reason": None
-                                            }]
+                                            "choices": [
+                                                {
+                                                    "index": 0,
+                                                    "delta": {"role": "assistant", "reasoning_content": thinking_text},
+                                                    "finish_reason": None,
+                                                }
+                                            ]
                                         }
 
                                 elif delta_type == "text_delta":
@@ -1076,8 +1037,11 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                     yield text_chunk(tail)
                                 layout = self._native_block_layout(native_blocks)
                                 if layout:
-                                    yield {"choices": [{"index": 0, "delta": {NATIVE_BLOCKS_KEY: layout},
-                                                        "finish_reason": None}]}
+                                    yield {
+                                        "choices": [
+                                            {"index": 0, "delta": {NATIVE_BLOCKS_KEY: layout}, "finish_reason": None}
+                                        ]
+                                    }
                                 # Extract stop_reason from delta
                                 delta = event.get("delta", {})
                                 if "stop_reason" in delta:
@@ -1090,7 +1054,7 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                     usage_output_tokens = md_usage.get("output_tokens")
                                 usage_cache_write = md_usage.get("cache_creation_input_tokens") or usage_cache_write
                                 usage_cache_read = md_usage.get("cache_read_input_tokens") or usage_cache_read
-                                
+
                                 # Message complete - yield tool calls if any
                                 if tool_uses_map:
                                     for idx in sorted(tool_uses_map.keys()):
@@ -1100,21 +1064,25 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                             "object": "chat.completion.chunk",
                                             "created": int(time.time()),
                                             "model": request_params["model"],
-                                            "choices": [{
-                                                "index": 0,
-                                                "delta": {
-                                                    "tool_calls": [{
-                                                        "index": idx,
-                                                        "id": tool_data["id"],
-                                                        "type": "function",
-                                                        "function": {
-                                                            "name": tool_data["name"],
-                                                            "arguments": tool_data["input"]
-                                                        }
-                                                    }]
-                                                },
-                                                "finish_reason": stop_reason
-                                            }]
+                                            "choices": [
+                                                {
+                                                    "index": 0,
+                                                    "delta": {
+                                                        "tool_calls": [
+                                                            {
+                                                                "index": idx,
+                                                                "id": tool_data["id"],
+                                                                "type": "function",
+                                                                "function": {
+                                                                    "name": tool_data["name"],
+                                                                    "arguments": tool_data["input"],
+                                                                },
+                                                            }
+                                                        ]
+                                                    },
+                                                    "finish_reason": stop_reason,
+                                                }
+                                            ],
                                         }
                                 elif stop_reason:
                                     yield {
@@ -1122,13 +1090,9 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                         "object": "chat.completion.chunk",
                                         "created": int(time.time()),
                                         "model": request_params["model"],
-                                        "choices": [{
-                                            "index": 0,
-                                            "delta": {},
-                                            "finish_reason": stop_reason
-                                        }]
+                                        "choices": [{"index": 0, "delta": {}, "finish_reason": stop_reason}],
                                     }
-                            
+
                             elif event_type == "error":
                                 # Anthropic can fail a stream after the 200
                                 # response has started (e.g. overloaded_error).
@@ -1159,8 +1123,8 @@ class ClaudeAPIBot(Bot, OpenAIImage):
                                         "model": request_params["model"],
                                         "choices": [],
                                         "usage": self._build_usage(
-                                            usage_input_tokens, usage_output_tokens,
-                                            usage_cache_write, usage_cache_read),
+                                            usage_input_tokens, usage_output_tokens, usage_cache_write, usage_cache_read
+                                        ),
                                     }
 
                         except json.JSONDecodeError:

@@ -23,8 +23,9 @@ def _open_package(file_path):
     try:
         return zipfile.ZipFile(file_path)
     except zipfile.BadZipFile:
-        raise ValueError("Not a .docx/.pptx file. The older .doc/.ppt formats cannot be read; "
-                         "save it as .docx/.pptx first.") from None
+        raise ValueError(
+            "Not a .docx/.pptx file. The older .doc/.ppt formats cannot be read; save it as .docx/.pptx first."
+        ) from None
 
 
 def docx_text_plain(file_path):
@@ -153,8 +154,7 @@ def _docx_paragraph_text(element, parent):
     if any(element.find(".//" + tag) is not None for tag in tags):
         element = deepcopy(element)
         for control in list(element.iter(*tags)):
-            content = (control.find(qn("w:sdtContent"))
-                       if control.tag == tags[0] else control)
+            content = control.find(qn("w:sdtContent")) if control.tag == tags[0] else control
             if content is not None:
                 for child in list(content):
                     control.addprevious(child)
@@ -196,6 +196,7 @@ def pptx_slides(file_path):
     except ImportError:
         return pptx_slides_plain(file_path)
     return [list(iter_pptx_shape_text(slide.shapes)) for slide in Presentation(file_path).slides]
+
 
 def _sheet_rows(cached_sheet, formula_sheet):
     for cached_row, formula_row in zip(cached_sheet.iter_rows(), formula_sheet.iter_rows()):

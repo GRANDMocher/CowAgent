@@ -66,7 +66,7 @@ class QianfanBot(Bot, OpenAICompatibleBot):
         url = url.rstrip("/")
         suffix = "/chat/completions"
         if url.endswith(suffix):
-            url = url[:-len(suffix)]
+            url = url[: -len(suffix)]
         return url.rstrip("/")
 
     def get_api_config(self):
@@ -121,7 +121,9 @@ class QianfanBot(Bot, OpenAICompatibleBot):
                 reply = Reply(ReplyType.ERROR, reply_content["content"])
             elif reply_content["completion_tokens"] > 0:
                 self.sessions.session_reply(
-                    reply_content["content"], session_id, reply_content["total_tokens"],
+                    reply_content["content"],
+                    session_id,
+                    reply_content["total_tokens"],
                 )
                 reply = Reply(ReplyType.TEXT, reply_content["content"])
             else:
@@ -156,8 +158,7 @@ class QianfanBot(Bot, OpenAICompatibleBot):
                 return self.reply_text(session, args, retry_count + 1)
             return {"completion_tokens": 0, "content": "我现在有点累了，等会再来吧"}
 
-    def call_vision(self, image_url: str, question: str,
-                    model: str = None, max_tokens: int = 1000) -> dict:
+    def call_vision(self, image_url: str, question: str, model: str = None, max_tokens: int = 1000) -> dict:
         vision_model = model or DEFAULT_VISION_MODEL
         payload = {
             "model": vision_model,
@@ -220,11 +221,7 @@ class QianfanBot(Bot, OpenAICompatibleBot):
         else:
             message = str(body)
 
-        logger.error(
-            "[QIANFAN] chat failed, status_code={}, msg={}".format(
-                response.status_code, message
-            )
-        )
+        logger.error("[QIANFAN] chat failed, status_code={}, msg={}".format(response.status_code, message))
 
         if response.status_code >= 500 and retry_count < 2:
             time.sleep(3)

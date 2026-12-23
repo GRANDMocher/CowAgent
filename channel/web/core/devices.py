@@ -157,8 +157,7 @@ def public(device: dict) -> dict:
     }
 
 
-def add(name, platform, app_version="", ip="", origin="", via="pairing", scope="",
-        instance_id="") -> Tuple[dict, str]:
+def add(name, platform, app_version="", ip="", origin="", via="pairing", scope="", instance_id="") -> Tuple[dict, str]:
     """Register a device; returns it and its token, which is never shown again.
     ``instance_id`` is the id of a CowAgent that signs in, when it says."""
     secret = secrets.token_urlsafe(32)
@@ -196,14 +195,14 @@ def add(name, platform, app_version="", ip="", origin="", via="pairing", scope="
 def device_id_of(token: str) -> str:
     if not token or not token.startswith(TOKEN_PREFIX):
         return ""
-    return token[len(TOKEN_PREFIX):].split(".", 1)[0]
+    return token[len(TOKEN_PREFIX) :].split(".", 1)[0]
 
 
 def verify(token: str, ip: str = "") -> Optional[dict]:
     """The device a token belongs to, or None."""
     if not token or not token.startswith(TOKEN_PREFIX):
         return None
-    device_id, _, secret = token[len(TOKEN_PREFIX):].partition(".")
+    device_id, _, secret = token[len(TOKEN_PREFIX) :].partition(".")
     if not device_id or not secret:
         return None
     with _lock:

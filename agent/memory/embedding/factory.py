@@ -64,6 +64,7 @@ def _init_legacy_provider():
 
     if embedding_provider is None:
         from models.cowagent_provider import resolve_cowagent_credentials
+
         cowagent_api_key, cowagent_api_base = resolve_cowagent_credentials()
         if cowagent_api_key:
             try:
@@ -123,7 +124,9 @@ def _init_custom_chat_provider():
     from agent.memory.embedding.provider import create_embedding_provider
     from config import conf
     from models.custom_provider import (
-        parse_custom_bot_type, resolve_custom_credentials, resolve_custom_headers,
+        parse_custom_bot_type,
+        resolve_custom_credentials,
+        resolve_custom_headers,
     )
 
     bot_type = conf().get("bot_type", "")
@@ -200,6 +203,7 @@ def _init_explicit_provider(provider_key: str):
     # Custom providers without a model fall back to the provider's default.
     if not model and resolved_provider_key == "custom":
         from models.custom_provider import parse_custom_bot_type, get_custom_providers, _find_provider_by_id
+
         _, custom_id = parse_custom_bot_type(provider_key)
         if custom_id:
             entry = _find_provider_by_id(get_custom_providers(), custom_id)
@@ -217,6 +221,7 @@ def _init_explicit_provider(provider_key: str):
     extra_headers = None
     if provider_key.startswith("custom:"):
         from models.custom_provider import resolve_custom_headers
+
         extra_headers = resolve_custom_headers(provider_key) or None
 
     try:
@@ -230,10 +235,7 @@ def _init_explicit_provider(provider_key: str):
             source_tagged=True if resolved_provider_key == "linkai" else None,
         )
     except Exception as e:
-        logger.error(
-            f"[EmbeddingFactory] Failed to init embedding provider "
-            f"'{provider_key}/{model}': {e}"
-        )
+        logger.error(f"[EmbeddingFactory] Failed to init embedding provider '{provider_key}/{model}': {e}")
         return None
 
     _log_provider_once(f"{provider_key}/{model} (dim={provider.dimensions})")
@@ -246,6 +248,7 @@ def _resolve_api_key(provider_key: str) -> str:
 
     if provider_key.startswith("custom:"):
         from models.custom_provider import parse_custom_bot_type, get_custom_providers, _find_provider_by_id
+
         _, custom_id = parse_custom_bot_type(provider_key)
         if custom_id:
             entry = _find_provider_by_id(get_custom_providers(), custom_id)
@@ -255,15 +258,16 @@ def _resolve_api_key(provider_key: str) -> str:
 
     if provider_key == "cowagent":
         from models.cowagent_provider import resolve_cowagent_credentials
+
         return resolve_cowagent_credentials()[0]
 
     key_map = {
-        "openai":    "open_ai_api_key",
-        "linkai":    "linkai_api_key",
+        "openai": "open_ai_api_key",
+        "linkai": "linkai_api_key",
         "dashscope": "dashscope_api_key",
-        "doubao":    "ark_api_key",
-        "zhipu":     "zhipu_ai_api_key",
-        "gemini":    "gemini_api_key",
+        "doubao": "ark_api_key",
+        "zhipu": "zhipu_ai_api_key",
+        "gemini": "gemini_api_key",
     }
     field = key_map.get(provider_key)
     if not field:
@@ -280,6 +284,7 @@ def _resolve_api_base(provider_key: str, default_base: str) -> str:
 
     if provider_key.startswith("custom:"):
         from models.custom_provider import parse_custom_bot_type, get_custom_providers, _find_provider_by_id
+
         _, custom_id = parse_custom_bot_type(provider_key)
         if custom_id:
             entry = _find_provider_by_id(get_custom_providers(), custom_id)
@@ -289,13 +294,14 @@ def _resolve_api_base(provider_key: str, default_base: str) -> str:
 
     if provider_key == "cowagent":
         from models.cowagent_provider import resolve_cowagent_credentials
+
         return resolve_cowagent_credentials()[1]
 
     base_map = {
-        "openai":    "open_ai_api_base",
-        "linkai":    "linkai_api_base",
-        "doubao":    "ark_base_url",
-        "zhipu":     "zhipu_ai_api_base",
+        "openai": "open_ai_api_base",
+        "linkai": "linkai_api_base",
+        "doubao": "ark_base_url",
+        "zhipu": "zhipu_ai_api_base",
     }
     field = base_map.get(provider_key)
     if not field:

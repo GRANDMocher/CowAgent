@@ -34,9 +34,7 @@ def resolve_timezone(name=None):
     if not isinstance(name, str) or not name.strip():
         raise ValueError("timezone must be a non-empty IANA name")
     if ZoneInfo is None:
-        raise ValueError(
-            "IANA timezones require Python 3.9+ or the backports.zoneinfo package"
-        )
+        raise ValueError("IANA timezones require Python 3.9+ or the backports.zoneinfo package")
     return ZoneInfo(name.strip())
 
 
@@ -44,6 +42,7 @@ def get_configured_timezone_name() -> Optional[str]:
     """Return the configured IANA timezone name from config, or None if unset."""
     try:
         from config import conf
+
         raw = conf().get("timezone", "")
     except Exception:
         return None
@@ -66,10 +65,7 @@ def configured_timezone() -> Optional[tzinfo]:
     except Exception as e:
         if name not in _warned_invalid:
             _warned_invalid.add(name)
-            logger.warning(
-                f"[Timezone] Invalid configured timezone '{name}', "
-                f"falling back to server-local time: {e}"
-            )
+            logger.warning(f"[Timezone] Invalid configured timezone '{name}', falling back to server-local time: {e}")
         return None
 
 

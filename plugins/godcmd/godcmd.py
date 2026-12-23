@@ -137,7 +137,14 @@ ADMIN_COMMANDS = {
 def get_help_text(isadmin, isgroup):
     help_text = "通用指令\n"
     for cmd, info in COMMANDS.items():
-        if cmd in ["auth", "set_openai_api_key", "reset_openai_api_key", "set_gpt_model", "reset_gpt_model", "gpt_model"]:  # 不显示帮助指令
+        if cmd in [
+            "auth",
+            "set_openai_api_key",
+            "reset_openai_api_key",
+            "set_gpt_model",
+            "reset_gpt_model",
+            "gpt_model",
+        ]:  # 不显示帮助指令
             continue
         raw_ct = conf().get("channel_type", "web")
         active_channels = raw_ct if isinstance(raw_ct, list) else [c.strip() for c in str(raw_ct).split(",")]
@@ -161,7 +168,7 @@ def get_help_text(isadmin, isgroup):
 
     if ADMIN_COMMANDS and isadmin:
         help_text += "\n\n管理员指令：\n"
-        for cmd, info in ADMIN_COMMANDS.items():
+        for info in ADMIN_COMMANDS.values():
             alias = ["#" + a for a in info["alias"][:1]]
             help_text += f"{','.join(alias)} "
             if "args" in info:
@@ -219,11 +226,19 @@ class Godcmd(Plugin):
         if gconf["password"] == "":
             self.temp_password = _generate_temp_password()
             # Printed rather than logged so the password stays out of run.log.
-            logger.info(i18n.t("[Godcmd] 未设置口令，本次的临时口令已打印在终端。",
-                               "[Godcmd] No password set; this run's temporary password is printed in the terminal."))
+            logger.info(
+                i18n.t(
+                    "[Godcmd] 未设置口令，本次的临时口令已打印在终端。",
+                    "[Godcmd] No password set; this run's temporary password is printed in the terminal.",
+                )
+            )
             try:
-                print(i18n.t(f"[Godcmd] 临时口令：{self.temp_password}",
-                             f"[Godcmd] Temporary password: {self.temp_password}"), flush=True)
+                print(
+                    i18n.t(
+                        f"[Godcmd] 临时口令：{self.temp_password}", f"[Godcmd] Temporary password: {self.temp_password}"
+                    ),
+                    flush=True,
+                )
             except Exception:
                 pass
         else:
@@ -295,7 +310,12 @@ class Godcmd(Plugin):
                             if not plugincls.enabled:
                                 continue
                             if query_name == name or query_name == plugincls.namecn:
-                                ok, result = True, PluginManager().instances[name].get_help_text(isgroup=isgroup, isadmin=isadmin, verbose=True)
+                                ok, result = (
+                                    True,
+                                    PluginManager()
+                                    .instances[name]
+                                    .get_help_text(isgroup=isgroup, isadmin=isadmin, verbose=True),
+                                )
                                 break
                         if not ok:
                             result = "插件不存在或未启用"
@@ -352,13 +372,25 @@ class Godcmd(Plugin):
                     except Exception:
                         ok, result = False, "你没有设置私有GPT模型"
                 elif cmd == "reset":
-                    if bottype in [const.OPEN_AI, const.OPENAI, const.CHATGPT, const.CHATGPTONAZURE, const.LINKAI, const.BAIDU, const.QIANFAN, const.XUNFEI, const.QWEN, const.QWEN_DASHSCOPE, const.GEMINI, const.ZHIPU_AI, const.CLAUDEAPI]:
+                    if bottype in [
+                        const.OPEN_AI,
+                        const.OPENAI,
+                        const.CHATGPT,
+                        const.CHATGPTONAZURE,
+                        const.LINKAI,
+                        const.BAIDU,
+                        const.QIANFAN,
+                        const.XUNFEI,
+                        const.QWEN,
+                        const.QWEN_DASHSCOPE,
+                        const.GEMINI,
+                        const.ZHIPU_AI,
+                        const.CLAUDEAPI,
+                    ]:
                         bot.sessions.clear_session(session_id)
                         if Bridge().chat_bots.get(bottype):
                             Bridge().chat_bots.get(bottype).sessions.clear_session(session_id)
-                        channel.cancel_session(
-                            session_id, agent_id=e_context["context"].get("agent_id")
-                        )
+                        channel.cancel_session(session_id, agent_id=e_context["context"].get("agent_id"))
                         ok, result = True, "会话已重置"
                     else:
                         ok, result = False, "当前对话机器人不支持重置会话"
@@ -379,9 +411,22 @@ class Godcmd(Plugin):
                             load_config()
                             ok, result = True, "配置已重载"
                         elif cmd == "resetall":
-                            if bottype in [const.OPEN_AI, const.OPENAI, const.CHATGPT, const.CHATGPTONAZURE, const.LINKAI,
-                                           const.BAIDU, const.QIANFAN, const.XUNFEI, const.QWEN, const.QWEN_DASHSCOPE, const.GEMINI, const.ZHIPU_AI, const.MOONSHOT,
-                                           const.MODELSCOPE]:
+                            if bottype in [
+                                const.OPEN_AI,
+                                const.OPENAI,
+                                const.CHATGPT,
+                                const.CHATGPTONAZURE,
+                                const.LINKAI,
+                                const.BAIDU,
+                                const.QIANFAN,
+                                const.XUNFEI,
+                                const.QWEN,
+                                const.QWEN_DASHSCOPE,
+                                const.GEMINI,
+                                const.ZHIPU_AI,
+                                const.MOONSHOT,
+                                const.MODELSCOPE,
+                            ]:
                                 channel.cancel_all_session()
                                 bot.sessions.clear_all_session()
                                 ok, result = True, "重置所有会话成功"
@@ -398,7 +443,7 @@ class Godcmd(Plugin):
                             plugins = PluginManager().list_plugins()
                             ok = True
                             result = "插件列表：\n"
-                            for name, plugincls in plugins.items():
+                            for plugincls in plugins.values():
                                 result += f"{plugincls.name}_v{plugincls.version} {plugincls.priority} - "
                                 if plugincls.enabled:
                                     result += "已启用\n"
@@ -518,12 +563,10 @@ class Godcmd(Plugin):
     def get_help_text(self, isadmin=False, isgroup=False, **kwargs):
         return get_help_text(isadmin, isgroup)
 
-
     def is_admin_in_group(self, context):
         if context["isgroup"]:
             return context.kwargs.get("msg").actual_user_id in global_config["admin_users"]
         return False
-
 
     def model_mapping(self, model) -> str:
         if model == "gpt-4-turbo":

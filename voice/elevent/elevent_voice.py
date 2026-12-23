@@ -9,8 +9,8 @@ from common.tmp_dir import TmpDir
 from voice.voice import Voice
 from config import conf
 
-class ElevenLabsVoice(Voice):
 
+class ElevenLabsVoice(Voice):
     def __init__(self):
         pass
 
@@ -23,11 +23,7 @@ class ElevenLabsVoice(Voice):
         try:
             client = ElevenLabs(api_key=conf().get("xi_api_key"))
             name = conf().get("xi_voice_id")
-            audio = client.generate(
-                text=text,
-                voice=name,
-                model='eleven_multilingual_v2'
-            )
+            audio = client.generate(text=text, voice=name, model="eleven_multilingual_v2")
             save(audio, fileName)
         except Exception as e:
             # Raising here would drop the text answer too, since this runs while

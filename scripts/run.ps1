@@ -1,11 +1,9 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     CowAgent installer & management script for Windows.
 .DESCRIPTION
-    One-liner install:
-      irm https://cdn.link-ai.tech/code/cow/run.ps1 | iex
-    Or from a local clone:
+    From a local clone:
       .\scripts\run.ps1              # install / configure
       .\scripts\run.ps1 start        # start service  (delegates to cow CLI)
       .\scripts\run.ps1 stop|restart|status|logs|config|update|help
@@ -294,36 +292,16 @@ function Install-Project {
     }
 
     Write-Cow (T "正在克隆 CowAgent 项目..." "Cloning CowAgent project...")
-    $cloneOk = $false
-
-    # Test GitHub connectivity before attempting clone
+    $prevEAP = $ErrorActionPreference
     try {
-        $null = Invoke-WebRequest -Uri "https://github.com" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
-        Write-Cow (T "GitHub 可达，正在从 GitHub 克隆..." "GitHub is reachable, cloning from GitHub...")
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        git clone --depth 10 --progress "https://github.com/zhayujie/CowAgent.git" 2>&1 | ForEach-Object { Write-Host $_ }
-        if ($LASTEXITCODE -eq 0) { $cloneOk = $true }
+        $ErrorActionPreference = "Continue"
+        git clone --depth 10 --progress "https://github.com/GRANDMocher/CowAgent.git" 2>&1 | ForEach-Object { Write-Host $_ }
+        $cloneExit = $LASTEXITCODE
+    } finally {
         $ErrorActionPreference = $prevEAP
-        if (-not $cloneOk) {
-            if (Test-Path "CowAgent") { Remove-Item -Recurse -Force "CowAgent" }
-        }
-    } catch {}
-
-    if (-not $cloneOk) {
-        Write-Warn (T "GitHub 克隆失败或超时，切换到 Gitee 镜像..." "GitHub clone failed or timed out, switching to Gitee mirror...")
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        git clone --depth 10 --progress "https://gitee.com/zhayujie/CowAgent.git" 2>&1 | ForEach-Object { Write-Host $_ }
-        if ($LASTEXITCODE -eq 0) { $cloneOk = $true }
-        $ErrorActionPreference = $prevEAP
-        if (-not $cloneOk) {
-            if (Test-Path "CowAgent") { Remove-Item -Recurse -Force "CowAgent" }
-        }
     }
-
-    if (-not $cloneOk) {
-        Write-Err (T "GitHub 和 Gitee 均克隆失败，请检查网络连接。" "Clone failed from both GitHub and Gitee. Please check your network connection.")
-        Write-Err (T "你也可以手动克隆: git clone https://gitee.com/zhayujie/CowAgent.git" "You can also manually clone: git clone https://gitee.com/zhayujie/CowAgent.git")
-        Read-Host (T "按回车退出" "Press Enter to exit")
+    if ($cloneExit -ne 0) {
+        Write-Err (T "克隆失败，请检查网络连接和 Git 代理设置。" "Clone failed. Check the network and Git proxy settings.")
         exit 1
     }
 
@@ -967,29 +945,31 @@ function Update-Project {
     Write-Cow (T "正在更新 CowAgent..." "Updating CowAgent...")
     Set-Location $BaseDir
 
+    # Keep the service running until the checkout has been updated successfully.
+    if (Test-Path "$BaseDir\.git") {
+        Write-Cow (T "正在拉取最新代码..." "Pulling latest code...")
+        $prevEAP = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            git pull 2>&1 | ForEach-Object { Write-Host $_ }
+            $pullExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
+        if ($pullExit -ne 0) {
+            Write-Err (T "拉取代码失败，更新已中止。" "Failed to pull code. Update aborted.")
+            exit 1
+        }
+    } else {
+        Write-Warn (T "非 git 仓库，跳过代码更新。" "Not a git repository, skipping code update.")
+    }
+
     # Stop if running
     $cowBin = Get-Command cow -ErrorAction SilentlyContinue
     if ($cowBin) {
         $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
         & cow stop 2>&1 | Out-Null
         $ErrorActionPreference = $prevEAP
-    }
-
-    if (Test-Path "$BaseDir\.git") {
-        Write-Cow (T "正在拉取最新代码..." "Pulling latest code...")
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        git pull 2>&1 | Out-Null
-        $pullExit = $LASTEXITCODE
-        $ErrorActionPreference = $prevEAP
-        if ($pullExit -ne 0) {
-            Write-Warn (T "GitHub 拉取失败，尝试 Gitee..." "GitHub failed, trying Gitee...")
-            $ErrorActionPreference = "Continue"
-            git remote set-url origin https://gitee.com/zhayujie/CowAgent.git 2>&1 | Out-Null
-            git pull 2>&1 | Out-Null
-            $ErrorActionPreference = $prevEAP
-        }
-    } else {
-        Write-Warn (T "非 git 仓库，跳过代码更新。" "Not a git repository, skipping code update.")
     }
 
     Assert-Python

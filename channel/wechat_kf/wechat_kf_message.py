@@ -3,6 +3,7 @@
 Adapter that turns a single `sync_msg` item from WeCom customer-service
 into a CoW `ChatMessage` object.
 """
+
 import os
 import re
 import uuid
@@ -34,6 +35,7 @@ def _extract_filename(content_disposition: str) -> str:
     if m:
         try:
             from urllib.parse import unquote
+
             return unquote(m.group(1).strip().strip('"'))
         except Exception:
             return m.group(1).strip().strip('"')
@@ -120,9 +122,9 @@ class WechatKfMessage(ChatMessage):
                     # upload, so it can carry a separator ("sub/x.pdf",
                     # "../../x.txt") and stop being one path component; reduce
                     # it first, like weixin, slack, discord, qq and dingtalk do.
-                    filename = safe_filename(
-                        _extract_filename(response.headers.get("Content-Disposition", ""))
-                    ) or media_id
+                    filename = (
+                        safe_filename(_extract_filename(response.headers.get("Content-Disposition", ""))) or media_id
+                    )
                     save_path = os.path.join(_get_tmp_dir(), filename)
                     stem, ext = os.path.splitext(save_path)
                     while os.path.exists(save_path):
@@ -141,9 +143,7 @@ class WechatKfMessage(ChatMessage):
 
             self._prepare_fn = download_file
         else:
-            raise NotImplementedError(
-                f"[wechat_kf] Unsupported message type: {self.msgtype}"
-            )
+            raise NotImplementedError(f"[wechat_kf] Unsupported message type: {self.msgtype}")
 
         self.from_user_id = self.external_userid
         self.to_user_id = self.open_kfid

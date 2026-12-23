@@ -30,8 +30,19 @@ _WORD_BREAK = frozenset(" \t\n;&|<>()")
 
 # Escapes bash decodes inside $'...'.
 _ANSI_C_ESCAPES = {
-    "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
-    "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?",
+    "a": "\a",
+    "b": "\b",
+    "e": "\x1b",
+    "E": "\x1b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+    "\\": "\\",
+    "'": "'",
+    '"': '"',
+    "?": "?",
 }
 
 _ANSI_C_HEX_WIDTH = {"x": 2, "u": 4, "U": 8}
@@ -134,22 +145,22 @@ def _decode_ansi_c(text: str, i: int) -> Tuple[Optional[str], int]:
             out.append(_ANSI_C_ESCAPES[escape])
             i += 2
         elif escape in "01234567":
-            digits = re.match(r"[0-7]{1,3}", text[i + 1:]).group()
+            digits = re.match(r"[0-7]{1,3}", text[i + 1 :]).group()
             out.append(chr(int(digits, 8) & 0xFF))
             i += 1 + len(digits)
         elif escape in _ANSI_C_HEX_WIDTH:
-            match = re.match(r"[0-9A-Fa-f]{1,%d}" % _ANSI_C_HEX_WIDTH[escape], text[i + 2:])
+            match = re.match(r"[0-9A-Fa-f]{1,%d}" % _ANSI_C_HEX_WIDTH[escape], text[i + 2 :])
             if match:
                 out.append(chr(min(int(match.group(), 16), 0x10FFFF)))
                 i += 2 + len(match.group())
             else:
-                out.append(text[i:i + 2])
+                out.append(text[i : i + 2])
                 i += 2
         elif escape == "c" and i + 2 < len(text):
             out.append(chr(ord(text[i + 2]) & 0x1F))
             i += 3
         else:
-            out.append(text[i:i + 2])
+            out.append(text[i : i + 2])
             i += 2
     return None, len(text)
 
@@ -174,7 +185,7 @@ def _read_word(text: str, i: int) -> Tuple[Optional[str], bool, int]:
             end = text.find(char, i + 1)
             if end < 0:
                 return None, quoted, len(text)
-            out.append(text[i + 1:end])
+            out.append(text[i + 1 : end])
             quoted = True
             i = end + 1
             continue
@@ -197,7 +208,7 @@ def _inner_substitutions(body: str) -> Optional[List[str]]:
             end = _matching_paren(body, i + 2)
             if end < 0:
                 return None
-            found.append(body[i + 2:end - 1])
+            found.append(body[i + 2 : end - 1])
             i = end
             continue
         i += 1
@@ -205,7 +216,9 @@ def _inner_substitutions(body: str) -> Optional[List[str]]:
 
 
 def normalize_line(
-    command: str, posix: bool = True, comments: bool = True,
+    command: str,
+    posix: bool = True,
+    comments: bool = True,
 ) -> Optional[Tuple[str, List[str]]]:
     """Rewrite ``command`` into what the lexer below can read faithfully.
 
@@ -240,7 +253,7 @@ def normalize_line(
             i += 2
             continue
         if char == "\\" and i + 1 < n:
-            out.append(command[i:i + 2])
+            out.append(command[i : i + 2])
             i += 2
             continue
         if quote == '"':
@@ -268,7 +281,7 @@ def normalize_line(
             # it is replaced by one; only the commands it substitutes run.
             start = command.index("(", i) + 1
             end = _matching_paren(command, start)
-            found = _inner_substitutions(command[start:end - 1]) if end > 0 else None
+            found = _inner_substitutions(command[start : end - 1]) if end > 0 else None
             if found is None:
                 return None
             expansions.extend(found)
@@ -340,7 +353,7 @@ def split_substitutions(command: str, posix: bool = True) -> Optional[Tuple[str,
             i += 1
             continue
         if char == "\\" and i + 1 < n:
-            out.append(command[i:i + 2])
+            out.append(command[i : i + 2])
             i += 2
             continue
         opener = 0
@@ -352,7 +365,7 @@ def split_substitutions(command: str, posix: bool = True) -> Optional[Tuple[str,
             end = _matching_paren(command, i + opener)
             if end < 0:
                 return None
-            bodies.append(command[i + opener:end - 1])
+            bodies.append(command[i + opener : end - 1])
             out.append(SUBSTITUTION)
             substituted_in_quote = bool(quote)
             i = end

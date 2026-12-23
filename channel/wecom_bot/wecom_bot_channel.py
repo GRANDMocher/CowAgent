@@ -146,7 +146,6 @@ def _loads_wecom_ws_json(raw):
 
 @singleton
 class WecomBotChannel(ChatChannel):
-
     NOT_SUPPORT_REPLYTYPE = []
 
     def __init__(self):
@@ -315,8 +314,7 @@ class WecomBotChannel(ChatChannel):
                     logger.error(f"[WecomBot] WebSocket lost, reconnecting in {delay}s")
                 else:
                     logger.warning(
-                        f"[WecomBot] WebSocket still down, retrying in {delay}s "
-                        f"(attempt {state['failures']})"
+                        f"[WecomBot] WebSocket still down, retrying in {delay}s (attempt {state['failures']})"
                     )
                 # Wait on the event so stop() interrupts a long backoff.
                 self._stop_event.wait(delay)
@@ -392,7 +390,7 @@ class WecomBotChannel(ChatChannel):
                 "created_at": now,
                 "response_url": response_url or "",
                 "delivered": False,  # final answer handed to WeCom via a poll
-                "url_sent": False,   # final answer pushed via response_url (active reply)
+                "url_sent": False,  # final answer pushed via response_url (active reply)
             }
         return stream_id
 
@@ -471,14 +469,13 @@ class WecomBotChannel(ChatChannel):
             images = state["images"] if finished else []
             if finished:
                 state["delivered"] = True
-                logger.debug(f"[WecomBot] stream {stream_id} delivered via poll, len={len(content)}, images={len(images)}")
+                logger.debug(
+                    f"[WecomBot] stream {stream_id} delivered via poll, len={len(content)}, images={len(images)}"
+                )
 
         stream = {"id": stream_id, "finish": finished, "content": content}
         if images:
-            stream["msg_item"] = [
-                {"msgtype": "image", "image": {"base64": b64, "md5": md5}}
-                for (b64, md5) in images
-            ]
+            stream["msg_item"] = [{"msgtype": "image", "image": {"base64": b64, "md5": md5}} for (b64, md5) in images]
         return {"msgtype": "stream", "stream": stream}
 
     def _make_callback_stream_callback(self, stream_id: str):
@@ -488,6 +485,7 @@ class WecomBotChannel(ChatChannel):
         a tool call) are committed with a '---' separator; WeCom reads the full
         accumulated content on each poll.
         """
+
         def on_event(event: dict):
             event_type = event.get("type")
             edata = event.get("data", {})
@@ -538,14 +536,16 @@ class WecomBotChannel(ChatChannel):
     # ------------------------------------------------------------------
 
     def _send_subscribe(self):
-        self._ws_send({
-            "cmd": "aibot_subscribe",
-            "headers": {"req_id": self._gen_req_id()},
-            "body": {
-                "bot_id": self.bot_id,
-                "secret": self.bot_secret,
-            },
-        })
+        self._ws_send(
+            {
+                "cmd": "aibot_subscribe",
+                "headers": {"req_id": self._gen_req_id()},
+                "body": {
+                    "bot_id": self.bot_id,
+                    "secret": self.bot_secret,
+                },
+            }
+        )
 
     def _start_heartbeat(self):
         if self._heartbeat_thread and self._heartbeat_thread.is_alive():
@@ -554,10 +554,12 @@ class WecomBotChannel(ChatChannel):
         def heartbeat_loop():
             while not self._stop_event.is_set() and self._connected:
                 try:
-                    self._ws_send({
-                        "cmd": "ping",
-                        "headers": {"req_id": self._gen_req_id()},
-                    })
+                    self._ws_send(
+                        {
+                            "cmd": "ping",
+                            "headers": {"req_id": self._gen_req_id()},
+                        }
+                    )
                 except Exception as e:
                     logger.warning(f"[WecomBot] Heartbeat send failed: {e}")
                     break
@@ -644,6 +646,7 @@ class WecomBotChannel(ChatChannel):
         if req_id:
             context["on_event"] = self._make_stream_callback(req_id)
         from agent.team_addressing import stamp_speaker_from_channel
+
         stamp_speaker_from_channel(self, context, wecom_msg.content)
         self.produce(context)
 
@@ -666,6 +669,7 @@ class WecomBotChannel(ChatChannel):
 
         # File cache logic (same pattern as feishu)
         from channel.file_cache import get_file_cache
+
         file_cache = get_file_cache()
 
         if is_group:
@@ -763,18 +767,20 @@ class WecomBotChannel(ChatChannel):
             state["last_push_time"] = now
             state["last_push_len"] = len(content)
             try:
-                self._ws_send({
-                    "cmd": "aibot_respond_msg",
-                    "headers": {"req_id": req_id},
-                    "body": {
-                        "msgtype": "stream",
-                        "stream": {
-                            "id": state["stream_id"],
-                            "finish": False,
-                            "content": content,
+                self._ws_send(
+                    {
+                        "cmd": "aibot_respond_msg",
+                        "headers": {"req_id": req_id},
+                        "body": {
+                            "msgtype": "stream",
+                            "stream": {
+                                "id": state["stream_id"],
+                                "finish": False,
+                                "content": content,
+                            },
                         },
-                    },
-                })
+                    }
+                )
             except Exception as e:
                 logger.warning(f"[WecomBot] Stream push failed: {e}")
 
@@ -999,9 +1005,7 @@ class WecomBotChannel(ChatChannel):
 
         threading.Thread(target=_run, daemon=True, name=f"wecom-respurl-{stream_id}").start()
 
-    def _send_via_response_url(
-        self, stream_id, response_url, content, image_urls, has_images
-    ) -> bool:
+    def _send_via_response_url(self, stream_id, response_url, content, image_urls, has_images) -> bool:
         """Push a one-shot active markdown reply to response_url (valid 1h, single use).
 
         Returns False only when WeCom answered and refused the reply.
@@ -1049,9 +1053,7 @@ class WecomBotChannel(ChatChannel):
         try:
             if local_path.startswith(("http://", "https://")):
                 try:
-                    tmp_path, _, _ = _download_remote_media(
-                        local_path, "wecom_cb_img", None, MAX_IMAGE_BYTES, 30
-                    )
+                    tmp_path, _, _ = _download_remote_media(local_path, "wecom_cb_img", None, MAX_IMAGE_BYTES, 30)
                     temp_files.append(tmp_path)
                     local_path = tmp_path
                 except Exception as e:
@@ -1122,8 +1124,7 @@ class WecomBotChannel(ChatChannel):
                 if hasattr(reply, "text_content") and reply.text_content:
                     self._send_text(reply.text_content, receiver, is_group, req_id)
                     time.sleep(0.3)
-                self._send_file(reply.content, receiver, is_group, req_id,
-                                file_name=getattr(reply, "file_name", ""))
+                self._send_file(reply.content, receiver, is_group, req_id, file_name=getattr(reply, "file_name", ""))
             elif reply.type == ReplyType.VIDEO or reply.type == ReplyType.VIDEO_URL:
                 self._send_file(reply.content, receiver, is_group, req_id, media_type="video")
             elif reply.type == ReplyType.VOICE:
@@ -1145,18 +1146,20 @@ class WecomBotChannel(ChatChannel):
         # before receiving the finish packet
         time.sleep(0.15)
 
-        self._ws_send({
-            "cmd": "aibot_respond_msg",
-            "headers": {"req_id": req_id},
-            "body": {
-                "msgtype": "stream",
-                "stream": {
-                    "id": stream_id,
-                    "finish": True,
-                    "content": content,
+        self._ws_send(
+            {
+                "cmd": "aibot_respond_msg",
+                "headers": {"req_id": req_id},
+                "body": {
+                    "msgtype": "stream",
+                    "stream": {
+                        "id": stream_id,
+                        "finish": True,
+                        "content": content,
+                    },
                 },
-            },
-        })
+            }
+        )
 
     def _close_stream(self, req_id: str = None):
         """Free a turn's stream state, finishing the stream if anything was shown."""
@@ -1194,11 +1197,8 @@ class WecomBotChannel(ChatChannel):
         try:
             if local_path.startswith(("http://", "https://")):
                 try:
-                    tmp_path, size, ct = _download_remote_media(
-                        local_path, "wecom_img", None, MAX_IMAGE_BYTES, 30
-                    )
-                    logger.info(f"[WecomBot] Image downloaded: size={size}, "
-                                f"content-type={ct}, path={tmp_path}")
+                    tmp_path, size, ct = _download_remote_media(local_path, "wecom_img", None, MAX_IMAGE_BYTES, 30)
+                    logger.info(f"[WecomBot] Image downloaded: size={size}, content-type={ct}, path={tmp_path}")
                     temp_files.append(tmp_path)
                     local_path = tmp_path
                 except Exception as e:
@@ -1244,31 +1244,36 @@ class WecomBotChannel(ChatChannel):
             return
 
         if req_id:
-            self._ws_send({
-                "cmd": "aibot_respond_msg",
-                "headers": {"req_id": req_id},
-                "body": {
-                    "msgtype": "image",
-                    "image": {"media_id": media_id},
-                },
-            })
+            self._ws_send(
+                {
+                    "cmd": "aibot_respond_msg",
+                    "headers": {"req_id": req_id},
+                    "body": {
+                        "msgtype": "image",
+                        "image": {"media_id": media_id},
+                    },
+                }
+            )
         else:
-            self._ws_send({
-                "cmd": "aibot_send_msg",
-                "headers": {"req_id": self._gen_req_id()},
-                "body": {
-                    "chatid": receiver,
-                    "chat_type": 2 if is_group else 1,
-                    "msgtype": "image",
-                    "image": {"media_id": media_id},
-                },
-            })
+            self._ws_send(
+                {
+                    "cmd": "aibot_send_msg",
+                    "headers": {"req_id": self._gen_req_id()},
+                    "body": {
+                        "chatid": receiver,
+                        "chat_type": 2 if is_group else 1,
+                        "msgtype": "image",
+                        "image": {"media_id": media_id},
+                    },
+                }
+            )
 
     @staticmethod
     def _ensure_image_format(file_path: str) -> str:
         """Ensure image is JPG or PNG (the only formats wecom supports). Convert if needed."""
         try:
             from PIL import Image, ImageOps
+
             img = Image.open(file_path)
             fmt = (img.format or "").upper()
             if fmt in ("JPEG", "PNG"):
@@ -1312,6 +1317,7 @@ class WecomBotChannel(ChatChannel):
         """Compress image to fit within max_bytes. Returns new path or empty string."""
         try:
             from PIL import Image, ImageOps
+
             # Bake the EXIF orientation into the pixels before
             # re-encoding: a bare re-save drops the tag, leaving a
             # portrait photo sideways in every viewer.
@@ -1324,8 +1330,9 @@ class WecomBotChannel(ChatChannel):
             while quality >= 30:
                 img.save(out_path, "JPEG", quality=quality, optimize=True)
                 if os.path.getsize(out_path) <= max_bytes:
-                    logger.info(f"[WecomBot] Image compressed: quality={quality}, "
-                                f"size={os.path.getsize(out_path)} bytes")
+                    logger.info(
+                        f"[WecomBot] Image compressed: quality={quality}, size={os.path.getsize(out_path)} bytes"
+                    )
                     return out_path
                 quality -= 10
 
@@ -1335,8 +1342,9 @@ class WecomBotChannel(ChatChannel):
             img = img.resize(new_size, Image.LANCZOS)
             img.save(out_path, "JPEG", quality=70, optimize=True)
             if os.path.getsize(out_path) <= max_bytes:
-                logger.info(f"[WecomBot] Image compressed with resize: {new_size}, "
-                            f"size={os.path.getsize(out_path)} bytes")
+                logger.info(
+                    f"[WecomBot] Image compressed with resize: {new_size}, size={os.path.getsize(out_path)} bytes"
+                )
                 return out_path
 
             logger.error(f"[WecomBot] Cannot compress image below {max_bytes} bytes")
@@ -1345,8 +1353,15 @@ class WecomBotChannel(ChatChannel):
             logger.error(f"[WecomBot] Image compression failed: {e}")
             return ""
 
-    def _send_file(self, file_path: str, receiver: str, is_group: bool,
-                   req_id: str = None, media_type: str = "file", file_name: str = ""):
+    def _send_file(
+        self,
+        file_path: str,
+        receiver: str,
+        is_group: bool,
+        req_id: str = None,
+        media_type: str = "file",
+        file_name: str = "",
+    ):
         """Send file/video reply by uploading media first."""
         local_path = file_path
         if local_path.startswith("file://"):
@@ -1358,9 +1373,7 @@ class WecomBotChannel(ChatChannel):
             if local_path.startswith(("http://", "https://")):
                 try:
                     ext = os.path.splitext(urlparse(local_path).path)[1] or ".bin"
-                    tmp_path, _, _ = _download_remote_media(
-                        local_path, "wecom_file", ext, MAX_FILE_BYTES, 60
-                    )
+                    tmp_path, _, _ = _download_remote_media(local_path, "wecom_file", ext, MAX_FILE_BYTES, 60)
                     downloaded = tmp_path
                     local_path = tmp_path
                 except Exception as e:
@@ -1375,8 +1388,9 @@ class WecomBotChannel(ChatChannel):
         finally:
             remove_download(downloaded)
 
-    def _upload_and_reply_file(self, local_path, receiver, is_group, req_id=None,
-                               media_type: str = "file", file_name: str = ""):
+    def _upload_and_reply_file(
+        self, local_path, receiver, is_group, req_id=None, media_type: str = "file", file_name: str = ""
+    ):
         """Upload one prepared file and send it."""
         media_id = self._upload_media(local_path, media_type, file_name)
         if not media_id:
@@ -1384,25 +1398,29 @@ class WecomBotChannel(ChatChannel):
             return
 
         if req_id:
-            self._ws_send({
-                "cmd": "aibot_respond_msg",
-                "headers": {"req_id": req_id},
-                "body": {
-                    "msgtype": media_type,
-                    media_type: {"media_id": media_id},
-                },
-            })
+            self._ws_send(
+                {
+                    "cmd": "aibot_respond_msg",
+                    "headers": {"req_id": req_id},
+                    "body": {
+                        "msgtype": media_type,
+                        media_type: {"media_id": media_id},
+                    },
+                }
+            )
         else:
-            self._ws_send({
-                "cmd": "aibot_send_msg",
-                "headers": {"req_id": self._gen_req_id()},
-                "body": {
-                    "chatid": receiver,
-                    "chat_type": 2 if is_group else 1,
-                    "msgtype": media_type,
-                    media_type: {"media_id": media_id},
-                },
-            })
+            self._ws_send(
+                {
+                    "cmd": "aibot_send_msg",
+                    "headers": {"req_id": self._gen_req_id()},
+                    "body": {
+                        "chatid": receiver,
+                        "chat_type": 2 if is_group else 1,
+                        "msgtype": media_type,
+                        media_type: {"media_id": media_id},
+                    },
+                }
+            )
 
     def _send_voice(self, voice_path: str, receiver: str, is_group: bool, req_id: str = None):
         """Send native voice reply. WeCom voice media must be amr."""
@@ -1416,9 +1434,7 @@ class WecomBotChannel(ChatChannel):
             if local_path.startswith(("http://", "https://")):
                 try:
                     ext = os.path.splitext(urlparse(local_path).path)[1] or ".mp3"
-                    tmp_path, _, _ = _download_remote_media(
-                        local_path, "wecom_voice", ext, MAX_FILE_BYTES, 60
-                    )
+                    tmp_path, _, _ = _download_remote_media(local_path, "wecom_voice", ext, MAX_FILE_BYTES, 60)
                     temp_files.append(tmp_path)
                     local_path = tmp_path
                 except Exception as e:
@@ -1433,6 +1449,7 @@ class WecomBotChannel(ChatChannel):
             if not local_path.lower().endswith(".amr"):
                 try:
                     from voice.audio_convert import any_to_amr
+
                     amr_path = os.path.splitext(local_path)[0] + ".amr"
                     any_to_amr(local_path, amr_path)
                     if amr_path != local_path:
@@ -1454,38 +1471,44 @@ class WecomBotChannel(ChatChannel):
             return
 
         if req_id:
-            self._ws_send({
-                "cmd": "aibot_respond_msg",
-                "headers": {"req_id": req_id},
-                "body": {
-                    "msgtype": "voice",
-                    "voice": {"media_id": media_id},
-                },
-            })
+            self._ws_send(
+                {
+                    "cmd": "aibot_respond_msg",
+                    "headers": {"req_id": req_id},
+                    "body": {
+                        "msgtype": "voice",
+                        "voice": {"media_id": media_id},
+                    },
+                }
+            )
         else:
-            self._ws_send({
+            self._ws_send(
+                {
+                    "cmd": "aibot_send_msg",
+                    "headers": {"req_id": self._gen_req_id()},
+                    "body": {
+                        "chatid": receiver,
+                        "chat_type": 2 if is_group else 1,
+                        "msgtype": "voice",
+                        "voice": {"media_id": media_id},
+                    },
+                }
+            )
+
+    def _active_send_markdown(self, content: str, receiver: str, is_group: bool):
+        """Proactively send markdown message (for scheduled tasks, no req_id)."""
+        self._ws_send(
+            {
                 "cmd": "aibot_send_msg",
                 "headers": {"req_id": self._gen_req_id()},
                 "body": {
                     "chatid": receiver,
                     "chat_type": 2 if is_group else 1,
-                    "msgtype": "voice",
-                    "voice": {"media_id": media_id},
+                    "msgtype": "markdown",
+                    "markdown": {"content": content},
                 },
-            })
-
-    def _active_send_markdown(self, content: str, receiver: str, is_group: bool):
-        """Proactively send markdown message (for scheduled tasks, no req_id)."""
-        self._ws_send({
-            "cmd": "aibot_send_msg",
-            "headers": {"req_id": self._gen_req_id()},
-            "body": {
-                "chatid": receiver,
-                "chat_type": 2 if is_group else 1,
-                "msgtype": "markdown",
-                "markdown": {"content": content},
-            },
-        })
+            }
+        )
 
     # ------------------------------------------------------------------
     # Media upload (chunked)
@@ -1519,17 +1542,20 @@ class WecomBotChannel(ChatChannel):
         md5_hex = file_md5.hexdigest()
 
         # 1. Init upload
-        init_resp = self._send_and_wait({
-            "cmd": "aibot_upload_media_init",
-            "headers": {"req_id": self._gen_req_id()},
-            "body": {
-                "type": media_type,
-                "filename": filename,
-                "total_size": file_size,
-                "total_chunks": total_chunks,
-                "md5": md5_hex,
+        init_resp = self._send_and_wait(
+            {
+                "cmd": "aibot_upload_media_init",
+                "headers": {"req_id": self._gen_req_id()},
+                "body": {
+                    "type": media_type,
+                    "filename": filename,
+                    "total_size": file_size,
+                    "total_chunks": total_chunks,
+                    "md5": md5_hex,
+                },
             },
-        }, timeout=15)
+            timeout=15,
+        )
 
         if init_resp.get("errcode") != 0:
             logger.error(f"[WecomBot] Upload init failed: {init_resp}")
@@ -1545,25 +1571,31 @@ class WecomBotChannel(ChatChannel):
             for idx in range(total_chunks):
                 chunk = f.read(MEDIA_CHUNK_SIZE)
                 b64_data = base64.b64encode(chunk).decode("utf-8")
-                chunk_resp = self._send_and_wait({
-                    "cmd": "aibot_upload_media_chunk",
-                    "headers": {"req_id": self._gen_req_id()},
-                    "body": {
-                        "upload_id": upload_id,
-                        "chunk_index": idx,
-                        "base64_data": b64_data,
+                chunk_resp = self._send_and_wait(
+                    {
+                        "cmd": "aibot_upload_media_chunk",
+                        "headers": {"req_id": self._gen_req_id()},
+                        "body": {
+                            "upload_id": upload_id,
+                            "chunk_index": idx,
+                            "base64_data": b64_data,
+                        },
                     },
-                }, timeout=30)
+                    timeout=30,
+                )
                 if chunk_resp.get("errcode") != 0:
                     logger.error(f"[WecomBot] Chunk {idx} upload failed: {chunk_resp}")
                     return ""
 
         # 3. Finish upload
-        finish_resp = self._send_and_wait({
-            "cmd": "aibot_upload_media_finish",
-            "headers": {"req_id": self._gen_req_id()},
-            "body": {"upload_id": upload_id},
-        }, timeout=30)
+        finish_resp = self._send_and_wait(
+            {
+                "cmd": "aibot_upload_media_finish",
+                "headers": {"req_id": self._gen_req_id()},
+                "body": {"upload_id": upload_id},
+            },
+            timeout=30,
+        )
 
         if finish_resp.get("errcode") != 0:
             logger.error(f"[WecomBot] Upload finish failed: {finish_resp}")
@@ -1594,9 +1626,7 @@ class WecomBotCallbackController:
         params = web.input(msg_signature="", timestamp="", nonce="", echostr="")
         if not channel._crypt:
             return "wecom bot callback not ready"
-        ret, echo = channel._crypt.verify_url(
-            params.msg_signature, params.timestamp, params.nonce, params.echostr
-        )
+        ret, echo = channel._crypt.verify_url(params.msg_signature, params.timestamp, params.nonce, params.echostr)
         if ret != 0:
             logger.error(f"[WecomBot] URL verify failed: ret={ret}")
             return "verify fail"
@@ -1611,9 +1641,7 @@ class WecomBotCallbackController:
 
         params = web.input(msg_signature="", timestamp="", nonce="")
         body = web.data()
-        ret, plain = channel._crypt.decrypt_msg(
-            body, params.msg_signature, params.timestamp, params.nonce
-        )
+        ret, plain = channel._crypt.decrypt_msg(body, params.msg_signature, params.timestamp, params.nonce)
         if ret != 0:
             logger.error(f"[WecomBot] callback decrypt failed: ret={ret}")
             return "success"

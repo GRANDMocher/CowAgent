@@ -53,6 +53,7 @@ _login_proxy_down_until = {}
 def _login_proxy() -> str:
     try:
         from config import conf
+
         proxy = str((conf() or {}).get("weixin_proxy") or "").strip()
     except Exception:
         return ""
@@ -112,6 +113,7 @@ def _get_cdn_session() -> "requests.Session":
             # verification still works.
             try:
                 import certifi
+
                 ctx.load_verify_locations(cafile=certifi.where())
             except Exception:
                 try:
@@ -166,14 +168,14 @@ def _ensure_trailing_slash(url: str) -> str:
 class WeixinApi:
     """Stateless HTTP client for the Weixin ilink bot API."""
 
-    def __init__(self, base_url: str = DEFAULT_BASE_URL, token: str = "",
-                 cdn_base_url: str = CDN_BASE_URL):
+    def __init__(self, base_url: str = DEFAULT_BASE_URL, token: str = "", cdn_base_url: str = CDN_BASE_URL):
         self.base_url = base_url
         self.token = token
         self.cdn_base_url = cdn_base_url
 
-    def _post(self, endpoint: str, body: dict, timeout: int = DEFAULT_API_TIMEOUT,
-              retries: int = 0, log_errors: bool = True) -> dict:
+    def _post(
+        self, endpoint: str, body: dict, timeout: int = DEFAULT_API_TIMEOUT, retries: int = 0, log_errors: bool = True
+    ) -> dict:
         """POST to the ilink API.
 
         ``log_errors=False`` leaves failures to the caller, for the long poll
@@ -194,11 +196,13 @@ class WeixinApi:
                 raise
             except RETRYABLE_ERRORS as e:
                 if attempt < retries:
-                    backoff = SEND_RETRY_BACKOFF_BASE * (2 ** attempt)
+                    backoff = SEND_RETRY_BACKOFF_BASE * (2**attempt)
                     attempt += 1
-                    logger.warning(f"[Weixin] API transient error {endpoint} "
-                                   f"(attempt {attempt}/{retries}), retrying in "
-                                   f"{backoff}s: {e}")
+                    logger.warning(
+                        f"[Weixin] API transient error {endpoint} "
+                        f"(attempt {attempt}/{retries}), retrying in "
+                        f"{backoff}s: {e}"
+                    )
                     time.sleep(backoff)
                     continue
                 if log_errors:
@@ -213,9 +217,14 @@ class WeixinApi:
 
     def get_updates(self, get_updates_buf: str = "", timeout: int = DEFAULT_LONG_POLL_TIMEOUT) -> dict:
         try:
-            return self._post("ilink/bot/getupdates", {
-                "get_updates_buf": get_updates_buf,
-            }, timeout=timeout + 5, log_errors=False)
+            return self._post(
+                "ilink/bot/getupdates",
+                {
+                    "get_updates_buf": get_updates_buf,
+                },
+                timeout=timeout + 5,
+                log_errors=False,
+            )
         except requests.exceptions.ReadTimeout:
             # A long poll that times out just means no message arrived.
             logger.debug("[Weixin] getUpdates read timeout: empty poll")
@@ -224,119 +233,163 @@ class WeixinApi:
     # ── sendMessage ────────────────────────────────────────────────────
 
     def send_text(self, to: str, text: str, context_token: str) -> dict:
-        return self._post("ilink/bot/sendmessage", {
-            "msg": {
-                "from_user_id": "",
-                "to_user_id": to,
-                "client_id": uuid.uuid4().hex[:16],
-                "message_type": 2,  # BOT
-                "message_state": 2,  # FINISH
-                "item_list": [{"type": 1, "text_item": {"text": text}}],
-                "context_token": context_token,
-            }
-        }, retries=SEND_RETRIES)
+        return self._post(
+            "ilink/bot/sendmessage",
+            {
+                "msg": {
+                    "from_user_id": "",
+                    "to_user_id": to,
+                    "client_id": uuid.uuid4().hex[:16],
+                    "message_type": 2,  # BOT
+                    "message_state": 2,  # FINISH
+                    "item_list": [{"type": 1, "text_item": {"text": text}}],
+                    "context_token": context_token,
+                }
+            },
+            retries=SEND_RETRIES,
+        )
 
-    def send_image_item(self, to: str, context_token: str,
-                        encrypt_query_param: str, aes_key_b64: str,
-                        ciphertext_size: int, text: str = "") -> dict:
+    def send_image_item(
+        self,
+        to: str,
+        context_token: str,
+        encrypt_query_param: str,
+        aes_key_b64: str,
+        ciphertext_size: int,
+        text: str = "",
+    ) -> dict:
         items = []
         if text:
             items.append({"type": 1, "text_item": {"text": text}})
-        items.append({
-            "type": 2,
-            "image_item": {
-                "media": {
-                    "encrypt_query_param": encrypt_query_param,
-                    "aes_key": aes_key_b64,
-                    "encrypt_type": 1,
+        items.append(
+            {
+                "type": 2,
+                "image_item": {
+                    "media": {
+                        "encrypt_query_param": encrypt_query_param,
+                        "aes_key": aes_key_b64,
+                        "encrypt_type": 1,
+                    },
+                    "mid_size": ciphertext_size,
                 },
-                "mid_size": ciphertext_size,
             }
-        })
+        )
         return self._send_items(to, context_token, items)
 
-    def send_file_item(self, to: str, context_token: str,
-                       encrypt_query_param: str, aes_key_b64: str,
-                       file_name: str, file_size: int, text: str = "") -> dict:
+    def send_file_item(
+        self,
+        to: str,
+        context_token: str,
+        encrypt_query_param: str,
+        aes_key_b64: str,
+        file_name: str,
+        file_size: int,
+        text: str = "",
+    ) -> dict:
         items = []
         if text:
             items.append({"type": 1, "text_item": {"text": text}})
-        items.append({
-            "type": 4,
-            "file_item": {
-                "media": {
-                    "encrypt_query_param": encrypt_query_param,
-                    "aes_key": aes_key_b64,
-                    "encrypt_type": 1,
+        items.append(
+            {
+                "type": 4,
+                "file_item": {
+                    "media": {
+                        "encrypt_query_param": encrypt_query_param,
+                        "aes_key": aes_key_b64,
+                        "encrypt_type": 1,
+                    },
+                    "file_name": file_name,
+                    "len": str(file_size),
                 },
-                "file_name": file_name,
-                "len": str(file_size),
             }
-        })
+        )
         return self._send_items(to, context_token, items)
 
-    def send_video_item(self, to: str, context_token: str,
-                        encrypt_query_param: str, aes_key_b64: str,
-                        ciphertext_size: int, text: str = "") -> dict:
+    def send_video_item(
+        self,
+        to: str,
+        context_token: str,
+        encrypt_query_param: str,
+        aes_key_b64: str,
+        ciphertext_size: int,
+        text: str = "",
+    ) -> dict:
         items = []
         if text:
             items.append({"type": 1, "text_item": {"text": text}})
-        items.append({
-            "type": 5,
-            "video_item": {
-                "media": {
-                    "encrypt_query_param": encrypt_query_param,
-                    "aes_key": aes_key_b64,
-                    "encrypt_type": 1,
+        items.append(
+            {
+                "type": 5,
+                "video_item": {
+                    "media": {
+                        "encrypt_query_param": encrypt_query_param,
+                        "aes_key": aes_key_b64,
+                        "encrypt_type": 1,
+                    },
+                    "video_size": ciphertext_size,
                 },
-                "video_size": ciphertext_size,
             }
-        })
+        )
         return self._send_items(to, context_token, items)
 
     def _send_items(self, to: str, context_token: str, items: list) -> dict:
-        return self._post("ilink/bot/sendmessage", {
-            "msg": {
-                "from_user_id": "",
-                "to_user_id": to,
-                "client_id": uuid.uuid4().hex[:16],
-                "message_type": 2,
-                "message_state": 2,
-                "item_list": items,
-                "context_token": context_token,
-            }
-        }, retries=SEND_RETRIES)
+        return self._post(
+            "ilink/bot/sendmessage",
+            {
+                "msg": {
+                    "from_user_id": "",
+                    "to_user_id": to,
+                    "client_id": uuid.uuid4().hex[:16],
+                    "message_type": 2,
+                    "message_state": 2,
+                    "item_list": items,
+                    "context_token": context_token,
+                }
+            },
+            retries=SEND_RETRIES,
+        )
 
     # ── getUploadUrl ───────────────────────────────────────────────────
 
-    def get_upload_url(self, filekey: str, media_type: int, to_user_id: str,
-                       rawsize: int, rawfilemd5: str, filesize: int,
-                       aeskey: str) -> dict:
-        return self._post("ilink/bot/getuploadurl", {
-            "filekey": filekey,
-            "media_type": media_type,
-            "to_user_id": to_user_id,
-            "rawsize": rawsize,
-            "rawfilemd5": rawfilemd5,
-            "filesize": filesize,
-            "aeskey": aeskey,
-            "no_need_thumb": True,
-        })
+    def get_upload_url(
+        self, filekey: str, media_type: int, to_user_id: str, rawsize: int, rawfilemd5: str, filesize: int, aeskey: str
+    ) -> dict:
+        return self._post(
+            "ilink/bot/getuploadurl",
+            {
+                "filekey": filekey,
+                "media_type": media_type,
+                "to_user_id": to_user_id,
+                "rawsize": rawsize,
+                "rawfilemd5": rawfilemd5,
+                "filesize": filesize,
+                "aeskey": aeskey,
+                "no_need_thumb": True,
+            },
+        )
 
     # ── getConfig / sendTyping ─────────────────────────────────────────
 
     def get_config(self, user_id: str, context_token: str = "") -> dict:
-        return self._post("ilink/bot/getconfig", {
-            "ilink_user_id": user_id,
-            "context_token": context_token,
-        }, timeout=10)
+        return self._post(
+            "ilink/bot/getconfig",
+            {
+                "ilink_user_id": user_id,
+                "context_token": context_token,
+            },
+            timeout=10,
+        )
 
     def send_typing(self, user_id: str, typing_ticket: str, status: int = 1) -> dict:
-        return self._post("ilink/bot/sendtyping", {
-            "ilink_user_id": user_id,
-            "typing_ticket": typing_ticket,
-            "status": status,
-        }, timeout=10)
+        return self._post(
+            "ilink/bot/sendtyping",
+            {
+                "ilink_user_id": user_id,
+                "typing_ticket": typing_ticket,
+                "status": status,
+            },
+            timeout=10,
+        )
 
     # ── QR Login ───────────────────────────────────────────────────────
 
@@ -348,8 +401,9 @@ class WeixinApi:
         return resp.json()
 
     def poll_qr_status(self, qrcode: str, timeout: int = QR_POLL_TIMEOUT) -> dict:
-        url = (_ensure_trailing_slash(self.base_url) +
-               f"ilink/bot/get_qrcode_status?qrcode={requests.utils.quote(qrcode)}")
+        url = (
+            _ensure_trailing_slash(self.base_url) + f"ilink/bot/get_qrcode_status?qrcode={requests.utils.quote(qrcode)}"
+        )
         headers = {
             "iLink-App-Id": "bot",
             "iLink-App-ClientVersion": CLIENT_VERSION,
@@ -364,8 +418,10 @@ class WeixinApi:
 
 # ── AES-128-ECB helpers ─────────────────────────────────────────────
 
+
 def _aes_ecb_encrypt(data: bytes, key: bytes) -> bytes:
     from Crypto.Cipher import AES
+
     pad_len = 16 - (len(data) % 16)
     padded = data + bytes([pad_len] * pad_len)
     cipher = AES.new(key, AES.MODE_ECB)
@@ -374,6 +430,7 @@ def _aes_ecb_encrypt(data: bytes, key: bytes) -> bytes:
 
 def _aes_ecb_decrypt(data: bytes, key: bytes) -> bytes:
     from Crypto.Cipher import AES
+
     cipher = AES.new(key, AES.MODE_ECB)
     decrypted = cipher.decrypt(data)
     pad_len = decrypted[-1]
@@ -404,8 +461,7 @@ def _aes_ecb_padded_size(plaintext_size: int) -> int:
 UPLOAD_MAX_RETRIES = 3
 
 
-def upload_media_to_cdn(api: WeixinApi, file_path: str, to_user_id: str,
-                        media_type: int) -> dict:
+def upload_media_to_cdn(api: WeixinApi, file_path: str, to_user_id: str, media_type: int) -> dict:
     """
     Upload a local file to the Weixin CDN (matching official plugin protocol).
 
@@ -455,16 +511,21 @@ def upload_media_to_cdn(api: WeixinApi, file_path: str, to_user_id: str,
             if upload_full_url:
                 cdn_url = upload_full_url
             elif upload_param:
-                cdn_url = (f"{api.cdn_base_url}/upload"
-                           f"?encrypted_query_param={quote(upload_param)}"
-                           f"&filekey={quote(filekey)}")
+                cdn_url = (
+                    f"{api.cdn_base_url}/upload?encrypted_query_param={quote(upload_param)}&filekey={quote(filekey)}"
+                )
             else:
                 raise RuntimeError(f"[Weixin] getUploadUrl returned neither upload_full_url nor upload_param: {resp}")
 
-            cdn_resp = _get_cdn_session().post(cdn_url, data=encrypted, headers={
-                "Content-Type": "application/octet-stream",
-                "Content-Length": str(len(encrypted)),
-            }, timeout=120)
+            cdn_resp = _get_cdn_session().post(
+                cdn_url,
+                data=encrypted,
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "Content-Length": str(len(encrypted)),
+                },
+                timeout=120,
+            )
             if 400 <= cdn_resp.status_code < 500:
                 err_msg = cdn_resp.headers.get("x-error-message", cdn_resp.text[:200])
                 raise RuntimeError(f"CDN client error {cdn_resp.status_code}: {err_msg}")
@@ -479,7 +540,7 @@ def upload_media_to_cdn(api: WeixinApi, file_path: str, to_user_id: str,
             if "client error" in str(e):
                 raise
             if attempt < UPLOAD_MAX_RETRIES:
-                backoff = 2 ** attempt
+                backoff = 2**attempt
                 logger.warning(f"[Weixin] CDN upload attempt {attempt} failed, retrying in {backoff}s: {e}")
                 time.sleep(backoff)
             else:
@@ -498,8 +559,7 @@ def upload_media_to_cdn(api: WeixinApi, file_path: str, to_user_id: str,
     }
 
 
-def download_media_from_cdn(cdn_base_url: str, encrypt_query_param: str,
-                            aes_key: str, save_path: str) -> str:
+def download_media_from_cdn(cdn_base_url: str, encrypt_query_param: str, aes_key: str, save_path: str) -> str:
     """
     Download and decrypt a media file from Weixin CDN.
 
@@ -513,6 +573,7 @@ def download_media_from_cdn(cdn_base_url: str, encrypt_query_param: str,
         save_path on success
     """
     from urllib.parse import quote
+
     url = f"{cdn_base_url}/download?encrypted_query_param={quote(encrypt_query_param)}"
     resp = _get_cdn_session().get(url, timeout=60, stream=True)
     try:

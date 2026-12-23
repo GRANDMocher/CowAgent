@@ -75,14 +75,6 @@ function _restoreSessionPanel() {
     }
 }
 
-// Swap the native `title` for the CSS tooltip so hints appear instantly
-// instead of waiting for the browser's built-in delay.
-function _setBtnTooltip(el, text) {
-    if (!el) return;
-    el.setAttribute('data-tooltip', text);
-    el.removeAttribute('title');
-}
-
 function _applyInputTooltips() {
     const set = (id, key, pos) => {
         const el = document.getElementById(id);

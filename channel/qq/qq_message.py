@@ -124,7 +124,7 @@ class QQMessage(ChatMessage):
                 logger.info(
                     "[QQ] VOICE->TEXT via official ASR | "
                     f"msg_id={self.msg_id} | event={event_type} | "
-                    f"asr_refer_text({len(asr)} chars)=\"{asr}\" | "
+                    f'asr_refer_text({len(asr)} chars)="{asr}" | '
                     f"audio_saved={local_path or 'DOWNLOAD_FAILED'} | "
                     "downstream sees TEXT (immediate reply), origin=VOICE"
                 )
@@ -211,5 +211,7 @@ class QQMessage(ChatMessage):
         origin_note = ""
         if self.origin_ctype == ContextType.VOICE:
             origin_note = ", origin=VOICE (VOICE->TEXT via official ASR)"
-        logger.debug(f"[QQ] Message parsed: type={event_type}, ctype={self.ctype}{origin_note}, "
-                     f"from={self.from_user_id}, content_len={len(self.content)}")
+        logger.debug(
+            f"[QQ] Message parsed: type={event_type}, ctype={self.ctype}{origin_note}, "
+            f"from={self.from_user_id}, content_len={len(self.content)}"
+        )

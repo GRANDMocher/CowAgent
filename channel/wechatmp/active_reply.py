@@ -48,8 +48,14 @@ class Query:
                         content,
                     )
                 )
-                if msg.type == "voice" and wechatmp_msg.ctype == ContextType.TEXT and conf().get("voice_reply_voice", False):
-                    context = channel._compose_context(wechatmp_msg.ctype, content, isgroup=False, desire_rtype=ReplyType.VOICE, msg=wechatmp_msg)
+                if (
+                    msg.type == "voice"
+                    and wechatmp_msg.ctype == ContextType.TEXT
+                    and conf().get("voice_reply_voice", False)
+                ):
+                    context = channel._compose_context(
+                        wechatmp_msg.ctype, content, isgroup=False, desire_rtype=ReplyType.VOICE, msg=wechatmp_msg
+                    )
                 else:
                     context = channel._compose_context(wechatmp_msg.ctype, content, isgroup=False, msg=wechatmp_msg)
                 if context:
@@ -67,8 +73,7 @@ class Query:
                     return "success"
             else:
                 logger.info(
-                    f"[wechatmp] unsupported message type {msg.type!r} from "
-                    f"{getattr(msg, 'source', '?')}, ignored"
+                    f"[wechatmp] unsupported message type {msg.type!r} from {getattr(msg, 'source', '?')}, ignored"
                 )
             return "success"
         except Exception as exc:

@@ -35,8 +35,9 @@ class DownloadResult(NamedTuple):
     content_type: str
 
 
-def download_to_file(url, path, max_bytes=MAX_FILE_BYTES, timeout=_DEFAULT_TIMEOUT, max_seconds=None,
-                     guarded=False, **kwargs) -> DownloadResult:
+def download_to_file(
+    url, path, max_bytes=MAX_FILE_BYTES, timeout=_DEFAULT_TIMEOUT, max_seconds=None, guarded=False, **kwargs
+) -> DownloadResult:
     """Stream ``url`` into ``path``.
 
     ``guarded`` marks a URL that came from a model reply: with
@@ -47,8 +48,9 @@ def download_to_file(url, path, max_bytes=MAX_FILE_BYTES, timeout=_DEFAULT_TIMEO
     return save_response(response, path, max_bytes, max_seconds)
 
 
-def download_bytes(url, max_bytes=MAX_FILE_BYTES, timeout=_DEFAULT_TIMEOUT, max_seconds=None,
-                   guarded=False, **kwargs) -> bytes:
+def download_bytes(
+    url, max_bytes=MAX_FILE_BYTES, timeout=_DEFAULT_TIMEOUT, max_seconds=None, guarded=False, **kwargs
+) -> bytes:
     """Return the body of ``url``, refusing anything larger than ``max_bytes``."""
     response = _open(url, max_bytes, timeout, kwargs, guarded)
     return read_response(response, max_bytes, max_seconds)
@@ -66,9 +68,7 @@ def save_response(response, path, max_bytes=MAX_FILE_BYTES, max_seconds=None) ->
     deadline = _deadline(max_seconds)
     try:
         size = 0
-        with tempfile.NamedTemporaryFile(
-            dir=os.path.dirname(path) or ".", prefix=".download_", delete=False
-        ) as out:
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(path) or ".", prefix=".download_", delete=False) as out:
             temp_path = out.name
             for chunk in _read_chunks(response, max_bytes, deadline):
                 out.write(chunk)

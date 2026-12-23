@@ -8,6 +8,7 @@ import sys
 import time
 
 from channel import channel_factory
+from channel.channel_instances import _parse_channel_type
 from common import const
 from common.log import logger
 from common.connect_deadline import install as install_connect_deadline
@@ -33,24 +34,10 @@ DESKTOP_MODE = is_desktop()
 BUNDLED_MODE = is_app_bundled()
 
 
-def _parse_channel_type(raw) -> list:
-    """
-    Parse channel_type config value into a list of channel names.
-    Supports:
-      - single string: "feishu"
-      - comma-separated string: "feishu, dingtalk"
-      - list: ["feishu", "dingtalk"]
-    """
-    if isinstance(raw, list):
-        return [ch.strip() for ch in raw if ch.strip()]
-    if isinstance(raw, str):
-        return [ch.strip() for ch in raw.split(",") if ch.strip()]
-    return []
-
-
 def _has_web_entry(channel_names: list) -> bool:
     """True if the web console is already in the startup list (string or instance)."""
     from channel.channel_instances import ChannelInstance
+
     for entry in channel_names:
         if isinstance(entry, ChannelInstance):
             if entry.channel_type == "web":
@@ -97,19 +84,12 @@ def _resolve_startup_channels(raw_channel):
         if isinstance(raw_instances, list) and raw_instances:
             instances = resolve_channel_instances(settings)
     except Exception as e:
-        logger.warning(
-            f"[App] Failed to resolve channel_instances, using config.json "
-            f"channel_type only: {e}"
-        )
+        logger.warning(f"[App] Failed to resolve channel_instances, using config.json channel_type only: {e}")
         instances = []
 
     # Types now owned by channel_instances (feishu, ...). Drop config.json's
     # flat entry for these so the instance records are the only source.
-    managed_types = {
-        inst.channel_type
-        for inst in instances
-        if inst.channel_type in MULTI_INSTANCE_READY
-    }
+    managed_types = {inst.channel_type for inst in instances if inst.channel_type in MULTI_INSTANCE_READY}
 
     entries = []
     for name in names:
@@ -123,8 +103,7 @@ def _resolve_startup_channels(raw_channel):
 
     if instances:
         logger.info(
-            f"[App] Starting channel_instances: "
-            f"{[(i.instance_id, i.channel_type, i.agent_id) for i in instances]}"
+            f"[App] Starting channel_instances: {[(i.instance_id, i.channel_type, i.agent_id) for i in instances]}"
         )
         entries.extend(instances)
 
@@ -141,11 +120,11 @@ class ChannelManager:
     """
 
     def __init__(self):
-        self._channels = {}        # channel_name -> channel instance
-        self._threads = {}         # channel_name -> thread
+        self._channels = {}  # channel_name -> channel instance
+        self._threads = {}  # channel_name -> thread
         self._primary_channel = None
         self._lock = threading.Lock()
-        self.cloud_mode = False    # set to True when cloud client is active
+        self.cloud_mode = False  # set to True when cloud client is active
 
     @property
     def channel(self):
@@ -250,9 +229,7 @@ class ChannelManager:
                     # Load plugins in the background so command plugins
                     # (cow_cli / godcmd, e.g. /status, #help) work in the
                     # desktop client, without blocking web-service readiness.
-                    threading.Thread(
-                        target=PluginManager().load_plugins, daemon=True
-                    ).start()
+                    threading.Thread(target=PluginManager().load_plugins, daemon=True).start()
                 else:
                     PluginManager().load_plugins()
 
@@ -265,6 +242,7 @@ class ChannelManager:
                 ):
                     try:
                         from common import cloud_client
+
                         threading.Thread(
                             target=cloud_client.start,
                             args=(self._primary_channel, self),
@@ -332,7 +310,7 @@ class ChannelManager:
                 continue
             logger.info(f"[ChannelManager] Stopping channel '{name}'...")
             graceful = False
-            if hasattr(ch, 'stop'):
+            if hasattr(ch, "stop"):
                 try:
                     ch.stop()
                     graceful = True
@@ -342,23 +320,26 @@ class ChannelManager:
                 th.join(timeout=5)
                 if th.is_alive():
                     if graceful:
-                        logger.info(f"[ChannelManager] Channel '{name}' thread still alive after stop(), "
-                                    "leaving daemon thread to finish on its own")
+                        logger.info(
+                            f"[ChannelManager] Channel '{name}' thread still alive after stop(), "
+                            "leaving daemon thread to finish on its own"
+                        )
                     else:
-                        logger.warning(f"[ChannelManager] Channel '{name}' thread did not exit in 5s, forcing interrupt")
+                        logger.warning(
+                            f"[ChannelManager] Channel '{name}' thread did not exit in 5s, forcing interrupt"
+                        )
                         self._interrupt_thread(th, name)
 
     @staticmethod
     def _interrupt_thread(th: threading.Thread, name: str):
         """Raise SystemExit in target thread to break blocking loops like start_forever."""
         import ctypes
+
         try:
             tid = th.ident
             if tid is None:
                 return
-            res = ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                ctypes.c_ulong(tid), ctypes.py_object(SystemExit)
-            )
+            res = ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(tid), ctypes.py_object(SystemExit))
             if res == 1:
                 logger.info(f"[ChannelManager] Interrupted thread for channel '{name}'")
             elif res > 1:
@@ -401,6 +382,7 @@ class ChannelManager:
         try:
             from config import conf
             from channel.channel_instances import get_instance
+
             return get_instance(conf(), name)
         except Exception:
             return None
@@ -416,9 +398,7 @@ class ChannelManager:
         """
         from channel.channel_instances import ChannelInstance
 
-        channel_name = (
-            channel.instance_id if isinstance(channel, ChannelInstance) else channel
-        )
+        channel_name = channel.instance_id if isinstance(channel, ChannelInstance) else channel
         with self._lock:
             if channel_name in self._channels:
                 logger.info(f"[ChannelManager] Channel '{channel_name}' already exists, restarting")
@@ -471,9 +451,10 @@ def _clear_singleton_cache(channel_name: str):
         parts = module_path.rsplit(".", 1)
         module_name, class_name = parts[0], parts[1]
         import importlib
+
         module = importlib.import_module(module_name)
         wrapper = getattr(module, class_name, None)
-        if wrapper and hasattr(wrapper, '__closure__') and wrapper.__closure__:
+        if wrapper and hasattr(wrapper, "__closure__") and wrapper.__closure__:
             for cell in wrapper.__closure__:
                 try:
                     cell_contents = cell.cell_contents
@@ -605,10 +586,7 @@ def _start_web_watchdog(timeout: int = WEB_STARTUP_TIMEOUT):
     def _watch():
         if SERVING.wait(timeout):
             return
-        logger.error(
-            f"[App] Web console did not start within {timeout}s, exiting. "
-            "Thread stacks follow:"
-        )
+        logger.error(f"[App] Web console did not start within {timeout}s, exiting. Thread stacks follow:")
         try:
             faulthandler.dump_traceback()
         except Exception:
@@ -624,6 +602,7 @@ def _warmup_scheduler():
     boot rather than waiting for the first user message."""
     try:
         from bridge.bridge import Bridge
+
         Bridge().get_agent_bridge()
     except Exception as e:
         logger.warning(f"[App] Scheduler warmup failed: {e}")
@@ -663,10 +642,7 @@ def _ensure_user_default_agents():
 
         created = get_agent_admin_service().ensure_all_user_default_agents()
         if created:
-            logger.info(
-                f"[App] Created default agent for user(s): "
-                f"{[a.get('user_id') for a in created]}"
-            )
+            logger.info(f"[App] Created default agent for user(s): {[a.get('user_id') for a in created]}")
     except Exception as e:
         logger.warning(f"[App] Could not ensure user default agents: {e}")
 
@@ -711,6 +687,7 @@ def _warn_if_legacy_workspace_data_exists():
     try:
         from common.state_dir import state_root_str
         from common.utils import expand_path
+
         workspace_root = state_root_str()
         legacy_root = expand_path("~/cow")
         # samefile checks filesystem identity, so case-insensitive filesystems
@@ -741,6 +718,7 @@ def _sync_builtin_skills():
     """Sync builtin skills from project skills/ into every enabled Agent's
     workspace, so a newly configured Agent is not born without them."""
     import shutil
+
     try:
         from agent.registry import get_agent_registry
         from common.runtime_identity import RuntimeIdentity
@@ -752,9 +730,7 @@ def _sync_builtin_skills():
             return
 
         for profile in get_agent_registry().list(include_disabled=False):
-            custom_dir = str(
-                skills_dir(RuntimeIdentity(agent_id=profile.id), ensure=True)
-            )
+            custom_dir = str(skills_dir(RuntimeIdentity(agent_id=profile.id), ensure=True))
             synced = 0
             for name in os.listdir(builtin_dir):
                 src = os.path.join(builtin_dir, name)
@@ -769,10 +745,7 @@ def _sync_builtin_skills():
                 except Exception as e:
                     logger.warning(f"[App] Failed to sync builtin skill '{name}': {e}")
             if synced:
-                logger.info(
-                    f"[App] Synced {synced} builtin skill(s) to workspace of "
-                    f"agent '{profile.id}'"
-                )
+                logger.info(f"[App] Synced {synced} builtin skill(s) to workspace of agent '{profile.id}'")
     except Exception as e:
         logger.warning(f"[App] Builtin skills sync failed: {e}")
 
@@ -786,6 +759,7 @@ def _scaffold_subagent_assets():
     synced like skills, so a user who edits or deletes one keeps that choice.
     """
     import shutil
+
     try:
         from agent.registry import get_agent_registry
         from agent.subagent import SubagentSettings
@@ -795,9 +769,7 @@ def _scaffold_subagent_assets():
         if not SubagentSettings.from_config().enabled:
             return
 
-        asset_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "agent", "subagent", "assets"
-        )
+        asset_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent", "subagent", "assets")
         if not os.path.isdir(asset_dir):
             return
 
@@ -815,10 +787,7 @@ def _scaffold_subagent_assets():
                 except Exception as e:
                     logger.warning(f"[App] Failed to write sub agent asset '{name}': {e}")
             if written:
-                logger.info(
-                    f"[App] Seeded {written} sub agent file(s) in workspace of "
-                    f"agent '{profile.id}'"
-                )
+                logger.info(f"[App] Seeded {written} sub agent file(s) in workspace of agent '{profile.id}'")
     except Exception as e:
         logger.warning(f"[App] Sub agent scaffold failed: {e}")
 
@@ -871,10 +840,12 @@ def run():
         # Plugins before MCP warmup and channels: they may provide MCP servers,
         # channel types and model providers.
         from agent.plugin import load_plugins
+
         load_plugins()
 
         try:
             from agent.external import install as install_external_agents
+
             install_external_agents()
         except Exception as e:
             logger.warning(f"[App] external agents unavailable: {e}")

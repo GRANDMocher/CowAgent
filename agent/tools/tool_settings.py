@@ -52,10 +52,7 @@ def _entry_enabled(entry: Any, default: bool = True) -> bool:
 
 def disabled_tool_names() -> Set[str]:
     """当前被全局关闭的内置工具名称集合。"""
-    return {
-        name for name, entry in _read_config().items()
-        if not _entry_enabled(entry)
-    }
+    return {name for name, entry in _read_config().items() if not _entry_enabled(entry)}
 
 
 def set_tool_enabled(name: str, enabled: bool) -> None:

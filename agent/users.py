@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
+from agent.team import instance_root, read_records
 from common.atomic_write import write_text_atomic
 from common.log import logger
 
@@ -35,8 +36,6 @@ def valid_user_id(value: Any) -> bool:
 
 
 def users_file(settings: Mapping[str, Any]) -> Path:
-    from agent.team import instance_root
-
     return instance_root(settings) / "agents" / FILE_NAME
 
 
@@ -54,34 +53,20 @@ def _clean_user(item: Any) -> Optional[Dict[str, str]]:
     return {"id": user_id, "name": name}
 
 
-def _read(settings: Mapping[str, Any]) -> List[Dict[str, str]]:
-    path = users_file(settings)
-    try:
-        raw = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        return []
-    except OSError as e:
-        logger.warning(f"[Users] Cannot read {path}: {e}")
-        return []
-    try:
-        data = json.loads(raw)
-    except ValueError as e:
-        logger.error(f"[Users] {path} is not valid JSON: {e}")
-        return []
-    items = data.get("users") if isinstance(data, Mapping) else None
-    users: List[Dict[str, str]] = []
-    if isinstance(items, list):
-        for item in items:
-            user = _clean_user(item)
-            if user is not None and all(u["id"] != user["id"] for u in users):
-                users.append(user)
-    return users
+def _read(settings: Mapping[str, Any], *, for_update: bool = False) -> List[Dict[str, str]]:
+    records = read_records(users_file(settings), "users", for_update=for_update)
+    by_id: Dict[str, Dict[str, str]] = {}
+    for item in records:
+        record = _clean_user(item)
+        if record is not None:
+            by_id.setdefault(record["id"], record)
+    return list(by_id.values())
 
 
-def list_users(settings: Mapping[str, Any]) -> List[Dict[str, str]]:
+def list_users(settings: Mapping[str, Any], *, for_update: bool = False) -> List[Dict[str, str]]:
     """所有模拟用户；默认用户 Mocher 始终存在并排在第一位。"""
     users = [_default_user()]
-    users.extend(u for u in _read(settings) if u["id"] != DEFAULT_USER_ID)
+    users.extend(u for u in _read(settings, for_update=for_update) if u["id"] != DEFAULT_USER_ID)
     return users
 
 
@@ -97,8 +82,6 @@ def normalise_user_id(user_id: Optional[str]) -> str:
 
 def user_data_dir(settings: Mapping[str, Any], user_id: str) -> Path:
     """某个模拟用户的个人数据目录：``<instance_root>/users/<user_id>``。"""
-    from agent.team import instance_root
-
     return instance_root(settings) / USERS_DIRNAME / normalise_user_id(user_id)
 
 
@@ -107,9 +90,7 @@ def user_profile_file(settings: Mapping[str, Any], user_id: str) -> Path:
     return user_data_dir(settings, user_id) / USER_PROFILE_FILENAME
 
 
-def ensure_user_profile(
-    settings: Mapping[str, Any], user_id: str, content: Optional[str] = None
-) -> Path:
+def ensure_user_profile(settings: Mapping[str, Any], user_id: str, content: Optional[str] = None) -> Path:
     """确保用户个人目录下存在 ``USER.md``；缺失时写入模板或指定内容。"""
     path = user_profile_file(settings, user_id)
     if path.is_file():
@@ -127,7 +108,7 @@ def read_user_profile(settings: Mapping[str, Any], user_id: str) -> str:
     """读取用户个人档案内容；文件不存在或不可读时返回空字符串。"""
     try:
         return user_profile_file(settings, user_id).read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, UnicodeError):
         return ""
 
 
@@ -178,7 +159,7 @@ def migrate_user_profiles(settings: Mapping[str, Any]) -> int:
                 continue
             try:
                 content = legacy.read_text(encoding="utf-8").strip()
-            except OSError as e:
+            except (OSError, UnicodeError) as e:
                 logger.debug(f"[Users] Could not read legacy {legacy}: {e}")
                 continue
             if content and not _is_template_placeholder(content):
@@ -191,27 +172,24 @@ def migrate_user_profiles(settings: Mapping[str, Any]) -> int:
             write_text_atomic(target, content, newline="")
             written += 1
             if candidates:
-                logger.info(
-                    f"[Users] Migrated USER.md for {owner} from {candidates[0][0]}"
-                )
+                logger.info(f"[Users] Migrated USER.md for {owner} from {candidates[0][0]}")
         try:
             final_content = target.read_text(encoding="utf-8").strip()
-        except OSError:
-            final_content = ""
+        except (OSError, UnicodeError):
+            continue
 
         # 清理旧版 USER.md：内容已一致（或本来就是空白/模板）的直接移除。
         for profile in owned:
             legacy = Path(profile.workspace) / USER_PROFILE_FILENAME
-            if not legacy.is_file():
+            if not legacy.is_file() or legacy.resolve() == target.resolve():
                 continue
             try:
                 content = legacy.read_text(encoding="utf-8").strip()
-            except OSError:
+            except (OSError, UnicodeError):
                 continue
             if content and not _is_template_placeholder(content) and content != final_content:
                 logger.warning(
-                    f"[Users] Kept legacy {legacy} because its content differs from "
-                    f"{target}; review and merge manually"
+                    f"[Users] Kept legacy {legacy} because its content differs from {target}; review and merge manually"
                 )
                 continue
             try:
@@ -253,11 +231,9 @@ def add_user(settings: Mapping[str, Any], name: str, user_id: str = "") -> Dict[
         raise UserStoreError("user name is required")
     uid = str(user_id or "").strip() or default_user_id_for(name)
     if not valid_user_id(uid):
-        raise UserStoreError(
-            "user id must be 1-64 characters: letters, numbers, _ or -"
-        )
+        raise UserStoreError("user id must be 1-64 characters: letters, numbers, _ or -")
     with _lock:
-        users = list_users(settings)
+        users = list_users(settings, for_update=True)
         if any(u["id"] == uid for u in users):
             raise UserStoreError(f"user already exists: {uid}")
         user = {"id": uid, "name": name}

@@ -17,7 +17,7 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 - **全局知识库与独立权限**：知识库为所有智能体与用户共用的全局资源；每个会话可独立设置知识库权限（`knowledge-write` / `knowledge-read-only` / `knowledge-none`），与工作区权限互不影响，并对知识读取、写入与记忆检索生效。
 - **能力管理**：内置工具支持全局启停（团队管理 → 能力 → 工具），智能体可在此基础上二次勾选；保留技能安装、上传、表单创建以及 MCP 服务管理。
 - **工具增强**：新增 `desktop` 工具（枚举当前工作区程序窗口、按窗口区域截图，不做全屏截图），并改进浏览器/桌面截图与 `agent_delegate` 团队委派。
-- **记忆系统**：保留三层记忆（上下文 → 天级 → 核心）与 Deep Dream；移除梦境日记与自主进化功能；强化多智能体场景下的记忆边界与委派上下文处理。
+- **记忆系统**：保留三层记忆（上下文 → 天级 → 核心）；移除梦境日记与自主进化功能；强化多智能体场景下的记忆边界与委派上下文处理。
 - **任务中心**：整合后台任务看板与审批、定时任务（周/列表视图）及执行记录。
 - 其余上游能力（多模型、多渠道、MCP、权限模式、主题、设备配对与备份恢复等）继续保留。
 
@@ -114,7 +114,7 @@ python app.py
 > **重要提醒**
 >
 > 1. 不要直接使用上游 README 中的一键安装命令（`irm https://cdn.link-ai.tech/code/cow/run.ps1 | iex` 或 `bash <(curl -fsSL https://cdn.link-ai.tech/code/cow/run.sh)`）。它们会从上游 `zhayujie/CowAgent` 克隆代码；若在父目录执行，还可能把当前 fork 目录重命名备份。请使用本仓库源码安装或本仓库内的本地脚本。
-> 2. 本仓库 `run.sh` / `scripts/run.ps1` 的 `update` 子命令在拉取失败时可能将 `origin` 切换为 Gitee 上游镜像，且 `cow update` 的版本检查指向上游 release。更新本分支时建议先确认远端为你的 fork，再手动 `git pull`。
+> 2. 本仓库的安装脚本和版本检查使用 `GRANDMocher/CowAgent`。更新命令从当前分支配置的远端拉取，失败时不会切换远端。若以前使用过旧脚本，建议用 `git remote -v` 核对地址。
 > 3. 根目录 `Dockerfile` 与 `docker/docker-compose.yml` 仍引用上游镜像（`zhayujie/cowagent` / `ghcr.io/zhayujie/cowagent`），不包含本分支改动；如需 Docker 部署，请基于本仓库源码自行构建镜像。
 
 ### 公网部署
@@ -179,7 +179,7 @@ python app.py
 | :--- | :--- |
 | `cow start \| stop \| restart` | 启动 / 停止 / 重启服务 |
 | `cow status \| logs` | 查看运行状态与日志 |
-| `cow update` | 拉取代码并重启（注意：版本检查指向上游 release） |
+| `cow update` | 拉取代码并重启（版本检查使用本分支的 GitHub Releases） |
 | `cow version \| help` | 查看版本与帮助 |
 | `cow skill ...` | 管理技能（列表、安装、搜索等） |
 | `cow knowledge ...` | 管理知识库（列表、查看等） |
@@ -199,7 +199,7 @@ python app.py
 
 - 代码风格与静态检查遵循 `pyproject.toml` 中的 Ruff 配置（`E` / `F` / `W` / `B`）。
 - Web 控制台前端位于 `channel/web/`：后端按 `core/`、`api/` 分模块，页面由 `templates/` 片段在服务端拼装，脚本为经典脚本（非 ES Module），按 `chat.html` 中的顺序加载，无打包步骤。修改前端结构前请阅读 `channel/web/README.md`。
-- 本分支已移除大部分上游测试，目前没有完整的自动化测试套件；修改后请实际启动服务并在浏览器中验证关键路径。
+- 本分支的回归测试位于 `tests/`。安装 pytest 后运行 `python -m pytest tests/ -q`，控制台路由检查运行 `node channel/web/tools/check-router.mjs`。涉及外部服务的改动仍需在对应环境验证。
 - 本分支遵循上游的 MIT 协议；上游社区规范（英文 issue/PR 等）见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
 
 ## 许可证与致谢

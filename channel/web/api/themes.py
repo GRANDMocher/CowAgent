@@ -24,7 +24,10 @@ from urllib.parse import quote
 import web
 
 from channel.web.core._common import (
-    _first_value, _multipart_lists, _read_uploaded_file_bytes_limited, _require_auth,
+    _first_value,
+    _multipart_lists,
+    _read_uploaded_file_bytes_limited,
+    _require_auth,
 )
 from common.log import logger
 
@@ -48,6 +51,7 @@ MAX_IMPORT_FILES = 200
 
 def themes_dir() -> str:
     from common.state_dir import themes_dir as _themes_dir
+
     return str(_themes_dir())
 
 
@@ -83,8 +87,7 @@ def _asset_url(folder: str, rel: str):
         return None
     rel_path = os.path.relpath(full, os.path.realpath(folder)).replace(os.sep, "/")
     version = int(os.path.getmtime(full))
-    return (f"/api/themes/asset?theme={quote(os.path.basename(folder))}"
-            f"&file={quote(rel_path)}&v={version}")
+    return f"/api/themes/asset?theme={quote(os.path.basename(folder))}&file={quote(rel_path)}&v={version}"
 
 
 def _first_asset(folder: str, names) -> str:
@@ -163,6 +166,7 @@ def load_themes() -> list:
 # Only theme.json and images are kept; anything else (including hidden files
 # and macOS __MACOSX metadata) is skipped.
 
+
 class ThemeImportError(Exception):
     def __init__(self, code: str):
         super().__init__(code)
@@ -227,7 +231,7 @@ def _root_package(files: dict) -> dict:
     if len(roots) != 1:
         raise ThemeImportError("no_theme")
     prefix = roots[0][: -len("theme.json")]
-    return {k[len(prefix):]: v for k, v in files.items() if k.startswith(prefix)}
+    return {k[len(prefix) :]: v for k, v in files.items() if k.startswith(prefix)}
 
 
 def collect_upload(uploads) -> tuple:
@@ -329,10 +333,9 @@ class ThemesHandler:
 
     def GET(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            return json.dumps({"status": "success", "themes": load_themes(), "dir": themes_dir()},
-                              ensure_ascii=False)
+            return json.dumps({"status": "success", "themes": load_themes(), "dir": themes_dir()}, ensure_ascii=False)
         except Exception as e:
             logger.warning(f"[WebChannel] Theme list error: {e}")
             return json.dumps({"status": "success", "themes": [], "dir": themes_dir()})
@@ -350,11 +353,11 @@ class ThemeAssetHandler:
             raise web.notfound()
         with open(path, "rb") as f:
             data = f.read()
-        web.header('Content-Type', IMAGE_MIME[os.path.splitext(path)[1].lower()])
+        web.header("Content-Type", IMAGE_MIME[os.path.splitext(path)[1].lower()])
         # SVGs can carry script; keep them inert when opened directly.
-        web.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-        web.header('X-Content-Type-Options', 'nosniff')
-        web.header('Cache-Control', 'private, max-age=86400')
+        web.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        web.header("X-Content-Type-Options", "nosniff")
+        web.header("Cache-Control", "private, max-age=86400")
         return data
 
 
@@ -363,7 +366,7 @@ class ThemeImportHandler:
 
     def POST(self):
         _require_auth()
-        web.header('Content-Type', 'application/json; charset=utf-8')
+        web.header("Content-Type", "application/json; charset=utf-8")
         try:
             content_length = int(getattr(web.ctx, "env", {}).get("CONTENT_LENGTH") or 0)
             if content_length > MAX_IMPORT_BYTES + 1024 * 1024:

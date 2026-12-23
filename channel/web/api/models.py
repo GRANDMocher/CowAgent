@@ -90,7 +90,7 @@ def _models_endpoint(provider_id: str, api_base: str) -> str:
 def _strip_provider_model_name(value) -> str:
     name = str(value or "").strip()
     if name.startswith("models/"):
-        name = name[len("models/"):]
+        name = name[len("models/") :]
     return name
 
 
@@ -183,9 +183,7 @@ def _discovered_capabilities(name: str, row: Optional[Dict[str, Any]] = None) ->
         if from_mod:
             return from_mod
         methods = row.get("supportedGenerationMethods") or []
-        if isinstance(methods, list) and any(
-            str(method).lower().startswith("embed") for method in methods
-        ):
+        if isinstance(methods, list) and any(str(method).lower().startswith("embed") for method in methods):
             return ["embedding"]
 
     lowered = name.lower()
@@ -299,7 +297,11 @@ def _discover_models(provider_id: str, api_key: str, api_base: str) -> List[Dict
         # A judge-only model (LinkAI types Jev as JUDGE) has no chat/tool
         # endpoint; structured type wins, the name would otherwise look like text.
         if isinstance(extra, dict):
-            typed = {p.strip().upper() for p in str(extra.get("model_type") or extra.get("modelType") or "").split(",") if p.strip()}
+            typed = {
+                p.strip().upper()
+                for p in str(extra.get("model_type") or extra.get("modelType") or "").split(",")
+                if p.strip()
+            }
             if typed & {"JUDGE"} and not typed & {"LLM", "REASONER", "VISION"}:
                 continue
         seen.add(name)
@@ -343,14 +345,14 @@ class ModelsHandler:
         ],
         "openai": [
             {"value": "gpt-realtime-2.1-mini", "hint": "默认 · Realtime API"},
-            {"value": "tts-1",           "hint": "2027-01-06 下线"},
-            {"value": "tts-1-hd",        "hint": "2027-01-06 下线"},
+            {"value": "tts-1", "hint": "2027-01-06 下线"},
+            {"value": "tts-1-hd", "hint": "2027-01-06 下线"},
             {"value": "gpt-4o-mini-tts", "hint": "2027-01-06 下线"},
         ],
         "minimax": [
-            {"value": "speech-2.8-hd",    "hint": "情绪渲染融合语气词,自然听感"},
+            {"value": "speech-2.8-hd", "hint": "情绪渲染融合语气词,自然听感"},
             {"value": "speech-2.8-turbo", "hint": "极致生成速度,更自然逼真"},
-            {"value": "speech-2.6-hd",    "hint": "超低延时,归一化升级"},
+            {"value": "speech-2.6-hd", "hint": "超低延时,归一化升级"},
             {"value": "speech-2.6-turbo", "hint": "更快更便宜,适合语音聊天/数字人"},
         ],
         "dashscope": [
@@ -367,9 +369,9 @@ class ModelsHandler:
         # underlying TTS engines, selected via the `model` field.
         # Each engine exposes its own voice catalog (see _TTS_PROVIDER_VOICES).
         "linkai": [
-            {"value": "tts-1",  "hint": "OpenAI · 多语种通用"},
+            {"value": "tts-1", "hint": "OpenAI · 多语种通用"},
             {"value": "doubao", "hint": "字节豆包 · 中文音色丰富"},
-            {"value": "baidu",  "hint": "百度 · 中文主播音色"},
+            {"value": "baidu", "hint": "百度 · 中文主播音色"},
             {"value": "deepseek-tts", "hint": "DeepSeek"},
         ],
     }
@@ -383,10 +385,10 @@ class ModelsHandler:
             {"value": "", "hint": "默认"},
         ],
         "openai": [
-            {"value": "gpt-transcribe",         "hint": "默认"},
+            {"value": "gpt-transcribe", "hint": "默认"},
             {"value": "gpt-4o-mini-transcribe", "hint": "2027-02-26 下线"},
-            {"value": "gpt-4o-transcribe",      "hint": "2027-02-26 下线"},
-            {"value": "whisper-1",              "hint": "2027-02-26 下线"},
+            {"value": "gpt-4o-transcribe", "hint": "2027-02-26 下线"},
+            {"value": "whisper-1", "hint": "2027-02-26 下线"},
         ],
         "dashscope": [
             {"value": "qwen3-asr-flash", "hint": "覆盖普通话、方言与主流外语"},
@@ -421,135 +423,145 @@ class ModelsHandler:
     _TTS_PROVIDER_VOICES = {
         "deepseek": [
             {"value": "stella", "hint": "海星 · 女声"},
-            {"value": "tide",   "hint": "暗潮 · 男声"},
+            {"value": "tide", "hint": "暗潮 · 男声"},
         ],
-        "openai":    [
-            "marin", "cedar", "alloy", "ash", "ballad", "coral",
-            "echo", "sage", "shimmer", "verse",
+        "openai": [
+            "marin",
+            "cedar",
+            "alloy",
+            "ash",
+            "ballad",
+            "coral",
+            "echo",
+            "sage",
+            "shimmer",
+            "verse",
             # /audio/speech (tts-*) only.
-            "fable", "onyx", "nova",
+            "fable",
+            "onyx",
+            "nova",
         ],
         "minimax": [
             # Mandarin Chinese (full catalog)
-            {"value": "male-qn-qingse",                           "hint": "中文 · 青涩青年（男）"},
-            {"value": "male-qn-jingying",                         "hint": "中文 · 精英青年（男）"},
-            {"value": "male-qn-badao",                            "hint": "中文 · 霸道青年（男）"},
-            {"value": "male-qn-daxuesheng",                       "hint": "中文 · 青年大学生（男）"},
-            {"value": "female-shaonv",                            "hint": "中文 · 少女（女）"},
-            {"value": "female-yujie",                             "hint": "中文 · 御姐（女）"},
-            {"value": "female-chengshu",                          "hint": "中文 · 成熟女性（女）"},
-            {"value": "female-tianmei",                           "hint": "中文 · 甜美女性（女）"},
-            {"value": "male-qn-qingse-jingpin",                   "hint": "中文 · 青涩青年-beta（男）"},
-            {"value": "male-qn-jingying-jingpin",                 "hint": "中文 · 精英青年-beta（男）"},
-            {"value": "male-qn-badao-jingpin",                    "hint": "中文 · 霸道青年-beta（男）"},
-            {"value": "male-qn-daxuesheng-jingpin",               "hint": "中文 · 青年大学生-beta（男）"},
-            {"value": "female-shaonv-jingpin",                    "hint": "中文 · 少女-beta（女）"},
-            {"value": "female-yujie-jingpin",                     "hint": "中文 · 御姐-beta（女）"},
-            {"value": "female-chengshu-jingpin",                  "hint": "中文 · 成熟女性-beta（女）"},
-            {"value": "female-tianmei-jingpin",                   "hint": "中文 · 甜美女性-beta（女）"},
-            {"value": "clever_boy",                               "hint": "中文 · 聪明男童"},
-            {"value": "cute_boy",                                 "hint": "中文 · 可爱男童"},
-            {"value": "lovely_girl",                              "hint": "中文 · 萌萌女童"},
-            {"value": "cartoon_pig",                              "hint": "中文 · 卡通猪小琪"},
-            {"value": "bingjiao_didi",                            "hint": "中文 · 病娇弟弟"},
-            {"value": "junlang_nanyou",                           "hint": "中文 · 俊朗男友"},
-            {"value": "chunzhen_xuedi",                           "hint": "中文 · 纯真学弟"},
-            {"value": "lengdan_xiongzhang",                       "hint": "中文 · 冷淡学长"},
-            {"value": "badao_shaoye",                             "hint": "中文 · 霸道少爷"},
-            {"value": "tianxin_xiaoling",                         "hint": "中文 · 甜心小玲"},
-            {"value": "qiaopi_mengmei",                           "hint": "中文 · 俏皮萌妹"},
-            {"value": "wumei_yujie",                              "hint": "中文 · 妩媚御姐"},
-            {"value": "diadia_xuemei",                            "hint": "中文 · 嗲嗲学妹"},
-            {"value": "danya_xuejie",                             "hint": "中文 · 淡雅学姐"},
-            {"value": "Chinese (Mandarin)_Reliable_Executive",    "hint": "中文 · 沉稳高管"},
-            {"value": "Chinese (Mandarin)_News_Anchor",           "hint": "中文 · 新闻女声"},
-            {"value": "Chinese (Mandarin)_Mature_Woman",          "hint": "中文 · 傲娇御姐"},
-            {"value": "Chinese (Mandarin)_Unrestrained_Young_Man","hint": "中文 · 不羁青年"},
-            {"value": "Arrogant_Miss",                            "hint": "中文 · 嚣张小姐"},
-            {"value": "Robot_Armor",                              "hint": "中文 · 机械战甲"},
-            {"value": "Chinese (Mandarin)_Kind-hearted_Antie",    "hint": "中文 · 热心大婶"},
-            {"value": "Chinese (Mandarin)_HK_Flight_Attendant",   "hint": "中文 · 港普空姐"},
-            {"value": "Chinese (Mandarin)_Humorous_Elder",        "hint": "中文 · 搞笑大爷"},
-            {"value": "Chinese (Mandarin)_Gentleman",             "hint": "中文 · 温润男声"},
-            {"value": "Chinese (Mandarin)_Warm_Bestie",           "hint": "中文 · 温暖闺蜜"},
-            {"value": "Chinese (Mandarin)_Male_Announcer",        "hint": "中文 · 播报男声"},
-            {"value": "Chinese (Mandarin)_Sweet_Lady",            "hint": "中文 · 甜美女声"},
-            {"value": "Chinese (Mandarin)_Southern_Young_Man",    "hint": "中文 · 南方小哥"},
-            {"value": "Chinese (Mandarin)_Wise_Women",            "hint": "中文 · 阅历姐姐"},
-            {"value": "Chinese (Mandarin)_Gentle_Youth",          "hint": "中文 · 温润青年"},
-            {"value": "Chinese (Mandarin)_Warm_Girl",             "hint": "中文 · 温暖少女"},
-            {"value": "Chinese (Mandarin)_Kind-hearted_Elder",    "hint": "中文 · 花甲奶奶"},
-            {"value": "Chinese (Mandarin)_Cute_Spirit",           "hint": "中文 · 憨憨萌兽"},
-            {"value": "Chinese (Mandarin)_Radio_Host",            "hint": "中文 · 电台男主播"},
-            {"value": "Chinese (Mandarin)_Lyrical_Voice",         "hint": "中文 · 抒情男声"},
-            {"value": "Chinese (Mandarin)_Straightforward_Boy",   "hint": "中文 · 率真弟弟"},
-            {"value": "Chinese (Mandarin)_Sincere_Adult",         "hint": "中文 · 真诚青年"},
-            {"value": "Chinese (Mandarin)_Gentle_Senior",         "hint": "中文 · 温柔学姐"},
-            {"value": "Chinese (Mandarin)_Stubborn_Friend",       "hint": "中文 · 嘴硬竹马"},
-            {"value": "Chinese (Mandarin)_Crisp_Girl",            "hint": "中文 · 清脆少女"},
-            {"value": "Chinese (Mandarin)_Pure-hearted_Boy",      "hint": "中文 · 清澈邻家弟弟"},
-            {"value": "Chinese (Mandarin)_Soft_Girl",             "hint": "中文 · 柔和少女"},
+            {"value": "male-qn-qingse", "hint": "中文 · 青涩青年（男）"},
+            {"value": "male-qn-jingying", "hint": "中文 · 精英青年（男）"},
+            {"value": "male-qn-badao", "hint": "中文 · 霸道青年（男）"},
+            {"value": "male-qn-daxuesheng", "hint": "中文 · 青年大学生（男）"},
+            {"value": "female-shaonv", "hint": "中文 · 少女（女）"},
+            {"value": "female-yujie", "hint": "中文 · 御姐（女）"},
+            {"value": "female-chengshu", "hint": "中文 · 成熟女性（女）"},
+            {"value": "female-tianmei", "hint": "中文 · 甜美女性（女）"},
+            {"value": "male-qn-qingse-jingpin", "hint": "中文 · 青涩青年-beta（男）"},
+            {"value": "male-qn-jingying-jingpin", "hint": "中文 · 精英青年-beta（男）"},
+            {"value": "male-qn-badao-jingpin", "hint": "中文 · 霸道青年-beta（男）"},
+            {"value": "male-qn-daxuesheng-jingpin", "hint": "中文 · 青年大学生-beta（男）"},
+            {"value": "female-shaonv-jingpin", "hint": "中文 · 少女-beta（女）"},
+            {"value": "female-yujie-jingpin", "hint": "中文 · 御姐-beta（女）"},
+            {"value": "female-chengshu-jingpin", "hint": "中文 · 成熟女性-beta（女）"},
+            {"value": "female-tianmei-jingpin", "hint": "中文 · 甜美女性-beta（女）"},
+            {"value": "clever_boy", "hint": "中文 · 聪明男童"},
+            {"value": "cute_boy", "hint": "中文 · 可爱男童"},
+            {"value": "lovely_girl", "hint": "中文 · 萌萌女童"},
+            {"value": "cartoon_pig", "hint": "中文 · 卡通猪小琪"},
+            {"value": "bingjiao_didi", "hint": "中文 · 病娇弟弟"},
+            {"value": "junlang_nanyou", "hint": "中文 · 俊朗男友"},
+            {"value": "chunzhen_xuedi", "hint": "中文 · 纯真学弟"},
+            {"value": "lengdan_xiongzhang", "hint": "中文 · 冷淡学长"},
+            {"value": "badao_shaoye", "hint": "中文 · 霸道少爷"},
+            {"value": "tianxin_xiaoling", "hint": "中文 · 甜心小玲"},
+            {"value": "qiaopi_mengmei", "hint": "中文 · 俏皮萌妹"},
+            {"value": "wumei_yujie", "hint": "中文 · 妩媚御姐"},
+            {"value": "diadia_xuemei", "hint": "中文 · 嗲嗲学妹"},
+            {"value": "danya_xuejie", "hint": "中文 · 淡雅学姐"},
+            {"value": "Chinese (Mandarin)_Reliable_Executive", "hint": "中文 · 沉稳高管"},
+            {"value": "Chinese (Mandarin)_News_Anchor", "hint": "中文 · 新闻女声"},
+            {"value": "Chinese (Mandarin)_Mature_Woman", "hint": "中文 · 傲娇御姐"},
+            {"value": "Chinese (Mandarin)_Unrestrained_Young_Man", "hint": "中文 · 不羁青年"},
+            {"value": "Arrogant_Miss", "hint": "中文 · 嚣张小姐"},
+            {"value": "Robot_Armor", "hint": "中文 · 机械战甲"},
+            {"value": "Chinese (Mandarin)_Kind-hearted_Antie", "hint": "中文 · 热心大婶"},
+            {"value": "Chinese (Mandarin)_HK_Flight_Attendant", "hint": "中文 · 港普空姐"},
+            {"value": "Chinese (Mandarin)_Humorous_Elder", "hint": "中文 · 搞笑大爷"},
+            {"value": "Chinese (Mandarin)_Gentleman", "hint": "中文 · 温润男声"},
+            {"value": "Chinese (Mandarin)_Warm_Bestie", "hint": "中文 · 温暖闺蜜"},
+            {"value": "Chinese (Mandarin)_Male_Announcer", "hint": "中文 · 播报男声"},
+            {"value": "Chinese (Mandarin)_Sweet_Lady", "hint": "中文 · 甜美女声"},
+            {"value": "Chinese (Mandarin)_Southern_Young_Man", "hint": "中文 · 南方小哥"},
+            {"value": "Chinese (Mandarin)_Wise_Women", "hint": "中文 · 阅历姐姐"},
+            {"value": "Chinese (Mandarin)_Gentle_Youth", "hint": "中文 · 温润青年"},
+            {"value": "Chinese (Mandarin)_Warm_Girl", "hint": "中文 · 温暖少女"},
+            {"value": "Chinese (Mandarin)_Kind-hearted_Elder", "hint": "中文 · 花甲奶奶"},
+            {"value": "Chinese (Mandarin)_Cute_Spirit", "hint": "中文 · 憨憨萌兽"},
+            {"value": "Chinese (Mandarin)_Radio_Host", "hint": "中文 · 电台男主播"},
+            {"value": "Chinese (Mandarin)_Lyrical_Voice", "hint": "中文 · 抒情男声"},
+            {"value": "Chinese (Mandarin)_Straightforward_Boy", "hint": "中文 · 率真弟弟"},
+            {"value": "Chinese (Mandarin)_Sincere_Adult", "hint": "中文 · 真诚青年"},
+            {"value": "Chinese (Mandarin)_Gentle_Senior", "hint": "中文 · 温柔学姐"},
+            {"value": "Chinese (Mandarin)_Stubborn_Friend", "hint": "中文 · 嘴硬竹马"},
+            {"value": "Chinese (Mandarin)_Crisp_Girl", "hint": "中文 · 清脆少女"},
+            {"value": "Chinese (Mandarin)_Pure-hearted_Boy", "hint": "中文 · 清澈邻家弟弟"},
+            {"value": "Chinese (Mandarin)_Soft_Girl", "hint": "中文 · 柔和少女"},
             # Cantonese (full catalog)
-            {"value": "Cantonese_ProfessionalHost（F)",            "hint": "粤语 · 专业女主持"},
-            {"value": "Cantonese_GentleLady",                     "hint": "粤语 · 温柔女声"},
-            {"value": "Cantonese_ProfessionalHost（M)",            "hint": "粤语 · 专业男主持"},
-            {"value": "Cantonese_PlayfulMan",                     "hint": "粤语 · 活泼男声"},
-            {"value": "Cantonese_CuteGirl",                       "hint": "粤语 · 可爱女孩"},
-            {"value": "Cantonese_KindWoman",                      "hint": "粤语 · 善良女声"},
+            {"value": "Cantonese_ProfessionalHost（F)", "hint": "粤语 · 专业女主持"},
+            {"value": "Cantonese_GentleLady", "hint": "粤语 · 温柔女声"},
+            {"value": "Cantonese_ProfessionalHost（M)", "hint": "粤语 · 专业男主持"},
+            {"value": "Cantonese_PlayfulMan", "hint": "粤语 · 活泼男声"},
+            {"value": "Cantonese_CuteGirl", "hint": "粤语 · 可爱女孩"},
+            {"value": "Cantonese_KindWoman", "hint": "粤语 · 善良女声"},
             # English (curated: 1F + 1M)
-            {"value": "English_Graceful_Lady",                    "hint": "英文 · Graceful Lady（女）"},
-            {"value": "English_Trustworthy_Man",                  "hint": "英文 · Trustworthy Man（男）"},
+            {"value": "English_Graceful_Lady", "hint": "英文 · Graceful Lady（女）"},
+            {"value": "English_Trustworthy_Man", "hint": "英文 · Trustworthy Man（男）"},
             # Japanese (curated: 1F + 1M)
-            {"value": "Japanese_KindLady",                        "hint": "日文 · Kind Lady（女）"},
-            {"value": "Japanese_LoyalKnight",                     "hint": "日文 · Loyal Knight（男）"},
+            {"value": "Japanese_KindLady", "hint": "日文 · Kind Lady（女）"},
+            {"value": "Japanese_LoyalKnight", "hint": "日文 · Loyal Knight（男）"},
             # Korean (curated: 1F + 1M)
-            {"value": "Korean_SweetGirl",                         "hint": "韩文 · Sweet Girl（女）"},
-            {"value": "Korean_CheerfulBoyfriend",                 "hint": "韩文 · Cheerful Boyfriend（男）"},
+            {"value": "Korean_SweetGirl", "hint": "韩文 · Sweet Girl（女）"},
+            {"value": "Korean_CheerfulBoyfriend", "hint": "韩文 · Cheerful Boyfriend（男）"},
         ],
         "dashscope": [
-            {"value": "Cherry",   "hint": "芊悦 · 阳光女声"},
-            {"value": "Serena",   "hint": "苏瑶 · 温柔女声"},
-            {"value": "Chelsie",  "hint": "千雪 · 二次元少女"},
-            {"value": "Ethan",    "hint": "晨煦 · 阳光男声"},
-            {"value": "Moon",     "hint": "月白 · 率性男声"},
-            {"value": "Kai",      "hint": "凯 · 治愈男声"},
-            {"value": "Nofish",   "hint": "不吃鱼 · 设计师男声"},
-            {"value": "Bella",    "hint": "萌宝 · 小萝莉"},
-            {"value": "Bunny",    "hint": "萌小姬 · 萌系少女"},
-            {"value": "Stella",   "hint": "少女阿月 · 元气少女"},
-            {"value": "Neil",     "hint": "阿闻 · 新闻主播"},
-            {"value": "Seren",    "hint": "小婉 · 助眠女声"},
-            {"value": "Jada",     "hint": "上海话 · 阿珍"},
-            {"value": "Dylan",    "hint": "北京话 · 晓东"},
-            {"value": "Sunny",    "hint": "四川话 · 晴儿"},
-            {"value": "Eric",     "hint": "四川话 · 程川"},
-            {"value": "Rocky",    "hint": "粤语 · 阿强"},
-            {"value": "Kiki",     "hint": "粤语 · 阿清"},
-            {"value": "Peter",    "hint": "天津话 · 李彼得"},
-            {"value": "Marcus",   "hint": "陕西话 · 秦川"},
-            {"value": "Roy",      "hint": "闽南语 · 阿杰"},
+            {"value": "Cherry", "hint": "芊悦 · 阳光女声"},
+            {"value": "Serena", "hint": "苏瑶 · 温柔女声"},
+            {"value": "Chelsie", "hint": "千雪 · 二次元少女"},
+            {"value": "Ethan", "hint": "晨煦 · 阳光男声"},
+            {"value": "Moon", "hint": "月白 · 率性男声"},
+            {"value": "Kai", "hint": "凯 · 治愈男声"},
+            {"value": "Nofish", "hint": "不吃鱼 · 设计师男声"},
+            {"value": "Bella", "hint": "萌宝 · 小萝莉"},
+            {"value": "Bunny", "hint": "萌小姬 · 萌系少女"},
+            {"value": "Stella", "hint": "少女阿月 · 元气少女"},
+            {"value": "Neil", "hint": "阿闻 · 新闻主播"},
+            {"value": "Seren", "hint": "小婉 · 助眠女声"},
+            {"value": "Jada", "hint": "上海话 · 阿珍"},
+            {"value": "Dylan", "hint": "北京话 · 晓东"},
+            {"value": "Sunny", "hint": "四川话 · 晴儿"},
+            {"value": "Eric", "hint": "四川话 · 程川"},
+            {"value": "Rocky", "hint": "粤语 · 阿强"},
+            {"value": "Kiki", "hint": "粤语 · 阿清"},
+            {"value": "Peter", "hint": "天津话 · 李彼得"},
+            {"value": "Marcus", "hint": "陕西话 · 秦川"},
+            {"value": "Roy", "hint": "闽南语 · 阿杰"},
         ],
         # 小米 MiMo 预置音色列表（mimo-v2.5-tts），文档：
         # https://platform.xiaomimimo.com/docs/zh-CN/usage-guide/speech-synthesis-v2.5
         "mimo": [
-            {"value": "冰糖",   "hint": "中文 · 女声 · 冰糖"},
-            {"value": "茉莉",   "hint": "中文 · 女声 · 茉莉"},
-            {"value": "苏打",   "hint": "中文 · 男声 · 苏打"},
-            {"value": "白桦",   "hint": "中文 · 男声 · 白桦"},
-            {"value": "Mia",   "hint": "英文 · 女声 · Mia"},
+            {"value": "冰糖", "hint": "中文 · 女声 · 冰糖"},
+            {"value": "茉莉", "hint": "中文 · 女声 · 茉莉"},
+            {"value": "苏打", "hint": "中文 · 男声 · 苏打"},
+            {"value": "白桦", "hint": "中文 · 男声 · 白桦"},
+            {"value": "Mia", "hint": "英文 · 女声 · Mia"},
             {"value": "Chloe", "hint": "英文 · 女声 · Chloe"},
-            {"value": "Milo",  "hint": "英文 · 男声 · Milo"},
-            {"value": "Dean",  "hint": "英文 · 男声 · Dean"},
+            {"value": "Milo", "hint": "英文 · 男声 · Milo"},
+            {"value": "Dean", "hint": "英文 · 男声 · Dean"},
         ],
         # seed-tts-2.0 voices; the first one is the default.
         "cowagent": [
-            {"value": "zh_female_vv_uranus_bigtts",     "hint": "中文 · 女声 · Vivi"},
+            {"value": "zh_female_vv_uranus_bigtts", "hint": "中文 · 女声 · Vivi"},
             {"value": "zh_female_xiaohe_uranus_bigtts", "hint": "中文 · 女声 · 小何"},
-            {"value": "zh_male_m191_uranus_bigtts",     "hint": "中文 · 男声 · 云舟"},
+            {"value": "zh_male_m191_uranus_bigtts", "hint": "中文 · 男声 · 云舟"},
             {"value": "zh_male_taocheng_uranus_bigtts", "hint": "中文 · 男声 · 小天"},
-            {"value": "zh_male_liufei_uranus_bigtts",   "hint": "中文 · 男声 · 刘飞"},
-            {"value": "en_male_tim_uranus_bigtts",      "hint": "英文 · 男声 · Tim"},
-            {"value": "en_female_dacey_uranus_bigtts",  "hint": "英文 · 女声 · Dacey"},
+            {"value": "zh_male_liufei_uranus_bigtts", "hint": "中文 · 男声 · 刘飞"},
+            {"value": "en_male_tim_uranus_bigtts", "hint": "英文 · 男声 · Tim"},
+            {"value": "en_female_dacey_uranus_bigtts", "hint": "英文 · 女声 · Dacey"},
             {"value": "en_female_stokie_uranus_bigtts", "hint": "英文 · 女声 · Stokie"},
         ],
         # Aggregating gateway: voices are scoped per engine model. The
@@ -557,81 +569,86 @@ class ModelsHandler:
         # users don't see incompatible timbres for the active engine.
         "linkai": {
             "tts-1": [
-                "alloy", "echo", "fable", "onyx", "nova", "shimmer",
+                "alloy",
+                "echo",
+                "fable",
+                "onyx",
+                "nova",
+                "shimmer",
             ],
             "doubao": [
-                {"value": "zh_female_wanwanxiaohe_moon_bigtts",       "hint": "湾湾小何"},
-                {"value": "BV007_streaming",                          "hint": "亲切女声"},
-                {"value": "BV001_streaming",                          "hint": "通用女声"},
-                {"value": "BV002_streaming",                          "hint": "通用男声"},
-                {"value": "BV051_streaming",                          "hint": "奶气萌娃"},
-                {"value": "zh_female_linjianvhai_moon_bigtts",        "hint": "邻家女孩"},
-                {"value": "BV700_streaming",                          "hint": "灿灿"},
-                {"value": "BV019_streaming",                          "hint": "重庆小伙"},
-                {"value": "BV524_streaming",                          "hint": "日语男声"},
-                {"value": "BV021_streaming",                          "hint": "东北老铁"},
-                {"value": "BV701_streaming",                          "hint": "擎苍"},
-                {"value": "BV113_streaming",                          "hint": "甜宠少御"},
-                {"value": "BV056_streaming",                          "hint": "阳光男声"},
-                {"value": "BV213_streaming",                          "hint": "广西表哥"},
-                {"value": "BV119_streaming",                          "hint": "通用赘婿"},
-                {"value": "BV705_streaming",                          "hint": "炀炀"},
-                {"value": "BV033_streaming",                          "hint": "温柔小哥"},
-                {"value": "BV102_streaming",                          "hint": "儒雅青年"},
-                {"value": "BV522_streaming",                          "hint": "气质女生"},
-                {"value": "BV034_streaming",                          "hint": "知性姐姐 · 双语"},
-                {"value": "BV005_streaming",                          "hint": "活泼女声"},
-                {"value": "zh_female_wanqudashu_moon_bigtts",         "hint": "湾区大叔"},
-                {"value": "zh_female_daimengchuanmei_moon_bigtts",    "hint": "呆萌川妹"},
-                {"value": "zh_male_guozhoudege_moon_bigtts",          "hint": "广州德哥"},
-                {"value": "zh_male_beijingxiaoye_moon_bigtts",        "hint": "北京小爷"},
-                {"value": "zh_male_shaonianzixin_moon_bigtts",        "hint": "少年梓辛 / Brayan"},
-                {"value": "zh_female_meilinvyou_moon_bigtts",         "hint": "魅力女友"},
-                {"value": "zh_male_shenyeboke_moon_bigtts",           "hint": "深夜播客"},
-                {"value": "zh_female_sajiaonvyou_moon_bigtts",        "hint": "柔美女友"},
-                {"value": "zh_female_yuanqinvyou_moon_bigtts",        "hint": "撒娇学妹"},
-                {"value": "zh_male_haoyuxiaoge_moon_bigtts",          "hint": "浩宇小哥"},
-                {"value": "zh_male_guangxiyuanzhou_moon_bigtts",      "hint": "广西远舟"},
-                {"value": "zh_female_meituojieer_moon_bigtts",        "hint": "妹坨洁儿"},
-                {"value": "zh_male_yuzhouzixuan_moon_bigtts",         "hint": "豫州子轩"},
-                {"value": "BV115_streaming",                          "hint": "古风少御"},
-                {"value": "zh_female_gaolengyujie_moon_bigtts",       "hint": "高冷御姐"},
-                {"value": "zh_male_yuanboxiaoshu_moon_bigtts",        "hint": "渊博小叔"},
-                {"value": "zh_male_yangguangqingnian_moon_bigtts",    "hint": "阳光青年"},
-                {"value": "zh_male_aojiaobazong_moon_bigtts",         "hint": "傲娇霸总"},
-                {"value": "zh_male_jingqiangkanye_moon_bigtts",       "hint": "京腔侃爷 / Harmony"},
-                {"value": "zh_female_shuangkuaisisi_moon_bigtts",     "hint": "爽快思思 / Skye"},
-                {"value": "zh_male_wennuanahu_moon_bigtts",           "hint": "温暖阿虎 / Alvin"},
-                {"value": "multi_female_shuangkuaisisi_moon_bigtts",  "hint": "はるこ / Esmeralda"},
-                {"value": "multi_male_jingqiangkanye_moon_bigtts",    "hint": "かずね / Javier or Álvaro"},
-                {"value": "multi_female_gaolengyujie_moon_bigtts",    "hint": "あけみ"},
-                {"value": "multi_male_wanqudashu_moon_bigtts",        "hint": "ひろし / Roberto"},
-                {"value": "ICL_zh_female_bingruoshaonv_tob",          "hint": "病弱少女"},
-                {"value": "ICL_zh_female_huoponvhai_tob",             "hint": "活泼女孩"},
-                {"value": "ICL_zh_female_heainainai_tob",             "hint": "和蔼奶奶"},
-                {"value": "ICL_zh_female_linjuayi_tob",               "hint": "邻居阿姨"},
-                {"value": "zh_female_wenrouxiaoya_moon_bigtts",       "hint": "温柔小雅"},
-                {"value": "zh_female_tianmeixiaoyuan_moon_bigtts",    "hint": "甜美小源"},
-                {"value": "zh_female_qingchezizi_moon_bigtts",        "hint": "清澈梓梓"},
-                {"value": "zh_male_dongfanghaoran_moon_bigtts",       "hint": "东方浩然"},
-                {"value": "zh_male_jieshuoxiaoming_moon_bigtts",      "hint": "解说小明"},
-                {"value": "zh_female_kailangjiejie_moon_bigtts",      "hint": "开朗姐姐"},
-                {"value": "zh_male_linjiananhai_moon_bigtts",         "hint": "邻家男孩"},
-                {"value": "zh_female_tianmeiyueyue_moon_bigtts",      "hint": "甜美悦悦"},
-                {"value": "zh_female_xinlingjitang_moon_bigtts",      "hint": "心灵鸡汤"},
+                {"value": "zh_female_wanwanxiaohe_moon_bigtts", "hint": "湾湾小何"},
+                {"value": "BV007_streaming", "hint": "亲切女声"},
+                {"value": "BV001_streaming", "hint": "通用女声"},
+                {"value": "BV002_streaming", "hint": "通用男声"},
+                {"value": "BV051_streaming", "hint": "奶气萌娃"},
+                {"value": "zh_female_linjianvhai_moon_bigtts", "hint": "邻家女孩"},
+                {"value": "BV700_streaming", "hint": "灿灿"},
+                {"value": "BV019_streaming", "hint": "重庆小伙"},
+                {"value": "BV524_streaming", "hint": "日语男声"},
+                {"value": "BV021_streaming", "hint": "东北老铁"},
+                {"value": "BV701_streaming", "hint": "擎苍"},
+                {"value": "BV113_streaming", "hint": "甜宠少御"},
+                {"value": "BV056_streaming", "hint": "阳光男声"},
+                {"value": "BV213_streaming", "hint": "广西表哥"},
+                {"value": "BV119_streaming", "hint": "通用赘婿"},
+                {"value": "BV705_streaming", "hint": "炀炀"},
+                {"value": "BV033_streaming", "hint": "温柔小哥"},
+                {"value": "BV102_streaming", "hint": "儒雅青年"},
+                {"value": "BV522_streaming", "hint": "气质女生"},
+                {"value": "BV034_streaming", "hint": "知性姐姐 · 双语"},
+                {"value": "BV005_streaming", "hint": "活泼女声"},
+                {"value": "zh_female_wanqudashu_moon_bigtts", "hint": "湾区大叔"},
+                {"value": "zh_female_daimengchuanmei_moon_bigtts", "hint": "呆萌川妹"},
+                {"value": "zh_male_guozhoudege_moon_bigtts", "hint": "广州德哥"},
+                {"value": "zh_male_beijingxiaoye_moon_bigtts", "hint": "北京小爷"},
+                {"value": "zh_male_shaonianzixin_moon_bigtts", "hint": "少年梓辛 / Brayan"},
+                {"value": "zh_female_meilinvyou_moon_bigtts", "hint": "魅力女友"},
+                {"value": "zh_male_shenyeboke_moon_bigtts", "hint": "深夜播客"},
+                {"value": "zh_female_sajiaonvyou_moon_bigtts", "hint": "柔美女友"},
+                {"value": "zh_female_yuanqinvyou_moon_bigtts", "hint": "撒娇学妹"},
+                {"value": "zh_male_haoyuxiaoge_moon_bigtts", "hint": "浩宇小哥"},
+                {"value": "zh_male_guangxiyuanzhou_moon_bigtts", "hint": "广西远舟"},
+                {"value": "zh_female_meituojieer_moon_bigtts", "hint": "妹坨洁儿"},
+                {"value": "zh_male_yuzhouzixuan_moon_bigtts", "hint": "豫州子轩"},
+                {"value": "BV115_streaming", "hint": "古风少御"},
+                {"value": "zh_female_gaolengyujie_moon_bigtts", "hint": "高冷御姐"},
+                {"value": "zh_male_yuanboxiaoshu_moon_bigtts", "hint": "渊博小叔"},
+                {"value": "zh_male_yangguangqingnian_moon_bigtts", "hint": "阳光青年"},
+                {"value": "zh_male_aojiaobazong_moon_bigtts", "hint": "傲娇霸总"},
+                {"value": "zh_male_jingqiangkanye_moon_bigtts", "hint": "京腔侃爷 / Harmony"},
+                {"value": "zh_female_shuangkuaisisi_moon_bigtts", "hint": "爽快思思 / Skye"},
+                {"value": "zh_male_wennuanahu_moon_bigtts", "hint": "温暖阿虎 / Alvin"},
+                {"value": "multi_female_shuangkuaisisi_moon_bigtts", "hint": "はるこ / Esmeralda"},
+                {"value": "multi_male_jingqiangkanye_moon_bigtts", "hint": "かずね / Javier or Álvaro"},
+                {"value": "multi_female_gaolengyujie_moon_bigtts", "hint": "あけみ"},
+                {"value": "multi_male_wanqudashu_moon_bigtts", "hint": "ひろし / Roberto"},
+                {"value": "ICL_zh_female_bingruoshaonv_tob", "hint": "病弱少女"},
+                {"value": "ICL_zh_female_huoponvhai_tob", "hint": "活泼女孩"},
+                {"value": "ICL_zh_female_heainainai_tob", "hint": "和蔼奶奶"},
+                {"value": "ICL_zh_female_linjuayi_tob", "hint": "邻居阿姨"},
+                {"value": "zh_female_wenrouxiaoya_moon_bigtts", "hint": "温柔小雅"},
+                {"value": "zh_female_tianmeixiaoyuan_moon_bigtts", "hint": "甜美小源"},
+                {"value": "zh_female_qingchezizi_moon_bigtts", "hint": "清澈梓梓"},
+                {"value": "zh_male_dongfanghaoran_moon_bigtts", "hint": "东方浩然"},
+                {"value": "zh_male_jieshuoxiaoming_moon_bigtts", "hint": "解说小明"},
+                {"value": "zh_female_kailangjiejie_moon_bigtts", "hint": "开朗姐姐"},
+                {"value": "zh_male_linjiananhai_moon_bigtts", "hint": "邻家男孩"},
+                {"value": "zh_female_tianmeiyueyue_moon_bigtts", "hint": "甜美悦悦"},
+                {"value": "zh_female_xinlingjitang_moon_bigtts", "hint": "心灵鸡汤"},
             ],
             "baidu": [
-                {"value": "baidu_0",    "hint": "度小美 · 标准女主播"},
-                {"value": "baidu_1",    "hint": "度小宇 · 亲切男声"},
-                {"value": "baidu_3",    "hint": "度逍遥 · 情感男声"},
-                {"value": "baidu_4",    "hint": "度丫丫 · 童声"},
-                {"value": "baidu_5",    "hint": "度小娇 · 成熟女主播"},
+                {"value": "baidu_0", "hint": "度小美 · 标准女主播"},
+                {"value": "baidu_1", "hint": "度小宇 · 亲切男声"},
+                {"value": "baidu_3", "hint": "度逍遥 · 情感男声"},
+                {"value": "baidu_4", "hint": "度丫丫 · 童声"},
+                {"value": "baidu_5", "hint": "度小娇 · 成熟女主播"},
                 {"value": "baidu_5003", "hint": "度逍遥 · 情感男声"},
                 {"value": "baidu_5118", "hint": "度小鹿 · 甜美女声"},
-                {"value": "baidu_103",  "hint": "度米朵 · 可爱童声"},
-                {"value": "baidu_106",  "hint": "度博文 · 专业男主播"},
-                {"value": "baidu_110",  "hint": "度小童 · 童声主播"},
-                {"value": "baidu_111",  "hint": "度小萌 · 软萌妹子"},
+                {"value": "baidu_103", "hint": "度米朵 · 可爱童声"},
+                {"value": "baidu_106", "hint": "度博文 · 专业男主播"},
+                {"value": "baidu_110", "hint": "度小童 · 童声主播"},
+                {"value": "baidu_111", "hint": "度小萌 · 软萌妹子"},
                 {"value": "baidu_4003", "hint": "度逍遥 · 情感男声"},
                 {"value": "baidu_4100", "hint": "度小雯 · 活力女主播"},
                 {"value": "baidu_4103", "hint": "度米朵 · 可爱女声"},
@@ -652,7 +669,7 @@ class ModelsHandler:
             ],
             "deepseek-tts": [
                 {"value": "stella", "hint": "海星 · 女声"},
-                {"value": "tide",   "hint": "暗潮 · 男声"},
+                {"value": "tide", "hint": "暗潮 · 男声"},
             ],
         },
     }
@@ -663,14 +680,14 @@ class ModelsHandler:
     # Custom providers have no preset list — model names vary per vendor,
     # so the user always types the model id manually.
     _EMBEDDING_PROVIDER_MODELS = {
-        "openai":    ["text-embedding-3-small", "text-embedding-3-large"],
+        "openai": ["text-embedding-3-small", "text-embedding-3-large"],
         "dashscope": ["text-embedding-v4"],
-        "doubao":    ["doubao-embedding-vision-251215"],
-        "zhipu":     ["embedding-3"],
-        "gemini":    ["gemini-embedding-2", "gemini-embedding-001"],
-        "cowagent":  ["text-embedding-3-small"],
-        "linkai":    ["text-embedding-3-small"],
-        "custom":    [],
+        "doubao": ["doubao-embedding-vision-251215"],
+        "zhipu": ["embedding-3"],
+        "gemini": ["gemini-embedding-2", "gemini-embedding-001"],
+        "cowagent": ["text-embedding-3-small"],
+        "linkai": ["text-embedding-3-small"],
+        "custom": [],
     }
 
     # Capability-scoped model catalogs. The chat dropdown can reuse the
@@ -683,10 +700,10 @@ class ModelsHandler:
         # DeepSeek 视觉模型：deepseek-flash（V4.1，原生多模态），其次是
         # deepseek-v4-flash-vision-exp。deepseek-flash 是项目默认主模型，一把
         # DeepSeek key 即可同时覆盖对话与视觉。
-        "deepseek":  [const.DEEPSEEK_FLASH, const.DEEPSEEK_V4_FLASH_VISION_EXP],
+        "deepseek": [const.DEEPSEEK_FLASH, const.DEEPSEEK_V4_FLASH_VISION_EXP],
         # OpenAI ordering puts the GPT-5.6 family first, then GPT-5.5/5.4,
         # GPT-5 and the GPT-4.1/4o backstops.
-        "openai":    [
+        "openai": [
             const.GPT_56_LUNA,
             const.GPT_56_TERRA,
             const.GPT_56_SOL,
@@ -699,27 +716,51 @@ class ModelsHandler:
             const.GPT_41_MINI,
             const.GPT_4o,
         ],
-        "doubao":    [const.DOUBAO_SEED_2_1_PRO, const.DOUBAO_SEED_2_1_TURBO, const.DOUBAO_SEED_2_PRO],
-        "moonshot":  [const.KIMI_K2_6],
+        "doubao": [const.DOUBAO_SEED_2_1_PRO, const.DOUBAO_SEED_2_1_TURBO, const.DOUBAO_SEED_2_PRO],
+        "moonshot": [const.KIMI_K2_6],
         "dashscope": [const.QWEN38_FLASH, const.QWEN37_PLUS, const.QWEN36_PLUS],
         # claude-sonnet-5 stays first here (unlike the chat lists): the first
         # entry is the auto-picked vision model, and image understanding does
         # not justify the Opus price.
-        "claudeAPI": [const.CLAUDE_SONNET_5, const.CLAUDE_OPUS_5_5, const.CLAUDE_SONNET_5_5, const.CLAUDE_HAIKU_5_5, const.CLAUDE_OPUS_5, const.CLAUDE_FABLE_5_1, const.CLAUDE_FABLE_5, const.CLAUDE_4_8_OPUS, const.CLAUDE_4_7_OPUS, const.CLAUDE_4_6_SONNET, const.CLAUDE_4_6_OPUS],
-        "gemini":    [const.GEMINI_4_NEON, const.GEMINI_4_CARBON, const.GEMINI_4_HYDROGEN, const.GEMINI_4_ARGON, const.GEMINI_38_FLASH, const.GEMINI_37_FLASH, const.GEMINI_36_FLASH, const.GEMINI_35_FLASH, const.GEMINI_31_FLASH_LITE_PRE, const.GEMINI_31_PRO_PRE, const.GEMINI_3_FLASH_PRE],
-        "qianfan":   [const.ERNIE_45_TURBO_VL],
+        "claudeAPI": [
+            const.CLAUDE_SONNET_5,
+            const.CLAUDE_OPUS_5_5,
+            const.CLAUDE_SONNET_5_5,
+            const.CLAUDE_HAIKU_5_5,
+            const.CLAUDE_OPUS_5,
+            const.CLAUDE_FABLE_5_1,
+            const.CLAUDE_FABLE_5,
+            const.CLAUDE_4_8_OPUS,
+            const.CLAUDE_4_7_OPUS,
+            const.CLAUDE_4_6_SONNET,
+            const.CLAUDE_4_6_OPUS,
+        ],
+        "gemini": [
+            const.GEMINI_4_NEON,
+            const.GEMINI_4_CARBON,
+            const.GEMINI_4_HYDROGEN,
+            const.GEMINI_4_ARGON,
+            const.GEMINI_38_FLASH,
+            const.GEMINI_37_FLASH,
+            const.GEMINI_36_FLASH,
+            const.GEMINI_35_FLASH,
+            const.GEMINI_31_FLASH_LITE_PRE,
+            const.GEMINI_31_PRO_PRE,
+            const.GEMINI_3_FLASH_PRE,
+        ],
+        "qianfan": [const.ERNIE_45_TURBO_VL],
         # glm-5.3-flash is natively multimodal and dispatched as-is; the
         # text-only chat models (glm-5.2, glm-5-turbo, etc.) fall back to the
         # dedicated glm-5v-turbo vision model (see
         # models/zhipuai/zhipuai_bot.py::call_vision).
-        "zhipu":     [const.GLM_5_3_FLASH, const.GLM_5V_TURBO],
+        "zhipu": [const.GLM_5_3_FLASH, const.GLM_5V_TURBO],
         # MiniMax-M3 natively accepts text, image, and video input. The M2.x
         # chat family remains text-only and is not offered for vision.
-        "minimax":   [const.MINIMAX_M3_1_FLASH, const.MINIMAX_M4, const.MINIMAX_M3],
+        "minimax": [const.MINIMAX_M3_1_FLASH, const.MINIMAX_M4, const.MINIMAX_M3],
         # MiMo 原生全模态模型：v2.6-pro / v2.6-flash 支持图像/音频/视频输入
-        "mimo":      [const.MIMO_V2_6_PRO, const.MIMO_V2_6_FLASH],
+        "mimo": [const.MIMO_V2_6_PRO, const.MIMO_V2_6_FLASH],
         # Multimodal models of the CowAgent API; the first is the auto pick.
-        "cowagent":  [
+        "cowagent": [
             "deepseek-v4.1-flash",
             "MiniMax-M3.1-Flash",
             "gpt-6.2-sol",
@@ -745,7 +786,7 @@ class ModelsHandler:
         # LinkAI proxies the underlying vendor; surface a curated set of
         # multimodal models. The first entry is the auto-picked vision model,
         # then the cross-vendor baselines and each vendor's recommended default.
-        "linkai":    [
+        "linkai": [
             const.DEEPSEEK_FLASH,
             const.GPT_41_MINI,
             const.GPT_54_MINI,
@@ -778,15 +819,22 @@ class ModelsHandler:
     # The skill itself maps either form to the real vendor endpoint, so the
     # hint is purely cosmetic.
     _IMAGE_PROVIDER_MODELS = {
-        "openai":    ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2", "gpt-image-1"],
+        "openai": [
+            "gpt-image-2.5-flare",
+            "gpt-image-2.5-sunburst",
+            "gpt-image-2.6-flare",
+            "gpt-image-2.6-sunburst",
+            "gpt-image-2",
+            "gpt-image-1",
+        ],
         "gemini": [
             {"value": "gemini-3.1-flash-image-preview", "hint": "Nano Banana 2"},
-            {"value": "gemini-3-pro-image-preview",     "hint": "Nano Banana Pro"},
-            {"value": "gemini-2.5-flash-image",         "hint": "Nano Banana"},
+            {"value": "gemini-3-pro-image-preview", "hint": "Nano Banana Pro"},
+            {"value": "gemini-2.5-flash-image", "hint": "Nano Banana"},
         ],
-        "doubao":    ["seedream-5.0-lite", "seedream-4.5"],
+        "doubao": ["seedream-5.0-lite", "seedream-4.5"],
         "dashscope": ["qwen-image-2.0-pro", "qwen-image-2.0"],
-        "minimax":   ["image-01"],
+        "minimax": ["image-01"],
         "cowagent": [
             "gpt-image-2.5-flare",
             "gpt-image-2.5-sunburst",
@@ -794,7 +842,7 @@ class ModelsHandler:
             "gpt-image-2.6-sunburst",
             {"value": "gemini-nano-banana-2.1", "hint": "Nano Banana 2.1"},
             {"value": "gemini-3.1-flash-image", "hint": "Nano Banana 2"},
-            {"value": "gemini-3-pro-image",     "hint": "Nano Banana Pro"},
+            {"value": "gemini-3-pro-image", "hint": "Nano Banana Pro"},
             "seedream-5.0-pro",
             "seedream-5.0-lite",
         ],
@@ -806,7 +854,7 @@ class ModelsHandler:
             {"value": "gemini-nano-banana-2.1", "hint": "Nano Banana 2.1"},
             "gpt-image-2",
             {"value": "gemini-3.1-flash-image-preview", "hint": "Nano Banana 2"},
-            {"value": "gemini-3-pro-image-preview",     "hint": "Nano Banana Pro"},
+            {"value": "gemini-3-pro-image-preview", "hint": "Nano Banana Pro"},
             "seedream-5.0-lite",
         ],
         "custom": [],
@@ -840,6 +888,7 @@ class ModelsHandler:
         """
         try:
             from models.custom_provider import get_custom_providers, parse_custom_bot_type
+
             providers = get_custom_providers()
         except Exception as e:  # pragma: no cover - defensive
             logger.warning(f"[ModelsHandler] failed to load custom_providers: {e}")
@@ -868,31 +917,34 @@ class ModelsHandler:
             # A custom endpoint has no presets, so its overrides are its whole
             # list and there is nothing to tombstone.
             catalog = catalog_map.get(f"custom:{pid}") or []
-            cards.append({
-                "id": f"custom:{pid}",
-                "label": {"zh": name, "en": name},
-                "configured": configured,
-                "is_custom": True,
-                "custom_id": pid,
-                "custom_name": name,
-                "active": (pid == active_id),
-                "model": p.get("model") or "",
-                # Custom cards are edited via the dedicated set_custom_provider
-                # action, not the field-based set_provider flow, so the field
-                # names are intentionally null.
-                "api_key_field": None,
-                "api_base_field": None,
-                "api_key_masked": mask_key(raw_key) if is_real_key(raw_key) else "",
-                "api_base": raw_base,
-                "api_base_default": "",
-                "api_base_placeholder": meta.get("api_base_placeholder") or "",
-                "catalog": catalog,
-                "hidden": hidden_map.get(f"custom:{pid}") or [],
-                "seed": [],
-                "effective": catalog,
-                "models": ([e["name"] for e in catalog] if catalog
-                           else ([p.get("model")] if p.get("model") else [])),
-            })
+            cards.append(
+                {
+                    "id": f"custom:{pid}",
+                    "label": {"zh": name, "en": name},
+                    "configured": configured,
+                    "is_custom": True,
+                    "custom_id": pid,
+                    "custom_name": name,
+                    "active": (pid == active_id),
+                    "model": p.get("model") or "",
+                    # Custom cards are edited via the dedicated set_custom_provider
+                    # action, not the field-based set_provider flow, so the field
+                    # names are intentionally null.
+                    "api_key_field": None,
+                    "api_base_field": None,
+                    "api_key_masked": mask_key(raw_key) if is_real_key(raw_key) else "",
+                    "api_base": raw_base,
+                    "api_base_default": "",
+                    "api_base_placeholder": meta.get("api_base_placeholder") or "",
+                    "catalog": catalog,
+                    "hidden": hidden_map.get(f"custom:{pid}") or [],
+                    "seed": [],
+                    "effective": catalog,
+                    "models": (
+                        [e["name"] for e in catalog] if catalog else ([p.get("model")] if p.get("model") else [])
+                    ),
+                }
+            )
         return cards
 
     @classmethod
@@ -938,30 +990,31 @@ class ModelsHandler:
             # removals, plus overrides), so the user always edits the full
             # list — adding one model can no longer wipe the rest.
             effective = cls._merged_catalog(pid, seed, catalog_map, hidden_map)
-            items.append({
-                "id": pid,
-                "label": p["label"],
-                "configured": configured,
-                "is_custom": (pid == "custom"),
-                "api_key_field": key_field,
-                "api_base_field": base_field,
-                "api_key_masked": mask_key(raw_key) if configured else "",
-                "api_base": raw_base or (p.get("api_base_default") or ""),
-                "api_base_default": p.get("api_base_default") or "",
-                "api_base_placeholder": p.get("api_base_placeholder") or "",
-                "api_base_presets": p.get("api_base_presets") or [],
-                # Raw stored overlay (overrides + tombstones), so the editor can
-                # tell what the user actually changed from the presets.
-                "catalog": overrides,
-                "hidden": hidden,
-                # Preset models pre-typed with their real capabilities: the base
-                # the editor diffs against and the "restore presets" reset uses.
-                "seed": seed,
-                # The full effective list the editor loads as its rows.
-                "effective": effective,
-                "models": [e["name"] for e in effective] if effective
-                          else list(p["models"]),
-            })
+            items.append(
+                {
+                    "id": pid,
+                    "label": p["label"],
+                    "configured": configured,
+                    "is_custom": (pid == "custom"),
+                    "api_key_field": key_field,
+                    "api_base_field": base_field,
+                    "api_key_masked": mask_key(raw_key) if configured else "",
+                    "api_base": raw_base or (p.get("api_base_default") or ""),
+                    "api_base_default": p.get("api_base_default") or "",
+                    "api_base_placeholder": p.get("api_base_placeholder") or "",
+                    "api_base_presets": p.get("api_base_presets") or [],
+                    # Raw stored overlay (overrides + tombstones), so the editor can
+                    # tell what the user actually changed from the presets.
+                    "catalog": overrides,
+                    "hidden": hidden,
+                    # Preset models pre-typed with their real capabilities: the base
+                    # the editor diffs against and the "restore presets" reset uses.
+                    "seed": seed,
+                    # The full effective list the editor loads as its rows.
+                    "effective": effective,
+                    "models": [e["name"] for e in effective] if effective else list(p["models"]),
+                }
+            )
 
         def _sort_key(it):
             pid = it["id"]
@@ -1042,8 +1095,7 @@ class ModelsHandler:
         bot_type = local_config.get("bot_type") or ""
         provider_id = "openai" if bot_type == "chatGPT" else bot_type
         is_custom_id = provider_id.startswith("custom:")
-        if (provider_id not in PROVIDER_MODELS and not is_custom_id
-                and local_config.get("use_linkai")):
+        if provider_id not in PROVIDER_MODELS and not is_custom_id and local_config.get("use_linkai"):
             provider_id = "linkai"
         # When `bot_type` doesn't resolve to a known provider (e.g. it was
         # left empty by a config edit, which the runtime bridge tolerates by
@@ -1116,17 +1168,21 @@ class ModelsHandler:
             for item in raw_chain:
                 if not isinstance(item, dict):
                     continue
-                chain.append({
-                    "provider": (item.get("provider") or "").strip(),
-                    "model": (item.get("model") or "").strip(),
-                })
+                chain.append(
+                    {
+                        "provider": (item.get("provider") or "").strip(),
+                        "model": (item.get("model") or "").strip(),
+                    }
+                )
         elif isinstance(cfg, dict) and (cfg.get("provider") or cfg.get("model")):
             # Pre-chain config: surface it as a one-link chain so the console
             # shows what is configured instead of an empty list.
-            chain = [{
-                "provider": (cfg.get("provider") or "").strip(),
-                "model": (cfg.get("model") or "").strip(),
-            }]
+            chain = [
+                {
+                    "provider": (cfg.get("provider") or "").strip(),
+                    "model": (cfg.get("model") or "").strip(),
+                }
+            ]
         # Same provider list as the primary chat card, so the dropdowns always
         # offer identical choices (including expanded custom:<id>).
         primary = cls._chat_capability(local_config)
@@ -1143,8 +1199,7 @@ class ModelsHandler:
             # is richer ({provider_id: {label, models, ...}}), so reduce it to
             # just the lists — handing over the raw dict makes the web console
             # call .slice() on a mapping and throw.
-            "provider_models": cls._apply_catalog(
-                cls._chat_preset_models(), "text", custom_cards),
+            "provider_models": cls._apply_catalog(cls._chat_preset_models(), "text", custom_cards),
             "chain": chain,
             # Kept for older clients that still read a single backup model:
             # link 1 of the chain, so a downgraded console does not show blank.
@@ -1164,15 +1219,15 @@ class ModelsHandler:
     # OpenAI are handled separately below so use_linkai can promote LinkAI
     # to the front of the chain.
     _VISION_AUTO_ORDER = [
-        ("moonshot",  "moonshot_api_key",  const.KIMI_K2_6),
-        ("doubao",    "ark_api_key",       const.DOUBAO_SEED_2_PRO),
+        ("moonshot", "moonshot_api_key", const.KIMI_K2_6),
+        ("doubao", "ark_api_key", const.DOUBAO_SEED_2_PRO),
         ("dashscope", "dashscope_api_key", const.QWEN37_PLUS),
-        ("claudeAPI", "claude_api_key",    const.CLAUDE_SONNET_5),
-        ("gemini",    "gemini_api_key",    const.GEMINI_38_FLASH),
-        ("qianfan",   "qianfan_api_key",   const.ERNIE_45_TURBO_VL),
-        ("zhipu",     "zhipu_ai_api_key",  const.GLM_5V_TURBO),
-        ("minimax",   "minimax_api_key",   const.MINIMAX_M3),
-        ("mimo",      "mimo_api_key",      const.MIMO_V2_6_PRO),
+        ("claudeAPI", "claude_api_key", const.CLAUDE_SONNET_5),
+        ("gemini", "gemini_api_key", const.GEMINI_38_FLASH),
+        ("qianfan", "qianfan_api_key", const.ERNIE_45_TURBO_VL),
+        ("zhipu", "zhipu_ai_api_key", const.GLM_5V_TURBO),
+        ("minimax", "minimax_api_key", const.MINIMAX_M3),
+        ("mimo", "mimo_api_key", const.MIMO_V2_6_PRO),
     ]
 
     @staticmethod
@@ -1180,10 +1235,12 @@ class ModelsHandler:
         """Same verdict the vision tool reaches for a main model served by LinkAI."""
         try:
             from models.linkai.link_ai_bot import LinkAIBot
+
             verdict = LinkAIBot.model_supports_vision(model)
             if verdict is not None:
                 return bool(verdict)
             from agent.tools.vision.vision import Vision
+
             return Vision.model_name_suggests_vision(model)
         except Exception:
             return False
@@ -1313,9 +1370,7 @@ class ModelsHandler:
             "fallback_provider": predicted["provider"],
             "fallback_model": predicted["model"],
             "providers": providers,
-            "provider_models": cls._apply_catalog(
-                cls._VISION_PROVIDER_MODELS, "vision", custom_cards
-            ),
+            "provider_models": cls._apply_catalog(cls._VISION_PROVIDER_MODELS, "vision", custom_cards),
         }
 
     @classmethod
@@ -1444,13 +1499,13 @@ class ModelsHandler:
     # provider-card id to the script's per-provider DEFAULT_MODEL so the
     # hint matches what the runtime would actually request.
     _IMAGE_AUTO_ORDER = [
-        ("openai",    "gpt-image-2.5-flare"),
-        ("gemini",    "gemini-3.1-flash-image-preview"),  # nano-banana-2
-        ("doubao",    "seedream-5.0-lite"),
+        ("openai", "gpt-image-2.5-flare"),
+        ("gemini", "gemini-3.1-flash-image-preview"),  # nano-banana-2
+        ("doubao", "seedream-5.0-lite"),
         ("dashscope", "qwen-image-2.0"),
-        ("minimax",   "image-01"),
-        ("cowagent",  "gpt-image-2.5-flare"),
-        ("linkai",    "gpt-image-2.5-flare"),
+        ("minimax", "image-01"),
+        ("cowagent", "gpt-image-2.5-flare"),
+        ("linkai", "gpt-image-2.5-flare"),
     ]
 
     @classmethod
@@ -1504,9 +1559,7 @@ class ModelsHandler:
         custom_cards = cls._custom_provider_cards(local_config)
         for provider_id in cls._IMAGE_PROVIDER_MODELS:
             if provider_id == "custom":
-                providers.extend(
-                    card["id"] for card in custom_cards
-                )
+                providers.extend(card["id"] for card in custom_cards)
             else:
                 providers.append(provider_id)
 
@@ -1548,6 +1601,7 @@ class ModelsHandler:
 
     # Canonical search provider order and labels, from the search tool's registry.
     from agent.tools.web_search.providers import PROVIDERS as _SEARCH_BACKENDS
+
     _SEARCH_PROVIDERS = tuple(p.name for p in _SEARCH_BACKENDS)
     _SEARCH_PROVIDER_LABELS = {p.name: {"zh": p.label_zh or p.label, "en": p.label} for p in _SEARCH_BACKENDS}
 
@@ -1555,6 +1609,7 @@ class ModelsHandler:
     def _search_provider_key(cls, provider: str, local_config: dict) -> str:
         """Resolve the (raw) key for a given search provider."""
         from agent.tools.web_search.providers import get_provider
+
         backend = get_provider(provider)
         return backend.api_key(local_config) if backend else ""
 
@@ -1581,31 +1636,35 @@ class ModelsHandler:
             instance_url = backend.url(local_config)
             ok = is_real_key(raw_key) or backend.anonymous_enabled(local_config) or bool(instance_url)
             is_disabled = ok and pid in disabled
-            providers.append({
-                "id": pid,
-                "label": cls._SEARCH_PROVIDER_LABELS.get(pid, pid),
-                # configured = usable for search; disabled = credential kept
-                # but switched off by the user.
-                "configured": ok and not is_disabled,
-                "disabled": is_disabled,
-                # bocha owns its key under tools.web_search; zhipu/qianfan/
-                # linkai/deepseek piggy-back on a model-vendor credential.
-                # Frontend uses this hint to decide which credential editor
-                # to surface.
-                # Lets the frontend badge "匿名/anonymous" only in anonymous mode.
-                "anonymous": bool(backend.anonymous_field) and ok and not raw_key,
-                "needs_dedicated_key": backend.dedicated_key,
-                "needs_url": bool(backend.url_field),
-                # SearXNG stores an instance URL (not a secret), so echo it back
-                # verbatim to prefill/edit; other providers mask their key.
-                "url_masked": instance_url,
-                # DeepSeek is edited as base + key in the search card; the
-                # base is a plain URL, echoed back to prefill the field.
-                "api_base": (
-                    local_config.get("deepseek_api_base") or PROVIDER_MODELS["deepseek"].get("api_base_default", "")
-                ) if pid == "deepseek" else "",
-                "api_key_masked": mask_key(raw_key) if raw_key else "",
-            })
+            providers.append(
+                {
+                    "id": pid,
+                    "label": cls._SEARCH_PROVIDER_LABELS.get(pid, pid),
+                    # configured = usable for search; disabled = credential kept
+                    # but switched off by the user.
+                    "configured": ok and not is_disabled,
+                    "disabled": is_disabled,
+                    # bocha owns its key under tools.web_search; zhipu/qianfan/
+                    # linkai/deepseek piggy-back on a model-vendor credential.
+                    # Frontend uses this hint to decide which credential editor
+                    # to surface.
+                    # Lets the frontend badge "匿名/anonymous" only in anonymous mode.
+                    "anonymous": bool(backend.anonymous_field) and ok and not raw_key,
+                    "needs_dedicated_key": backend.dedicated_key,
+                    "needs_url": bool(backend.url_field),
+                    # SearXNG stores an instance URL (not a secret), so echo it back
+                    # verbatim to prefill/edit; other providers mask their key.
+                    "url_masked": instance_url,
+                    # DeepSeek is edited as base + key in the search card; the
+                    # base is a plain URL, echoed back to prefill the field.
+                    "api_base": (
+                        local_config.get("deepseek_api_base") or PROVIDER_MODELS["deepseek"].get("api_base_default", "")
+                    )
+                    if pid == "deepseek"
+                    else "",
+                    "api_key_masked": mask_key(raw_key) if raw_key else "",
+                }
+            )
             if ok and not is_disabled:
                 configured_ids.append(pid)
 
@@ -1636,14 +1695,14 @@ class ModelsHandler:
     @classmethod
     def _capabilities(cls, local_config: dict) -> dict:
         return {
-            "chat":      cls._chat_capability(local_config),
+            "chat": cls._chat_capability(local_config),
             "chat_fallback": cls._chat_fallback_capability(local_config),
-            "vision":    cls._vision_capability(local_config),
-            "asr":       cls._asr_capability(local_config),
-            "tts":       cls._tts_capability(local_config),
+            "vision": cls._vision_capability(local_config),
+            "asr": cls._asr_capability(local_config),
+            "tts": cls._tts_capability(local_config),
             "embedding": cls._embedding_capability(local_config),
-            "image":     cls._image_capability(local_config),
-            "search":    cls._search_capability(local_config),
+            "image": cls._image_capability(local_config),
+            "search": cls._search_capability(local_config),
         }
 
     @classmethod
@@ -1657,8 +1716,7 @@ class ModelsHandler:
         merged = dict(presets)
         catalog_map = model_catalog.get_catalog_map()
         hidden_map = model_catalog.get_hidden_map()
-        ids = [pid for pid in list(merged.keys()) + list(PROVIDER_MODELS.keys())
-               if pid != "custom"]
+        ids = [pid for pid in list(merged.keys()) + list(PROVIDER_MODELS.keys()) if pid != "custom"]
         ids += [c["id"] for c in (custom_cards or [])]
         for pid in dict.fromkeys(ids):  # dedupe, keep order
             if not catalog_map.get(pid) and not hidden_map.get(pid):
@@ -1666,7 +1724,8 @@ class ModelsHandler:
             base_seed = [] if pid.startswith("custom:") else cls._preset_seed(pid)
             effective = cls._merged_catalog(pid, base_seed, catalog_map, hidden_map)
             merged[pid] = [
-                {"value": e["name"]} for e in effective
+                {"value": e["name"]}
+                for e in effective
                 if capability is None or capability in (e.get("capabilities") or [])
             ]
         return merged
@@ -1693,7 +1752,11 @@ class ModelsHandler:
         "qwen3.7-max": {"context_window": 1000000},
         "qwen3.6-plus": {"context_window": 128000},
         "kimi-k3.1-pro": {"capabilities": ["text", "vision"], "context_window": 1048576, "max_output_tokens": 131072},
-        "kimi-k3.1-pro-highspeed": {"capabilities": ["text", "vision"], "context_window": 1048576, "max_output_tokens": 131072},
+        "kimi-k3.1-pro-highspeed": {
+            "capabilities": ["text", "vision"],
+            "context_window": 1048576,
+            "max_output_tokens": 131072,
+        },
         "kimi-k3": {"capabilities": ["text", "vision"], "context_window": 1048576},
         "kimi-k2.7-code": {"context_window": 262144},
         "kimi-k2.7-code-highspeed": {"context_window": 262144},
@@ -1708,10 +1771,16 @@ class ModelsHandler:
         "ernie-x1.1": {"context_window": 64000},
         "ernie-4.5-turbo-128k": {"context_window": 128000, "max_output_tokens": 16000},
         "ernie-4.5-turbo-32k": {"context_window": 32000, "max_output_tokens": 16000},
-        "ernie-4.5-turbo-vl": {"capabilities": ["text", "vision"], "context_window": 128000, "max_output_tokens": 16000},
+        "ernie-4.5-turbo-vl": {
+            "capabilities": ["text", "vision"],
+            "context_window": 128000,
+            "max_output_tokens": 16000,
+        },
         "MiniMax-M4": {"capabilities": ["text", "vision"], "context_window": 1000000, "max_output_tokens": 262144},
         "MiniMax-M3.1-Flash": {
-            "capabilities": ["text", "vision"], "context_window": 1000000, "max_output_tokens": 524288,
+            "capabilities": ["text", "vision"],
+            "context_window": 1000000,
+            "max_output_tokens": 524288,
         },
         "MiniMax-M3": {"capabilities": ["text", "vision"], "context_window": 1000000, "max_output_tokens": 512000},
         "MiniMax-M2.7": {"context_window": 204800, "max_output_tokens": 196608},
@@ -1790,6 +1859,7 @@ class ModelsHandler:
             for m in table.get(pid) or []:
                 add(m if isinstance(m, str) else m.get("value"), cap)
         from agent.protocol.agent import resolve_family_spec
+
         for entry in merged.values():
             extra = cls._PRESET_MODEL_META.get(entry["name"]) or {}
             for cap in extra.get("capabilities", []):
@@ -1849,11 +1919,14 @@ class ModelsHandler:
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
             local_config = conf()
-            return json.dumps({
-                "status": "success",
-                "providers": self._provider_overview(),
-                "capabilities": self._capabilities(local_config),
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "status": "success",
+                    "providers": self._provider_overview(),
+                    "capabilities": self._capabilities(local_config),
+                },
+                ensure_ascii=False,
+            )
         except Exception as e:
             logger.error(f"[ModelsHandler] GET failed: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -1866,9 +1939,9 @@ class ModelsHandler:
             data = json.loads(web.data() or b"{}")
             action = data.get("action") or ""
             if action in ("codex_status", "codex_login", "codex_cancel", "codex_refresh", "codex_logout"):
-                return self._handle_codex_setup(action[len("codex_"):])
+                return self._handle_codex_setup(action[len("codex_") :])
             if action in ("cowagent_login_status", "cowagent_login_start", "cowagent_login_cancel"):
-                return self._handle_cowagent_login(action[len("cowagent_login_"):], data)
+                return self._handle_cowagent_login(action[len("cowagent_login_") :], data)
             if action == "discover_models":
                 # Read-only: this probes the provider's /models endpoint with a
                 # 10s timeout and never writes config.json. Holding the save
@@ -1975,27 +2048,32 @@ class ModelsHandler:
         effective_id = provider_id or "custom"
 
         if provider_id.startswith("custom:"):
-            custom_id = provider_id[len("custom:"):]
+            custom_id = provider_id[len("custom:") :]
             from models.custom_provider import get_custom_providers
+
             provider = next(
                 (p for p in get_custom_providers() if p.get("id") == custom_id),
                 None,
             )
             if provider is None:
-                return json.dumps({
-                    "status": "error",
-                    "message": f"unknown custom provider: {custom_id}",
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": f"unknown custom provider: {custom_id}",
+                    }
+                )
             stored_key = provider.get("api_key") or ""
             stored_base = provider.get("api_base") or ""
             effective_id = "custom"
         elif provider_id and provider_id != "custom":
             meta = PROVIDER_MODELS.get(provider_id)
             if not meta:
-                return json.dumps({
-                    "status": "error",
-                    "message": f"unknown provider: {provider_id}",
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": f"unknown provider: {provider_id}",
+                    }
+                )
             key_field = meta.get("api_key_field")
             base_field = meta.get("api_base_key")
             stored_key = local_config.get(key_field, "") if key_field else ""
@@ -2026,12 +2104,15 @@ class ModelsHandler:
             models = _discover_models(effective_id, api_key, api_base)
         except ModelDiscoveryError as exc:
             return json.dumps({"status": "error", "message": str(exc)})
-        return json.dumps({
-            "status": "success",
-            "provider_id": provider_id,
-            "models": models,
-            "count": len(models),
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "success",
+                "provider_id": provider_id,
+                "models": models,
+                "count": len(models),
+            },
+            ensure_ascii=False,
+        )
 
     @staticmethod
     def _default_base(provider_id: str, meta: dict) -> str:
@@ -2167,22 +2248,11 @@ class ModelsHandler:
                     file_cfg["model"] = provider["model"]
 
         skills = local_config.get("skills") or {}
-        image_config = (
-            skills.get("image-generation")
-            if isinstance(skills, dict)
-            else {}
-        )
-        image_provider = (
-            image_config.get("provider", "")
-            if isinstance(image_config, dict)
-            else ""
-        )
+        image_config = skills.get("image-generation") if isinstance(skills, dict) else {}
+        image_provider = image_config.get("provider", "") if isinstance(image_config, dict) else ""
         if image_provider.startswith("custom:"):
-            image_provider_id = image_provider[len("custom:"):]
-            if not any(
-                provider.get("id") == image_provider_id
-                for provider in providers
-            ):
+            image_provider_id = image_provider[len("custom:") :]
+            if not any(provider.get("id") == image_provider_id for provider in providers):
                 for target in (local_config, file_cfg):
                     self._set_nested_namespace_value(
                         target,
@@ -2286,15 +2356,16 @@ class ModelsHandler:
 
         self._persist_custom_providers(providers, new_bot_type)
         logger.info(
-            f"[ModelsHandler] custom provider {name!r} (id={provider_id}) "
-            f"{'created' if created else 'updated'}"
+            f"[ModelsHandler] custom provider {name!r} (id={provider_id}) {'created' if created else 'updated'}"
         )
-        return json.dumps({
-            "status": "success",
-            "id": provider_id,
-            "name": name,
-            "created": created,
-        })
+        return json.dumps(
+            {
+                "status": "success",
+                "id": provider_id,
+                "name": name,
+                "created": created,
+            }
+        )
 
     def _handle_delete_custom_provider(self, data: dict) -> str:
         """Remove a custom provider by id."""
@@ -2350,8 +2421,7 @@ class ModelsHandler:
         if provider_id not in PROVIDER_MODELS and not provider_id.startswith("custom:"):
             return json.dumps({"status": "error", "message": f"unknown provider: {provider_id}"})
         try:
-            entries = model_catalog.save_catalog(
-                provider_id, data.get("models"), data.get("hidden"))
+            entries = model_catalog.save_catalog(provider_id, data.get("models"), data.get("hidden"))
         except ValueError as e:
             return json.dumps({"status": "error", "message": str(e)})
         logger.info(f"[ModelsHandler] catalog saved: provider={provider_id} models={len(entries)}")
@@ -2395,43 +2465,36 @@ class ModelsHandler:
         # model-name prefix inference only when provider is empty.
         local_config = conf()
         if provider_id.startswith("custom:"):
-            custom_id = provider_id[len("custom:"):]
-            providers = self._normalize_custom_providers(
-                local_config.get("custom_providers")
-            )
+            custom_id = provider_id[len("custom:") :]
+            providers = self._normalize_custom_providers(local_config.get("custom_providers"))
             custom_provider = next(
-                (
-                    provider
-                    for provider in providers
-                    if provider.get("id") == custom_id
-                ),
+                (provider for provider in providers if provider.get("id") == custom_id),
                 None,
             )
             if custom_provider is None:
-                return json.dumps({
-                    "status": "error",
-                    "message": (
-                        "unknown custom provider id: {}".format(custom_id)
-                    ),
-                })
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": ("unknown custom provider id: {}".format(custom_id)),
+                    }
+                )
             if not model:
                 model = custom_provider.get("model") or ""
-        elif (
-            provider_id
-            and provider_id not in self._IMAGE_PROVIDER_MODELS
-        ):
-            return json.dumps({
-                "status": "error",
-                "message": "unknown image provider: {}".format(provider_id),
-            })
+        elif provider_id and provider_id not in self._IMAGE_PROVIDER_MODELS:
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "unknown image provider: {}".format(provider_id),
+                }
+            )
 
         if provider_id and not model:
-            return json.dumps({
-                "status": "error",
-                "message": (
-                    "image model is required when a provider is selected"
-                ),
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": ("image model is required when a provider is selected"),
+                }
+            )
 
         file_cfg = self._read_file_config()
 
@@ -2463,11 +2526,13 @@ class ModelsHandler:
         )
 
         logger.info(f"[ModelsHandler] image updated: provider={provider_id!r} model={model!r}")
-        return json.dumps({
-            "status": "success",
-            "provider": provider_id,
-            "model": model,
-        })
+        return json.dumps(
+            {
+                "status": "success",
+                "provider": provider_id,
+                "model": model,
+            }
+        )
 
     def _set_chat(self, provider_id: str, model: str, reasoning_effort=None) -> str:
         # Accept expanded custom provider ids ("custom:<id>") as well as the
@@ -2476,6 +2541,7 @@ class ModelsHandler:
         custom_provider = None
         if provider_id.startswith("custom:"):
             from models.custom_provider import parse_custom_bot_type
+
             _, custom_id = parse_custom_bot_type(provider_id)
             providers = self._normalize_custom_providers(conf().get("custom_providers"))
             custom_provider = next((p for p in providers if p.get("id") == custom_id), None)
@@ -2487,11 +2553,14 @@ class ModelsHandler:
         if provider_id == const.CODEX:
             available = provider_model_names(provider_id)
             if not available:
-                return json.dumps({"status": "error", "message": "Sign in to Codex from the Models console or run 'cow codex login'."})
+                return json.dumps(
+                    {"status": "error", "message": "Sign in to Codex from the Models console or run 'cow codex login'."}
+                )
             model = model or available[0]
 
         if reasoning_effort is not None:
             from models.reasoning_capabilities import get_reasoning_capability
+
             cap = get_reasoning_capability(provider_id, model)
             if reasoning_effort not in [o["value"] for o in cap.get("options", [])]:
                 return json.dumps({"status": "error", "message": "unsupported reasoning effort"})
@@ -2514,10 +2583,7 @@ class ModelsHandler:
             stored_providers = file_cfg.get("custom_providers")
             if isinstance(stored_providers, list):
                 for stored_provider in stored_providers:
-                    if (
-                        isinstance(stored_provider, dict)
-                        and stored_provider.get("id") == custom_provider["id"]
-                    ):
+                    if isinstance(stored_provider, dict) and stored_provider.get("id") == custom_provider["id"]:
                         stored_provider["model"] = model
 
         # Fall back to the custom provider's default model when none is given.
@@ -2529,7 +2595,7 @@ class ModelsHandler:
             local_config["bot_type"] = bot_type_value
             file_cfg["bot_type"] = bot_type_value
             applied["bot_type"] = bot_type_value
-            use_linkai = (provider_id == "linkai")
+            use_linkai = provider_id == "linkai"
             local_config["use_linkai"] = use_linkai
             file_cfg["use_linkai"] = use_linkai
             applied["use_linkai"] = use_linkai
@@ -2557,20 +2623,18 @@ class ModelsHandler:
             return None, None
         if provider_id.startswith("custom:"):
             from models.custom_provider import parse_custom_bot_type
+
             _, custom_id = parse_custom_bot_type(provider_id)
             providers = self._normalize_custom_providers(conf().get("custom_providers"))
             custom_provider = next((p for p in providers if p.get("id") == custom_id), None)
             if custom_provider is None:
-                return None, json.dumps({"status": "error",
-                                         "message": f"unknown custom provider id: {custom_id}"})
+                return None, json.dumps({"status": "error", "message": f"unknown custom provider id: {custom_id}"})
             return custom_provider, None
         if provider_id not in PROVIDER_MODELS:
-            return None, json.dumps({"status": "error",
-                                     "message": f"unknown provider: {provider_id}"})
+            return None, json.dumps({"status": "error", "message": f"unknown provider: {provider_id}"})
         return None, None
 
-    def _set_chat_fallback(self, provider_id: str, model: str, enabled: bool,
-                           chain=None) -> str:
+    def _set_chat_fallback(self, provider_id: str, model: str, enabled: bool, chain=None) -> str:
         """Persist the fallback chain under ``chat_fallback``.
 
         ``chain`` is an ordered list of ``{"provider", "model"}`` links, tried
@@ -2617,10 +2681,12 @@ class ModelsHandler:
         # Enabling needs at least one usable link; disabling is always allowed
         # (it is the safe direction, and lets a user clear a broken entry).
         if enabled and not links:
-            return json.dumps({
-                "status": "error",
-                "message": "at least one provider/model pair is required to enable the fallback",
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "at least one provider/model pair is required to enable the fallback",
+                }
+            )
 
         local_config = conf()
         file_cfg = self._read_file_config()
@@ -2641,11 +2707,10 @@ class ModelsHandler:
         if not enabled:
             try:
                 from bridge.bridge import Bridge
+
                 Bridge().get_agent_bridge().clear_all_model_fallbacks()
             except Exception as clear_err:
-                logger.warning(
-                    f"[ModelsHandler] failed to clear engaged fallbacks: {clear_err}"
-                )
+                logger.warning(f"[ModelsHandler] failed to clear engaged fallbacks: {clear_err}")
 
         logger.info(f"[ModelsHandler] chat fallback updated: {payload}")
         return json.dumps({"status": "success", "applied": payload})
@@ -2658,6 +2723,7 @@ class ModelsHandler:
         # Validate provider_id — mirrors _set_chat / _set_embedding pattern.
         if provider_id.startswith("custom:"):
             from models.custom_provider import parse_custom_bot_type
+
             _, custom_id = parse_custom_bot_type(provider_id)
             providers = self._normalize_custom_providers(conf().get("custom_providers"))
             custom_provider = next((p for p in providers if p.get("id") == custom_id), None)
@@ -2669,10 +2735,12 @@ class ModelsHandler:
             return json.dumps({"status": "error", "message": f"unknown provider: {provider_id}"})
 
         if provider_id and not model:
-            return json.dumps({
-                "status": "error",
-                "message": "vision model is required when a provider is selected",
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "vision model is required when a provider is selected",
+                }
+            )
 
         local_config = conf()
         file_cfg = self._read_file_config()
@@ -2719,8 +2787,8 @@ class ModelsHandler:
         mode = (data.get("mode") or "").strip().lower()
         if mode not in ("off", "voice_if_voice", "always"):
             return json.dumps({"status": "error", "message": f"invalid mode: {mode!r}"})
-        always = (mode == "always")
-        if_voice = (mode == "voice_if_voice")
+        always = mode == "always"
+        if_voice = mode == "voice_if_voice"
         local_config = conf()
         file_cfg = self._read_file_config()
         local_config["always_reply_voice"] = always
@@ -2769,16 +2837,15 @@ class ModelsHandler:
             local_config["voice_to_text_model"] = ""
             file_cfg["voice_to_text_model"] = ""
         self._write_file_config(file_cfg)
-        logger.info(
-            f"[ModelsHandler] asr updated: provider={provider_id!r} "
-            f"model={model!r}"
-        )
+        logger.info(f"[ModelsHandler] asr updated: provider={provider_id!r} model={model!r}")
         self._refresh_voice_routing()
-        return json.dumps({
-            "status": "success",
-            "provider": provider_id,
-            "model": local_config.get("voice_to_text_model", ""),
-        })
+        return json.dumps(
+            {
+                "status": "success",
+                "provider": provider_id,
+                "model": local_config.get("voice_to_text_model", ""),
+            }
+        )
 
     def _set_tts(self, provider_id: str, model: str, voice: str = "") -> str:
         local_config = conf()
@@ -2790,20 +2857,22 @@ class ModelsHandler:
         local_config["tts_voice_id"] = voice
         file_cfg["tts_voice_id"] = voice
         self._write_file_config(file_cfg)
-        logger.info(
-            f"[ModelsHandler] tts updated: provider={provider_id!r} "
-            f"model={model!r} voice={voice!r}"
-        )
+        logger.info(f"[ModelsHandler] tts updated: provider={provider_id!r} model={model!r} voice={voice!r}")
         self._refresh_voice_routing()
-        return json.dumps({
-            "status": "success",
-            "provider": provider_id, "model": model, "voice": voice,
-        })
+        return json.dumps(
+            {
+                "status": "success",
+                "provider": provider_id,
+                "model": model,
+                "voice": voice,
+            }
+        )
 
     @staticmethod
     def _refresh_voice_routing() -> None:
         try:
             from bridge.bridge import Bridge
+
             Bridge().refresh_voice()
         except Exception as e:
             logger.warning(f"[ModelsHandler] Bridge voice refresh failed: {e}")
@@ -2812,6 +2881,7 @@ class ModelsHandler:
         # Validate provider_id — mirrors _set_chat's validation pattern.
         if provider_id.startswith("custom:"):
             from models.custom_provider import parse_custom_bot_type
+
             _, custom_id = parse_custom_bot_type(provider_id)
             providers = self._normalize_custom_providers(conf().get("custom_providers"))
             custom_provider = next((p for p in providers if p.get("id") == custom_id), None)
@@ -2826,10 +2896,12 @@ class ModelsHandler:
         # A provider without a model leaves the runtime in a broken half-state,
         # so reject that explicitly instead of silently writing it through.
         if provider_id and not model:
-            return json.dumps({
-                "status": "error",
-                "message": "embedding model is required when a provider is selected",
-            })
+            return json.dumps(
+                {
+                    "status": "error",
+                    "message": "embedding model is required when a provider is selected",
+                }
+            )
         local_config = conf()
         file_cfg = self._read_file_config()
         local_config["embedding_provider"] = provider_id
@@ -2861,9 +2933,9 @@ class ModelsHandler:
         local_config = conf()
         file_cfg = self._read_file_config()
         self._set_nested_namespace_value(local_config, "tools", "web_search", "strategy", strategy)
-        self._set_nested_namespace_value(file_cfg,     "tools", "web_search", "strategy", strategy)
+        self._set_nested_namespace_value(file_cfg, "tools", "web_search", "strategy", strategy)
         self._set_nested_namespace_value(local_config, "tools", "web_search", "provider", provider)
-        self._set_nested_namespace_value(file_cfg,     "tools", "web_search", "provider", provider)
+        self._set_nested_namespace_value(file_cfg, "tools", "web_search", "provider", provider)
         self._write_file_config(file_cfg)
         logger.info(f"[ModelsHandler] search updated: strategy={strategy!r} provider={provider!r}")
         return json.dumps({"status": "success", "strategy": strategy, "provider": provider})
@@ -2878,7 +2950,22 @@ class ModelsHandler:
         instead.
         """
         provider = (data.get("provider") or "bocha").strip().lower()
-        if provider not in ("bocha", "anysearch", "serply", "tavily", "outcrawl", "firecrawl", "context", "specstream", "olostep", "searchapi", "searxng", "keenable", "serpapi", "tinyfish"):
+        if provider not in (
+            "bocha",
+            "anysearch",
+            "serply",
+            "tavily",
+            "outcrawl",
+            "firecrawl",
+            "context",
+            "specstream",
+            "olostep",
+            "searchapi",
+            "searxng",
+            "keenable",
+            "serpapi",
+            "tinyfish",
+        ):
             return json.dumps({"status": "error", "message": f"unsupported search provider: {provider!r}"})
 
         if provider in ("anysearch", "keenable"):
@@ -2902,7 +2989,8 @@ class ModelsHandler:
 
             self._write_file_config(file_cfg)
             logger.info(
-                f"[ModelsHandler] search credential set: {key_field}={'***' if api_key else ''}, {anonymous_field}={anonymous_on}")
+                f"[ModelsHandler] search credential set: {key_field}={'***' if api_key else ''}, {anonymous_field}={anonymous_on}"
+            )
             return json.dumps({"status": "success", "provider": provider})
         if provider == "searxng":
             # SearXNG uses an instance URL, not an API key.
@@ -2966,6 +3054,7 @@ class ModelsHandler:
     def _reset_bridge() -> None:
         try:
             from bridge.bridge import Bridge
+
             Bridge().reset_bot()
             logger.info("[ModelsHandler] Bridge bot routing reset")
         except Exception as e:

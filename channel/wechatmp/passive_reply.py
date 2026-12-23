@@ -55,8 +55,14 @@ class Query:
                     and message_id not in channel.request_cnt  # insert the godcmd
                 ):
                     # The first query begin
-                    if msg.type == "voice" and wechatmp_msg.ctype == ContextType.TEXT and conf().get("voice_reply_voice", False):
-                        context = channel._compose_context(wechatmp_msg.ctype, content, isgroup=False, desire_rtype=ReplyType.VOICE, msg=wechatmp_msg)
+                    if (
+                        msg.type == "voice"
+                        and wechatmp_msg.ctype == ContextType.TEXT
+                        and conf().get("voice_reply_voice", False)
+                    ):
+                        context = channel._compose_context(
+                            wechatmp_msg.ctype, content, isgroup=False, desire_rtype=ReplyType.VOICE, msg=wechatmp_msg
+                        )
                     else:
                         context = channel._compose_context(wechatmp_msg.ctype, content, isgroup=False, msg=wechatmp_msg)
                     logger.debug("[wechatmp] context: {} {} {}".format(context, wechatmp_msg, supported))
@@ -96,7 +102,12 @@ class Query:
                 channel.request_cnt[message_id] = request_cnt
                 logger.info(
                     "[wechatmp] Request {} from {} {} {}:{}\n{}".format(
-                        request_cnt, from_user, message_id, web.ctx.env.get("REMOTE_ADDR"), web.ctx.env.get("REMOTE_PORT"), content
+                        request_cnt,
+                        from_user,
+                        message_id,
+                        web.ctx.env.get("REMOTE_ADDR"),
+                        web.ctx.env.get("REMOTE_PORT"),
+                        content,
                     )
                 )
 
@@ -247,9 +258,7 @@ class Query:
                         )
                     )
                     if reply_type != "text" and reply_content:
-                        asyncio.run_coroutine_threadsafe(
-                            channel.delete_media(reply_content), channel.delete_media_loop
-                        )
+                        asyncio.run_coroutine_threadsafe(channel.delete_media(reply_content), channel.delete_media_loop)
                     return "success"
 
             elif msg.type == "event":
@@ -263,8 +272,7 @@ class Query:
                     return "success"
             else:
                 logger.info(
-                    f"[wechatmp] unsupported message type {msg.type!r} from "
-                    f"{getattr(msg, 'source', '?')}, ignored"
+                    f"[wechatmp] unsupported message type {msg.type!r} from {getattr(msg, 'source', '?')}, ignored"
                 )
             return "success"
         except Exception as exc:

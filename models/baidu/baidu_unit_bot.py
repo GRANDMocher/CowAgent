@@ -29,7 +29,12 @@ class BaiduUnitBot(Bot):
     def get_token(self):
         access_key = "YOUR_ACCESS_KEY"
         secret_key = "YOUR_SECRET_KEY"
-        host = "https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id=" + access_key + "&client_secret=" + secret_key
+        host = (
+            "https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id="
+            + access_key
+            + "&client_secret="
+            + secret_key
+        )
         response = requests.get(host, timeout=180)
         if response:
             print(response.json())
