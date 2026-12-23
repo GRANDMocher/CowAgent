@@ -45,7 +45,7 @@ function makeApp(startPath) {
 
     const VIEW_META = {};
     for (const v of ['chat', 'agents', 'config', 'skills', 'memory',
-                     'knowledge', 'channels', 'tasks', 'logs']) VIEW_META[v] = {};
+                     'knowledge', 'sdk', 'channels', 'tasks', 'logs']) VIEW_META[v] = {};
 
     const location = { get pathname() { return state.path; } };
     const history = {
@@ -91,6 +91,12 @@ let app = makeApp('/');
 app.routeApply();
 check('root: no navigation', app.log.nav, []);
 check('root: address bar untouched', app.log.writes, []);
+
+app = makeApp('/sdk');
+app.routeApply();
+check('SDK opens directly', app.currentView, 'sdk');
+app.navigateTo('channels');
+check('integrations keeps its own route', app.path(), '/integrations');
 
 // --- a shared link opens the view and tab it names, without churn ---------
 app = makeApp('/settings/models');

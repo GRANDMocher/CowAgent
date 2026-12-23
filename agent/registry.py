@@ -363,6 +363,15 @@ class AgentRegistry:
                 profiles = [profile for profile in profiles if profile.enabled]
             return sorted(profiles, key=lambda profile: profile.id)
 
+    def default_for_user(self, user_id: str) -> Optional[AgentProfile]:
+        """Resolve the owner's default without falling back to another user's memory."""
+        for profile in self.list():
+            if (profile.user_id or DEFAULT_USER_ID) == user_id and (
+                profile.default_for_user or profile.id == self.default_agent_id
+            ):
+                return profile
+        return None
+
     def upsert(self, profile: AgentProfile) -> None:
         with self._lock:
             for existing in self._profiles.values():

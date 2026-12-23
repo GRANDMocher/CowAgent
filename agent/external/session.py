@@ -15,6 +15,7 @@ import os
 import shutil
 import threading
 import time
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from common.log import logger
@@ -28,6 +29,22 @@ CANCEL_GRACE = 10.0
 _POLL = 0.25
 _RESULT_LIMIT = 2000
 _EXCHANGE_LIMIT = 40
+
+
+def _local_codex() -> Optional[str]:
+    """Find a standalone CLI when npm skipped the adapter's native package."""
+    executable = shutil.which("codex")
+    if executable:
+        return executable
+    # Codex Desktop's versioned bin directory may only be on PATH inside the app.
+    local = os.environ.get("LOCALAPPDATA")
+    if os.name == "nt" and local:
+        folder = Path(local) / "OpenAI" / "Codex" / "bin"
+        candidates = (p for p in folder.glob("*/codex.exe") if p.is_file())
+        latest = max(candidates, key=lambda p: p.stat().st_mtime, default=None)
+        if latest:
+            return str(latest)
+    return None
 
 
 def _client_version() -> str:
@@ -423,6 +440,24 @@ class ExternalSession:
         return wrapped or argv
 
     def ensure_started(self) -> None:
+        try:
+            self._ensure_started()
+        except AcpError as exc:
+            # Retry only a missing bundled binary, before submitting any prompt.
+            if (
+                self.spec.preset != "codex"
+                or self._env.get("CODEX_PATH")
+                or "Missing optional dependency @openai/codex-" not in str(exc)
+            ):
+                raise
+            executable = _local_codex()
+            if not executable:
+                raise
+            self._env = {**self._env, "CODEX_PATH": executable}
+            logger.info("[ExternalAgent] Codex adapter missing its native package, retrying with local CLI")
+            self._ensure_started()
+
+    def _ensure_started(self) -> None:
         with self._start_lock:
             if self.alive:
                 return

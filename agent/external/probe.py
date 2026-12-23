@@ -100,6 +100,11 @@ def _readable(message: str):
             code = error["code"]
         text = error["message"]
     lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if lines and lines[0].startswith("Codex process has exited"):
+        # The adapter puts the actionable Node error below the stack location.
+        reason = next((line for line in lines[1:] if line.startswith("Error:")), "")
+        if reason:
+            return reason[:300], code
     text = (lines[0] if lines else message.strip())[:300]
     return (f"{text} (HTTP {code})" if code else text), code
 

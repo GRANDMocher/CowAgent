@@ -490,7 +490,7 @@ URLS = (
     # can ever shadow an API route above -- which is also why the
     # settings view is /settings and not /config, a path the config
     # API already owns.
-    "/(?:agents|team|artifacts|settings|skills|memory|knowledge|integrations|channels|scheduler|logs)(?:/[a-z]+)?/?",
+    "/(?:agents|team|artifacts|settings|skills|memory|knowledge|sdk|integrations|channels|scheduler|logs)(?:/[a-z]+)?/?",
     "ChatHandler",
     # A page the user put in the menu: /m/<item id>.
     "/m/[A-Za-z0-9_-]{1,40}/?",

@@ -18,6 +18,7 @@ const MENU_BUILTINS = {
     skills:    { icon: 'fa-bolt',             label: 'menu_skills' },
     memory:    { icon: 'fa-brain',            label: 'menu_memory' },
     knowledge: { icon: 'fa-book',             label: 'menu_knowledge' },
+    sdk:       { icon: 'fa-code',             label: 'menu_sdk' },
     channels:  { icon: 'fa-plug',             label: 'menu_channels' },
     tasks:     { icon: 'fa-list-check',       label: 'menu_tasks_all' },
     logs:      { icon: 'fa-terminal',         label: 'menu_logs' },
@@ -28,7 +29,7 @@ const MENU_BUILTINS = {
 const MENU_DEFAULT = [
     { id: 'team',    views: ['departments', 'agents'] },
     { id: 'project', views: ['chat', 'tasks', 'artifacts'] },
-    { id: 'personal_manage', views: ['config', 'memory', 'channels'] },
+    { id: 'personal_manage', views: ['config', 'memory', 'sdk', 'channels'] },
     { id: 'team_manage', views: ['skills', 'knowledge'] },
     { id: 'monitor', views: ['logs'] },
 ];
@@ -167,7 +168,7 @@ function menuMerge(saved) {
     doc.groups = doc.groups.filter(group => !oldGroupIds.has(group.id));
     const personalManage = { id: 'personal_manage', title: '', items: [] };
     const teamManage = { id: 'team_manage', title: '', items: [] };
-    const personalViews = ['config', 'memory', 'channels'];
+    const personalViews = MENU_DEFAULT.find(group => group.id === 'personal_manage').views;
     const teamManagementViews = ['skills', 'knowledge'];
     const managementViews = [...personalViews, ...teamManagementViews];
     const priorManagementItems = managementGroups.flatMap(group => group.items);

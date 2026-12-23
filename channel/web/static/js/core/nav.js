@@ -15,6 +15,7 @@ const VIEW_META = {
     skills:   { group: 'nav_team_manage',     page: 'menu_skills' },
     memory:   { group: 'nav_personal_manage', page: 'menu_memory' },
     knowledge:{ group: 'nav_team_manage',     page: 'menu_knowledge' },
+    sdk:      { group: 'nav_personal_manage', page: 'menu_sdk' },
     channels: { group: 'nav_personal_manage', page: 'menu_channels' },
     tasks:    { group: 'nav_project', page: 'menu_tasks_all' },
     // One background task, opened from the board.
@@ -231,6 +232,7 @@ function navigateTo(viewId, tab) {
     // above there is no default to pass -- only a route-named tab to override
     // it with.
     else if (viewId === 'knowledge') { loadKnowledgeView(); if (tab) switchKnowledgeTab(tab); }
+    else if (viewId === 'sdk') loadSdkView();
     else if (viewId === 'channels') { loadChannelsView(); setChannelsTab(tab || 'channels'); }
     else if (viewId === 'tasks') {
         // The tab picked last; failing that, the board while background tasks are on.

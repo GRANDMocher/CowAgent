@@ -983,7 +983,7 @@ function engineApi(body) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     }).then(r => r.json()).then(data => {
-        if (data.status !== 'success') throw new Error(data.message || 'Request failed');
+        if (data.status !== 'success') throw new Error(data.code === 'stale_roster' ? t('agents_stale') : (data.message || 'Request failed'));
         return data.result;
     });
 }
@@ -1290,6 +1290,7 @@ function engineSignInHtml(s) {
 function renderEngineStatus(prefix, key) {
     const box = document.getElementById(`${prefix}-engine-status`);
     if (!box) return;
+    box.classList.remove('opacity-0');
     const button = (fn, label, icon, primary) =>
         `<button type="button" class="agent-btn ${primary ? 'agent-btn-primary' : 'agent-btn-ghost'} agent-btn-sm"
                  onclick="${fn}('${prefix}','${escapeHtml(key)}')"><i class="fas ${icon} mr-1"></i>${escapeHtml(label)}</button>`;
@@ -1351,9 +1352,17 @@ function _engineCheckDone(prefix, key, result, seq) {
     renderAgentsGrid();
 }
 
+// The SDK page checks a fixed preset with its own CLI login. The Agent
+// editor checks the form, including its unsaved environment overrides.
+function engineStatusPreset(prefix) {
+    return document.getElementById(`${prefix}-engine-status`)?.dataset.preset
+        || getDropdownValue(document.getElementById(`${prefix}-engine-preset`));
+}
+
 function checkEngine(prefix, key) {
+    const preset = document.getElementById(`${prefix}-engine-status`)?.dataset.preset;
     const agent = key ? findAgent(key) : null;
-    const engine = readEngineForm(prefix, agent && agent.engine);
+    const engine = preset ? { protocol: 'acp', preset } : readEngineForm(prefix, agent && agent.engine);
     if (engine.command === '') {
         _engineCheckDone(prefix, key, { status: 'error', message: t('agents_engine_command_required') });
         return;
@@ -1362,7 +1371,7 @@ function checkEngine(prefix, key) {
     engineChecks[key] = { state: 'checking', seq };
     renderEngineStatus(prefix, key);
     const body = { action: 'check_engine', engine };
-    if (key) body.id = key;
+    if (key && !preset) body.id = key;
     engineApi(body)
         .then(waitEngineJob)
         .then(result => _engineCheckDone(prefix, key, result || { status: 'error' }, seq))
@@ -1370,7 +1379,7 @@ function checkEngine(prefix, key) {
 }
 
 function installEngine(prefix, key) {
-    const preset = getDropdownValue(document.getElementById(`${prefix}-engine-preset`));
+    const preset = engineStatusPreset(prefix);
     engineChecks[key] = { state: 'installing' };
     renderEngineStatus(prefix, key);
     engineApi({ action: 'install_engine', preset })
@@ -1397,7 +1406,7 @@ let _engineSignInTimer = null;
 // Signs the engine in with the device-code flow it offers itself; once the
 // user authorizes in the browser, the engine is checked again.
 function signInEngine(prefix, key) {
-    const preset = getDropdownValue(document.getElementById(`${prefix}-engine-preset`));
+    const preset = engineStatusPreset(prefix);
     const result = (engineChecks[key] || {}).result;
     engineChecks[key] = { state: 'signing_in', preset, result };
     renderEngineStatus(prefix, key);
@@ -2035,7 +2044,8 @@ function loadAgentCoreFile() {
             document.getElementById('agent-editor-label').textContent = `${selectedAdminAgentId} / ${filename}`;
             // The revision hash meant nothing to a human reader; a blank status
             // (nothing to report) reads better than a stray hex fragment.
-            _paintCoreFileStatus('pending', '');
+            const inherited = !data.exists && findAgent(selectedAdminAgentId)?.engine?.inherit_core;
+            _paintCoreFileStatus('pending', inherited ? t('sdk_inherited_file') : '');
             // Refresh the preview in place if that's the active view, so
             // switching files while in preview mode doesn't show stale content.
             if (agentCoreViewMode === 'preview') setAgentCoreViewMode('preview');

@@ -29,6 +29,7 @@ const ROUTE_PATHS = {
     skills:    'skills',
     memory:    'memory',
     knowledge: 'knowledge',
+    sdk:       'sdk',
     channels:  'integrations',
     tasks:     'scheduler',
     logs:      'logs',

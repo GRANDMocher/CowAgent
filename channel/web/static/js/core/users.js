@@ -138,6 +138,7 @@ function switchUser(userId) {
     if (typeof refreshDepartmentsForCurrentUser === 'function') refreshDepartmentsForCurrentUser();
     if (typeof refreshConfigViewForCurrentUser === 'function') refreshConfigViewForCurrentUser();
     if (typeof refreshChannelsViewForCurrentUser === 'function') refreshChannelsViewForCurrentUser();
+    if (currentView === 'sdk') loadSdkView();
     if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
     if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
     // 会话的创建者权限与个人置顶随用户切换重新加载。
@@ -204,6 +205,7 @@ async function submitUserAdd() {
         if (typeof refreshDepartmentsForCurrentUser === 'function') refreshDepartmentsForCurrentUser();
         if (typeof refreshConfigViewForCurrentUser === 'function') refreshConfigViewForCurrentUser();
         if (typeof refreshChannelsViewForCurrentUser === 'function') refreshChannelsViewForCurrentUser();
+        if (currentView === 'sdk') loadSdkView();
         if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
         if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
         // 新用户已自动创建默认智能体 CowAgent，重新拉取清单让它马上出现。

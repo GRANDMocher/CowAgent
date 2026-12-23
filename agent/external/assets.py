@@ -61,11 +61,13 @@ def user_profile_dir(spec) -> str:
         return ""
 
 
-def _default_workspace() -> str:
+def _default_workspace(spec) -> str:
     try:
         from agent.registry import get_agent_registry
+        from agent.users import DEFAULT_USER_ID
 
-        return str(get_agent_registry().get(require_enabled=False).workspace_path)
+        profile = get_agent_registry().default_for_user(spec.user_id or DEFAULT_USER_ID)
+        return str(profile.workspace_path) if profile and not profile.is_external else ""
     except Exception as e:
         logger.debug(f"[ExternalAgent] default workspace unavailable: {e}")
         return ""
@@ -74,7 +76,7 @@ def _default_workspace() -> str:
 def memory_root(spec) -> str:
     """The workspace whose memory an external Agent reads and adds to: the
     default Agent's when it shares CowAgent's data, else none."""
-    return _default_workspace() if spec.share_assets else ""
+    return _default_workspace(spec) if spec.share_assets else ""
 
 
 def write_back(workspace: str, exchanges: List[dict], reason: str = "session_end") -> bool:
@@ -182,6 +184,12 @@ def _core_files(spec) -> List[str]:
         return []
     names = [DEFAULT_AGENT_FILENAME, DEFAULT_RULE_FILENAME]
     files = {os.path.basename(f.path): f.content for f in load_context_files(workspace, names)}
+    if spec.inherit_core:
+        # An explicitly saved empty file also overrides the inherited file.
+        missing = [name for name in names if not os.path.exists(os.path.join(workspace, name))]
+        source = _default_workspace(spec) if missing else ""
+        if source:
+            files.update({os.path.basename(f.path): f.content for f in load_context_files(source, missing)})
     uid = getattr(spec, "user_id", "") or ""
     if not uid:
         from agent.users import DEFAULT_USER_ID

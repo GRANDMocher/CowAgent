@@ -182,8 +182,11 @@ def _engine_action(action: str, body: dict, service) -> dict:
     if action == "list_engines":
         presets = preset_catalog()
         for item in presets:
-            command = get_preset(item["id"]).get("command") or [""]
+            preset = get_preset(item["id"])
+            command = preset.get("command") or [""]
             item["installed"] = bool(shutil.which(command[0]))
+            fallback = preset.get("fallback")
+            item["fallback"] = bool(fallback and shutil.which(fallback[0]))
         return {"presets": presets, "npm": bool(shutil.which("npm"))}
     if action == "engine_job":
         job = probe.job(str(body.get("job_id") or ""))

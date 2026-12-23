@@ -318,17 +318,6 @@ class AgentAdminService:
         state_dir.scheduler_file(base=workspace).parent.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _user_default_profile(registry: AgentRegistry, owner_id: str) -> Optional[AgentProfile]:
-        """找出某用户的默认智能体：带有标记，或就是实例默认智能体。"""
-        for profile in registry.list(include_disabled=True):
-            owner = profile.user_id or DEFAULT_USER_ID
-            if owner != owner_id:
-                continue
-            if profile.default_for_user or profile.id == registry.default_agent_id:
-                return profile
-        return None
-
-    @staticmethod
     def _user_default_agent_id(owner_id: str, taken: set) -> str:
         """生成未占用的默认智能体 ID；默认用户沿用内置的 ``default``。"""
         base = "default" if owner_id == DEFAULT_USER_ID else f"default-{owner_id}"
@@ -356,7 +345,7 @@ class AgentAdminService:
             if not user_exists(settings, owner_id):
                 return None
             registry = self._registry(settings)
-            existing = self._user_default_profile(registry, owner_id)
+            existing = registry.default_for_user(owner_id)
             if existing is not None:
                 if not existing.default_for_user:
                     updated = replace(existing, default_for_user=True)
@@ -418,7 +407,7 @@ class AgentAdminService:
                 continue
             try:
                 with self._lock:
-                    existed = self._user_default_profile(self._registry(self._load()), uid) is not None
+                    existed = self._registry(self._load()).default_for_user(uid) is not None
                 result = self.ensure_user_default_agent(uid)
                 if not existed and result:
                     created.append(result)
@@ -634,8 +623,10 @@ class AgentAdminService:
                     # Only the persona: the engine has its own tools, and its
                     # memory is the shared one.
                     destination.mkdir(parents=True, exist_ok=True)
-                    self._seed_persona(destination, default_files=default_files)
-                    self._seed_name(workspace, name)
+                    # Inherited files stay live until the user saves a local override.
+                    if not engine.get("inherit_core"):
+                        self._seed_persona(destination, default_files=default_files)
+                        self._seed_name(workspace, name)
                 else:
                     self._bootstrap_workspace(workspace, kind, default_files=default_files)
                     if source is not None:
@@ -1070,6 +1061,11 @@ class AgentAdminService:
         # A CowAgent workspace is created with its files; only an Agent made
         # for an external engine before it had any can be missing them.
         if not profile.engine:
+            return ""
+        if profile.engine.get("inherit_core") and filename in ("AGENT.md", "RULE.md"):
+            owner_default = registry.default_for_user(profile.user_id)
+            if owner_default and not owner_default.is_external:
+                return self.read_core_file(owner_default.id, filename)["content"]
             return ""
         if filename == "AGENT.md":
             return _with_name(_get_agent_template(), profile.name)
