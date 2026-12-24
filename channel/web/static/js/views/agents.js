@@ -1588,7 +1588,9 @@ function openAgentCreateForm(kind) {
     }
     // A twin always runs on CowAgent itself, so the engine picker is not offered.
     document.getElementById('agent-create-engine-field')?.classList.toggle('hidden', isAvatar);
-    document.getElementById('agent-create-status').textContent = '';
+    setAgentCreateStatus('');
+    const createSubmit = document.getElementById('agent-create-submit');
+    if (createSubmit) createSubmit.disabled = false;
 
     // The Agent has no home to store an avatar in yet, so the upload is held in
     // memory and previewed locally; it is POSTed the moment creation succeeds.
@@ -1700,11 +1702,20 @@ function refreshAgentViewForCurrentUser() {
     return ready.then(apply);
 }
 
-function createAgentWorkspace() {
-    const name = document.getElementById('agent-create-name').value.trim();
+// 创建弹窗的状态提示与其它 `*-status` 元素一样受全局 opacity-0 约定影响
+// （见 navigateTo / setLanguage 的批量淡出），有文案时必须显式移除 opacity-0，
+// 否则校验失败或服务端错误会被永久隐藏，看起来就像点击“没有反应”。
+function setAgentCreateStatus(text) {
     const status = document.getElementById('agent-create-status');
+    if (!status) return;
+    status.textContent = text || '';
+    status.classList.toggle('opacity-0', !text);
+}
+
+function createAgentWorkspace(_retried) {
+    const name = document.getElementById('agent-create-name').value.trim();
     if (!name) {
-        status.textContent = t('agents_name_required');
+        setAgentCreateStatus(t('agents_name_required'));
         return;
     }
     // A hand-typed id is used as given; blank falls back to the name's slug,
@@ -1715,7 +1726,7 @@ function createAgentWorkspace() {
     const id = typed || freeAgentId(slugAgentId(name)) || randomAgentId();
     // Mirrors the server's rule, so a bad id is caught before the round trip.
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) {
-        status.textContent = t('agents_id_invalid');
+        setAgentCreateStatus(t('agents_id_invalid'));
         return;
     }
     const body = {
@@ -1731,18 +1742,26 @@ function createAgentWorkspace() {
     if (engineChoice !== ENGINE_BUILTIN) {
         body.engine = readEngineForm('agent-create');
         if (body.engine.command === '') {
-            status.textContent = t('agents_engine_command_required');
+            setAgentCreateStatus(t('agents_engine_command_required'));
             return;
         }
     } else {
         body.clone_from = getDropdownValue(document.getElementById('agent-create-clone')) || null;
     }
+    const submit = document.getElementById('agent-create-submit');
+    if (submit) submit.disabled = true;
+    setAgentCreateStatus('');
     fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     }).then(r => r.json()).then(data => {
         if (data.status !== 'success') {
+            // 列表在别处已更新（另一个标签页、后台补齐默认智能体等）时 revision 会过期：
+            // 创建本身不依赖旧列表，刷新到最新 revision 后自动重试一次。
+            if (data.code === 'stale_roster' && !_retried) {
+                return loadAgentCatalog().then(() => createAgentWorkspace(true));
+            }
             throw new Error(data.code === 'stale_roster' ? t('agents_stale') : (data.message || 'Create failed'));
         }
         if (data.revision) rosterRevision = data.revision;
@@ -1753,7 +1772,12 @@ function createAgentWorkspace() {
             : Promise.resolve();
         closeAgentCreateForm();
         return avatarStep.then(() => loadAgentCatalog()).then(() => openAgentDetail(id));
-    }).catch(err => { status.textContent = err.message; });
+    }).then(() => {
+        if (submit) submit.disabled = false;
+    }).catch(err => {
+        setAgentCreateStatus(err.message || 'Create failed');
+        if (submit) submit.disabled = false;
+    });
 }
 
 // An Agent on an external engine moving to CowAgent drops the engine settings.
