@@ -1,12 +1,13 @@
-"""Cover inherited context and tool reads for an external agent with a second owner."""
+"""Codex checks, role-specific initial files, and shared assets."""
 
+import json
 from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
 import config
-from agent import registry, users
+from agent import registry, user_settings, users
 from agent.admin import AgentAdminService
 from agent.external import assets, probe, tools
 from agent.external.acp import AcpError
@@ -107,13 +108,17 @@ def test_codex_missing_native_package(monkeypatch, tmp_path):
 
 
 def test_codex_owned_context(tmp_path, monkeypatch):
-    settings = {"agent_workspace": str(tmp_path)}
+    settings = {"agent_workspace": str(tmp_path), "agent_default_files": {"AGENT.md": "other user's template"}}
     monkeypatch.setattr(config, "config", settings)
     service = AgentAdminService(str(tmp_path / "config.json"), settings)
     users_path = users.users_file(settings)
     users_path.parent.mkdir()
     users_path.write_text('{"users":[{"id":"alice","name":"Alice"}]}', encoding="utf-8")
     service.ensure_user_default_agent("alice")
+    initial = {"AGENT.md": "Alice identity", "RULE.md": "Alice rule", "MEMORY.md": "Initial notes"}
+    overlay = user_settings.user_config_file(settings, "alice")
+    overlay.parent.mkdir(parents=True, exist_ok=True)
+    overlay.write_text(json.dumps({"agent_default_files": initial}), encoding="utf-8")
     service.create_agent(
         "codex",
         "Codex",
@@ -136,9 +141,10 @@ def test_codex_owned_context(tmp_path, monkeypatch):
     (library / "guide.md").write_text("shared guide", encoding="utf-8")
 
     context = assets.session_context(spec)
-    for expected in ("Alice AGENT.md", "Alice RULE.md", "Alice MEMORY.md", "Alice profile", "shared index"):
+    for expected in (*initial.values(), "Alice MEMORY.md", "Alice profile", "shared index"):
         assert expected in context
-    assert "other owner's content" not in context
+    for unexpected in ("other owner's content", "other user's template", "Alice AGENT.md", "Alice RULE.md"):
+        assert unexpected not in context
     assert assets.memory_root(replace(spec, user_id="unknown")) == ""
     assert "shared index" not in assets.session_context(replace(spec, share_assets=False))
 
@@ -163,10 +169,50 @@ def test_codex_owned_context(tmp_path, monkeypatch):
         )["result"]
         assert not result["isError"] and expected in result["content"][0]["text"]
 
-    (owner / "RULE.md").write_text("updated rule", encoding="utf-8")
-    assert "updated rule" in assets.session_context(spec)
-    inherited = service.read_core_file("codex", "RULE.md")
-    assert inherited["content"] == "updated rule"
-    service.write_core_file("codex", "RULE.md", "", inherited["revision"], user_id="alice")
-    assert "updated rule" not in assets.session_context(spec)
-    assert (owner / "RULE.md").read_text(encoding="utf-8") == "updated rule"
+    # New workspaces keep their initial snapshot. Legacy SDK workspaces
+    # without local files use the owner's template until first saved.
+    overlay.write_text(json.dumps({"agent_default_files": {"RULE.md": "new template"}}), encoding="utf-8")
+    assert service.read_core_file("codex", "RULE.md")["content"] == "Alice rule"
+    (roster.get("codex").workspace_path / "RULE.md").unlink()
+    missing = service.read_core_file("codex", "RULE.md")
+    assert not missing["exists"] and missing["content"] == "new template"
+    assert "new template" in assets.session_context(spec)
+    service.write_core_file("codex", "RULE.md", "", missing["revision"], user_id="alice")
+    assert "new template" not in assets.session_context(spec)
+    assert (owner / "RULE.md").read_text(encoding="utf-8") == "Alice RULE.md"
+
+
+@pytest.mark.parametrize("kind", ["agent", "avatar"])
+def test_sdk_role_initial_files(tmp_path, monkeypatch, kind):
+    from agent.prompt.workspace import default_file_templates
+
+    settings = {
+        "agent_workspace": str(tmp_path),
+        "agent_default_files": {"AGENT.md": "assistant", "BOOTSTRAP.md": "guide"},
+        "avatar_default_files": {"AVATAR.md": "twin", "RULE.md": "twin rules", "MEMORY.md": "twin notes"},
+    }
+    monkeypatch.setattr(config, "config", settings)
+    service = AgentAdminService(str(tmp_path / "config.json"), settings)
+    service.create_agent("sdk", "SDK", engine={"preset": "codex"}, kind=kind)
+    profile = service._registry(service._load()).get("sdk")
+    assert profile.kind == kind and profile.engine["preset"] == "codex"
+    files = default_file_templates(kind)
+    files.update(settings[f"{kind}_default_files"])
+    assert {p.name for p in profile.workspace_path.glob("*.md")} == set(files)
+    for filename, text in files.items():
+        assert (profile.workspace_path / filename).read_text(encoding="utf-8") == text
+    spec = spec_from_profile(profile)
+    monkeypatch.setattr(assets, "_skills_context", lambda _: "")
+    monkeypatch.setattr(assets, "_publish_rules", lambda _: "")
+    monkeypatch.setattr(assets, "memory_root", lambda _: "")
+    users.ensure_user_profile(settings, profile.user_id).write_text("private profile", encoding="utf-8")
+    context = assets.session_context(spec)
+    if kind == "avatar":
+        assert all(text in context for text in files.values())
+        assert "private profile" not in context and "assistant" not in context
+        assert not assets.user_profile_dir(spec)
+        service.update_agent("sdk", engine=None)
+        assert not (profile.workspace_path / "AGENT.md").exists()
+    else:
+        assert "assistant" in context and "private profile" in context
+        assert files["RULE.md"].strip() in context

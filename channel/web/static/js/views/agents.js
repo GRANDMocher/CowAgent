@@ -1586,8 +1586,6 @@ function openAgentCreateForm(kind) {
         cloneLabel.dataset.i18n = key;
         cloneLabel.textContent = t(key);
     }
-    // A twin always runs on CowAgent itself, so the engine picker is not offered.
-    document.getElementById('agent-create-engine-field')?.classList.toggle('hidden', isAvatar);
     setAgentCreateStatus('');
     const createSubmit = document.getElementById('agent-create-submit');
     if (createSubmit) createSubmit.disabled = false;
@@ -1606,8 +1604,7 @@ function openAgentCreateForm(kind) {
     const clone = document.getElementById('agent-create-clone');
     if (clone) {
         // Options carry the agent so both the row and the trigger show its
-        // avatar + name; "blank" (no clone) has no face. An Agent on an
-        // external engine has no persona or skills here to copy.
+        // avatar + name; "blank" (no clone) has no face.
         const opts = [{ value: '', label: t('agents_clone_none') }].concat(
             enabledAgents().filter(a => !a.engine && agentKind(a) === _createKind
                 && agentBelongsToCurrentUser(a)).map(a => ({
@@ -1634,7 +1631,7 @@ function createEngineChoice() {
 // CowAgent keeps its clone and knowledge options; an external engine swaps
 // them for its own settings.
 function onCreateEngineChange(value) {
-    const builtin = value === ENGINE_BUILTIN || _createKind === 'avatar';
+    const builtin = value === ENGINE_BUILTIN;
     document.querySelectorAll('#agent-create-form [data-builtin-only]')
         .forEach(el => el.classList.toggle('hidden', !builtin));
     document.getElementById('agent-create-engine')?.classList.toggle('hidden', builtin);
@@ -1738,7 +1735,7 @@ function createAgentWorkspace(_retried) {
         revision: rosterRevision,
         user_id: typeof currentUserId === 'function' ? currentUserId() : undefined,
     };
-    const engineChoice = _createKind === 'avatar' ? ENGINE_BUILTIN : createEngineChoice();
+    const engineChoice = createEngineChoice();
     if (engineChoice !== ENGINE_BUILTIN) {
         body.engine = readEngineForm('agent-create');
         if (body.engine.command === '') {
@@ -2041,17 +2038,13 @@ function defaultAgentCoreFile() {
 function _agentCoreFileOptions() {
     const agent = findAgent(selectedAdminAgentId);
     const isAvatar = agentKind(agent) === 'avatar';
-    const options = isAvatar ? [
-        { value: 'AVATAR.md', label: 'AVATAR.md', hint: t('agents_core_file_avatar') },
-        { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
-        { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
-    ] : [
-        { value: 'AGENT.md', label: 'AGENT.md', hint: t('agents_core_file_agent') },
+    return [
+        isAvatar
+            ? { value: 'AVATAR.md', label: 'AVATAR.md', hint: t('agents_core_file_avatar') }
+            : { value: 'AGENT.md', label: 'AGENT.md', hint: t('agents_core_file_agent') },
         { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
         { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
     ];
-    // An external engine works from the shared memory, not a MEMORY.md of its own.
-    return agent && agent.engine ? options.filter(o => o.value !== 'MEMORY.md') : options;
 }
 
 let agentCoreViewMode = 'edit';
@@ -2106,8 +2099,8 @@ function loadAgentCoreFile() {
             document.getElementById('agent-editor-label').textContent = `${selectedAdminAgentId} / ${filename}`;
             // The revision hash meant nothing to a human reader; a blank status
             // (nothing to report) reads better than a stray hex fragment.
-            const inherited = !data.exists && findAgent(selectedAdminAgentId)?.engine?.inherit_core;
-            _paintCoreFileStatus('pending', inherited ? t('sdk_inherited_file') : '');
+            const initial = !data.exists && findAgent(selectedAdminAgentId)?.engine;
+            _paintCoreFileStatus('pending', initial ? t('sdk_initial_file') : '');
             // Refresh the preview in place if that's the active view, so
             // switching files while in preview mode doesn't show stale content.
             if (agentCoreViewMode === 'preview') setAgentCoreViewMode('preview');

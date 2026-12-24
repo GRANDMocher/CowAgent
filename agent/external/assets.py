@@ -50,6 +50,8 @@ def memory_manager(workspace: str):
 
 def user_profile_dir(spec) -> str:
     """所属用户的个人目录（用于允许外部引擎编辑该用户的 USER.md）。"""
+    if spec.kind == "avatar":
+        return ""
     try:
         from agent.users import DEFAULT_USER_ID, user_data_dir
         from config import conf
@@ -158,7 +160,8 @@ def session_context(spec) -> str:
     parts = _core_files(spec)
     root = memory_root(spec)
     if root:
-        parts += _shared_memory(root)
+        # A new workspace and the shared memory may still hold the same template.
+        parts.extend(text for text in _shared_memory(root) if text not in parts)
     skills = _skills_context(spec.id)
     if skills:
         parts.append(skills)
@@ -173,32 +176,34 @@ def session_context(spec) -> str:
 def _core_files(spec) -> List[str]:
     from agent.prompt.workspace import (
         DEFAULT_AGENT_FILENAME,
+        DEFAULT_AVATAR_FILENAME,
+        DEFAULT_MEMORY_FILENAME,
         DEFAULT_RULE_FILENAME,
         DEFAULT_USER_FILENAME,
         load_context_files,
         load_user_context_file,
     )
+    from agent.users import DEFAULT_USER_ID
 
     workspace = getattr(spec, "workspace", "")
     if not workspace:
         return []
-    names = [DEFAULT_AGENT_FILENAME, DEFAULT_RULE_FILENAME]
-    files = {os.path.basename(f.path): f.content for f in load_context_files(workspace, names)}
-    if spec.inherit_core:
-        # An explicitly saved empty file also overrides the inherited file.
-        missing = [name for name in names if not os.path.exists(os.path.join(workspace, name))]
-        source = _default_workspace(spec) if missing else ""
-        if source:
-            files.update({os.path.basename(f.path): f.content for f in load_context_files(source, missing)})
-    uid = getattr(spec, "user_id", "") or ""
-    if not uid:
-        from agent.users import DEFAULT_USER_ID
+    uid = spec.user_id or DEFAULT_USER_ID
+    is_avatar = spec.kind == "avatar"
+    persona = DEFAULT_AVATAR_FILENAME if is_avatar else DEFAULT_AGENT_FILENAME
+    names = [persona, DEFAULT_RULE_FILENAME, DEFAULT_MEMORY_FILENAME]
+    defaults = None
+    if any(not os.path.exists(os.path.join(workspace, name)) for name in names):
+        from agent.admin import AgentAdminService
+        from config import base_conf
 
-        uid = DEFAULT_USER_ID
-    profile = load_user_context_file(uid)
-    if profile is not None:
-        files[DEFAULT_USER_FILENAME] = profile.content
-    ordered = [DEFAULT_AGENT_FILENAME, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME]
+        defaults = AgentAdminService.initial_core_files(base_conf(), uid, spec.kind, spec.name)
+    files = {f.path: f.content for f in load_context_files(workspace, names, defaults=defaults)}
+    if not is_avatar:
+        profile = load_user_context_file(uid)
+        if profile is not None:
+            files[DEFAULT_USER_FILENAME] = profile.content
+    ordered = [persona, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME, DEFAULT_MEMORY_FILENAME]
     return [files[name] for name in ordered if name in files]
 
 

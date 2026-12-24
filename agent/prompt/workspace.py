@@ -195,6 +195,7 @@ def load_context_files(
     workspace_dir: str,
     files_to_load: Optional[List[str]] = None,
     kind: Optional[str] = None,
+    defaults: Optional[Mapping[str, str]] = None,
 ) -> List[ContextFile]:
     """
     Load the workspace context files.
@@ -203,6 +204,7 @@ def load_context_files(
         workspace_dir: workspace directory
         files_to_load: list of files (relative paths) to load; if None, load all standard files
         kind: ``agent`` or ``avatar``; detected from the workspace when omitted
+        defaults: fallback text for missing files. Explicitly empty files stay empty.
 
     Returns:
         A list of ContextFile objects.
@@ -236,7 +238,8 @@ def load_context_files(
     for filename in files_to_load:
         filepath = os.path.join(workspace_dir, filename)
 
-        if not os.path.exists(filepath):
+        exists = os.path.exists(filepath)
+        if not exists and (not defaults or filename not in defaults):
             continue
         if is_credential_path(filepath):
             logger.warning(f"[Workspace] Skipped {filename}: it points at credential data")
@@ -254,8 +257,11 @@ def load_context_files(
                 continue
 
         try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                content = f.read().strip()
+            if not exists and defaults:
+                content = defaults[filename].strip()
+            else:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    content = f.read().strip()
 
             # Skip empty files or files that only contain template placeholders
             if not content or _is_template_placeholder(content):

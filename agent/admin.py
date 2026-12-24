@@ -416,23 +416,15 @@ class AgentAdminService:
         return created
 
     @staticmethod
-    def _seed_persona(
-        destination: Path, kind: str = "agent", default_files: Optional[Mapping[str, str]] = None
-    ) -> None:
-        from agent.prompt.workspace import (
-            DEFAULT_AGENT_FILENAME,
-            DEFAULT_AVATAR_FILENAME,
-            effective_default_files,
-        )
+    def initial_core_files(settings: Mapping, owner_id: str, kind: str, name: str) -> Dict[str, str]:
+        """Defaults for missing files in older SDK workspaces, shared by the editor and runtime."""
+        from agent.prompt.workspace import effective_default_files
 
-        defaults = effective_default_files(kind, default_files)
-        if kind == "avatar":
-            filename = DEFAULT_AVATAR_FILENAME
-        else:
-            filename = DEFAULT_AGENT_FILENAME
-        target = destination / filename
-        if not target.exists():
-            target.write_text(defaults[filename], encoding="utf-8")
+        overrides = AgentAdminService._configured_default_files(settings, owner_id, kind)
+        files = effective_default_files(kind, overrides)
+        persona = "AVATAR.md" if kind == "avatar" else "AGENT.md"
+        files[persona] = _with_name(files[persona], name)
+        return files
 
     @staticmethod
     def _seed_name(workspace: str, name: str, kind: str = "agent") -> None:
@@ -541,14 +533,11 @@ class AgentAdminService:
         owner_id = str(user_id or "").strip() or DEFAULT_USER_ID
         if not user_exists(self._load(), owner_id):
             raise AgentAdminError(f"unknown user: {owner_id}")
-        if kind == "avatar" and engine:
-            raise AgentAdminError("a digital twin cannot run on an external engine")
         if skill_mode not in (None, "shared", "own"):
             raise AgentAdminError("skill mode must be 'shared' or 'own'")
         if engine:
             engine = self._engine(engine)
-            # The engine brings its own persona and tools; CowAgent's skills
-            # are picked for it one by one, starting from none.
+            # External engines provide their own tools. CowAgent skills are opt-in.
             clone_from = None
             skills = [] if skills is None else skills
             knowledge = None
@@ -619,19 +608,11 @@ class AgentAdminService:
             created_destination = not destination.exists()
             avatar_copied = False
             try:
-                if engine:
-                    # Only the persona: the engine has its own tools, and its
-                    # memory is the shared one.
-                    destination.mkdir(parents=True, exist_ok=True)
-                    # Inherited files stay live until the user saves a local override.
-                    if not engine.get("inherit_core"):
-                        self._seed_persona(destination, default_files=default_files)
-                        self._seed_name(workspace, name)
-                else:
-                    self._bootstrap_workspace(workspace, kind, default_files=default_files)
-                    if source is not None:
-                        self._clone_persona(source, destination, kind)
-                    self._seed_name(workspace, name, kind)
+                # The owner's initial files depend on the role, regardless of engine.
+                self._bootstrap_workspace(workspace, kind, default_files=default_files)
+                if source is not None and not engine:
+                    self._clone_persona(source, destination, kind)
+                self._seed_name(workspace, name, kind)
                 if skill_mode == "own":
                     self._make_own_skills(destination)
 
@@ -861,9 +842,9 @@ class AgentAdminService:
                 default_for_user=current.default_for_user,
             )
             if to_builtin:
-                # What CowAgent keeps there and an engine did not: its own
-                # MEMORY.md and memory folder. Files already there stay.
-                self._bootstrap_workspace(current.workspace)
+                # Older SDK workspaces may lack some of the initial files.
+                defaults = self._configured_default_files(settings, current.user_id, current.kind)
+                self._bootstrap_workspace(current.workspace, current.kind, defaults)
             registry.upsert(updated)
             if not new_enabled:
                 registry.set_enabled(agent_id, False)
@@ -1047,30 +1028,15 @@ class AgentAdminService:
             }
 
     def _core_template(self, agent_id: str, filename: str) -> str:
-        from agent.prompt.workspace import (
-            _get_agent_template,
-            _get_avatar_template,
-        )
+        from agent.prompt.workspace import _get_avatar_template
 
-        registry = self._registry(self._load())
+        settings = self._load()
+        registry = self._registry(settings)
         profile = registry.get(agent_id, require_enabled=False)
-        if profile.kind == "avatar":
-            if filename == "AVATAR.md":
-                return _with_name(_get_avatar_template(), profile.name)
-            return ""
-        # A CowAgent workspace is created with its files; only an Agent made
-        # for an external engine before it had any can be missing them.
-        if not profile.engine:
-            return ""
-        if profile.engine.get("inherit_core") and filename in ("AGENT.md", "RULE.md"):
-            owner_default = registry.default_for_user(profile.user_id)
-            if owner_default and not owner_default.is_external:
-                return self.read_core_file(owner_default.id, filename)["content"]
-            return ""
-        if filename == "AGENT.md":
-            return _with_name(_get_agent_template(), profile.name)
-        # CowAgent's rules (RULE.md) describe its own workspace and memory
-        # upkeep, which an external engine does not do.
+        if profile.engine and filename != "BOOTSTRAP.md":
+            return self.initial_core_files(settings, profile.user_id, profile.kind, profile.name).get(filename, "")
+        if profile.kind == "avatar" and filename == "AVATAR.md":
+            return _with_name(_get_avatar_template(), profile.name)
         return ""
 
     def write_core_file(

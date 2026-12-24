@@ -141,8 +141,8 @@ class ExternalAgentSpec:
     modes: Dict[str, List[str]] = field(default_factory=dict)
     # Whether it reads CowAgent's memory and knowledge (context and tools).
     share_assets: bool = True
-    # Fall back to the owner's live AGENT.md and RULE.md until overridden.
-    inherit_core: bool = False
+    # Roster role determines which persona and initial files to load.
+    kind: str = "agent"
     # 所属模拟用户；用于加载用户个人目录下的 USER.md。
     user_id: str = ""
 
@@ -217,7 +217,7 @@ def parse_spec(raw) -> Optional[ExternalAgentSpec]:
         mode=str(raw.get("mode") or "").strip(),
         modes={k: list(v) for k, v in (preset.get("modes") or {}).items()},
         share_assets=raw.get("share_assets") is not False,
-        inherit_core=raw.get("inherit_core") is True,
+        kind="avatar" if raw.get("kind") == "avatar" else "agent",
         user_id=str(raw.get("user_id") or "").strip(),
     )
 
@@ -251,6 +251,7 @@ def spec_from_profile(profile) -> Optional[ExternalAgentSpec]:
         name=profile.name,
         description=profile.description or "",
         workspace=profile.workspace,
+        kind=profile.kind,
         user_id=profile.user_id or "",
     )
     key = json.dumps(raw, sort_keys=True, default=str)
@@ -344,8 +345,6 @@ def normalise_engine(raw: Any) -> Dict[str, Any]:
         out["writable"] = writable
     if raw.get("share_assets") is False:
         out["share_assets"] = False
-    if raw.get("inherit_core") is True:
-        out["inherit_core"] = True
     return out
 
 

@@ -28,16 +28,15 @@ async function loadSdkView() {
 
         renderEngineStatus('sdk-codex', SDK_CODEX_KEY);
         const agents = sdkCodexAgents();
-        if (agents.length) {
-            list.innerHTML = agents.map(sdkAgentRow).join('');
-        } else {
-            list.innerHTML = `
+        list.innerHTML = agents.map(sdkAgentRow).join('');
+        if (!agents.some(a => agentKind(a) === 'agent')) {
+            list.insertAdjacentHTML('beforeend', `
                 <p class="text-sm leading-6 text-slate-600 dark:text-slate-300">${escapeHtml(t('sdk_core_hint'))}</p>
                 <p class="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">${escapeHtml(t('sdk_memory_hint'))}</p>
                 <button type="button" class="agent-btn agent-btn-primary mt-4" onclick="createSdkCodex(this)"
                     ${preset.installed || preset.fallback ? '' : 'disabled'}>
                     <i class="fas fa-plus mr-1"></i>${escapeHtml(t('sdk_create'))}
-                </button>`;
+                </button>`);
         }
     } catch (err) {
         if (seq !== sdkLoadSeq) return;
@@ -51,7 +50,7 @@ function sdkAgentRow(agent) {
     const engine = agent.engine;
     const details = [
         enginePermissionLabel(engine.permission_mode || 'workspace-write'),
-        t(engine.inherit_core ? 'sdk_core_default' : 'sdk_core_own'),
+        agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md',
         t('agents_engine_share') + ' · ' + t(engine.share_assets === false ? 'agents_engine_share_off' : 'agents_engine_share_on'),
     ];
     return `<div class="flex flex-wrap items-center gap-3 py-2">
@@ -68,14 +67,14 @@ function sdkAgentRow(agent) {
 }
 
 async function createSdkCodex(button) {
-    if (button.disabled || sdkCodexAgents().length) return;
+    if (button.disabled || sdkCodexAgents().some(a => agentKind(a) === 'agent')) return;
     button.disabled = true;
     const seq = sdkLoadSeq;
     try {
         await engineApi({
             action: 'create', id: freeAgentId('codex'), name: 'Codex',
             user_id: currentUserId(), revision: rosterRevision,
-            engine: { protocol: 'acp', preset: 'codex', inherit_core: true, permission_mode: 'read-only' },
+            engine: { protocol: 'acp', preset: 'codex', permission_mode: 'read-only' },
         });
         if (seq === sdkLoadSeq) await loadSdkView();
     } catch (err) {
