@@ -17,6 +17,7 @@ from channel.web.core._common import (
     _live_channel_manager,
     _raw_web_input,
     _read_uploaded_file_bytes,
+    _request_user_id,
     _require_auth,
 )
 from common.log import logger
@@ -236,11 +237,17 @@ class AgentsHandler:
                     _reload_agent_runtime(service)
             except Exception as e:
                 logger.warning(f"[WebChannel] Default agent backfill failed: {e}")
+            from agent.external.probe import current_checks
+            from agent.registry import get_agent_registry
+
+            uid = _request_user_id()
+            profiles = get_agent_registry().list(include_disabled=False)
             return json.dumps(
                 {
                     "status": "success",
                     **_annotate_avatar_revs(service.snapshot()),
                     "engines": True,
+                    "engine_checks": current_checks(p for p in profiles if not uid or p.user_id == uid),
                 },
                 ensure_ascii=False,
             )
@@ -348,6 +355,16 @@ class AgentsHandler:
             if action in ("update", "set_persona", "archive", "delete"):
                 changed = [body.get("id", "")] if body.get("id") else None
             _reload_agent_runtime(service, changed_agent_ids=changed)
+            if action == "create" and result.get("engine"):
+                from agent.external.probe import check_codex_agents
+                from agent.registry import get_agent_registry
+
+                # The Agent is already saved. A probe failure must not make
+                # the caller retry the creation.
+                try:
+                    check_codex_agents([get_agent_registry().get(result["id"])])
+                except Exception as exc:
+                    logger.warning(f"[WebChannel] Could not schedule engine check: {exc}")
             if body.get("id") and (action in ("archive", "delete") or (action == "update" and "engine" in body)):
                 from agent import external
 

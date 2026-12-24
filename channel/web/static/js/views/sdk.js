@@ -21,23 +21,11 @@ async function loadSdkView() {
     list.textContent = t('board_loading');
     status.replaceChildren();
     try {
-        const [roster, catalog] = await Promise.all([loadAgentCatalog(), loadEngineCatalog(true)]);
+        const [roster] = await Promise.all([loadAgentCatalog(), loadEngineCatalog(true)]);
         if (seq !== sdkLoadSeq) return;
         const preset = enginePreset('codex');
         if (!roster || !preset) throw new Error(t('board_load_failed'));
 
-        // Finding the executable is free. Only an explicit check sends a prompt.
-        const last = engineChecks[SDK_CODEX_KEY];
-        if (!last || last.state === 'done') {
-            if (!preset.installed) {
-                engineChecks[SDK_CODEX_KEY] = { state: 'done', result: {
-                    status: 'not_installed', program: preset.command, npm: catalog.npm,
-                    installable: catalog.npm && !!preset.install, fallback: preset.fallback,
-                } };
-            } else if (last?.result?.status === 'not_installed') {
-                delete engineChecks[SDK_CODEX_KEY];
-            }
-        }
         renderEngineStatus('sdk-codex', SDK_CODEX_KEY);
         const agents = sdkCodexAgents();
         if (agents.length) {

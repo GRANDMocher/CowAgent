@@ -846,7 +846,11 @@ def run():
         try:
             from agent.external import install as install_external_agents
 
-            install_external_agents()
+            if install_external_agents():
+                from agent.external.probe import check_codex_agents
+                from agent.registry import get_agent_registry
+
+                check_codex_agents(get_agent_registry().list(include_disabled=False))
         except Exception as e:
             logger.warning(f"[App] external agents unavailable: {e}")
 

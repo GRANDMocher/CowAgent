@@ -213,6 +213,7 @@ function loadAgentCatalog() {
         .then(data => {
             if (data.status !== 'success') throw new Error(data.message || 'Failed to load Agents');
             agentCatalog = data.agents || [];
+            restoreEngineChecks(data.engine_checks || {});
             channelInstances = data.channel_instances || [];
             rosterRevision = data.revision || '';
             defaultAgentId = data.default_agent_id || (agentCatalog[0] && agentCatalog[0].id) || 'default';
@@ -956,8 +957,8 @@ function renderAgentToolsPane() {
 // ACP (Claude Code, Codex, ...). Its turns are answered there; the console
 // picks the program, checks that it answers and installs it when missing.
 let engineCatalog = null;
-// Last check per Agent id ('' is the create form): {state, result}.
-const engineChecks = {};
+// Last check per Agent id ('' is the create form, 'sdk:codex' the CLI login).
+const engineChecks = Object.create(null);
 const ENGINE_CUSTOM = '__custom';
 // The create form's own runtime, listed first in the same picker.
 const ENGINE_BUILTIN = '__builtin';
@@ -1208,9 +1209,6 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
         showEngineEnvLink(prefix, value);
         renderEngineStatus(prefix, key);
         if (onChange) onChange(value);
-        // A preset is checked as soon as it is picked; a command of one's own
-        // is checked once it has been typed in.
-        if (value !== ENGINE_BUILTIN && value !== ENGINE_CUSTOM) checkEngine(prefix, key);
     };
     const fill = catalog => initDropdown(presetEl, enginePresetOptions(catalog, isNew || withBuiltin), selected, choose);
     fill(engineCatalog);
@@ -1227,10 +1225,10 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
     return loadEngineCatalog().then(catalog => {
         fill(catalog);
         showEngineEnvLink(prefix, selected);
+        renderEngineStatus(prefix, key);
         // A new Agent, or one with no env yet, gets CowAgent's settings linked.
         if (!engine.env || !Object.keys(engine.env).length) {
             linkDefaultEngineEnv(prefix, selected);
-            if (selected !== ENGINE_BUILTIN && selected !== ENGINE_CUSTOM) checkEngine(prefix, key);
         }
     }).catch(() => {});
 }
@@ -1257,11 +1255,43 @@ function readEngineForm(prefix, base) {
     return engine;
 }
 
+// Agent and SDK views can share one running job. Poll it once, even if
+// several roster refreshes arrive before the CLI answers.
+const pendingEngineJobs = new Map();
+
 function waitEngineJob(job) {
-    if (!job || job.state === 'done') return Promise.resolve(job ? job.result : null);
-    return new Promise(resolve => setTimeout(resolve, 1500))
-        .then(() => engineApi({ action: 'engine_job', job_id: job.id }))
-        .then(waitEngineJob);
+    if (!job || job.state === 'done') return Promise.resolve(job?.result);
+    const id = job.id;
+    if (!pendingEngineJobs.has(id)) {
+        const poll = async () => {
+            while (job.state !== 'done') {
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                job = await engineApi({ action: 'engine_job', job_id: id });
+            }
+            return job.result;
+        };
+        pendingEngineJobs.set(id, poll().finally(() => pendingEngineJobs.delete(id)));
+    }
+    return pendingEngineJobs.get(id);
+}
+
+function restoreEngineChecks(jobs) {
+    for (const [key, entry] of Object.entries(engineChecks)) {
+        if (entry.jobId && !jobs[key]) delete engineChecks[key];
+    }
+    for (const [key, job] of Object.entries(jobs)) {
+        const prior = engineChecks[key];
+        if (prior?.jobId === job.id || (prior && !prior.jobId && prior.state !== 'done')) continue;
+        const entry = { jobId: job.id, state: job.state === 'done' ? 'done' : 'checking', result: job.result };
+        engineChecks[key] = entry;
+        if (entry.state === 'done') continue;
+        waitEngineJob(job).catch(err => ({ status: 'error', message: err.message })).then(result => {
+            if (engineChecks[key] !== entry) return;
+            Object.assign(entry, { state: 'done', result });
+            renderEngineStatus(key === SDK_CODEX_KEY ? 'sdk-codex' : 'agent-edit', key);
+            renderAgentsGrid();
+        });
+    }
 }
 
 function engineLoginHint(result) {
@@ -1288,6 +1318,7 @@ function engineSignInHtml(s) {
 }
 
 function renderEngineStatus(prefix, key) {
+    if (prefix === 'agent-edit' && selectedAdminAgentId !== key) return;
     const box = document.getElementById(`${prefix}-engine-status`);
     if (!box) return;
     box.classList.remove('opacity-0');
@@ -1295,7 +1326,19 @@ function renderEngineStatus(prefix, key) {
         `<button type="button" class="agent-btn ${primary ? 'agent-btn-primary' : 'agent-btn-ghost'} agent-btn-sm"
                  onclick="${fn}('${prefix}','${escapeHtml(key)}')"><i class="fas ${icon} mr-1"></i>${escapeHtml(label)}</button>`;
     const checkBtn = button('checkEngine', t('agents_engine_check'), 'fa-stethoscope');
-    const entry = engineChecks[key];
+    let entry = engineChecks[key];
+    // The catalog only checks PATH, so displaying installation options costs no model call.
+    const preset = enginePreset(engineStatusPreset(prefix));
+    if (preset && (!entry || entry.state === 'done')) {
+        if (!preset.installed && !entry?.result?.title) {
+            entry = { result: {
+                status: 'not_installed', program: preset.command, npm: engineCatalog.npm,
+                installable: engineCatalog.npm && !!preset.install, fallback: preset.fallback,
+            } };
+        } else if (entry?.result?.status === 'not_installed') {
+            entry = null;
+        }
+    }
     let dot = '', text = t('agents_engine_status_unknown'), extra = '', extraHtml = '', actions = checkBtn;
     if (entry && entry.state === 'checking') {
         text = t('agents_engine_checking'); actions = '';
@@ -1355,8 +1398,8 @@ function _engineCheckDone(prefix, key, result, seq) {
 // The SDK page checks a fixed preset with its own CLI login. The Agent
 // editor checks the form, including its unsaved environment overrides.
 function engineStatusPreset(prefix) {
-    return document.getElementById(`${prefix}-engine-status`)?.dataset.preset
-        || getDropdownValue(document.getElementById(`${prefix}-engine-preset`));
+    const picker = document.getElementById(`${prefix}-engine-preset`);
+    return picker ? getDropdownValue(picker) : document.getElementById(`${prefix}-engine-status`)?.dataset.preset;
 }
 
 function checkEngine(prefix, key) {
@@ -1386,8 +1429,7 @@ function installEngine(prefix, key) {
         .then(waitEngineJob)
         .then(result => {
             if (result && result.status === 'installed') {
-                // Refresh the "not installed" marks, then confirm it answers.
-                return loadEngineCatalog(true).then(() => checkEngine(prefix, key));
+                return loadEngineCatalog(true).then(() => _engineCheckDone(prefix, key, null));
             }
             const r = result || {};
             _engineCheckDone(prefix, key, {
@@ -1403,8 +1445,7 @@ function installEngine(prefix, key) {
 
 let _engineSignInTimer = null;
 
-// Signs the engine in with the device-code flow it offers itself; once the
-// user authorizes in the browser, the engine is checked again.
+// Device authorization does not send a connectivity prompt.
 function signInEngine(prefix, key) {
     const preset = engineStatusPreset(prefix);
     const result = (engineChecks[key] || {}).result;
@@ -1433,7 +1474,7 @@ function _engineSignInStep(prefix, key, op) {
         if (entry.canceled && s.phase === 'waiting') cancel().catch(() => {});
         if (s.phase === 'error') return failed(s.message || '');
         if (s.phase === 'idle') {
-            if (s.signed_in) checkEngine(prefix, key);
+            if (s.signed_in) _engineCheckDone(prefix, key, null);
             else _engineCheckDone(prefix, key, entry.result || { status: 'needs_login' });
             return;
         }
@@ -1696,8 +1737,6 @@ function createAgentWorkspace() {
     } else {
         body.clone_from = getDropdownValue(document.getElementById('agent-create-clone')) || null;
     }
-    // A check run in the form belongs to the Agent once it exists.
-    const formCheck = engineChecks[''];
     fetch('/api/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1707,7 +1746,6 @@ function createAgentWorkspace() {
             throw new Error(data.code === 'stale_roster' ? t('agents_stale') : (data.message || 'Create failed'));
         }
         if (data.revision) rosterRevision = data.revision;
-        if (body.engine && formCheck && formCheck.result) engineChecks[id] = formCheck;
         // Now that the workspace exists, push the staged avatar (if any) before
         // reloading, so the roster arrives already carrying the new image.
         const avatarStep = _pendingCreateAvatar

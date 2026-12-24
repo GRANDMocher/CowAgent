@@ -9,7 +9,7 @@ turns are answered by that program instead of CowAgent's own runtime.
 The program is started on this machine, signs in with its own account, and
 asks before it edits files or runs commands; those requests are answered by
 the session's permission mode, and the process runs under the OS sandbox
-when that is on. Nothing starts until a conversation first turns to it.
+when that is on. Connectivity checks use separate, temporary sessions.
 """
 
 from __future__ import annotations

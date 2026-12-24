@@ -17,6 +17,7 @@ from the request.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
 import re
@@ -150,7 +151,15 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
         }
 
     cwd = tempfile.mkdtemp(prefix="cow-engine-check-")
-    session = ExternalSession(spec, READ_ONLY, cwd, child_env(spec), protected_paths())
+    # Only this throwaway session overrides the CLI's normal reasoning effort.
+    session = ExternalSession(
+        spec,
+        READ_ONLY,
+        cwd,
+        child_env(spec),
+        protected_paths(),
+        reasoning_effort="low" if spec.preset == "codex" else None,
+    )
     started = time.monotonic()
     try:
         turn = Turn(speak=False)
@@ -254,11 +263,52 @@ def job(job_id: str) -> Optional[dict]:
         return dict(found) if found else None
 
 
+def _check_key(engine: Mapping, agent_id: str) -> str:
+    # The read-only probe doesn't use the Agent's persona, memory or permission
+    # ceiling. Share it across identical Codex connections, including the SDK page.
+    if engine.get("preset") == "codex" and not engine.get("command"):
+        agent_id = ""
+        engine = {k: engine[k] for k in ("preset", "env", "args", "mode") if engine.get(k)}
+    # Job responses must never contain the environment's credentials.
+    settings = json.dumps(dict(engine), sort_keys=True, default=str)
+    return f"{agent_id}|{hashlib.sha256(settings.encode()).hexdigest()}"
+
+
 def start_check(engine: Mapping, agent_id: str = "") -> dict:
-    # Keyed by the settings too: a check still running for the engine the
-    # Agent had before must not answer for the one it has now.
-    key = f"{agent_id}|{json.dumps(dict(engine), sort_keys=True, default=str)}"
+    key = _check_key(engine, agent_id)
     return start("check", key, lambda: check(engine, agent_id or "probe"))
+
+
+def check_codex_agents(profiles) -> None:
+    """Called once on service startup or after a successful Agent creation."""
+    seen = set()
+    for profile in profiles:
+        engine = profile.engine or {}
+        if not profile.enabled or engine.get("preset") != "codex" or engine.get("command"):
+            continue
+        key = _check_key(engine, profile.id)
+        if key not in seen:
+            seen.add(key)
+            start_check(engine, profile.id)
+
+
+def current_checks(profiles) -> dict:
+    """Return existing jobs only. A roster refresh must never send a prompt."""
+    keys = {"sdk:codex": _check_key({"preset": "codex"}, "")}
+    for profile in profiles:
+        if profile.engine:
+            keys[profile.id] = _check_key(profile.engine, profile.id)
+    with _jobs_lock:
+        latest = {j["key"]: j for j in _jobs.values() if j["kind"] == "check"}
+        # The roster only needs status information, not the raw test reply.
+        checks = {}
+        for name, key in keys.items():
+            entry = latest.get(key)
+            if entry:
+                result = dict(entry["result"] or {})
+                result.pop("reply", None)
+                checks[name] = {"id": entry["id"], "state": entry["state"], "result": result}
+        return checks
 
 
 def start_install(preset_name: str) -> dict:

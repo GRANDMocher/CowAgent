@@ -322,10 +322,10 @@ def _session_model(created: dict) -> str:
     models = created.get("models")
     if isinstance(models, dict) and models.get("currentModelId"):
         return str(models["currentModelId"])
-    for option in created.get("configOptions") or []:
-        if isinstance(option, dict) and option.get("category") == "model" and option.get("currentValue"):
-            return str(option["currentValue"])
-    return ""
+    options = [o for o in created.get("configOptions") or [] if isinstance(o, dict)]
+    model = next((o.get("currentValue") for o in options if o.get("category") == "model"), None)
+    effort = next((o.get("currentValue") for o in options if o.get("id") == "reasoning_effort"), None)
+    return f"{model}[{effort}]" if model and effort else str(model or "")
 
 
 class _Boundary:
@@ -372,6 +372,7 @@ class ExternalSession:
         tools=None,
         memory_root: str = "",
         write_roots: Optional[List[str]] = None,
+        reasoning_effort: Optional[str] = None,
     ):
         self.spec = spec
         self.mode = mode
@@ -381,6 +382,7 @@ class ExternalSession:
         self.write_roots = [p for p in (write_roots or []) if p]
         self.root = root or ""
         self._env = env
+        self._reasoning_effort = reasoning_effort
         self._protected = protected
         self._context = context
         self.context_key = context_key(context)
@@ -519,6 +521,8 @@ class ExternalSession:
                 self._session_id = str(session_id)
                 self.resumed = resumed is not None
                 self._apply_mode(conn, created.get("modes"))
+                if self._reasoning_effort:
+                    created = self._apply_effort(conn, created) or created
             except Exception:
                 self.close()
                 raise
@@ -532,6 +536,23 @@ class ExternalSession:
                 f"(mode={self.mode}, model={model or 'unknown'}, "
                 f"tools={'shared' if self._grant else 'none'}, cwd={self.cwd})"
             )
+
+    def _apply_effort(self, conn: AcpConnection, created: dict) -> Optional[dict]:
+        # Older adapters and some models have no selectable reasoning levels.
+        for option in created.get("configOptions") or []:
+            if not isinstance(option, dict) or option.get("id") != "reasoning_effort":
+                continue
+            if option.get("currentValue") == self._reasoning_effort:
+                return None
+            choices = option.get("options") or []
+            if any(isinstance(item, dict) and item.get("value") == self._reasoning_effort for item in choices):
+                return conn.request(
+                    "session/set_config_option",
+                    {"sessionId": self._session_id, "configId": "reasoning_effort", "value": self._reasoning_effort},
+                    timeout=STARTUP_TIMEOUT,
+                )
+            break
+        return None
 
     def _command_key(self) -> str:
         return " ".join(self.spec.command)

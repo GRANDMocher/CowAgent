@@ -1,17 +1,84 @@
 """Cover inherited context and tool reads for an external agent with a second owner."""
 
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
 import config
 from agent import registry, users
 from agent.admin import AgentAdminService
-from agent.external import assets, tools
+from agent.external import assets, probe, tools
 from agent.external.acp import AcpError
-from agent.external.probe import _readable
-from agent.external.session import ExternalSession
+from agent.external.probe import _readable, check
+from agent.external.session import ExternalSession, _session_model
 from agent.external.spec import parse_spec, spec_from_profile
+
+
+def test_codex_probes_are_per_connection_and_event(monkeypatch):
+    monkeypatch.setattr(probe, "_jobs", {})
+    # Finish each job synchronously so duplicate startup calls cannot hide
+    # behind the running-job guard.
+    monkeypatch.setattr(probe, "threading", Mock(Thread=lambda target, **kw: Mock(start=target)))
+    check_once = Mock(return_value={"status": "ready", "reply": "OK"})
+    monkeypatch.setattr(probe, "check", check_once)
+    first = registry.AgentProfile("a", "A", "a", engine={"preset": "codex", "inherit_core": True})
+    second = replace(first, id="b", engine={"preset": "codex", "permission_mode": "read-only"})
+    separate = replace(first, id="c", engine={"preset": "codex", "env": {"CODEX_API_KEY": "test-key"}})
+    profiles = [
+        first,
+        second,
+        separate,
+        replace(first, id="disabled", enabled=False, engine={"preset": "codex", "mode": "other"}),
+        replace(first, id="builtin", engine=None),
+        replace(first, id="custom", engine={"preset": "codex", "command": ["custom"]}),
+    ]
+    probe.check_codex_agents(profiles)
+    for _ in range(3):
+        jobs = probe.current_checks(profiles)
+        assert jobs["a"] == jobs["b"] == jobs["sdk:codex"]
+        assert jobs["c"]["id"] != jobs["a"]["id"]
+        assert "test-key" not in str(jobs) and "reply" not in str(jobs)
+    assert check_once.call_count == 2
+    probe.check_codex_agents([second])
+    assert check_once.call_count == 3
+    manual = probe.start_check({"preset": "codex"})
+    assert check_once.call_count == 4
+    assert probe.current_checks(profiles)["a"]["id"] == manual["id"]
+
+
+@pytest.mark.parametrize("preset, expected", [("codex", "low"), ("claude-code", None)])
+def test_probe_effort_is_codex_only(monkeypatch, preset, expected):
+    monkeypatch.setattr("agent.external.probe._missing_program", lambda spec: None)
+    monkeypatch.setattr("agent.external.transport.child_env", lambda spec: {})
+    efforts = []
+
+    def run(session, text, turn, timeout):
+        efforts.append(session._reasoning_effort)
+        turn.update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "OK"}})
+
+    monkeypatch.setattr(ExternalSession, "run", run)
+    assert check({"preset": preset})["status"] == "ready"
+    assert efforts == [expected]
+
+
+def test_codex_effort_respects_advertised_levels(tmp_path):
+    spec = parse_spec({"id": "probe", "preset": "codex"})
+    session = ExternalSession(spec, "read-only", str(tmp_path), {}, [], reasoning_effort="low")
+    session._session_id = "test-session"
+    conn = Mock()
+    option = {"id": "reasoning_effort", "currentValue": "high", "options": [{"value": "high"}]}
+    session._apply_effort(conn, {"configOptions": [option]})
+    conn.request.assert_not_called()
+    option["options"].append({"value": "low"})
+    conn.request.return_value = {
+        "configOptions": [{"category": "model", "currentValue": "test"}, dict(option, currentValue="low")]
+    }
+    assert _session_model(session._apply_effort(conn, {"configOptions": [option]})) == "test[low]"
+    assert conn.request.call_args.args == (
+        "session/set_config_option",
+        {"sessionId": "test-session", "configId": "reasoning_effort", "value": "low"},
+    )
 
 
 def test_codex_missing_native_package(monkeypatch, tmp_path):
