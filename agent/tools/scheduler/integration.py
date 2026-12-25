@@ -773,6 +773,7 @@ def _record_scheduler_run(task: dict, agent_id: str, trigger: str = "scheduled",
                 # channel instance ran it (resolved to a friendly name client-side).
                 "instance_id": action.get("instance_id") or "",
                 "task_name": task.get("name", ""),
+                "creator_user_id": task.get("creator_user_id") or "",
                 "trigger": trigger,
             },
             started_at=started_at,
@@ -799,8 +800,13 @@ def _task_permission_mode(task: dict, agent_id: str = None) -> str:
     from agent.workspace import session_prefs
 
     action = task.get("action") or {}
+    requested = action.get("task_permission")
     current = global_mode()
+    # Console tasks without a creator may override the instance default. A
+    # conversation's recorded and current limits still bound chat-created tasks.
     session_id = action.get("origin_session_id") or action.get("notify_session_id")
+    if requested and not session_id and not action.get("permission_mode"):
+        return normalize_mode(requested, current)
     if session_id:
         try:
             pinned = session_prefs.get_prefs(session_id, action.get("origin_agent_id") or agent_id).get("permission")
@@ -809,9 +815,9 @@ def _task_permission_mode(task: dict, agent_id: str = None) -> str:
             pinned = None
         if pinned:
             current = normalize_mode(pinned, current)
-    recorded = action.get("permission_mode")
-    if recorded:
-        return min(normalize_mode(recorded, current), current, key=MODES.index)
+    for limit in (action.get("permission_mode"), requested):
+        if limit:
+            current = min(normalize_mode(limit, current), current, key=MODES.index)
     return current
 
 
@@ -1036,7 +1042,10 @@ def _execute_agent_task(task: dict, agent_bridge, agent_id: str = None, output_s
 
         try:
             # Each run starts clean: earlier runs of the task are not its context.
-            reply = agent_bridge.agent_reply(execution_prompt, context=context, on_event=None, clear_history=True)
+            from agent.workspace.project_store import task_project_scope
+
+            with task_project_scope(scheduler_session_id, action.get("project_dir")):
+                reply = agent_bridge.agent_reply(execution_prompt, context=context, on_event=None, clear_history=True)
 
             if not reply or _is_empty_scheduled_content(reply.content):
                 # Empty is a valid outcome: the task ran and decided there was

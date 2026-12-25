@@ -33,9 +33,9 @@ function formatTaskDateTimeLocal(value, timeZone) {
     if (!timeZone) {
         // Legacy tasks store a naive server-local wall clock. Preserve those
         // exact digits instead of applying the browser's timezone.
-        const parts = String(value).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+        const parts = String(value).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
         if (!parts) return '';
-        return `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}`;
+        return `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6] || '00'}`;
     }
 
     const instant = new Date(value);
@@ -114,6 +114,7 @@ function updateRecipientPreview() {
 // When editing, `preselect` restores the task's current instance + receiver so
 // the two-step picker opens already pointing at them (still switchable).
 function loadTaskInstances(preselect) {
+    const editing = currentEditingTask;
     const instEl = document.getElementById('task-edit-instance');
     if (!instEl) return;
     const preInstance = (preselect && preselect.instanceId) || TASK_CONSOLE_TARGET;
@@ -135,6 +136,7 @@ function loadTaskInstances(preselect) {
         fetch('/api/scheduler/instances').then(r => r.json()).catch(() => null),
         fetch('/api/scheduler/recipients').then(r => r.json()).catch(() => null),
     ]).then(([instData, recData]) => {
+        if (editing !== currentEditingTask) return;
         taskInstances = (instData && instData.status === 'success') ? (instData.instances || []) : [];
         taskAllRecipients = (recData && recData.status === 'success') ? (recData.recipients || []) : [];
 
@@ -160,11 +162,10 @@ function applyTaskTarget(iid, preReceiver) {
     selectedTaskInstanceId = iid;
     const consoleOnly = iid === TASK_CONSOLE_TARGET;
     filterTaskRecipients(consoleOnly ? '' : iid, preReceiver);
-    const pickable = consoleOnly && setupTaskAgentPicker();
-    document.getElementById('task-edit-agent-wrap').classList.toggle('hidden', !pickable);
+    document.getElementById('task-edit-agent-wrap').classList.toggle('hidden', !consoleOnly);
     if (consoleOnly) {
         // The picker already names the Agent; the header chip would repeat it.
-        renderTaskOwnerChip(pickable ? '' : taskConsoleAgentId());
+        renderTaskOwnerChip('');
     } else if (iid) {
         // Ownership follows the delivery instance — repaint the header chip
         // live so switching the channel never leaves a stale Agent showing.
@@ -177,42 +178,64 @@ function applyTaskTarget(iid, preReceiver) {
 function syncTaskRunRow() {
     const agentTask = getDropdownValue(document.getElementById('task-edit-action-type')) === 'agent_task';
     const agentShown = !document.getElementById('task-edit-agent-wrap').classList.contains('hidden');
+    document.getElementById('task-edit-access-row').classList.toggle('hidden', !agentTask);
     document.getElementById('task-edit-model-wrap').classList.toggle('hidden', !agentTask);
     document.getElementById('task-edit-run-row').classList.toggle('hidden', !agentTask && !agentShown);
 }
 
-// Write the picked model into an agent task's action; empty clears it on save.
-function applyTaskModel(action) {
+function initTaskAccess(action = {}) {
+    const permission = document.getElementById('task-edit-permission');
+    const modes = ['read-only', 'workspace-write', 'full-access'];
+    const mode = action.task_permission || action.permission_mode || cfgSavedPermission || 'read-only';
+    // An unrelated edit should leave a legacy task's inherited permission intact.
+    permission.dataset.initial = mode;
+    initDropdown(permission, modes.map(value => ({ value, label: _permLabel(value) })), mode);
+
+    const workspace = document.getElementById('task-edit-workspace');
+    let selected = action.project_dir || '';
+    let projects = _sessionProjects;
+    function render() {
+        const options = [{ value: '', label: t('ws_default_workspace') }];
+        projects.forEach(p => options.push({ value: p.path, label: p.name || _projectBasename(p.path) }));
+        if (selected && !options.some(o => o.value === selected)) {
+            options.push({ value: selected, label: _projectBasename(selected) });
+        }
+        options.push({ value: '__browse__', label: t('new_project_pick_folder') });
+        initDropdown(workspace, options, selected, choose);
+        workspace.title = selected;
+        workspace.querySelectorAll('.cfg-dropdown-item').forEach(item => {
+            if (item.dataset.value !== '__browse__') item.title = item.dataset.value;
+        });
+    }
+    function choose(value) {
+        if (value === '__browse__') {
+            // Restore the previous selection before opening so Cancel is a no-op.
+            render();
+            openServerFolderPicker(choose, { start: selected, okText: t('new_project_pick_confirm') });
+        } else {
+            selected = value;
+            workspace.title = selected;
+            if (getDropdownValue(workspace) !== selected) render();
+        }
+    }
+    render();
+    // The sidebar can be closed or stale, and recents omit older projects.
+    fetch('/api/projects?list=all').then(r => r.json()).then(data => {
+        if (workspace._ddOnChange !== choose || !Array.isArray(data.projects)) return;
+        projects = data.projects;
+        render();
+    }).catch(() => {}); // Keep the sidebar snapshot and the folder picker available offline.
+}
+
+function applyTaskRunSettings(action) {
     if (action.type !== 'agent_task') return;
+    action.project_dir = getDropdownValue(document.getElementById('task-edit-workspace'));
+    const permission = document.getElementById('task-edit-permission');
+    const mode = getDropdownValue(permission);
+    if (taskModalMode === 'create' || mode !== permission.dataset.initial) action.task_permission = mode;
     const [provider = '', model = ''] = (getDropdownValue(document.getElementById('task-edit-model')) || '').split('\n');
     action.model = model;
     action.provider = model ? provider : '';
-}
-
-// The Agent a console-only task runs on: the task's own when editing one, else
-// the Agent in view, else the default.
-function taskConsoleAgentId() {
-    const el = document.getElementById('task-edit-agent');
-    const picked = el && !document.getElementById('task-edit-agent-wrap').classList.contains('hidden')
-        ? getDropdownValue(el) : '';
-    if (picked) return picked;
-    const agents = (agentCatalog || []).filter(a => a.enabled !== false);
-    const own = currentEditingTask && isConsoleOnlyAction(currentEditingTask.action)
-        ? currentEditingTask.agent_id : '';
-    return [own, activeAgentId, defaultAgentId].find(id => id && agents.some(a => a.id === id))
-        || (agents[0] && agents[0].id) || '';
-}
-
-// Fill the Agent picker; false when there is only one Agent to pick.
-function setupTaskAgentPicker() {
-    const el = document.getElementById('task-edit-agent');
-    const agents = (agentCatalog || []).filter(a => a.enabled !== false);
-    if (!el || !multiAgentMode() || agents.length < 2) return false;
-    if (el.dataset.ready === '1' && getDropdownValue(el)) return true;
-    initDropdown(el, agents.map(a => ({ value: a.id, label: a.name || a.id, agent: a })),
-        taskConsoleAgentId(), () => {}, { withAvatar: true });
-    el.dataset.ready = '1';
-    return true;
 }
 
 // Step 2: the recipient dropdown appears only after a channel is picked, listing
@@ -315,10 +338,23 @@ function updateCronDesc() {
 
 document.getElementById('task-edit-cron-expression')?.addEventListener('input', updateCronDesc);
 
-// Open the modal in "create" mode: blank fields, recipient picker visible,
-// channel selector driven by the picker, no delete button. `preset.cron`
-// seeds the schedule (the week view opens it from a time slot).
-function openTaskCreateModal(preset) {
+function setTaskReadOnly(overlay, readOnly) {
+    document.getElementById('task-edit-toggle').classList.toggle('hidden', readOnly);
+    document.getElementById('task-edit-state').classList.toggle('hidden', !readOnly);
+    overlay.querySelectorAll('input').forEach(input => { input.disabled = readOnly; });
+    overlay.querySelector('textarea').readOnly = readOnly;
+    overlay.querySelectorAll('.cfg-dropdown').forEach(el => {
+        el.classList.remove('open');
+        el.inert = readOnly;
+    });
+    document.getElementById('task-recipient-refresh').classList.toggle('hidden', readOnly);
+    document.getElementById('task-edit-modal-save').classList.toggle('hidden', readOnly);
+    document.getElementById('task-edit-modal-cancel').textContent = t(readOnly ? 'ws_close' : 'cancel');
+    document.getElementById('task-edit-modal-status').textContent = '';
+}
+
+// The calendar supplies a local time slot. The toolbar leaves the time blank.
+function openTaskCreateModal(slot) {
     taskModalMode = 'create';
     currentEditingTask = null;
 
@@ -328,6 +364,7 @@ function openTaskCreateModal(preset) {
     const deleteBtn = document.getElementById('task-edit-modal-delete');
     const ownerEl = document.getElementById('task-edit-owner');
 
+    setTaskReadOnly(overlay, false);
     titleEl.textContent = t('task_add_title');
     subtitle.textContent = '';
     deleteBtn.classList.add('hidden');
@@ -336,15 +373,18 @@ function openTaskCreateModal(preset) {
     // Reset fields to sensible defaults.
     document.getElementById('task-edit-name').value = '';
     document.getElementById('task-edit-enabled').checked = true;
-    document.getElementById('task-edit-cron-expression').value = (preset && preset.cron) || '';
+    document.getElementById('task-edit-cron-expression').value = '';
     document.getElementById('task-edit-interval-seconds').value = '';
-    document.getElementById('task-edit-once-time').value = '';
+    document.getElementById('task-edit-once-time').value = formatTaskDateTimeLocal(
+        slot, Intl.DateTimeFormat().resolvedOptions().timeZone
+    );
     document.getElementById('task-edit-content').value = '';
     document.getElementById('task-edit-receiver').value = '';
 
     // Schedule/action are custom dropdowns; seed them to defaults.
-    initTaskScheduleDropdown('cron');
+    initTaskScheduleDropdown('once');
     initTaskActionDropdown('agent_task');
+    initTaskAccess();
 
     // The "channel" cell holds the instance picker; the read-only channel-type
     // is only for editing a task created in a Web chat.
@@ -354,7 +394,7 @@ function openTaskCreateModal(preset) {
     // Console-only by default. Picking a channel instance instead reveals its
     // recipients; the owning Agent is then derived server-side from the
     // instance (an instance binds to one Agent).
-    delete document.getElementById('task-edit-agent').dataset.ready;
+    mountTaskAgentPicker(document.getElementById('task-edit-agent'));
     mountBoardModelPicker(document.getElementById('task-edit-model'));
     loadTaskInstances();
 
@@ -371,11 +411,11 @@ function initTaskScheduleDropdown(value) {
     const el = document.getElementById('task-edit-schedule-type');
     if (!el) return;
     const opts = [
-        { value: 'cron', label: t('task_schedule_cron') },
-        { value: 'interval', label: t('task_schedule_interval') },
         { value: 'once', label: t('task_schedule_once') },
+        { value: 'interval', label: t('task_schedule_interval') },
+        { value: 'cron', label: t('task_schedule_cron') },
     ];
-    initDropdown(el, opts, value || 'cron', () => updateTaskScheduleFields());
+    initDropdown(el, opts, value || 'once', () => updateTaskScheduleFields());
 }
 
 function initTaskActionDropdown(value) {
@@ -448,7 +488,6 @@ function openTaskEditModal(task) {
     const deleteBtn = document.getElementById('task-edit-modal-delete');
     const nameInput = document.getElementById('task-edit-name');
     const enabledInput = document.getElementById('task-edit-enabled');
-    const scheduleTypeSelect = document.getElementById('task-edit-schedule-type');
     const cronInput = document.getElementById('task-edit-cron-expression');
     const intervalInput = document.getElementById('task-edit-interval-seconds');
     const onceInput = document.getElementById('task-edit-once-time');
@@ -457,9 +496,11 @@ function openTaskEditModal(task) {
     const contentInput = document.getElementById('task-edit-content');
 
     // Set title and subtitle
-    titleEl.textContent = t('task_edit_title');
-    subtitle.textContent = task.id;
-    deleteBtn.classList.remove('hidden');
+    const readOnly = !canManageTask(task);
+    setTaskReadOnly(overlay, readOnly);
+    titleEl.textContent = t(readOnly ? 'task_view_title' : 'task_edit_title');
+    subtitle.textContent = `${task.id} · ${taskPublisherText(task)}`;
+    deleteBtn.classList.toggle('hidden', readOnly);
 
     // Show which Agent owns this task. Only meaningful with more than one Agent;
     // a solo install would just repeat the obvious. For an IM task the chip is
@@ -470,6 +511,9 @@ function openTaskEditModal(task) {
     // Populate data
     nameInput.value = task.name || '';
     enabledInput.checked = task.enabled !== false;
+    if (readOnly) {
+        document.getElementById('task-edit-state').textContent = t(enabledInput.checked ? 'task_state_enabled' : 'task_state_disabled');
+    }
 
     const schedule = task.schedule || {};
     initTaskScheduleDropdown(schedule.type || 'cron');
@@ -495,6 +539,7 @@ function openTaskEditModal(task) {
 
     const action = task.action || {};
     initTaskActionDropdown(action.type || 'send_message');
+    initTaskAccess(action);
     receiverInput.value = action.receiver || '';
     contentInput.value = action.content || action.task_description || '';
     mountBoardModelPicker(document.getElementById('task-edit-model'),
@@ -506,14 +551,26 @@ function openTaskEditModal(task) {
     //   - Console-only and IM tasks reuse the create picker, preselected to the
     //     task's current target, so it can be switched just like when creating.
     const channelType = action.channel_type || 'web';
-    delete document.getElementById('task-edit-agent').dataset.ready;
-    if (channelType === 'web' && !isConsoleOnlyAction(action)) {
+    if (readOnly) {
+        // Display the saved target, even if it is absent from the viewer's directory.
+        document.getElementById('task-edit-agent-wrap').classList.add('hidden');
+        document.getElementById('task-edit-channel-wrap').classList.add('hidden');
+        document.getElementById('task-edit-instance-wrap').classList.remove('hidden');
+        const label = isConsoleOnlyAction(action) ? t('board_target_console') : action.instance_id || channelType;
+        initDropdown(document.getElementById('task-edit-instance'), [{ value: label, label }], label);
+        const recipient = action.receiver_name || action.receiver;
+        document.getElementById('task-edit-recipient-wrap').classList.toggle('hidden', !recipient || channelType === 'web');
+        if (recipient) {
+            initDropdown(document.getElementById('task-edit-recipient'), [{ value: recipient, label: recipient }], recipient);
+        }
+    } else if (channelType === 'web' && !isConsoleOnlyAction(action)) {
         document.getElementById('task-edit-recipient-wrap').classList.add('hidden');
         document.getElementById('task-edit-agent-wrap').classList.add('hidden');
         document.getElementById('task-edit-instance-wrap').classList.add('hidden');
         document.getElementById('task-edit-channel-wrap').classList.remove('hidden');
         loadTaskChannelOptions(channelType);
     } else {
+        mountTaskAgentPicker(document.getElementById('task-edit-agent'), isConsoleOnlyAction(action) ? task.agent_id : '');
         document.getElementById('task-edit-channel-wrap').classList.add('hidden');
         document.getElementById('task-edit-instance-wrap').classList.remove('hidden');
         loadTaskInstances(isConsoleOnlyAction(action) ? null : {
@@ -538,7 +595,7 @@ function closeTaskEditModal() {
 }
 
 function updateTaskScheduleFields() {
-    const scheduleType = getDropdownValue(document.getElementById('task-edit-schedule-type')) || 'cron';
+    const scheduleType = getDropdownValue(document.getElementById('task-edit-schedule-type')) || 'once';
     const cronWrap = document.getElementById('task-edit-cron-wrap');
     const intervalWrap = document.getElementById('task-edit-interval-wrap');
     const onceWrap = document.getElementById('task-edit-once-wrap');
@@ -567,6 +624,7 @@ function updateTaskActionLabel() {
 }
 
 function saveTaskEdit() {
+    if (taskModalMode !== 'create' && !canManageTask(currentEditingTask)) return;
     const nameInput = document.getElementById('task-edit-name');
     const enabledInput = document.getElementById('task-edit-enabled');
     const scheduleTypeSelect = document.getElementById('task-edit-schedule-type');
@@ -575,7 +633,6 @@ function saveTaskEdit() {
     const onceInput = document.getElementById('task-edit-once-time');
     const actionTypeSelect = document.getElementById('task-edit-action-type');
     const channelTypeSelect = document.getElementById('task-edit-channel-type');
-    const receiverInput = document.getElementById('task-edit-receiver');
     const contentInput = document.getElementById('task-edit-content');
     const statusEl = document.getElementById('task-edit-modal-status');
     const saveBtn = document.getElementById('task-edit-modal-save');
@@ -588,9 +645,10 @@ function saveTaskEdit() {
         return;
     }
     
-    const scheduleType = getDropdownValue(scheduleTypeSelect) || 'cron';
+    const scheduleType = getDropdownValue(scheduleTypeSelect) || 'once';
     const previousSchedule = (currentEditingTask && currentEditingTask.schedule) || {};
-    const taskTimezone = previousSchedule.timezone || '';
+    const taskTimezone = taskModalMode === 'create' && scheduleType === 'once'
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone : previousSchedule.timezone || '';
     const schedule = { type: scheduleType };
     
     if (scheduleType === 'cron') {
@@ -674,6 +732,8 @@ function saveTaskEdit() {
         loadTasksView();
     };
 
+    const agentPicker = document.getElementById('task-edit-agent');
+    const pickedAgent = getDropdownValue(agentPicker);
     // --- Create mode: post a brand-new cross-channel task to a trusted recipient
     if (taskModalMode === 'create') {
         if (!selectedTaskInstanceId) {
@@ -684,7 +744,8 @@ function saveTaskEdit() {
         let agentId = '';
         if (selectedTaskInstanceId === TASK_CONSOLE_TARGET) {
             action = { type: actionType, channel_type: 'web', receiver: '' };
-            agentId = taskConsoleAgentId();
+            if (!pickedAgent) return showError(taskAgentError(agentPicker));
+            agentId = pickedAgent;
         } else {
             const recipientEl = document.getElementById('task-edit-recipient');
             const key = recipientEl ? getDropdownValue(recipientEl) : '';
@@ -709,7 +770,7 @@ function saveTaskEdit() {
         } else {
             action.task_description = content;
         }
-        applyTaskModel(action);
+        applyTaskRunSettings(action);
         saveBtn.disabled = true;
         fetch('/api/scheduler/create', {
             method: 'POST',
@@ -754,7 +815,7 @@ function saveTaskEdit() {
     } else {
         action.task_description = content;
     }
-    applyTaskModel(action);
+    applyTaskRunSettings(action);
     
     if (wasWeb) {
         // Web target isn't switchable: keep the original session receiver/channel.
@@ -765,7 +826,8 @@ function saveTaskEdit() {
         action.notify_session_id = origAction.notify_session_id || '';
     } else if (selectedTaskInstanceId === TASK_CONSOLE_TARGET) {
         action.channel_type = 'web';
-        agentId = taskConsoleAgentId();
+        if (!pickedAgent) return showError(taskAgentError(agentPicker));
+        agentId = pickedAgent;
     } else {
         // IM task: channel instance + recipient can be switched via the picker,
         // exactly like create. Read them back from the two-step selection.
@@ -828,7 +890,7 @@ function saveTaskEdit() {
 }
 
 function deleteTask() {
-    if (!currentEditingTask) return;
+    if (!canManageTask(currentEditingTask)) return;
     
     const taskName = currentEditingTask.name || currentEditingTask.id || '未知任务';
     const taskId = currentEditingTask.id;  // Capture early to avoid closure race condition

@@ -14,7 +14,14 @@ import time
 
 import web
 
-from channel.web.core._common import _request_agent_id, _require_auth
+from channel.web.core._common import (
+    _can_manage_task,
+    _console_task_agent_id,
+    _current_user_id,
+    _request_agent_id,
+    _require_auth,
+    _task_forbidden,
+)
 from common.log import logger
 from config import conf
 
@@ -23,8 +30,15 @@ from config import conf
 # permission check, so neither route may produce them.
 _ALLOWED_ACTION_TYPES = ("send_message", "agent_task")
 
-# Origin, permissions and channel-specific delivery IDs are server-managed.
-_PROTECTED_ACTION_FIELDS = ("origin_session_id", "origin_agent_id", "permission_mode", "dingtalk_sender_staff_id")
+# Keep the creator's permission ceiling separate from the editable task settings.
+_PROTECTED_ACTION_FIELDS = (
+    "origin_session_id",
+    "origin_agent_id",
+    "permission_mode",
+    "dingtalk_sender_staff_id",
+    "project_dir",
+    "task_permission",
+)
 
 
 def _resolve_instance_agent_id(instance_id: str) -> str:
@@ -40,20 +54,6 @@ def _resolve_instance_agent_id(instance_id: str) -> str:
     return _resolve(instance_id)
 
 
-def _console_task_agent_id(requested) -> str:
-    """The Agent a console-only task runs as: the one picked, if it exists and
-    is enabled, else the default. Such a task has no channel to derive it from."""
-    from agent.registry import get_agent_registry
-
-    registry = get_agent_registry()
-    if isinstance(requested, str) and requested.strip():
-        try:
-            return registry.get(requested.strip(), require_enabled=True).id
-        except Exception:
-            pass
-    return registry.default_agent_id
-
-
 def _set_task_model(action: dict, model, provider) -> None:
     """Keep the model an agent task runs on in its action; an empty model (or a
     plain message) runs on the Agent's own and stores none."""
@@ -64,6 +64,27 @@ def _set_task_model(action: dict, model, provider) -> None:
         return
     action["model"] = model
     action["provider"] = str(provider or "").strip()[:100]
+
+
+def _set_task_access(action: dict, patch: dict) -> None:
+    """Only agent tasks use a working directory and run tools."""
+    from agent.permission import available_modes
+    from channel.channel_instances import validate_project_dir
+
+    if action["type"] != "agent_task":
+        action.pop("project_dir", None)
+        action.pop("task_permission", None)
+        return
+    if "project_dir" in patch:
+        path = validate_project_dir(patch["project_dir"])
+        if path:
+            action["project_dir"] = path
+        else:
+            action.pop("project_dir", None)
+    if "task_permission" in patch:
+        if patch["task_permission"] not in available_modes():
+            raise ValueError("Invalid task permission")
+        action["task_permission"] = patch["task_permission"]
 
 
 def _global_task_store():
@@ -196,6 +217,7 @@ class SchedulerRunsHandler:
                 for run in runs:
                     extras = run.pop("extras", {}) or {}
                     run["task_name"] = extras.get("task_name", "")
+                    run["creator_user_id"] = extras.get("creator_user_id", "")
                     run["action_type"] = extras.get("action_type", "")
                     run["channel_type"] = extras.get("channel_type", "")
                     run["instance_id"] = extras.get("instance_id", "")
@@ -348,6 +370,7 @@ class SchedulerCalendarHandler:
                     extras = run.pop("extras", {}) or {}
                     for key in (
                         "task_name",
+                        "creator_user_id",
                         "action_type",
                         "channel_type",
                         "instance_id",
@@ -424,6 +447,11 @@ class SchedulerRunDeleteHandler:
             if store is None:
                 return json.dumps({"status": "error", "message": "store unavailable"})
 
+            run = store.get_run(run_id)
+            if not run or run.get("task_source") != "scheduler":
+                return json.dumps({"status": "error", "message": "run not found"})
+            if not _can_manage_task(run.get("extras")):
+                return _task_forbidden()
             deleted = store.delete_run(run_id)
             if not deleted:
                 return json.dumps({"status": "error", "message": "run not found"})
@@ -446,6 +474,9 @@ class SchedulerRunHandler:
 
             from agent.tools.scheduler.integration import get_scheduler_service
 
+            store = _global_task_store()
+            if not store or not _can_manage_task(store.get_task(task_id)):
+                return _task_forbidden()
             service = get_scheduler_service(agent_id=agent_id)
             if service is None:
                 return json.dumps(
@@ -484,6 +515,8 @@ class SchedulerToggleHandler:
             task = store.get_task(task_id)
             if not task:
                 return json.dumps({"status": "error", "message": f"Task '{task_id}' not found"})
+            if not _can_manage_task(task):
+                return _task_forbidden()
             store.enable_task(task_id, enabled)
             return json.dumps(
                 {"status": "success", "task": store.get_task(task_id)},
@@ -515,6 +548,8 @@ class SchedulerUpdateHandler:
             original_task = store.get_task(task_id)
             if not original_task:
                 return json.dumps({"status": "error", "message": f"Task '{task_id}' not found"})
+            if not _can_manage_task(original_task):
+                return _task_forbidden()
 
             # Build updates dict
             updates = {}
@@ -582,6 +617,7 @@ class SchedulerUpdateHandler:
                 elif action_type == "agent_task":
                     action.pop("content", None)
                 _set_task_model(action, action.get("model"), action.get("provider"))
+                _set_task_access(action, action_patch)
 
                 from agent.tools.scheduler.integration import is_console_only
 
@@ -696,6 +732,8 @@ class SchedulerDeleteHandler:
             store = _global_task_store()
             if store is None:
                 return json.dumps({"status": "error", "message": "Scheduler store unavailable"})
+            if not _can_manage_task(store.get_task(task_id)):
+                return _task_forbidden()
             store.delete_task(task_id)
             return json.dumps({"status": "success"}, ensure_ascii=False)
         except Exception as e:
@@ -933,10 +971,12 @@ class SchedulerCreateHandler:
                 if action_in.get("silent"):
                     action["silent"] = True
                 _set_task_model(action, action_in.get("model"), action_in.get("provider"))
+                _set_task_access(action, action_in)
 
             task_data = {
                 "id": str(uuid.uuid4())[:8],
                 "name": name,
+                "creator_user_id": _current_user_id(),
                 "agent_id": agent_id,
                 "enabled": bool(body.get("enabled", True)),
                 "created_at": datetime.now().isoformat(),

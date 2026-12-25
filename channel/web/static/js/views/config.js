@@ -273,8 +273,8 @@ function initConfigView(data) {
     // Background tasks are switched in the config file; /config only says
     // whether they are on.
     if (typeof setTaskFeatureEnabled === 'function') {
-        if (data.task_enabled === true) pollTaskSummary();
-        else setTaskFeatureEnabled(false);
+        setTaskFeatureEnabled(data.task_enabled === true);
+        pollTaskSummary();
     }
 
     // Reflect the current UI language (already resolved, may include the user's

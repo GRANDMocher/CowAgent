@@ -886,6 +886,58 @@ def _request_user_id() -> Optional[str]:
         return None
 
 
+def _current_user_id() -> str:
+    """当前模拟用户 ID；未携带请求头时与智能体归属一致回落到默认用户。"""
+    from agent.users import DEFAULT_USER_ID
+
+    return _request_user_id() or DEFAULT_USER_ID
+
+
+def _project_forbidden() -> str:
+    web.ctx.status = "403 Forbidden"
+    return json.dumps({"status": "error", "code": "project_members_only", "message": "Project membership required"})
+
+
+def _can_start_session(session_id: str, agent_id: Optional[str]) -> bool:
+    """An idle project selection can predate the first message or the current user."""
+    from agent.workspace.project_store import ProjectSnapshot
+    from agent.memory import get_conversation_store
+
+    if ProjectSnapshot().can_create_session(session_id, agent_id, _current_user_id()):
+        return True
+    # Membership gates creation, not access to conversations already in the list.
+    store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
+    return store.get_session_creator(session_id) is not None
+
+
+def _can_manage_task(task: Optional[dict]) -> bool:
+    """Never assign an unclaimed task to the viewer or to the executing Agent's owner."""
+    from agent.task.origin import task_publisher
+
+    return task_publisher(task) == _current_user_id()
+
+
+def _task_forbidden() -> str:
+    web.ctx.status = "403 Forbidden"
+    return json.dumps({"status": "error", "code": "creator_only", "message": "Only the publisher can manage this task"})
+
+
+def _console_task_agent_id(requested) -> str:
+    """看板和定时任务手选的执行者必须是当前用户已启用的智能体或分身。"""
+    from agent.registry import get_agent_registry
+
+    registry = get_agent_registry()
+    user_id = _current_user_id()
+    agents = [a for a in registry.list(include_disabled=False) if a.user_id == user_id]
+    if requested:
+        if any(a.id == requested for a in agents):
+            return requested
+        raise ValueError("Select an enabled Agent belonging to the current user")
+    if not agents:
+        raise ValueError("The current user has no enabled Agent")
+    return next((a.id for a in agents if a.default_for_user or a.id == registry.default_agent_id), agents[0].id)
+
+
 def _scoped_agent_id(source) -> Optional[str]:
     """The Agent a request is scoped to: its payload, or the URL's query string.
 

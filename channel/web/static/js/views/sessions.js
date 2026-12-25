@@ -181,8 +181,7 @@ const _SESSION_PAGE_SIZE = 50;
 // Kept as data rather than only as DOM because grouping by project reorders the
 // whole list, which cannot be done by appending page by page.
 let _sessionItems = [];
-// Known projects from the backend: [{path, name, count}]. First-level entries of
-// the project list; includes projects that have no sessions yet.
+// Include membership even for projects that don't have a conversation yet.
 let _sessionProjects = [];
 // 默认空间的真实会话数（后端 spaces 汇总）；默认空间即使为 0 也常驻项目列表。
 let _defaultSpaceCount = 0;
@@ -233,10 +232,12 @@ function _fetchSessionPage(page, clear, onDone) {
     const container = document.getElementById('session-list');
     if (!container) { _sessionLoading = false; return; }
 
+    const user = currentUserId();
     fetch(`/api/sessions?page=${page}&page_size=${_SESSION_PAGE_SIZE}&scope=all`)
         .then(r => r.json())
         .then(data => {
             _sessionLoading = false;
+            if (user !== currentUserId()) return loadSessionList();
             if (data.status !== 'success') { _sessionDoneQueue = []; return; }
 
             if (clear) { _sessionItems = []; _defaultSpaceCount = 0; }
@@ -267,7 +268,7 @@ function _fetchSessionPage(page, clear, onDone) {
                 if (name) entry.name = name;
                 if (count) entry.count = Math.max(entry.count, count);
             };
-            (data.projects || []).forEach(p => addProject(p.path, p.name, 0));
+            (data.projects || []).forEach(p => byPath.set(p.path, { ...p, count: 0 }));
             (data.spaces || []).forEach(s => {
                 // 默认空间没有路径，单独记住其会话数，不作为普通项目加入 _sessionProjects。
                 if (s.key === DEFAULT_SPACE_KEY || !s.path) {
@@ -282,6 +283,7 @@ function _fetchSessionPage(page, clear, onDone) {
             _sessionProjects = [...byPath.values()];
 
             _renderSessionList();
+            renderProjectMembers();
             const queued = _sessionDoneQueue;
             _sessionDoneQueue = [];
             if (typeof onDone === 'function') onDone();
@@ -315,7 +317,7 @@ function _sessionGroups() {
 
     // 已知项目先占位（含还没有会话的项目）。
     _sessionProjects.forEach(p => {
-        ensure(p.path, p.name || _projectBasename(p.path), 'fa-folder', p.path, true, p.count || 0);
+        ensure(p.path, p.name || _projectBasename(p.path), 'fa-folder', p.path, true, p.count || 0).project = p;
     });
     // 默认空间常驻项目列表，即使暂无对话也不消失；未指定顺序时排在项目之后。
     ensure(DEFAULT_SPACE_KEY, t('ws_default_workspace'), 'fa-house', '', false, _defaultSpaceCount);
@@ -362,16 +364,20 @@ function _renderSessionList() {
         header.draggable = true;
         header.dataset.spaceKey = group.key;
 
-        // 项目可重命名/删除；默认空间没有项目记录可改。
+        const owner = group.isProject && _sessionCreatorId(group.project);
+        const mine = owner === currentUserId();
+        const canCreate = !group.isProject || mine || group.project?.collaborator_ids?.includes(currentUserId());
+        const memberLabel = t(mine ? 'project_invite' : 'project_members');
         const actions = group.isProject ? `
-            <button class="session-group-action" title="${escapeHtml(t('project_rename'))}"
-                    onclick="event.stopPropagation(); renameProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
+            <button class="session-group-action project-members-btn" title="${escapeHtml(memberLabel)}" aria-label="${escapeHtml(memberLabel)}">
+                <i class="fas ${mine ? 'fa-user-plus' : 'fa-users'}"></i>
+            </button>
+            <button class="session-group-action project-rename-btn" title="${escapeHtml(t('project_rename'))}">
                 <i class="fas fa-pen"></i>
             </button>
-            <button class="session-group-action" title="${escapeHtml(t('project_delete'))}"
-                    onclick="event.stopPropagation(); deleteProject('${_wsAttr(group.key)}','${_wsAttr(group.label)}')">
+            ${mine ? `<button class="session-group-action project-delete-btn" title="${escapeHtml(t('project_delete'))}">
                 <i class="fas fa-trash-can"></i>
-            </button>` : '';
+            </button>` : ''}` : '';
         const count = Math.max(group.items.length, group.declaredCount || 0);
         // 项目名下拉栏右侧固定的“新建对话”按钮：在该项目下新建一个对话。
         header.innerHTML = `
@@ -379,12 +385,22 @@ function _renderSessionList() {
             <i class="fas ${group.icon} session-group-icon"></i>
             <span class="session-group-name">${escapeHtml(group.label)}</span>
             <span class="session-group-count">${count}</span>
-            <span class="session-group-actions">${actions}</span>
-            <button class="session-group-action session-group-add" title="${escapeHtml(t('tip_new_chat'))}"
-                    onclick="event.stopPropagation(); openNewChatAgentModal('${_wsAttr(group.key)}', ${group.isProject ? 'true' : 'false'})">
+            ${canCreate ? `<button class="session-group-action session-group-add" title="${escapeHtml(t('tip_new_chat'))}">
                 <i class="fas fa-plus"></i>
-            </button>`;
-        header.addEventListener('click', () => _toggleProjectCollapse(group.key));
+            </button>` : ''}
+            ${owner ? `<span class="project-subline">
+                <span class="project-creator" title="${escapeHtml(userLabel(owner))}">${escapeHtml(t('project_creator').replace('{name}', _sessionCreatorName(owner)))}</span>
+                <span class="session-group-actions">${actions}</span>
+            </span>` : ''}`;
+        header.addEventListener('click', e => {
+            const button = e.target.closest('button');
+            if (!button) return _toggleProjectCollapse(group.key);
+            e.stopPropagation();
+            if (button.matches('.project-members-btn')) openProjectMembers(group.key);
+            if (button.matches('.project-rename-btn')) renameProject(group.key, group.label);
+            if (button.matches('.project-delete-btn')) deleteProject(group.key, group.label);
+            if (button.matches('.session-group-add')) openNewChatAgentModal(group.key, group.isProject);
+        });
         _wireGroupDrag(header, group.key);
         container.appendChild(header);
 

@@ -17,6 +17,68 @@ let runsLoaded = false;
 // notification, so it is not remembered.
 const TASKS_TAB_KEY = 'cow_tasks_tab';
 
+// An older task may have no publisher. Never infer one from the executing Agent.
+function taskPublisherName(task) {
+    const id = task.creator_user_id;
+    return id ? (userById(id)?.name || id) : t('task_publisher_unknown');
+}
+
+function taskPublisherText(task) {
+    return `${t('task_publisher')} · ${taskPublisherName(task)}`;
+}
+
+function taskPublisherHtml(task) {
+    const title = task.creator_user_id ? userLabel(task.creator_user_id) : t('task_publisher_unknown');
+    return `<span class="task-publisher" title="${escapeHtml(title)}">${escapeHtml(taskPublisherText(task))}</span>`;
+}
+
+// Both task dialogs use the same ownership rule. Never silently reassign a
+// schedule whose previous executor is not in the current user's roster.
+async function mountTaskAgentPicker(el, originalId = '') {
+    if (!agentCatalog.length) {
+        initDropdown(el, [], '', null, { placeholder: t('cal_loading') });
+        await loadAgentCatalog();
+    }
+    const agents = enabledAgents().filter(agentBelongsToCurrentUser);
+    const preferred = agents.find(a => a.id === (originalId || activeAgentId));
+    const selected = preferred || (!originalId && (agents.find(agentIsDefaultForOwner) || agents[0]));
+    el.classList.toggle('cfg-dropdown-disabled', !agents.length);
+    initDropdown(el, agents.map(a => ({ value: a.id, label: a.name || a.id, agent: a })),
+        selected ? selected.id : '', null, {
+            placeholder: t(agents.length ? 'new_chat_pick_agent' : 'task_no_agent'),
+            withAvatar: true,
+        });
+}
+
+function taskAgentError(el) {
+    return t(el.classList.contains('cfg-dropdown-disabled') ? 'task_no_agent' : 'new_chat_pick_agent');
+}
+
+function canManageTask(task) {
+    return !!task?.creator_user_id && task.creator_user_id === currentUserId();
+}
+
+// Cached controls must follow a change of user even if the task itself is unchanged.
+function refreshTaskPermissions() {
+    tasksLoaded = runsLoaded = false;
+    closeCalPop();
+    if (currentEditingTask) closeTaskEditModal();
+    document.getElementById('tasks-list')?.replaceChildren();
+    if (boardLoaded) renderTaskBoard();
+    if (currentView === 'tasks') {
+        // The schedule pane stays mounted when switching between tabs.
+        loadTasksView();
+        if (tasksActiveTab === 'records') loadRunsView();
+    }
+    if (currentView === 'task' && boardDetailTask) {
+        const id = boardDetailTask.id;
+        leaveTaskPage();
+        showTaskPage(id);
+    }
+    _scheduleCards.forEach((_, id) => _paintScheduleCards(id));
+    renderApprovalInbox(approvalPending);
+}
+
 function rememberedTasksTab() {
     try {
         const tab = localStorage.getItem(TASKS_TAB_KEY);
@@ -263,7 +325,8 @@ function renderRunCard(run) {
         </div>`;
     card.addEventListener('click', () => openRunDetail(run, 'records'));
     const delBtn = card.querySelector('.run-delete-btn');
-    if (delBtn) {
+    if (!canManageTask(run)) delBtn?.remove();
+    else if (delBtn) {
         delBtn.addEventListener('click', (e) => {
             e.stopPropagation();   // don't open the detail modal
             deleteRunRecord(run, card);
@@ -318,6 +381,7 @@ function showRunDetailModal(run) {
     const cell = (label, valueHtml) => `<div><div class="text-xs text-slate-400 dark:text-slate-500 mb-0.5">${label}</div><div class="text-slate-700 dark:text-slate-200">${valueHtml}</div></div>`;
     const meta = [];
     meta.push(cell(t('record_detail_status'), runStatusBadge(run.status)));
+    meta.push(cell(t('task_publisher'), escapeHtml(taskPublisherName(run))));
     meta.push(cell(t('record_detail_trigger'), escapeHtml(trigger)));
     meta.push(cell(t('record_detail_started'), escapeHtml(formatRunTime(run.started_at))));
     if (duration) meta.push(cell(t('record_detail_duration'), escapeHtml(duration)));
@@ -422,6 +486,7 @@ function setRunDetailView(view) {
 })();
 
 function runTaskNow(task, button, onStarted) {
+    if (!canManageTask(task)) return;
     showConfirmDialog({
         title: t('task_run_confirm_title'),
         message: `${task.name || task.id}: ${t(isConsoleOnlyAction(task.action) ? 'task_run_confirm_console_msg' : 'task_run_confirm_msg')}`,
@@ -535,6 +600,7 @@ function loadTasksView() {
                     <span class="w-2 h-2 rounded-full ${isEnabled ? 'bg-primary-400' : 'bg-slate-300 dark:bg-slate-600'}"></span>
                     <span class="font-medium text-sm text-slate-700 dark:text-slate-200">${escapeHtml(task.name || task.id || '--')}</span>
                     ${ownerChip}
+                    ${taskPublisherHtml(task)}
                     <div class="flex-1"></div>
                     ${typeLabel}
                 </div>
@@ -542,21 +608,21 @@ function loadTasksView() {
                 <div class="flex items-center gap-4 text-xs text-slate-400 dark:text-slate-500">
                     <span><i class="fas fa-clock mr-1"></i>${currentLang === 'zh' ? '下次执行' : 'Next run'}: ${nextRun}</span>
                     <div class="flex-1"></div>
-                    <button type="button" class="task-run-now px-2 py-1 rounded-md text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-500/10 transition-colors">
+                    ${canManageTask(task) ? `<button type="button" class="task-run-now px-2 py-1 rounded-md text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-500/10 transition-colors">
                         <i class="fas fa-play mr-1"></i>${t('task_run_now')}
                     </button>
                     <label class="relative inline-flex items-center cursor-pointer" for="${toggleId}">
                         <input type="checkbox" id="${toggleId}" class="sr-only peer" ${isEnabled ? 'checked' : ''}>
                         <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-500 dark:bg-slate-600 dark:peer-checked:bg-primary-500"></div>
-                    </label>
+                    </label>` : `<span><i class="fas fa-lock mr-1"></i>${t('agents_readonly_badge')}</span>`}
                 </div>`;
             const runButton = card.querySelector('.task-run-now');
-            runButton.addEventListener('click', function(e) {
+            runButton?.addEventListener('click', function(e) {
                 e.stopPropagation();
                 runTaskNow(task, runButton);
             });
             const checkbox = card.querySelector('#' + toggleId);
-            checkbox.addEventListener('change', function() {
+            checkbox?.addEventListener('change', function() {
                 const newEnabled = this.checked;
                 fetch('/api/scheduler/toggle', {
                     method: 'POST',
@@ -564,6 +630,7 @@ function loadTasksView() {
                     body: JSON.stringify({task_id: task.id, enabled: newEnabled, agent_id: task.agent_id || ''})
                 }).then(r => r.json()).then(res => {
                     if (res.status === 'success') {
+                        task.enabled = newEnabled;
                         const dot = card.querySelector('.rounded-full.w-2');
                         if (newEnabled) {
                             card.classList.remove('opacity-50');

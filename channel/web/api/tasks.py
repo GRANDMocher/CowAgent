@@ -12,7 +12,16 @@ import time
 
 import web
 
-from channel.web.core._common import _attachment_refs, _get_workspace_root, _request_agent_id, _require_auth
+from channel.web.core._common import (
+    _attachment_refs,
+    _can_manage_task,
+    _console_task_agent_id,
+    _current_user_id,
+    _get_workspace_root,
+    _request_agent_id,
+    _require_auth,
+    _task_forbidden,
+)
 from common.log import logger
 
 _RESULT_PREVIEW = 240
@@ -53,6 +62,7 @@ def _task_card(task: dict) -> dict:
 
     card = dict(task)
     origin = card.pop("origin", None) or {}
+    card["creator_user_id"] = origin.get("creator_user_id") or ""
     card["origin_channel"] = origin.get("channel_type") or ""
     card["target"] = describe(origin)
     card["agent_id"] = card.get("agent_id") or _default_agent_id()
@@ -80,13 +90,16 @@ def _plain_preview(text: str) -> str:
     return " ".join(" ".join(lines).split())[:_RESULT_PREVIEW]
 
 
-def _approval_view(approval: dict, titles: dict = None) -> dict:
+def _approval_view(approval: dict, task: dict = None) -> dict:
     view = dict(approval)
     origin = view.pop("origin", None) or {}
     view["origin_channel"] = origin.get("channel_type") or ""
     view["origin_session_id"] = origin.get("session_id") or approval.get("session_id") or ""
-    if titles is not None and approval.get("task_id"):
-        view["task_title"] = titles.get(approval["task_id"], "")
+    if task:
+        from agent.task.origin import task_publisher
+
+        view["task_title"] = task.get("title") or ""
+        view["creator_user_id"] = task_publisher(task)
     return view
 
 
@@ -187,14 +200,14 @@ class TasksHandler:
             target = _target_from(data)
             if target is False:
                 return _error("unknown notify target")
-            agent_id = _request_agent_id(data) or _default_agent_id()
+            agent_id = _console_task_agent_id(_request_agent_id(data))
             notify_level = data.get("notify_level") or "all"
             task = create_task(
                 title=str(data.get("title") or "").strip()[:60],
                 prompt=prompt,
                 agent_id=agent_id,
                 source=st.SOURCE_MANUAL,
-                origin=apply_target({"agent_id": agent_id}, target),
+                origin=apply_target({"agent_id": agent_id, "creator_user_id": _current_user_id()}, target),
                 checkpoints=normalize_checkpoints(data.get("checkpoints")),
                 notify_level=notify_level if notify_level in st.NOTIFY_LEVELS else "all",
                 dedupe_key=str(data.get("key") or "").strip()[:200],
@@ -433,7 +446,7 @@ class TaskDetailHandler:
             parent = store.get_task(task["parent_id"]) if task.get("parent_id") else None
             view["parent"] = _task_ref(parent) if parent else None
             view["children"] = [_task_ref(t) for t in store.list_children(task["id"])]
-            return _ok(task=view, approvals=[_approval_view(a) for a in reversed(approvals)])
+            return _ok(task=view, approvals=[_approval_view(a, task) for a in reversed(approvals)])
         except Exception as e:
             logger.error(f"[WebChannel] Task detail error: {e}")
             return _error(str(e))
@@ -445,20 +458,25 @@ class TaskActionHandler:
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
             from agent.task import runner
+            from agent.task.store import get_task_store
 
             task_id = int(task_id)
+            store = get_task_store()
+            if action == "read":
+                # Acknowledging a notification does not operate on the task.
+                store.mark_read(task_id)
+                return _ok()
+            task = store.get_task(task_id)
+            if not task:
+                return _error("task not found")
+            if not _can_manage_task(task):
+                return _task_forbidden()
             if action == "cancel":
                 ok = runner.cancel_task(task_id)
             elif action == "retry":
                 ok = runner.retry_task(task_id)
             elif action == "delete":
                 ok = runner.delete_task(task_id)
-            elif action == "read":
-                from agent.task.store import get_task_store
-
-                # Already read (or not finished) is not an error.
-                get_task_store().mark_read(task_id)
-                return _ok()
             elif action == "update":
                 data = _body()
                 changes = {}
@@ -478,10 +496,7 @@ class TaskActionHandler:
                 message = str(data.get("message") or "").strip()
                 attachments = data.get("attachments") or []
                 if attachments and isinstance(attachments, list):
-                    from agent.task.store import get_task_store
-
-                    task = get_task_store().get_task(task_id)
-                    root = _get_workspace_root(task["session_id"], task.get("agent_id") or None) if task else ""
+                    root = _get_workspace_root(task["session_id"], task.get("agent_id") or None)
                     refs = _attachment_refs(attachments, root)
                     if refs:
                         message = "\n".join([message, *refs] if message else refs)
@@ -515,13 +530,9 @@ class ApprovalsHandler:
             store = st.get_task_store()
             approvals = store.list_approvals(status=params.status or None, limit=limit, before_id=before_id)
             task_ids = {a["task_id"] for a in approvals if a.get("task_id")}
-            titles = {}
-            for tid in task_ids:
-                task = store.get_task(tid)
-                if task:
-                    titles[tid] = task.get("title") or ""
+            tasks = {tid: store.get_task(tid) for tid in task_ids}
             return _ok(
-                approvals=[_approval_view(a, titles) for a in approvals],
+                approvals=[_approval_view(a, tasks.get(a.get("task_id"))) for a in approvals],
                 cursor=str(approvals[-1]["id"]) if len(approvals) >= limit else None,
             )
         except Exception as e:
@@ -553,7 +564,10 @@ class ApprovalDecideHandler:
                     note=str(data.get("note") or "").strip(),
                     via="web",
                     choice=choice,
+                    user_id=_current_user_id(),
                 )
+            except PermissionError:
+                return _task_forbidden()
             except DecisionError as e:
                 return _error(str(e))
             return _ok(approval=_approval_view(outcome["approval"]))

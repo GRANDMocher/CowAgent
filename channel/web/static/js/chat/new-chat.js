@@ -134,34 +134,6 @@ function npCreateFolder() {
     });
 }
 
-// 把新会话绑定到选定的项目目录；后端响应返回后同步左侧项目列表。
-async function _bindProjectToSession(sid, agentId, projectDir) {
-    if (!sid || !projectDir) return false;
-    const data = await _wsSelApply('/api/projects/select', {
-        session: sid, agent: agentId, project_dir: projectDir,
-    });
-    if (!data) return false;
-    const entry = _sessionItems.find(s => s.session_id === sid);
-    if (entry) {
-        entry.project = data.current
-            ? { path: data.current.path, name: data.current.name }
-            : { path: projectDir, name: _npProjectName(projectDir) };
-        _renderSessionList();
-    }
-    // 新建对话绑定项目后展开该项目的下拉栏，让刚创建的对话直接可见。
-    const expandPath = data.current ? data.current.path : projectDir;
-    if (typeof expandProjectGroup === 'function') expandProjectGroup(expandPath);
-    // 会话列表刷新是异步的，若刚创建的会话还没来得及进入列表则补一条占位，
-    // 避免项目下拉栏里暂时显示“暂无对话”。
-    if (typeof _addOptimisticSessionItem === 'function'
-        && !_sessionItems.some(s => s.session_id === sid)) {
-        _addOptimisticSessionItem(sid);
-    } else if (entry) {
-        _renderSessionList();
-    }
-    return true;
-}
-
 async function submitNewProject() {
     const status = document.getElementById('new-project-status');
     if (status) status.textContent = '';
@@ -264,20 +236,8 @@ function confirmNewChatInProject() {
 
 // 在指定项目下新建对话（项目下拉栏右侧的“新建对话”按钮）。
 // agentId 为空时沿用当前智能体；默认空间只新建对话，不绑定项目。
-async function newChatInProject(projectPath, isProject, agentId) {
-    const prevSid = sessionId;
-    if (agentId && agentId !== activeAgentId) {
-        activeAgentId = agentId;
-        localStorage.setItem('cow_active_agent', activeAgentId);
-    }
-    newChat(true);
-    // 未保存编辑确认被取消时不会切换会话，此时不要改动原会话的项目绑定。
-    if (sessionId === prevSid) return;
-    const sid = sessionId;
-    const aid = activeAgentId;
-    if (isProject && projectPath) {
-        await _bindProjectToSession(sid, aid, projectPath);
-    }
+function newChatInProject(projectPath, isProject, agentId) {
+    newChat(true, isProject ? projectPath : '', agentId);
 }
 
 // =====================================================================
@@ -332,7 +292,7 @@ function renderTeamChatList() {
     }).join('');
 }
 
-function startTeamChat() {
+async function startTeamChat() {
     const picks = _teamChatPicks.filter(id => enabledAgents().some(a => a.id === id));
     if (picks.length < 2) {
         const status = document.getElementById('team-chat-status');
@@ -342,13 +302,8 @@ function startTeamChat() {
     const projectDir = _teamChatProjectDir;
     closeTeamChatModal();
     const [owner, ...guests] = picks;
-    activeAgentId = owner;
-    localStorage.setItem('cow_active_agent', activeAgentId);
-    newChat(true);
-    if (typeof resetWorkspaceToAgentRoot === 'function') resetWorkspaceToAgentRoot();
-    const sid = sessionId;
-    const aid = activeAgentId;
-    if (projectDir) _bindProjectToSession(sid, aid, projectDir).catch(() => {});
+    if (!await newChat(true, projectDir, owner)) return;
+    if (!projectDir && typeof resetWorkspaceToAgentRoot === 'function') resetWorkspaceToAgentRoot();
     // The fresh session exists client-side; invite the guests onto it so the
     // very first message already goes to a group.
     setTeamMembers(guests).then(() => renderComposerIdentity());
@@ -356,32 +311,54 @@ function startTeamChat() {
 
 // 新对话创建后立即落库一条空会话记录，保证未发任何消息时
 // 切换界面或刷新页面也能保留在项目列表中。
-function _createSessionRecord(sid) {
+function _createSessionRecord(sid, projectDir, agentId) {
     if (!sid) return Promise.resolve(null);
     return fetch('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sid }),
+        body: JSON.stringify({ session_id: sid, agent_id: agentId, project_dir: projectDir }),
         // 页面在请求完成前刷新时也继续提交，确保空会话被保存。
         keepalive: true,
     }).then(r => r.json()).catch(() => null);
 }
 
-function newChat(optimistic = true, inherit = true) {
+async function newChat(optimistic = true, projectDir = '', agentId = activeAgentId) {
     // A fresh session resets the preview panel, discarding an open editor.
     if (typeof wsGuardUnsaved === 'function'
-        && !wsGuardUnsaved(() => newChat(optimistic, inherit))) return;
+        && !wsGuardUnsaved(() => newChat(optimistic, projectDir, agentId))) return;
+
+    // Membership is checked before leaving the current conversation. A rejected
+    // project request must not leave an empty chat in the default workspace.
+    const newSid = generateSessionId();
+    if (projectDir) {
+        const user = currentUserId();
+        const previous = sessionId;
+        const data = await _createSessionRecord(newSid, projectDir, agentId);
+        if (user !== currentUserId() || previous !== sessionId) return;
+        if (data?.status !== 'success') {
+            _wsToast(data?.code === 'project_members_only' ? t('project_members_only') : data?.message || t('session_settings_failed'));
+            loadSessionList();
+            return;
+        }
+        expandProjectGroup(projectDir);
+    }
+    if (agentId && agentId !== activeAgentId) {
+        activeAgentId = agentId;
+        localStorage.setItem('cow_active_agent', activeAgentId);
+    }
 
     // Do NOT close active streams: other sessions keep streaming in the
     // background (each stream self-guards against the foreign view) and their
     // replies still complete and persist.
 
-    // Generate a fresh session and persist it so the next page load also starts clean
-    sessionId = generateSessionId();
+    // Persist the selection so the next page load also starts here.
+    sessionId = newSid;
     localStorage.setItem(activeSessionStorageKey(), sessionId);
     if (typeof clearComposerQuote === 'function') clearComposerQuote();
     swapComposerDraft();
-    refreshWorkspaceSelector();  // a fresh session starts on the default workspace
+    refreshWorkspaceSelector().then(() => {
+        if (projectDir && sessionId === newSid) _wsSelRevealFiles();
+    });
     refreshSessionSettings();    // ... and on the global model / permission
     if (typeof wsOnSessionSwitch === 'function') wsOnSessionSwitch();
     resetSendBtnSendMode();  // fresh session has no in-flight reply
@@ -487,12 +464,12 @@ function newChat(optimistic = true, inherit = true) {
     // Persist the empty session first, then refresh the list so the new row
     // comes from the backend and survives a reload. An optimistic item still
     // covers the brief interval before the request settles.
-    const newSid = sessionId;
-    const ready = _createSessionRecord(newSid);
+    const ready = projectDir ? Promise.resolve() : _createSessionRecord(newSid, '', activeAgentId);
     if (optimistic) {
         ready.finally(() => loadSessionList(() => _addOptimisticSessionItem(newSid)));
     } else {
         ready.finally(() => loadSessionList());
     }
+    return true;
 }
 

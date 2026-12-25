@@ -320,7 +320,11 @@ async function _wsSelApply(url, body) {
             body: JSON.stringify(body),
         });
         const data = await res.json();
-        if (data.status !== 'success') { _wsToast(data.message || 'failed'); return false; }
+        if (data.status !== 'success') {
+            _wsToast(data.code === 'project_members_only' ? t('project_members_only') : data.message || 'failed');
+            return false;
+        }
+        loadSessionList();
         const targetSid = body.session || body.session_id || '';
         const targetAid = body.agent || body.agent_id || '';
         const sameSession = !targetSid || targetSid === sessionId;

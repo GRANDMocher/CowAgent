@@ -89,7 +89,7 @@ def _pending_for(channel_type: str, receiver: str) -> List[dict]:
     ]
 
 
-def try_handle(text: str, channel_type: str, receiver: str, quoted: str = "") -> Optional[str]:
+def try_handle(text: str, channel_type: str, receiver: str, quoted: str = "", user_id: str = "") -> Optional[str]:
     """Handle a decision reply; return the confirmation to send, or None to let
     the message through to the agent as usual. ``quoted`` is the text of the
     message the reply quotes, if any: quoting a card stands in for its number."""
@@ -101,11 +101,17 @@ def try_handle(text: str, channel_type: str, receiver: str, quoted: str = "") ->
     decision, approval_id, note, choice = parsed
     if approval_id is None:
         approval_id = quoted_id
-    return _decide(decision, approval_id, note, channel_type, receiver, choice)
+    return _decide(decision, approval_id, note, channel_type, receiver, choice, user_id)
 
 
 def _decide(
-    decision: str, approval_id: Optional[int], note: str, channel_type: str, receiver: str, choice: Optional[int] = None
+    decision: str,
+    approval_id: Optional[int],
+    note: str,
+    channel_type: str,
+    receiver: str,
+    choice: Optional[int] = None,
+    user_id: str = "",
 ) -> Optional[str]:
     try:
         mine = _pending_for(channel_type, receiver)
@@ -130,8 +136,8 @@ def _decide(
     from agent.task.approval import DecisionError, decide
 
     try:
-        outcome = decide(target["id"], decision, note=note, via=channel_type or "im", choice=choice)
-    except DecisionError as e:
+        outcome = decide(target["id"], decision, note=note, via=channel_type or "im", choice=choice, user_id=user_id)
+    except (DecisionError, PermissionError) as e:
         return i18n.t(f"审批 #{target['id']} 无法处理：{e}", f"Approval #{target['id']} could not be settled: {e}")
     except Exception as e:
         logger.error(f"[Task] Decision on #{target['id']} failed: {e}")

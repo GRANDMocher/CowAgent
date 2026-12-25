@@ -24,8 +24,12 @@ from __future__ import annotations
 import os
 import threading
 import time
+import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Dict, List, Optional
 
+from agent.users import DEFAULT_USER_ID
 from agent.workspace._session_store import load_store, save_store, session_key as _session_key
 from common.log import logger
 
@@ -36,6 +40,10 @@ MAX_RECENTS = 20
 # Sentinel standing for "the default workspace" in the sidebar ordering, so the
 # default space can be dragged among real projects instead of being pinned.
 DEFAULT_SPACE_KEY = "__default__"
+
+# A scheduled run borrows a directory without registering a project or changing
+# a chat's workspace. Concurrent runs have independent context-local bindings.
+_task_project: ContextVar[Optional[tuple[str, str]]] = ContextVar("task_project", default=None)
 
 
 def _store_file() -> str:
@@ -82,6 +90,29 @@ def _entry_path(entry) -> Optional[str]:
     """Older stores used bare paths for both sessions and recents."""
     path = entry.get("path") if isinstance(entry, dict) else entry
     return path if isinstance(path, str) and path.strip() and "\x00" not in path else None
+
+
+def _is_member(meta: dict, user_id: str) -> bool:
+    return user_id == (meta.get("creator_user_id") or DEFAULT_USER_ID) or user_id in meta.get("collaborator_ids", [])
+
+
+def _known_project(data: dict, path: str) -> bool:
+    return any(
+        _entry_path(entry) == path
+        for entries in (data["meta"], data["recents"], data["sessions"].values(), data["order"])
+        for entry in entries
+    )
+
+
+def _register_owner(data: dict, path: str, user_id: str) -> dict:
+    """Opening the same folder again must never transfer ownership."""
+    meta = data["meta"].get(path) or {}
+    if not meta.get("creator_user_id"):
+        # Old installations had only the default user. Preserve that ownership
+        # for known paths, including projects with a session but no recent entry.
+        meta["creator_user_id"] = DEFAULT_USER_ID if _known_project(data, path) else user_id
+        data["meta"][path] = meta
+    return meta
 
 
 class ProjectSnapshot:
@@ -144,11 +175,92 @@ class ProjectSnapshot:
                 real = _normalize(raw)
                 if self._existing(real):
                     paths[real] = None
-        return [{"path": path, "name": _display_name(self._data, path)} for path in paths]
+        result = []
+        for path in paths:
+            item = {"path": path, "name": _display_name(self._data, path)}
+            meta = self._data["meta"].get(path) or {}
+            if meta.get("creator_user_id"):
+                item.update(creator_user_id=meta["creator_user_id"], collaborator_ids=meta.get("collaborator_ids", []))
+            result.append(item)
+        return result
+
+    def can_create_session(self, session_id: str, agent_id: Optional[str], user_id: str) -> bool:
+        path = self.project_dir(session_id, agent_id)
+        return not path or _is_member(self._data["meta"].get(_normalize(path)) or {}, user_id)
+
+    def requests_for(self, user_id: str) -> List[dict]:
+        """Only the two parties see a pending invitation or application."""
+        result = []
+        for path, meta in self._data["meta"].items():
+            if not isinstance(meta, dict):
+                continue
+            for req in meta.get("requests", []):
+                if user_id in (req["sender"], req["recipient"]):
+                    result.append({**req, "path": path, "name": _display_name(self._data, path)})
+        return result
+
+
+def collaborate(path: str, actor: str, action: str, target: str = "", request_id: str = "") -> None:
+    """Resolve the recipient and membership under the same lock as the write."""
+    real = _normalize(path)
+    with _lock:
+        data = _load(for_update=True)
+        if not path or not os.path.isdir(real) or not _known_project(data, real):
+            raise ValueError("Project not found")
+        meta = _register_owner(data, real, actor)
+        owner = meta["creator_user_id"]
+        pending = meta.setdefault("requests", [])
+        if action in ("invite", "apply"):
+            if action == "invite" and actor != owner:
+                raise PermissionError("Only the creator can invite collaborators")
+            candidate = target if action == "invite" else actor
+            if not candidate or _is_member(meta, candidate):
+                raise ValueError("Already a project member")
+            if any(candidate in (req["sender"], req["recipient"]) for req in pending):
+                raise ValueError("A request is already pending")
+            pending.append(
+                {
+                    "id": uuid.uuid4().hex,
+                    "kind": action,
+                    "sender": actor,
+                    "recipient": target if action == "invite" else owner,
+                }
+            )
+        elif action in ("accept", "decline"):
+            request = next((r for r in pending if r["id"] == request_id), None)
+            if not request or request["recipient"] != actor:
+                raise PermissionError("Request unavailable")
+            if action == "accept":
+                candidate = actor if request["kind"] == "invite" else request["sender"]
+                if not _is_member(meta, candidate):
+                    meta.setdefault("collaborator_ids", []).append(candidate)
+            pending.remove(request)
+        else:
+            raise ValueError("Unknown collaboration action")
+        _save(data)
+
+
+@contextmanager
+def task_project_scope(session_id: str, project_dir: Optional[str]):
+    if not project_dir:
+        yield
+        return
+    from channel.channel_instances import validate_project_dir
+
+    # Validate again at execution time, before a missing folder can fall back
+    # to the Agent workspace.
+    token = _task_project.set((session_id, validate_project_dir(project_dir)))
+    try:
+        yield
+    finally:
+        _task_project.reset(token)
 
 
 def get_project_dir(session_id: str, agent_id: Optional[str] = None) -> Optional[str]:
     """Missing bindings or folders fall back to the default workspace."""
+    task_project = _task_project.get()
+    if task_project and task_project[0] == session_id:
+        return task_project[1]
     return ProjectSnapshot().project_dir(session_id, agent_id) if session_id else None
 
 
@@ -199,7 +311,9 @@ def forget_agent(agent_id: str) -> None:
         _save(data)
 
 
-def set_project_dir(session_id: str, project_dir: Optional[str], agent_id: Optional[str] = None) -> Optional[str]:
+def set_project_dir(
+    session_id: str, project_dir: Optional[str], agent_id: Optional[str] = None, *, user_id: Optional[str] = None
+) -> Optional[str]:
     """Bind a session to a project directory (or clear it when None/empty).
 
     Returns the normalized absolute path that was stored, or None when cleared.
@@ -219,6 +333,8 @@ def set_project_dir(session_id: str, project_dir: Optional[str], agent_id: Optio
         if not os.path.isdir(real):
             raise FileNotFoundError(f"Not a directory: {project_dir}")
 
+        if user_id and not _is_member(_register_owner(data, real, user_id), user_id):
+            raise PermissionError("Only project members can start a conversation")
         data["sessions"][key] = {"path": real, "ts": time.time()}
         _touch_recent(data, real)
         _save(data)
@@ -237,7 +353,7 @@ def _touch_recent(data: Dict, real_path: str) -> None:
     data["recents"] = recents[:MAX_RECENTS]
 
 
-def register_project(path: str) -> str:
+def register_project(path: str, *, user_id: Optional[str] = None) -> str:
     """Remember an existing folder as a project without binding any session.
 
     The sidebar project list is built from recents/meta/order/bindings, so
@@ -252,6 +368,8 @@ def register_project(path: str) -> str:
         raise FileNotFoundError(f"Not a directory: {path}")
     with _lock:
         data = _load(for_update=True)
+        if user_id:
+            _register_owner(data, real, user_id)
         _touch_recent(data, real)
         _save(data)
     return real
@@ -307,7 +425,7 @@ def rename_project(path: str, display_name: str) -> str:
         return _display_name(data, real)
 
 
-def delete_project(path: str, agent_id: Optional[str] = None) -> int:
+def delete_project(path: str, agent_id: Optional[str] = None, *, user_id: Optional[str] = None) -> int:
     """Forget a project: drop it from recents/meta/order and unbind sessions.
 
     Nothing on disk is removed — the folder and its files stay. Sessions bound
@@ -321,6 +439,10 @@ def delete_project(path: str, agent_id: Optional[str] = None) -> int:
     with _lock:
         data = _load(for_update=True)
 
+        # Deleting the record also deletes its membership and pending invitations.
+        meta = data["meta"].get(real) or {}
+        if user_id and user_id != (meta.get("creator_user_id") or DEFAULT_USER_ID):
+            raise PermissionError("Only the creator can delete this project")
         unbound = 0
         for key, entry in list(data.get("sessions", {}).items()):
             if not key.startswith(prefix):

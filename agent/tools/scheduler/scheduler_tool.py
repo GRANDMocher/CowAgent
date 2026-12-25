@@ -301,6 +301,7 @@ class SchedulerTool(BaseTool):
         task_data = {
             "id": task_id,
             "name": name,
+            "creator_user_id": context.get("creator_user_id") or "",
             "agent_id": owner_agent_id,
             "enabled": True,
             "created_at": datetime.now().isoformat(),
@@ -379,13 +380,14 @@ class SchedulerTool(BaseTool):
                 agent_id = ""
         return agent_id or ((self.config or {}).get("agent_id") or "").strip()
 
-    def _owned_task(self, task_id: str):
+    def _owned_task(self, task_id: str, *, read_only: bool = False):
         """Fetch a task the calling Agent owns, or the error to report.
 
         Another Agent's task is indistinguishable from a missing one: the
         caller learns nothing about a roster it is not part of, and cannot
         read, disable or delete what it does not own.
         """
+        from agent.task.origin import can_manage_from_chat
         from agent.tools.scheduler.integration import effective_task_agent_id
 
         task = self.task_store.get_task(task_id)
@@ -394,6 +396,8 @@ class SchedulerTool(BaseTool):
         owner = self._caller_agent_id()
         if owner and effective_task_agent_id(task) != owner:
             return None, _SchedulerError(f"错误: 任务 '{task_id}' 不存在")
+        if not read_only and not can_manage_from_chat(task, self.current_context):
+            return None, _SchedulerError("错误: 只有发布者可以操作该任务")
         return task, None
 
     def _list_tasks(self, **kwargs) -> str:
@@ -440,7 +444,7 @@ class SchedulerTool(BaseTool):
         if not task_id:
             return _SchedulerError("错误: 缺少任务ID (task_id)")
 
-        task, error = self._owned_task(task_id)
+        task, error = self._owned_task(task_id, read_only=True)
         if error:
             return error
 

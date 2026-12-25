@@ -52,6 +52,8 @@ def build_scheduler_card(tasks: Iterable[dict]) -> Dict[str, Any]:
                     ),
                 }
             )
+            if task.get("creator_user_id"):
+                continue  # Web-published tasks can only be managed under that user's identity.
             toggle_action = "disable" if enabled else "enable"
             toggle_text = i18n.t("暂停", "Pause") if enabled else i18n.t("启用", "Enable")
             toggle_type = "default" if enabled else "primary"
@@ -131,6 +133,8 @@ def handle_scheduler_action(value: Dict[str, Any], task_store: Any, allowed_rece
     ):
         return _toast("error", i18n.t("该任务不属于当前会话", "Task is not available in this chat"))
 
+    if task.get("creator_user_id"):
+        return _toast("error", i18n.t("只有发布者可以操作该任务", "Only the publisher can manage this task"))
     try:
         if action == "delete":
             task_store.delete_task(task_id)

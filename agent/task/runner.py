@@ -358,6 +358,7 @@ def _run_agent(task: dict, agent_id: str, prompt: str, token: str, outcome: dict
 
     session_id = task.get("session_id") or st.task_session_id(task["id"])
     from agent.task.model import pin
+    from agent.workspace.project_store import task_project_scope
 
     pin(task, session_id, agent_id)
     context = Context(ContextType.TEXT, prompt)
@@ -369,7 +370,8 @@ def _run_agent(task: dict, agent_id: str, prompt: str, token: str, outcome: dict
     context["is_task"] = True
     context["task_id"] = str(task["id"])
     context["task_source"] = "task"
-    permission_mode = (task.get("origin") or {}).get("permission_mode")
+    origin = task.get("origin") or {}
+    permission_mode = origin.get("permission_mode")
     if permission_mode:
         context["delegated_permission_mode"] = permission_mode
     if task.get("source") == st.SOURCE_SCHEDULE:
@@ -388,7 +390,7 @@ def _run_agent(task: dict, agent_id: str, prompt: str, token: str, outcome: dict
             web = None
     reply = None
     try:
-        with identity_scope(agent_id=agent_id):
+        with identity_scope(agent_id=agent_id), task_project_scope(session_id, origin.get("project_dir")):
             reply = _get_bridge().agent_reply(prompt, context=context, on_event=on_event)
         if outcome is not None:
             outcome["step_limit"] = int(context.get("step_limit_reached") or 0)
@@ -488,6 +490,7 @@ def _schedule_of(task: dict) -> dict:
     return {
         "id": task.get("schedule_id"),
         "name": task.get("title"),
+        "creator_user_id": origin.get("creator_user_id") or "",
         "action": {
             "type": "agent_task",
             "channel_type": origin.get("channel_type"),
@@ -882,6 +885,7 @@ def handoff_scheduled_task(sched_task: dict, agent_id: str, trigger: str = "sche
     """Turn one firing of an ``agent_task`` schedule into a task. Returns
     False to leave the scheduler on its old path."""
     from agent.task.origin import origin_from_scheduled_action
+    from agent.tools.scheduler.integration import _task_permission_mode
 
     action = sched_task.get("action") or {}
     description = action.get("task_description") or ""
@@ -895,6 +899,10 @@ def handoff_scheduled_task(sched_task: dict, agent_id: str, trigger: str = "sche
         logger.info(f"[Task] Schedule {schedule_id}: previous run still in progress, skipping this firing")
         return True
     origin = origin_from_scheduled_action(action, agent_id)
+    origin["creator_user_id"] = sched_task.get("creator_user_id") or ""
+    origin["permission_mode"] = _task_permission_mode(sched_task, agent_id)
+    if action.get("project_dir"):
+        origin["project_dir"] = action["project_dir"]
     origin["trigger"] = trigger
     # Every firing is a task of its own and starts clean: what a schedule
     # carries from one run to the next lives in its description and files.

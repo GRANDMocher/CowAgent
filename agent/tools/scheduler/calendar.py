@@ -70,6 +70,7 @@ def executions_from_board(tasks: List[dict]) -> List[dict]:
                 "status": _BOARD_STATUS.get(task.get("status"), "running"),
                 "trigger": origin.get("trigger") or "scheduled",
                 "name": task.get("title") or "",
+                "creator_user_id": origin.get("creator_user_id") or "",
                 "agent_id": task.get("agent_id") or "",
                 "board_task_id": task.get("id"),
                 # None while the task is still going.
@@ -98,6 +99,7 @@ def executions_from_runs(runs: List[dict], board_task_ids) -> List[dict]:
                 "status": status,
                 "trigger": run.get("trigger") or "scheduled",
                 "name": run.get("task_name") or "",
+                "creator_user_id": run.get("creator_user_id") or "",
                 "agent_id": run.get("agent_id") or "",
                 "board_task_id": None,
                 "until": float(run["ended_at"]) if run.get("ended_at") else None,
@@ -146,6 +148,7 @@ def build_calendar(schedules: List[dict], executions: List[dict], bounds: List[f
             "schedule_id": (schedule or {}).get("id") or (ex or {}).get("schedule_id"),
             "name": (schedule or {}).get("name") or (ex or {}).get("name") or "",
             "agent_id": (ex or {}).get("agent_id") or (schedule or {}).get("agent_id") or "",
+            "creator_user_id": (ex or {}).get("creator_user_id") or (schedule or {}).get("creator_user_id") or "",
             "action_type": action.get("type") or run.get("action_type") or "",
             "at": at,
             "status": status,
@@ -223,17 +226,18 @@ def build_calendar(schedules: List[dict], executions: List[dict], bounds: List[f
         counts: Dict[str, int] = defaultdict(int)
         for it in group:
             counts[it["status"]] += 1
-        first = min(group, key=lambda it: it["at"])
-        schedule = known.get(str(first["schedule_id"] or "")) or {}
+        earliest = min(group, key=lambda it: it["at"])
+        schedule = known.get(str(earliest["schedule_id"] or "")) or {}
         summaries.append(
             {
-                "schedule_id": first["schedule_id"],
-                "name": first["name"],
-                "agent_id": first["agent_id"],
+                "schedule_id": earliest["schedule_id"],
+                "name": earliest["name"],
+                "agent_id": earliest["agent_id"],
+                "creator_user_id": earliest["creator_user_id"],
                 "day": day,
                 "count": len(group),
                 "counts": dict(counts),
-                "first_at": first["at"],
+                "first_at": earliest["at"],
                 "every_seconds": _spec(schedule).get("seconds"),
             }
         )

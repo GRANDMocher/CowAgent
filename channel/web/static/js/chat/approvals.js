@@ -52,11 +52,16 @@ function renderApprovalBlock(appr, opts) {
             ${toggle}
         </div>`;
     const noteBox = el.querySelector('.approval-note');
-    noteBox.addEventListener('click', (e) => e.stopPropagation());
-    noteBox.addEventListener('input', () => {
-        noteBox.style.height = 'auto';
-        noteBox.style.height = `${Math.min(noteBox.scrollHeight, 160)}px`;
-    });
+    if (appr.task_id && !canManageTask(appr)) {
+        noteBox.remove();
+        el.querySelector('.approval-actions').textContent = t('agents_readonly_badge');
+    } else {
+        noteBox.addEventListener('click', (e) => e.stopPropagation());
+        noteBox.addEventListener('input', () => {
+            noteBox.style.height = 'auto';
+            noteBox.style.height = `${Math.min(noteBox.scrollHeight, 160)}px`;
+        });
+    }
     el.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const note = noteBox.value.trim();
@@ -202,13 +207,17 @@ function renderApprovalInbox(list) {
 
     const listEl = document.getElementById('approval-inbox-list');
     if (!listEl) return;
-    if (!approvalPending.length && !inboxResults.length) {
+    const requests = projectInboxRequests();
+    if (!approvalPending.length && !inboxResults.length && !requests.length) {
         listEl.innerHTML = `<div class="approval-inbox-empty"><i class="fas fa-circle-check"></i>${escapeHtml(t('inbox_empty'))}</div>`;
         return;
     }
     listEl.innerHTML = '';
-    // Headings only matter once both kinds are there.
-    if (approvalPending.length && inboxResults.length) listEl.appendChild(inboxSectionHead('inbox_approvals'));
+    if (requests.length) {
+        listEl.appendChild(inboxSectionHead('project_collaboration'));
+        requests.forEach(req => listEl.appendChild(projectInboxItem(req)));
+    }
+    if (approvalPending.length && (inboxResults.length || requests.length)) listEl.appendChild(inboxSectionHead('inbox_approvals'));
     approvalPending.forEach(appr => {
         const item = document.createElement('div');
         item.className = 'inbox-item';
@@ -280,7 +289,7 @@ function setApprovalCount(count) {
 }
 
 function updateInboxBadge() {
-    const total = Math.max(approvalPendingCount, 0) + Math.max(inboxUnreadCount, 0);
+    const total = Math.max(approvalPendingCount, 0) + Math.max(inboxUnreadCount, 0) + projectInboxRequests().length;
     const badge = document.getElementById('approval-bell-badge');
     const btn = document.getElementById('approval-bell-btn');
     if (badge) {
@@ -343,7 +352,9 @@ function toggleApprovalInbox(event) {
     // The bell's tooltip would sit on top of the panel's own header.
     const btn = document.getElementById('approval-bell-btn');
     if (btn) btn.removeAttribute('data-tooltip');
-    refreshApprovals();
+    refreshProjectRequests();
+    if (taskFeatureEnabled) refreshApprovals();
+    else renderApprovalInbox([]);
 }
 
 function closeApprovalInbox() {
@@ -392,6 +403,11 @@ function notifyTaskEvent(ev) {
 
 function pollTaskSummary() {
     clearTimeout(approvalPollTimer);
+    refreshProjectRequests();
+    if (!taskFeatureEnabled) {
+        scheduleInboxPoll();
+        return;
+    }
     fetch(`/api/tasks/summary?since=${approvalSince}&agent_id=`)
         // An instance without background tasks has no such route.
         .then(r => (r.status === 404 ? { status: 'success', enabled: false } : r.json()))
@@ -412,12 +428,12 @@ function pollTaskSummary() {
             approvalSince = data.now || approvalSince;
         })
         .catch(() => {})
-        .finally(() => {
-            clearTimeout(approvalPollTimer);
-            // Switched off there is nothing to watch; saving the config asks again.
-            if (!taskFeatureEnabled) return;
-            approvalPollTimer = setTimeout(pollTaskSummary, document.hidden ? APPROVAL_POLL_MS * 3 : APPROVAL_POLL_MS);
-        });
+        .finally(scheduleInboxPoll);
+}
+
+function scheduleInboxPoll() {
+    clearTimeout(approvalPollTimer);
+    approvalPollTimer = setTimeout(pollTaskSummary, document.hidden ? APPROVAL_POLL_MS * 3 : APPROVAL_POLL_MS);
 }
 
 (function wireApprovals() {
@@ -428,7 +444,7 @@ function pollTaskSummary() {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submitApprovalDecide();
     });
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && approvalSince && taskFeatureEnabled) pollTaskSummary();
+        if (!document.hidden && approvalPollTimer) pollTaskSummary();
         if (!document.hidden && typeof boardDetailTask !== 'undefined' && boardDetailTask
                 && currentView === 'task') markTaskResultRead(boardDetailTask);
     });

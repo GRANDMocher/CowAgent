@@ -98,14 +98,14 @@ function _paintScheduleCard(card) {
     }
     nameEl.textContent = task.name || card.dataset.scheduleName || task.id;
     card.setAttribute('data-tip-float', '');
-    card.setAttribute('data-tooltip', t('schedule_card_edit_tip'));
+    card.setAttribute('data-tooltip', t(canManageTask(task) ? 'schedule_card_edit_tip' : 'task_view_title'));
     const enabled = task.enabled !== false;
     const when = enabled ? _scheduleNextText(task) : t('schedule_card_paused');
     metaEl.textContent = [_scheduleDescText(task.schedule), when].filter(Boolean).join(' · ');
-    actionsEl.innerHTML = `
+    actionsEl.innerHTML = canManageTask(task) ? `
         <button type="button" class="msg-schedule-card-btn" data-schedule-action="${enabled ? 'pause' : 'resume'}">
             <i class="fas ${enabled ? 'fa-pause' : 'fa-play'}"></i><span>${escapeHtml(t(enabled ? 'schedule_card_pause' : 'schedule_card_resume'))}</span>
-        </button>`;
+        </button>` : '';
 }
 
 function _paintScheduleCards(taskId, roots) {
@@ -166,7 +166,7 @@ function _toggleSchedule(card, enabled) {
     const taskId = card.dataset.scheduleId;
     const entry = _scheduleCards.get(taskId);
     const task = entry && entry.state;
-    if (!task) return;
+    if (!canManageTask(task)) return;
     card.classList.add('is-busy');
     fetch('/api/scheduler/toggle', {
         method: 'POST',

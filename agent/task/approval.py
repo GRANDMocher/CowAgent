@@ -74,6 +74,7 @@ def decide(
     via: str = "web",
     background: bool = True,
     choice: Optional[int] = None,
+    user_id: str = "",
 ) -> Dict[str, Any]:
     """Settle one approval and set its task moving again.
 
@@ -88,6 +89,12 @@ def decide(
     approval = store.get_approval(approval_id)
     if approval is None:
         raise DecisionError("approval not found")
+    if approval.get("task_id"):
+        from agent.task.origin import task_publisher
+
+        publisher = task_publisher(store.get_task(approval["task_id"]))
+        if (publisher or via == "web") and (not publisher or publisher != user_id):
+            raise PermissionError("Only the publisher can decide this task's approvals")
     if approval["status"] != st.PENDING:
         raise DecisionError("approval already settled")
     approve = decision == "approve"

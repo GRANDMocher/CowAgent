@@ -15,6 +15,23 @@ from bridge.reply import Reply, ReplyType
 from common.log import logger
 
 
+def task_publisher(task: Optional[dict]) -> str:
+    """Schedules record the publisher directly, board tasks retain it in their origin."""
+    if not task:
+        return ""
+    return task.get("creator_user_id") or (task.get("origin") or {}).get("creator_user_id") or ""
+
+
+def can_manage_from_chat(task: dict, context: Optional[Context]) -> bool:
+    """A shared Agent or delivery chat is not proof of a Web publisher's identity."""
+    publisher = task_publisher(task)
+    caller = context.get("creator_user_id") if context else None
+    if publisher or caller or (context and context.get("channel_type") == "web"):
+        return bool(publisher and publisher == caller)
+    # Native IM tasks without console identities retain their channel checks.
+    return (task.get("action") or task.get("origin") or {}).get("channel_type") != "web"
+
+
 def origin_from_context(context: Optional[Context]) -> Dict[str, Any]:
     if context is None:
         return {}
@@ -27,6 +44,7 @@ def origin_from_context(context: Optional[Context]) -> Dict[str, Any]:
             "session_id": str(context.get("session_id") or ""),
             "instance_id": str(context.get("instance_id") or ""),
             "agent_id": str(context.get("agent_id") or ""),
+            "creator_user_id": str(context.get("creator_user_id") or ""),
         }
         msg = context.get("msg")
         staff_id = getattr(msg, "sender_staff_id", None) if msg is not None else None

@@ -249,6 +249,10 @@
     text-transform: uppercase; letter-spacing: 0.03em;
 }
 .team-chat-list { display: flex; flex-direction: column; gap: 6px; }
+.team-chat-row.project-member { cursor: default; }
+.project-member .team-chat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-member .agent-field-hint { margin: 0; }
+.project-request .approval-actions { margin-top: 10px; }
 .team-chat-row {
     display: flex; align-items: center; gap: 10px;
     padding: 9px 11px; border-radius: 10px;
@@ -355,21 +359,27 @@
     color: #9ca3af;
     opacity: 0.8;
 }
-/* Actions overlay the right edge (absolute, out of flow) so they never shift
-   the count's position; they only appear on hover, replacing the count. They
-   sit just left of the always-visible "new chat" button. */
-.session-group-actions {
-    position: absolute;
-    right: 28px;
-    top: 50%;
-    transform: translateY(-50%);
-    display: inline-flex;
-    gap: 2px;
-    opacity: 0;
-    transition: opacity 0.12s ease;
+.session-group-project.has-actions {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    row-gap: 2px;
 }
-.session-group-project.has-actions:hover .session-group-actions { opacity: 1; }
-.session-group-project.has-actions:hover .session-group-count { visibility: hidden; }
+.project-subline {
+    grid-column: 3 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.project-creator {
+    font-size: 11px;
+    font-weight: 400;
+    color: rgb(var(--cw-slate-500));
+}
+.dark .project-creator { color: rgb(var(--cw-slate-400)); }
+.session-group-actions {
+    display: inline-flex;
+    flex-shrink: 0;
+}
 /* “新建对话”按钮固定显示在项目行最右侧，不随悬停隐藏。 */
 .session-group-add {
     flex-shrink: 0;

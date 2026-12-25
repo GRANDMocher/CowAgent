@@ -1849,6 +1849,7 @@ class ConversationStore:
         detail = dict(run)
         extras = detail.pop("extras", {}) or {}
         detail["task_name"] = extras.get("task_name", "")
+        detail["creator_user_id"] = extras.get("creator_user_id", "")
         detail["action_type"] = extras.get("action_type", "")
         detail["channel_type"] = extras.get("channel_type", "")
         detail["instance_id"] = extras.get("instance_id", "")

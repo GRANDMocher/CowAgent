@@ -918,11 +918,12 @@ function renderBoardDetailHead(task) {
     const sub = [
         `<span class="bd-status is-${task.status}">${escapeHtml(boardStatusText(task))}</span>`,
         `<span class="td-sub-id">#${task.id}</span>`,
+        taskPublisherHtml(task),
         `<span>${escapeHtml(t('task_updated').replace('{t}', boardRelTime(task.updated_at)))}</span>`,
     ];
     boardDetailEl('sub').innerHTML = sub.join('<span class="sep">·</span>');
     const active = ['queued', 'running', 'waiting', 'stopping'].includes(task.status);
-    boardDetailEl('actions').classList.remove('hidden');
+    boardDetailEl('actions').classList.toggle('hidden', !canManageTask(task));
     boardDetailEl('cancel').classList.toggle('hidden', !active || task.status === 'stopping');
     boardDetailEl('retry').classList.toggle('hidden', active);
 }
@@ -1035,6 +1036,15 @@ function renderBoardDetailSide(task) {
 function renderBoardDetailSettings(task) {
     const box = document.getElementById('bd-side-settings');
     if (!box) return;
+    if (!canManageTask(task)) {
+        const rows = [];
+        if (task.source !== 'schedule') {
+            rows.push([t('board_field_target'), escapeHtml(task.target?.label || t('board_target_console'))]);
+        }
+        rows.push([t('board_field_checkpoints'), (task.checkpoints || []).map(escapeHtml).join('<br>') || '—']);
+        box.innerHTML = boardSideFacts(rows);
+        return;
+    }
     const taskId = task.id;
     const showTarget = task.source !== 'schedule';
     const tip = key => `<span class="cfg-tip" data-tip-float data-tip-wrap data-tooltip="${escapeHtml(t(key))}"><i class="fas fa-circle-question"></i></span>`;
@@ -1089,8 +1099,9 @@ function boardComposerMode(task) {
 }
 
 function renderBoardDetailComposer(task) {
+    boardDetailEl('composer').classList.toggle('hidden', !canManageTask(task));
+    if (!canManageTask(task)) return;
     const mode = boardComposerMode(task);
-    boardDetailEl('composer').classList.remove('hidden');
     boardDetailEl('hint').textContent = mode.hint ? t(mode.hint) : '';
     boardDetailEl('input').placeholder = t(mode.placeholder);
     updateBoardDetailSend();
@@ -1156,7 +1167,7 @@ function uploadBoardDetailFiles(files) {
 function stopBoardDetailReply() {
     const task = boardDetailTask;
     const live = boardDetailStream;
-    if (!task || !live) return;
+    if (!canManageTask(task) || !live) return;
     const requestId = live.requestId;
     haltBoardDetailStream();
     fetch('/cancel', {
@@ -1183,7 +1194,7 @@ function sendBoardDetailReply() {
     const input = boardDetailEl('input');
     const message = input.value.trim();
     const files = boardDetailFiles.slice();
-    if (!task || (!message && !files.length) || files.some(f => f._uploading) || boardDetailSending) return;
+    if (!canManageTask(task) || (!message && !files.length) || files.some(f => f._uploading) || boardDetailSending) return;
     boardDetailSending = true;
     updateBoardDetailSend();
     // A reply that starts a round shows at once with the Agent's dots under

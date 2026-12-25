@@ -1,0 +1,14 @@
+<div id="project-members-modal" class="agent-modal hidden" onclick="if(event.target===this) closeProjectMembers()">
+    <div class="agent-modal-card" role="dialog" aria-modal="true" aria-labelledby="project-members-title">
+        <h3 class="agent-modal-title" id="project-members-title"></h3>
+        <div class="agent-modal-body">
+            <p class="agent-field-hint mb-3" id="project-members-name"></p>
+            <div id="project-members-list" class="team-chat-list"></div>
+        </div>
+        <div class="agent-modal-foot">
+            <span class="agent-field-hint" role="status" id="project-members-status"></span>
+            <button type="button" onclick="closeProjectMembers()" class="agent-btn agent-btn-text" data-i18n="ws_close">关闭</button>
+            <button type="button" id="project-apply" class="agent-btn agent-btn-primary hidden" data-i18n="project_apply">申请合作</button>
+        </div>
+    </div>
+</div>

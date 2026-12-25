@@ -237,6 +237,10 @@ class TaskTool(BaseTool):
             from agent.task.overview import task_detail
 
             return ToolResult.success(task_detail(task))
+        from agent.task.origin import can_manage_from_chat
+
+        if not can_manage_from_chat(task, context):
+            return ToolResult.fail(i18n.t("只有发布者可以操作该任务。", "Only the publisher can manage this task."))
         if action == "follow":
             return self._follow(task, str(args.get("message") or "").strip())
         if action == "cancel":

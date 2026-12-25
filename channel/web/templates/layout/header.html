@@ -44,8 +44,8 @@
 
                 <div class="flex-1"></div>
 
-                <!-- Approval inbox: only while background tasks are on (see approvals.js) -->
-                <div id="approval-bell" class="relative hidden">
+                <!-- Project collaboration remains available with background tasks off. -->
+                <div id="approval-bell" class="relative">
                     <button id="approval-bell-btn" class="relative p-2 rounded-lg text-slate-500 dark:text-slate-400
                                                          hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer transition-colors duration-150"
                             onclick="toggleApprovalInbox(event)" data-tip-key="inbox_title" data-tooltip-pos="bottom">
@@ -55,7 +55,7 @@
                     <div id="approval-inbox" class="approval-inbox hidden">
                         <div class="approval-inbox-head">
                             <span class="font-semibold text-sm text-slate-800 dark:text-slate-100" data-i18n="inbox_title">收件箱</span>
-                            <button class="approval-inbox-link" onclick="openTaskBoardFromInbox()">
+                            <button id="inbox-board-link" class="approval-inbox-link" onclick="openTaskBoardFromInbox()">
                                 <span data-i18n="inbox_open_board">打开看板</span><i class="fas fa-arrow-right text-[10px]"></i>
                             </button>
                         </div>

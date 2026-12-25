@@ -193,7 +193,7 @@ def handle_action(parsed: Tuple, callers: Set[str], instance_id: str) -> Dict[st
         )
     try:
         outcome = decide(aid, action, note=note, via="feishu", choice=choice)
-    except DecisionError as e:
+    except (DecisionError, PermissionError) as e:
         fresh = store.get_approval(aid) or approval
         return _respond("info", str(e), build_settled_card(fresh, task))
     settled = outcome["approval"]

@@ -1017,6 +1017,7 @@ class AgentBridge:
         show_output_limit_notice: bool = False,
         on_event=None,
         creator_user_id: str = "",
+        permission_mode: str = "",
     ) -> Reply:
         """Let a teammate elsewhere answer this turn, as itself.
 
@@ -1029,7 +1030,7 @@ class AgentBridge:
         from agent.multiagent import MODE_SPEAK, InvokeRequest, PeerAgent, get_transport, resolve_teammate
 
         owner = self.agent_registry.get(host_agent_id, require_enabled=False)
-        permission_mode = external.session_mode(session_id, owner.id)
+        permission_mode = permission_mode or external.session_mode(session_id, owner.id)
 
         members = [owner.id]
         for member_id in self._session_members(session_id, host_agent_id):
@@ -1827,6 +1828,7 @@ class AgentBridge:
                         resolved_agent_id,
                         owner_engine,
                         channel_type=(context.get("channel_type") or "") if context else "",
+                        permission_mode=context.get("delegated_permission_mode") if context and background else "",
                         on_event=context.get("on_event") if context else None,
                         creator_user_id=creator_user_id,
                     )

@@ -29,9 +29,11 @@ from channel.web.api.models import ModelsHandler
 from channel.web.core._common import (
     _agent_badge,
     _build_artifact_payload,
+    _can_start_session,
+    _current_user_id,
     _get_workspace_root,
+    _project_forbidden,
     _request_agent_id,
-    _request_user_id,
     _require_auth,
     _rewrite_relative_media,
     _roster_from_members,
@@ -42,13 +44,6 @@ from common import const
 from common.log import logger
 from config import conf
 from models import model_catalog
-
-
-def _current_user_id() -> str:
-    """当前模拟用户 ID；未携带请求头时与智能体归属一致回落到默认用户。"""
-    from agent.users import DEFAULT_USER_ID
-
-    return _request_user_id() or DEFAULT_USER_ID
 
 
 def _can_manage_session(store, session_id: str) -> bool:
@@ -472,6 +467,12 @@ class SessionsHandler:
             from agent.memory import get_conversation_store
 
             store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
+            if body.get("project_dir"):
+                if store.get_session_creator(session_id) is not None:
+                    return json.dumps({"status": "error", "message": "Session already exists"})
+                project_store.set_project_dir(session_id, body["project_dir"], agent_id, user_id=_current_user_id())
+            elif not _can_start_session(session_id, agent_id):
+                return _project_forbidden()
             created = store.create_session(
                 session_id,
                 channel_type="web",
@@ -481,6 +482,8 @@ class SessionsHandler:
                 {"status": "success", "session_id": session_id, "created": created},
                 ensure_ascii=False,
             )
+        except PermissionError:
+            return _project_forbidden()
         except Exception as e:
             logger.error(f"[WebChannel] Session create error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
@@ -958,6 +961,8 @@ class SessionTitleHandler:
             if not user_message:
                 return json.dumps({"status": "error", "message": "user_message required"})
 
+            if not _can_start_session(session_id, agent_id):
+                return _project_forbidden()
             title = _generate_session_title(user_message, assistant_reply, session_id)
 
             from agent.memory import get_conversation_store

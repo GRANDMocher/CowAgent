@@ -17,8 +17,10 @@ import web
 
 from channel.web.core._common import (
     _build_preview_url,
+    _current_user_id,
     _is_path_allowed,
     _get_workspace_root,
+    _project_forbidden,
     _require_auth,
 )
 from common.log import logger
@@ -390,7 +392,11 @@ class ProjectsHandler:
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            params = web.input(session="", agent="", agent_id="")
+            params = web.input(session="", agent="", agent_id="", list="")
+            if params.list == "all":
+                from agent.workspace import project_store
+
+                return json.dumps({"status": "success", "projects": project_store.list_projects()}, ensure_ascii=False)
             state = _project_state(params.session or None, params.agent or params.agent_id or None)
             return json.dumps({"status": "success", **state}, ensure_ascii=False)
         except Exception as e:
@@ -401,7 +407,7 @@ class ProjectsHandler:
 def _select_project(session_id, agent_id, path):
     from agent.workspace import project_store
 
-    applied = project_store.set_project_dir(session_id, path, agent_id)
+    applied = project_store.set_project_dir(session_id, path, agent_id, user_id=_current_user_id())
     # Retarget an already-instantiated session agent immediately, so the
     # change takes effect on the next message without a fresh get_agent.
     try:
@@ -431,6 +437,8 @@ class ProjectSelectHandler:
             _select_project(session_id, agent_id, project_dir or None)
             state = _project_state(session_id, agent_id)
             return json.dumps({"status": "success", **state}, ensure_ascii=False)
+        except PermissionError:
+            return _project_forbidden()
         except (ValueError, FileNotFoundError) as e:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
@@ -456,6 +464,8 @@ class ProjectCreateHandler:
             path = project_store.create_project(name)
             if session_id:
                 _select_project(session_id, agent_id, path)
+            else:
+                project_store.register_project(path, user_id=_current_user_id())
             state = _project_state(session_id or None, agent_id)
             return json.dumps({"status": "success", "path": path, **state}, ensure_ascii=False)
         except (ValueError, FileExistsError) as e:
@@ -482,7 +492,7 @@ class ProjectRegisterHandler:
             path = (body.get("path") or "").strip()
             if not path:
                 return json.dumps({"status": "error", "message": "path is required"})
-            real = project_store.register_project(path)
+            real = project_store.register_project(path, user_id=_current_user_id())
             return json.dumps(
                 {
                     "status": "success",
@@ -495,6 +505,40 @@ class ProjectRegisterHandler:
             return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
             logger.error(f"[WebChannel] Project register error: {e}")
+            return json.dumps({"status": "error", "message": str(e)})
+
+
+class ProjectCollaborationHandler:
+    """Requests are visible only to the sender and recipient."""
+
+    def GET(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        from agent.workspace import project_store
+
+        pending = project_store.ProjectSnapshot().requests_for(_current_user_id())
+        return json.dumps({"status": "success", "requests": pending}, ensure_ascii=False)
+
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        from agent.workspace import project_store
+        from channel.web.api.users import _require_known_user
+        from config import conf
+
+        try:
+            body = json.loads(web.data() or b"{}")
+            if not isinstance(body, dict) or not isinstance(body.get("path"), str):
+                raise ValueError("Project path required")
+            actor = _require_known_user(conf(), _current_user_id())
+            action = body.get("action")
+            target = _require_known_user(conf(), body.get("target")) if action == "invite" else ""
+            project_store.collaborate(body.get("path"), actor, action, target, body.get("request_id"))
+            return json.dumps({"status": "success"})
+        except PermissionError as e:
+            web.ctx.status = "403 Forbidden"
+            return json.dumps({"status": "error", "message": str(e)})
+        except (ValueError, OSError) as e:
             return json.dumps({"status": "error", "message": str(e)})
 
 
@@ -553,8 +597,11 @@ class ProjectManageHandler:
             agent_id = body.get("agent") or body.get("agent_id")
             if not path:
                 return json.dumps({"status": "error", "message": "path is required"})
-            unbound = project_store.delete_project(path, agent_id)
+            unbound = project_store.delete_project(path, agent_id, user_id=_current_user_id())
             return json.dumps({"status": "success", "unbound": unbound}, ensure_ascii=False)
+        except PermissionError as e:
+            web.ctx.status = "403 Forbidden"
+            return json.dumps({"status": "error", "message": str(e)})
         except Exception as e:
             logger.error(f"[WebChannel] Project delete error: {e}")
             return json.dumps({"status": "error", "message": str(e)})

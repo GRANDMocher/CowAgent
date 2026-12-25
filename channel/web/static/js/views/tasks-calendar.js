@@ -266,7 +266,10 @@ function renderTasksCalendar(host, days, data) {
                 add.innerHTML = '<i class="fas fa-plus"></i>';
                 add.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    openCalCreatePop(add, day, h);
+                    closeCalPop();
+                    const slot = new Date(day);
+                    slot.setHours(h, 0, 0, 0);
+                    openTaskCreateModal(slot);
                 });
                 cell.appendChild(add);
             }
@@ -311,19 +314,21 @@ function calCardEl(item, schedule) {
     el.innerHTML = `
         <div class="cal-card-top"><span class="cal-card-time">${calTime(item.at)}</span><span class="cal-card-status">${escapeHtml(t('cal_status_' + item.status))}</span></div>
         <div class="cal-card-name">${escapeHtml(item.name || item.schedule_id || '--')}</div>
+        ${taskPublisherHtml(item)}
         ${meta}`;
     el.title = calItemTitle(item);
     bindCalItem(el, item, schedule);
     return el;
 }
 
-// The compact entry: a status dot, the time and the name on one line.
+// Keep the task name and time together, with the publisher underneath.
 function calLineEl(item, schedule) {
     const el = document.createElement('div');
     el.className = `cal-line is-${item.status}`;
     el.setAttribute('role', 'button');
     el.tabIndex = 0;
-    el.innerHTML = `<span class="cal-line-dot"></span><span class="cal-line-time">${calTime(item.at)}</span><span class="cal-line-name">${escapeHtml(item.name || item.schedule_id || '--')}</span>`;
+    el.innerHTML = `<span class="cal-line-dot"></span><span class="cal-line-time">${calTime(item.at)}</span>
+        <span class="cal-line-name">${escapeHtml(item.name || item.schedule_id || '--')}</span>${taskPublisherHtml(item)}`;
     el.title = calItemTitle(item, true);
     bindCalItem(el, item, schedule);
     return el;
@@ -342,6 +347,7 @@ function bindCalItem(el, item, schedule) {
 // ``withAgent`` adds who runs it, which the compact entry does not show.
 function calItemTitle(item, withAgent) {
     const parts = [`${calTime(item.at)} ${item.name || ''}`, t('cal_status_' + item.status)];
+    parts.push(taskPublisherText(item));
     const agent = withAgent && multiAgentMode() && item.agent_id ? findAgent(item.agent_id) : null;
     if (agent) parts.push(agent.name || agent.id);
     if (item.trigger === 'manual' && !item.made_up_at) parts.push(t('records_trigger_manual'));
@@ -357,7 +363,8 @@ function calSummaryEl(summary) {
     el.className = 'cal-chip' + (counts.failed ? ' has-failed' : '');
     el.setAttribute('role', 'button');
     el.tabIndex = 0;
-    el.innerHTML = `<span class="cal-chip-name">${escapeHtml(summary.name || summary.schedule_id || '--')}</span><span class="cal-chip-count">${escapeHtml(t('cal_times').replace('{n}', summary.count))}</span>`;
+    el.innerHTML = `<span class="cal-chip-name">${escapeHtml(summary.name || summary.schedule_id || '--')}</span>
+        <span class="cal-chip-count">${escapeHtml(t('cal_times').replace('{n}', summary.count))}</span>${taskPublisherHtml(summary)}`;
     el.title = [summary.name || '', ...CAL_LEGEND.filter(s => counts[s]).map(s => `${t('cal_status_' + s)} ${counts[s]}`)].join('\n');
     const open = () => switchTasksTab('records');
     el.addEventListener('click', open);
@@ -389,11 +396,12 @@ function openCalPop(anchor, item, schedule) {
     pop.innerHTML = `
         <div class="cal-pop-title"><span class="cal-swatch is-${item.status}"></span><span>${escapeHtml(item.name || item.schedule_id || '--')}</span></div>
         <div class="cal-pop-meta">${escapeHtml(when)} ${calTime(item.at)} · ${escapeHtml(t('cal_status_' + item.status))}</div>
+        ${taskPublisherHtml(item)}
         ${tip ? `<div class="cal-pop-tip">${escapeHtml(tip)}</div>` : ''}
         ${agent ? `<div class="cal-pop-agent">${agentAvatarHTML(agent, 16)}<span>${escapeHtml(agent.name || agent.id)}</span></div>` : ''}
         ${schedule ? `<div class="cal-pop-actions">
-            <button type="button" class="cal-pop-btn" data-act="edit">${escapeHtml(t('cal_edit'))}</button>
-            ${item.status === 'missed' ? `<button type="button" class="cal-pop-btn is-primary" data-act="run">${escapeHtml(t('task_run_now'))}</button>` : ''}
+            <button type="button" class="cal-pop-btn" data-act="edit">${escapeHtml(t(canManageTask(schedule) ? 'cal_edit' : 'task_view_title'))}</button>
+            ${canManageTask(schedule) && item.status === 'missed' ? `<button type="button" class="cal-pop-btn is-primary" data-act="run">${escapeHtml(t('task_run_now'))}</button>` : ''}
         </div>` : ''}`;
     pop.addEventListener('click', (e) => e.stopPropagation());
     pop.querySelector('[data-act="edit"]')?.addEventListener('click', () => { closeCalPop(); openTaskEditModal(schedule); });
@@ -403,37 +411,6 @@ function openCalPop(anchor, item, schedule) {
             runTaskNow(schedule, runBtn, () => { closeCalPop(); setTimeout(() => loadTasksCalendar(true), 1500); });
         });
     }
-    document.body.appendChild(pop);
-    calPopEl = pop;
-    placeCalPop(pop, anchor.getBoundingClientRect());
-}
-
-// Creating from an empty slot: repeating at that hour. A one-time task is a
-// schedule type in the form.
-function openCalCreatePop(anchor, day, hour) {
-    closeCalPop();
-    const time = calHourLabel(hour);
-    const weekday = day.toLocaleDateString(calLocale(), { weekday: currentLang === 'en' ? 'long' : 'short' });
-    const options = [
-        { label: t('cal_new_weekly').replace('{day}', weekday).replace('{time}', time), cron: `0 ${hour} * * ${day.getDay()}` },
-        { label: t('cal_new_weekdays').replace('{time}', time), cron: `0 ${hour} * * 1-5` },
-        { label: t('cal_new_daily').replace('{time}', time), cron: `0 ${hour} * * *` },
-    ];
-    const pop = document.createElement('div');
-    pop.className = 'cal-pop cal-pop-new';
-    pop.innerHTML = `<div class="cal-pop-title"><span>${escapeHtml(t('cal_new_title'))}</span></div>`;
-    const list = document.createElement('div');
-    list.className = 'cal-pop-opts';
-    options.forEach(opt => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'cal-pop-opt';
-        btn.textContent = opt.label;
-        btn.addEventListener('click', () => { closeCalPop(); openTaskCreateModal({ cron: opt.cron }); });
-        list.appendChild(btn);
-    });
-    pop.appendChild(list);
-    pop.addEventListener('click', (e) => e.stopPropagation());
     document.body.appendChild(pop);
     calPopEl = pop;
     placeCalPop(pop, anchor.getBoundingClientRect());

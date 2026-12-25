@@ -45,9 +45,10 @@ function loadUserCatalog() {
             renderUserSwitcher();
             // 会话列表可能先于用户清单渲染，拿到昵称后重绘创建者文字。
             if (typeof _renderSessionList === 'function'
-                    && typeof _sessionItems !== 'undefined' && _sessionItems.length) {
+                    && typeof _sessionItems !== 'undefined' && (_sessionItems.length || _sessionProjects.length)) {
                 _renderSessionList();
             }
+            if (typeof projectRequests !== 'undefined' && projectRequests.length) renderApprovalInbox(approvalPending);
             return data;
         })
         .catch(() => {
@@ -141,6 +142,8 @@ function switchUser(userId) {
     if (currentView === 'sdk') loadSdkView();
     if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
     if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
+    resetProjectUser();
+    refreshTaskPermissions();
     // 会话的创建者权限与个人置顶随用户切换重新加载。
     if (typeof loadSessionList === 'function') loadSessionList();
 }
@@ -208,6 +211,8 @@ async function submitUserAdd() {
         if (currentView === 'sdk') loadSdkView();
         if (typeof refreshMemoryViewForCurrentUser === 'function') refreshMemoryViewForCurrentUser();
         if (typeof refreshTaskNotifyPrefsForCurrentUser === 'function') refreshTaskNotifyPrefsForCurrentUser();
+        resetProjectUser();
+        refreshTaskPermissions();
         // 新用户已自动创建默认智能体 CowAgent，重新拉取清单让它马上出现。
         if (typeof loadAgentCatalog === 'function') loadAgentCatalog();
         if (typeof loadSessionList === 'function') loadSessionList();

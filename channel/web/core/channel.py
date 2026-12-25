@@ -33,6 +33,9 @@ from channel.web.core._common import (
     _build_artifact_payload,
     _build_preview_url,
     _cancel_reply_text,
+    _can_manage_task,
+    _can_start_session,
+    _current_user_id,
     _desktop_token_matches,
     _first_value,
     _get_upload_dir,
@@ -44,8 +47,8 @@ from channel.web.core._common import (
     _log_bind_failure,
     MAX_LOCAL_IMPORT_BYTES,
     _multipart_lists,
+    _project_forbidden,
     _read_uploaded_file_bytes,
-    _request_user_id,
     _resolve_upload_path,
     _rewrite_relative_media,
     _sanitize_upload_id,
@@ -54,6 +57,7 @@ from channel.web.core._common import (
     _session_roster,
     SSEStreamState,
     _steer_reply_text,
+    _task_forbidden,
     VIDEO_EXTENSIONS,
     WebMessage,
 )
@@ -62,6 +66,16 @@ from common.log import logger
 from common.singleton import singleton
 from config import conf
 from common.deployment import is_app_bundled
+
+
+def _can_control_task_session(session_id, request_id=""):
+    """The chat steer/stop endpoints also accept a task session or live run token."""
+    from agent.task.store import get_task_store, task_id_from_session
+
+    task_id = task_id_from_session(session_id)
+    token = re.fullmatch(r"task_(\d+)_[0-9a-f]+", request_id)
+    ids = {task_id, int(token.group(1)) if token else None} - {None}
+    return all(_can_manage_task(get_task_store().get_task(tid)) for tid in ids)
 
 
 @singleton
@@ -1126,12 +1140,16 @@ class WebChannel(ChatChannel):
             data = web.data()
             json_data = json.loads(data)
             session_id = json_data.get("session_id", f"session_{int(time.time())}")
+            if not _can_control_task_session(session_id):
+                return _task_forbidden()
             from bridge.bridge import Bridge
 
             agent_bridge = Bridge().get_agent_bridge()
             resolved_agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=json_data.get("agent_id"),
             )
+            if not _can_start_session(session_id, resolved_agent_id):
+                return _project_forbidden()
             prompt = json_data.get("message", "")
             # Kept before any prefixing or attachment lines, so mention parsing
             # still sees what the user actually typed.
@@ -1236,9 +1254,7 @@ class WebChannel(ChatChannel):
             context["request_id"] = request_id
             context["agent_id"] = resolved_agent_id
             # 当前模拟用户：会话首次落库时记为对话创建者，供项目列表展示。
-            from agent.users import DEFAULT_USER_ID
-
-            context["creator_user_id"] = _request_user_id() or DEFAULT_USER_ID
+            context["creator_user_id"] = _current_user_id()
             # Addressing a teammate hands them the turn. The conversation still
             # belongs to `resolved_agent_id`, so this only changes who answers.
             # The composer already knows who it wrote; parsing the text is the
@@ -1535,6 +1551,8 @@ class WebChannel(ChatChannel):
 
             request_id = (json_data.get("request_id") or "").strip()
             session_id = (json_data.get("session_id") or "").strip()
+            if not _can_control_task_session(session_id, request_id):
+                return _task_forbidden()
             lang = (json_data.get("lang") or "zh").lower()
             from bridge.bridge import Bridge
             from agent.routing import AgentUnavailableError

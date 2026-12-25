@@ -35,8 +35,8 @@ function setTaskFeatureEnabled(enabled) {
     } catch (_) { /* private mode */ }
     const tab = document.getElementById('tasks-tab-board');
     if (tab) tab.classList.toggle('hidden', !enabled);
-    const bell = document.getElementById('approval-bell');
-    if (bell) bell.classList.toggle('hidden', !enabled);
+    const boardLink = document.getElementById('inbox-board-link');
+    if (boardLink) boardLink.classList.toggle('hidden', !enabled);
     relabelTasksView(enabled);
     if (!changed || typeof currentView === 'undefined' || currentView !== 'tasks') return;
     if (!enabled && tasksActiveTab === 'board') switchTasksTab('tasks');
@@ -252,6 +252,7 @@ function boardStatusMarker(status) {
 
 function boardCardSub(task) {
     const sub = [`<span class="board-card-id">#${task.id}</span>`, boardSourceInline(task)];
+    sub.push(taskPublisherHtml(task));
     if (task.run_count > 1) sub.push(`<span>${escapeHtml(t('board_round').replace('{n}', task.run_count))}</span>`);
     if (task.status === 'cancelled') sub.push(`<span>${escapeHtml(t('board_status_cancelled'))}</span>`);
     return sub;
@@ -295,14 +296,14 @@ function renderBoardCard(task, approvals) {
     }
 
     card.innerHTML = `
-        <button class="board-card-action${status === 'stopping' ? ' hidden' : ''}" title="${escapeHtml(t(active ? 'board_cancel_task' : 'board_delete'))}">
+        ${canManageTask(task) ? `<button class="board-card-action${status === 'stopping' ? ' hidden' : ''}" title="${escapeHtml(t(active ? 'board_cancel_task' : 'board_delete'))}">
             <i class="fas ${active ? 'fa-xmark' : 'fa-trash-can'}"></i>
-        </button>
+        </button>` : ''}
         <div class="board-card-head">${marker}<div class="board-card-title">${escapeHtml(task.title || '')}</div></div>
         <div class="board-card-sub">${sub.join('<span class="sep">·</span>')}</div>
         ${callout}
         <div class="board-card-foot">${boardOwner(task.agent_id)}${right}</div>`;
-    card.querySelector('.board-card-action').addEventListener('click', (e) => {
+    card.querySelector('.board-card-action')?.addEventListener('click', (e) => {
         e.stopPropagation();
         boardTaskAction(active ? 'cancel' : 'delete', task);
     });
@@ -441,19 +442,7 @@ function openBoardTaskModal(prefill) {
     document.getElementById('board-task-title').value = (prefill && prefill.title) || '';
     document.getElementById('board-task-status').textContent = '';
     initBoardCreateFields();
-    const agentWrap = document.getElementById('board-task-agent-wrap');
-    const picker = document.getElementById('board-task-agent');
-    const agents = (agentCatalog || []).filter(a => a.enabled !== false);
-    if (multiAgentMode() && agents.length > 1) {
-        const current = agents.some(a => a.id === activeAgentId) ? activeAgentId
-            : (agents.some(a => a.id === defaultAgentId) ? defaultAgentId : agents[0].id);
-        initDropdown(picker, agents.map(a => ({ value: a.id, label: a.name || a.id, agent: a })),
-            current, () => {}, { withAvatar: true });
-        agentWrap.classList.remove('hidden');
-    } else {
-        picker._ddValue = '';
-        agentWrap.classList.add('hidden');
-    }
+    mountTaskAgentPicker(document.getElementById('board-task-agent'));
     overlay.classList.remove('hidden');
     setTimeout(() => document.getElementById('board-task-prompt').focus(), 30);
 }
@@ -721,9 +710,14 @@ function submitBoardTask() {
         document.getElementById('board-task-prompt').focus();
         return;
     }
+    const picker = document.getElementById('board-task-agent');
+    const agentId = getDropdownValue(picker);
+    if (!agentId) {
+        status.textContent = taskAgentError(picker);
+        return;
+    }
     const btn = document.getElementById('board-task-submit');
     btn.disabled = true;
-    const agentId = getDropdownValue(document.getElementById('board-task-agent')) || activeAgentId || defaultAgentId || '';
     const [provider, model] = (getDropdownValue(document.getElementById('board-task-model')) || '').split('\n');
     boardFetchJSON('/api/tasks', {
         method: 'POST',
@@ -802,7 +796,7 @@ function saveBoardSettings() {
 
 function boardTaskAction(action, target) {
     const task = target || boardDetailTask;
-    if (!task) return;
+    if (!canManageTask(task)) return;
     const run = () => boardFetchJSON(`/api/tasks/${task.id}/${action}`, { method: 'POST' })
         .then(() => {
             const showing = boardDetailShowing(task.id);
