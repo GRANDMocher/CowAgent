@@ -320,8 +320,6 @@ class AgentRegistry:
             raise AgentRegistryError(f"default agent '{agent_id}' is not configured")
         if not profile.enabled:
             raise AgentRegistryError(f"default agent '{agent_id}' is disabled")
-        if profile.is_external:
-            raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
         if profile.kind != "agent":
             raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
 
@@ -394,8 +392,6 @@ class AgentRegistry:
     def set_default(self, agent_id: str) -> None:
         with self._lock:
             profile = self.get(agent_id, require_enabled=True)
-            if profile.is_external:
-                raise AgentRegistryError(f"default agent '{agent_id}' cannot run on an external engine")
             if profile.kind != "agent":
                 raise AgentRegistryError(f"default agent '{agent_id}' must be a regular Agent")
             self._default_agent_id = profile.id

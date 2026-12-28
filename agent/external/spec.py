@@ -68,7 +68,7 @@ PRESETS: Dict[str, dict] = {
         "writable": ["~/.codex", "~/.npm", "~/.cache"],
         "modes": {
             "read-only": ["read-only"],
-            "workspace-write": ["auto", "agent"],
+            "workspace-write": ["workspace-write", "auto", "agent"],
             "full-access": ["auto", "agent"],
         },
         "login": "npx @openai/codex login --device-auth",
@@ -141,6 +141,8 @@ class ExternalAgentSpec:
     modes: Dict[str, List[str]] = field(default_factory=dict)
     # Whether it reads CowAgent's memory and knowledge (context and tools).
     share_assets: bool = True
+    # A CowAgent workspace keeps its own memory when switching runtimes.
+    own_memory: bool = False
     # Roster role determines which persona and initial files to load.
     kind: str = "agent"
     # 所属模拟用户；用于加载用户个人目录下的 USER.md。
@@ -217,6 +219,7 @@ def parse_spec(raw) -> Optional[ExternalAgentSpec]:
         mode=str(raw.get("mode") or "").strip(),
         modes={k: list(v) for k, v in (preset.get("modes") or {}).items()},
         share_assets=raw.get("share_assets") is not False,
+        own_memory=raw.get("own_memory") is True,
         kind="avatar" if raw.get("kind") == "avatar" else "agent",
         user_id=str(raw.get("user_id") or "").strip(),
     )

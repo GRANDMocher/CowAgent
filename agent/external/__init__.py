@@ -9,17 +9,20 @@ turns are answered by that program instead of CowAgent's own runtime.
 The program is started on this machine, signs in with its own account, and
 asks before it edits files or runs commands; those requests are answered by
 the session's permission mode, and the process runs under the OS sandbox
-when that is on. Connectivity checks use separate, temporary sessions.
+when that is on. Connectivity checks stop before opening a session.
 """
 
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from typing import Optional
 
 from common.log import logger
 
 TRANSPORT_NAME = "external_agents"
+SDK_PROVIDER = "sdk"
+CODEX_PRESET = "codex"
 
 _transport = None
 _lock = threading.Lock()
@@ -65,6 +68,42 @@ def peer_for(profile):
     return PeerAgent(id=profile.id, name=profile.name or profile.id, description=profile.description or "")
 
 
+def owner_engine(profile, session_id: str, prefs=None):
+    """Resolve one owner's route without registering it as a peer in other chats."""
+    if prefs is None:
+        from agent.workspace import session_prefs
+
+        prefs = session_prefs.get_prefs(session_id, profile.id)
+    if not prefs.get("members") and prefs.get("model"):
+        if prefs.get("provider") != SDK_PROVIDER:
+            return None
+        if prefs["model"] != CODEX_PRESET:
+            raise ValueError("Unsupported SDK")
+        if (profile.engine or {}).get("preset") != CODEX_PRESET:
+            # A session pin carries no command, credentials or workspace of its own.
+            engine = {"protocol": "acp", "preset": CODEX_PRESET, "own_memory": True}
+            return replace(profile, engine=engine)
+    return profile if profile.is_external else None
+
+
+def invoke_owner(profile, request, on_event=None):
+    """Use the resolved profile for this turn only, bypassing peer discovery."""
+    from agent.external.spec import spec_from_profile
+
+    spec = spec_from_profile(profile)
+    if not spec or not profile.enabled or spec.id != request.target_id:
+        raise ValueError("Unavailable SDK agent")
+    if spec.preset == CODEX_PRESET:
+        from agent.permission import FULL_ACCESS, READ_ONLY, normalize_mode
+
+        # Only the owner follows the conversation directly. Keep the cached
+        # profile and its ceiling intact for delegated work and other chats.
+        permission = normalize_mode(request.permission_mode, READ_ONLY)
+        modes = {**spec.modes, FULL_ACCESS: ["agent-full-access", "full-access"]}
+        spec = replace(spec, permission_mode=permission, mode="", modes=modes)
+    return ensure_installed().invoke(request, on_event=on_event, spec=spec)
+
+
 def external_profile(agent_id: Optional[str]):
     """The roster profile for ``agent_id`` when it runs on an external engine."""
     if not agent_id:
@@ -97,6 +136,10 @@ def end_session(agent_id: str, session_id: str) -> None:
         transport = _transport
     if transport is not None and agent_id:
         transport.pool.discard(agent_id, session_id)
+    elif agent_id and session_id:
+        from agent.external import resume
+
+        resume.forget(agent_id, session_id)
 
 
 def flush_daily() -> None:
@@ -105,12 +148,12 @@ def flush_daily() -> None:
     from agent.external.spec import registry_specs
 
     specs = registry_specs()
-    if not specs:
-        return
     with _lock:
         transport = _transport
     sessions = transport.pool.sessions() if transport is not None else []
-    assets.daily(sessions, [assets.memory_root(spec) for spec in specs.values()])
+    roots = {assets.memory_root(spec) for spec in specs.values()}
+    roots.update(assets.memory_root(s.spec) for s in sessions)
+    assets.daily(sessions, roots)
 
 
 def reset(agent_id: str) -> None:
@@ -119,3 +162,7 @@ def reset(agent_id: str) -> None:
         transport = _transport
     if transport is not None:
         transport.pool.discard_agent(agent_id)
+    elif agent_id:
+        from agent.external import resume
+
+        resume.forget(agent_id)

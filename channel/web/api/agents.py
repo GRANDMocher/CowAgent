@@ -211,9 +211,8 @@ def _engine_action(action: str, body: dict, service) -> dict:
         from agent import external
 
         profile = external.external_profile(agent_id)
-        if profile is None:
-            raise ValueError(f"'{agent_id}' does not run on an external engine")
-        stored = dict(profile.engine)
+        if profile is not None:
+            stored = dict(profile.engine)
     raw = body.get("engine")
     if raw:
         engine = keep_masked_env(normalise_engine(raw), stored)

@@ -3,12 +3,8 @@
 Both run as background jobs the console polls: starting an agent the first
 time, or installing its adapter, can take a minute or more.
 
-A check answers what the user needs to know before talking to the agent:
-is the program there (``not_installed``), does it start and speak ACP, and
-does it actually answer a one-line prompt (``needs_login`` when it reports
-that it is not signed in). Only an answered prompt counts as ``ready``:
-most adapters accept a session without credentials and only refuse on the
-first prompt.
+Checks stop after ACP initialization and optional auth/status. They never
+create a session or send a prompt. A ready adapter may still fail inference.
 
 Installing only ever runs the fixed command of a preset, never one taken
 from the request.
@@ -16,11 +12,9 @@ from the request.
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -37,16 +31,10 @@ from agent.external.spec import get_preset, parse_spec
 NOT_INSTALLED = "not_installed"
 NEEDS_LOGIN = "needs_login"
 READY = "ready"
+UNVERIFIED = "unverified"
 ERROR = "error"
 
-PROBE_TIMEOUT = 90.0
 INSTALL_TIMEOUT = 600.0
-_PROBE_PROMPT = "This is a connectivity check. Reply with the single word: OK"
-_OK_RE = re.compile(r"\bok\b", re.IGNORECASE)
-_ERROR_RE = re.compile(
-    r"error|unauthori[sz]ed|forbidden|not found|invalid|denied|quota|rate.?limit|\b[45]\d\d\b",
-    re.IGNORECASE,
-)
 _JOB_TTL = 3600.0
 _OUTPUT_CHARS = 4000
 
@@ -66,22 +54,6 @@ def _missing_program(spec) -> Optional[str]:
     if preset and exe != primary and not shutil.which(primary):
         return primary
     return None if shutil.which(exe) else exe
-
-
-def _failed_reply(reply: str) -> Optional[str]:
-    """Why a finished probe turn still did not answer, if it did not.
-
-    Some adapters end the turn normally and pass the model API's error on as
-    the reply text (a bad key, an unknown model), so a finished turn alone
-    is not an answer.
-    """
-    if not reply:
-        return "the agent finished without a reply"
-    if _OK_RE.search(reply):
-        return None
-    if _ERROR_RE.search(reply):
-        return reply
-    return None
 
 
 def _readable(message: str):
@@ -126,7 +98,7 @@ def _failure(spec, status: str, message: str, agent_info) -> dict:
 
 def check(engine: Mapping, agent_id: str = "probe") -> dict:
     """What state ``engine`` is in; one of the status constants plus detail."""
-    from agent.external.session import ExternalSession, Stopped, Turn
+    from agent.external.session import ExternalSession
     from agent.external.transport import child_env, protected_paths
     from agent.permission import READ_ONLY
 
@@ -135,8 +107,6 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
     spec = parse_spec(raw)
     if spec is None:
         return {"status": ERROR, "message": "the engine settings are incomplete"}
-    if spec.name == spec.id and spec.command:
-        spec = dataclasses.replace(spec, name=os.path.basename(spec.command[0]))
     missing = _missing_program(spec)
     if missing:
         preset = get_preset(spec.preset)
@@ -150,39 +120,26 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
             "fallback": bool(fallback) and bool(shutil.which(fallback[0])),
         }
 
+    env, protected = child_env(spec), protected_paths()
     cwd = tempfile.mkdtemp(prefix="cow-engine-check-")
-    # Only this throwaway session overrides the CLI's normal reasoning effort.
-    session = ExternalSession(
-        spec,
-        READ_ONLY,
-        cwd,
-        child_env(spec),
-        protected_paths(),
-        reasoning_effort="low" if spec.preset == "codex" else None,
-    )
+    session = ExternalSession(spec, READ_ONLY, cwd, env, protected)
     started = time.monotonic()
     try:
-        turn = Turn(speak=False)
-        session.run(_PROBE_PROMPT, turn, PROBE_TIMEOUT)
-        reply = turn.content().strip()
-        failure = _failed_reply(reply)
-        if failure:
-            return _failure(spec, ERROR, failure, session.agent_info)
+        state = session.probe_auth()
+        if state == "unauthenticated":
+            return _failure(spec, NEEDS_LOGIN, "not signed in", session.agent_info)
         return {
-            "status": READY,
+            "status": READY if state in ("authenticated", "not_required") else UNVERIFIED,
             "agent": session.agent_info,
-            "reply": reply[:200],
             "seconds": round(time.monotonic() - started, 1),
         }
-    except Stopped:
-        return {"status": ERROR, "message": f"no answer within {int(PROBE_TIMEOUT)}s", "agent": session.agent_info}
     except AcpError as e:
-        status = NEEDS_LOGIN if e.code == AUTH_REQUIRED or "not signed in" in str(e) else ERROR
-        return _failure(spec, status, str(e), session.agent_info)
+        message = str(e).lower()
+        needs_login = e.code == AUTH_REQUIRED or "not signed in" in message or "authentication required" in message
+        return _failure(spec, NEEDS_LOGIN if needs_login else ERROR, str(e), session.agent_info)
     except Exception as e:
         return _failure(spec, ERROR, str(e), None)
     finally:
-        session.close()
         shutil.rmtree(cwd, ignore_errors=True)
 
 
@@ -300,14 +257,11 @@ def current_checks(profiles) -> dict:
             keys[profile.id] = _check_key(profile.engine, profile.id)
     with _jobs_lock:
         latest = {j["key"]: j for j in _jobs.values() if j["kind"] == "check"}
-        # The roster only needs status information, not the raw test reply.
         checks = {}
         for name, key in keys.items():
             entry = latest.get(key)
             if entry:
-                result = dict(entry["result"] or {})
-                result.pop("reply", None)
-                checks[name] = {"id": entry["id"], "state": entry["state"], "result": result}
+                checks[name] = {"id": entry["id"], "state": entry["state"], "result": dict(entry["result"] or {})}
         return checks
 
 

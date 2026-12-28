@@ -16,15 +16,17 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, TypeVar
 
 from common.log import logger
 
 from agent.external import permission, resume
-from agent.external.acp import AUTH_REQUIRED, PROTOCOL_VERSION, AcpConnection, AcpError, text_of
+from agent.external.acp import AUTH_REQUIRED, METHOD_NOT_FOUND, PROTOCOL_VERSION, AcpConnection, AcpError, text_of
 from agent.external.spec import ExternalAgentSpec
 
+_T = TypeVar("_T")
 STARTUP_TIMEOUT = 180.0
+AUTH_STATUS_TIMEOUT = 10.0
 CANCEL_GRACE = 10.0
 _POLL = 0.25
 _RESULT_LIMIT = 2000
@@ -372,7 +374,6 @@ class ExternalSession:
         tools=None,
         memory_root: str = "",
         write_roots: Optional[List[str]] = None,
-        reasoning_effort: Optional[str] = None,
     ):
         self.spec = spec
         self.mode = mode
@@ -382,7 +383,6 @@ class ExternalSession:
         self.write_roots = [p for p in (write_roots or []) if p]
         self.root = root or ""
         self._env = env
-        self._reasoning_effort = reasoning_effort
         self._protected = protected
         self._context = context
         self.context_key = context_key(context)
@@ -442,8 +442,11 @@ class ExternalSession:
         return wrapped or argv
 
     def ensure_started(self) -> None:
+        self._with_codex_fallback(self._ensure_started)
+
+    def _with_codex_fallback(self, start: Callable[[], _T]) -> _T:
         try:
-            self._ensure_started()
+            return start()
         except AcpError as exc:
             # Retry only a missing bundled binary, before submitting any prompt.
             if (
@@ -457,46 +460,92 @@ class ExternalSession:
                 raise
             self._env = {**self._env, "CODEX_PATH": executable}
             logger.info("[ExternalAgent] Codex adapter missing its native package, retrying with local CLI")
-            self._ensure_started()
+            return start()
+
+    def probe_auth(self) -> str:
+        """Use a fresh connection for a handshake only. Never open or resume a session."""
+        return self._with_codex_fallback(self._read_auth_status)
+
+    def _read_auth_status(self) -> str:
+        # Codex can return "unknown" after 100 ms and publish the actual
+        # state later. Listen before initialize so early updates count too.
+        resolved = threading.Event()
+        update = "unknown"
+
+        def on_status(method: str, params: dict) -> None:
+            nonlocal update
+            if method != "auth/status_update":
+                return
+            state = params.get("state")
+            if state in ("authenticated", "unauthenticated", "not_required"):
+                update = state
+                resolved.set()
+
+        try:
+            conn, caps = self._connect(on_status)
+            auth = caps.get("auth")
+            if not isinstance(auth, dict) or not isinstance(auth.get("status"), dict):
+                return update
+            deadline = time.monotonic() + AUTH_STATUS_TIMEOUT
+            try:
+                result = conn.request("auth/status", {}, timeout=AUTH_STATUS_TIMEOUT)
+            except TimeoutError:
+                return update
+            except AcpError as exc:
+                if exc.code == METHOD_NOT_FOUND:
+                    return update
+                raise
+            # Never return account details (email, organization) to the console.
+            state = result.get("state") if isinstance(result, dict) else None
+            if state == "unknown" and self.spec.preset == "codex":
+                resolved.wait(max(0.0, deadline - time.monotonic()))
+                return update
+            return state if isinstance(state, str) else "unknown"
+        finally:
+            self.close()
+
+    def _connect(self, on_notification: Optional[Callable[[str, dict], None]] = None) -> Tuple[AcpConnection, dict]:
+        conn = AcpConnection(
+            self._argv(),
+            cwd=self.cwd,
+            env=self._env,
+            on_notification=on_notification or self._on_notification,
+            on_request=self._on_request,
+            label=f"ext-{self.spec.id}",
+        )
+        conn.start()
+        self._conn = conn
+        init = (
+            conn.request(
+                "initialize",
+                {
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "clientCapabilities": {
+                        "fs": {"readTextFile": False, "writeTextFile": False},
+                        "terminal": False,
+                    },
+                    "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": _client_version()},
+                },
+                timeout=STARTUP_TIMEOUT,
+            )
+            or {}
+        )
+        version = init.get("protocolVersion")
+        if version != PROTOCOL_VERSION:
+            raise AcpError(f"unsupported protocol version {version!r}")
+        info = init.get("agentInfo")
+        self.agent_info = dict(info) if isinstance(info, dict) else {}
+        caps = init.get("agentCapabilities")
+        caps = caps if isinstance(caps, dict) else {}
+        return conn, caps
 
     def _ensure_started(self) -> None:
         with self._start_lock:
             if self.alive:
                 return
             self.close()
-            conn = AcpConnection(
-                self._argv(),
-                cwd=self.cwd,
-                env=self._env,
-                on_notification=self._on_notification,
-                on_request=self._on_request,
-                label=f"ext-{self.spec.id}",
-            )
-            conn.start()
-            self._conn = conn
             try:
-                init = (
-                    conn.request(
-                        "initialize",
-                        {
-                            "protocolVersion": PROTOCOL_VERSION,
-                            "clientCapabilities": {
-                                "fs": {"readTextFile": False, "writeTextFile": False},
-                                "terminal": False,
-                            },
-                            "clientInfo": {"name": "cowagent", "title": "CowAgent", "version": _client_version()},
-                        },
-                        timeout=STARTUP_TIMEOUT,
-                    )
-                    or {}
-                )
-                version = init.get("protocolVersion")
-                if version != PROTOCOL_VERSION:
-                    raise AcpError(f"unsupported protocol version {version!r}")
-                info = init.get("agentInfo")
-                self.agent_info = dict(info) if isinstance(info, dict) else {}
-                caps = init.get("agentCapabilities")
-                caps = caps if isinstance(caps, dict) else {}
+                conn, caps = self._connect()
                 params = self._session_params(caps)
                 resumed = self._resume(conn, caps, params)
                 if resumed is not None:
@@ -521,8 +570,6 @@ class ExternalSession:
                 self._session_id = str(session_id)
                 self.resumed = resumed is not None
                 self._apply_mode(conn, created.get("modes"))
-                if self._reasoning_effort:
-                    created = self._apply_effort(conn, created) or created
             except Exception:
                 self.close()
                 raise
@@ -536,23 +583,6 @@ class ExternalSession:
                 f"(mode={self.mode}, model={model or 'unknown'}, "
                 f"tools={'shared' if self._grant else 'none'}, cwd={self.cwd})"
             )
-
-    def _apply_effort(self, conn: AcpConnection, created: dict) -> Optional[dict]:
-        # Older adapters and some models have no selectable reasoning levels.
-        for option in created.get("configOptions") or []:
-            if not isinstance(option, dict) or option.get("id") != "reasoning_effort":
-                continue
-            if option.get("currentValue") == self._reasoning_effort:
-                return None
-            choices = option.get("options") or []
-            if any(isinstance(item, dict) and item.get("value") == self._reasoning_effort for item in choices):
-                return conn.request(
-                    "session/set_config_option",
-                    {"sessionId": self._session_id, "configId": "reasoning_effort", "value": self._reasoning_effort},
-                    timeout=STARTUP_TIMEOUT,
-                )
-            break
-        return None
 
     def _command_key(self) -> str:
         return " ".join(self.spec.command)
@@ -602,12 +632,7 @@ class ExternalSession:
         return saved, result
 
     def _apply_mode(self, conn: AcpConnection, modes) -> None:
-        """Put the agent in a session mode that asks before acting.
-
-        A preset that names such modes refuses to start without one outside
-        full-access: in a self-approving mode the permission mode would
-        never be consulted.
-        """
+        """Select the requested mode before sending a prompt, including on resume."""
         from agent.permission import FULL_ACCESS
 
         wanted = self.spec.preferred_modes(self.mode)
@@ -617,15 +642,17 @@ class ExternalSession:
         current = str(modes.get("currentModeId") or "")
         available = [str(m.get("id")) for m in modes.get("availableModes") or [] if isinstance(m, dict)]
         target = next((m for m in wanted if m in available), None)
+        # A resumed Codex thread may still have the previous turn's permissions.
+        optional = self.mode == FULL_ACCESS and self.spec.preset != "codex"
         if target is None:
-            if self.mode == FULL_ACCESS or self.spec.mode:
+            if optional or self.spec.mode:
                 logger.warning(
                     f"[ExternalAgent] {self.spec.id}: none of the modes {wanted} offered "
                     f"(has {available}); staying in '{current}'"
                 )
                 return
             raise AcpError(
-                f"{self.spec.name} offers no session mode that asks for permission "
+                f"{self.spec.name} offers no compatible session mode for {self.mode} "
                 f"(wanted one of {wanted}, has {available})"
             )
         if target == current:
@@ -633,10 +660,10 @@ class ExternalSession:
         try:
             conn.request("session/set_mode", {"sessionId": self._session_id, "modeId": target}, timeout=STARTUP_TIMEOUT)
         except AcpError as e:
-            if self.mode == FULL_ACCESS:
+            if optional:
                 logger.warning(f"[ExternalAgent] {self.spec.id}: could not switch to '{target}': {e}")
                 return
-            raise AcpError(f"{self.spec.name} could not switch to mode '{target}': {e}")
+            raise AcpError(f"{self.spec.name} could not switch to mode '{target}': {e}") from e
         logger.info(f"[ExternalAgent] {self.spec.id} mode: {current or '?'} -> {target}")
 
     # ---- prompt ---------------------------------------------------------

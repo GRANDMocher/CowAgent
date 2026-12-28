@@ -404,7 +404,8 @@ class SkillsHandler:
             # Agent's selection: a skill it has not selected still has to be
             # visible here for the selection to be editable at all.
             service = _skill_service(_request_agent_id(params))
-            skills = service.query()
+            # The request-local SkillManager already scanned both directories.
+            skills = service.query(refresh=False)
             if i18n.get_language() == i18n.ZH_HANT:
                 for skill in skills:
                     if isinstance(skill, dict):

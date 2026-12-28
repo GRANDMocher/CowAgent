@@ -166,7 +166,15 @@ class AgentInitializer:
         # Initialize workspace
         from agent.prompt import ensure_workspace, load_context_files, PromptBuilder
 
-        ensure_workspace(workspace_root, create_templates=True, kind=profile.kind)
+        defaults = None
+        if profile.is_external:
+            # Older SDK agents may only have virtual templates. Their first
+            # API turn must materialize the same persona the SDK was given.
+            from agent.admin import AgentAdminService
+            from config import base_conf
+
+            defaults = AgentAdminService.initial_core_files(base_conf(), profile.user_id, profile.kind, profile.name)
+        ensure_workspace(workspace_root, create_templates=True, kind=profile.kind, default_files=defaults)
 
         if session_id is None:
             logger.info(f"[AgentInitializer] Workspace initialized at: {workspace_root}")

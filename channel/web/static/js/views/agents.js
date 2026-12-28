@@ -424,11 +424,11 @@ function openAgentDetail(agentId) {
     if (fileDd) fileDd._ddValue = agentKind(agent) === 'avatar' ? 'AVATAR.md' : 'AGENT.md';
     setAgentCoreViewMode('edit');
     loadAgentCoreFile();
-    // The capability pane is drawn lazily by its tab, so switching Agent while
-    // that tab is open would otherwise keep showing the previous Agent's
-    // selection. Repaint it here (as the files pane already is) so it always
-    // reflects the Agent now selected.
-    renderAgentCapabilityPane();
+    // Hidden capabilities load on tab selection. Refresh only when switching
+    // agents with the pane already open.
+    if (document.querySelector('.agent-detail-tab.active[data-tab="skills"]')) {
+        renderAgentCapabilityPane();
+    }
     // The model picker is drawn from the same catalog the composer uses, which
     // depends on which providers have keys. Re-render once it has arrived.
     if (!_sessCfg) refreshSessionSettings().then(() => {
@@ -650,14 +650,16 @@ function renderAgentDetail() {
         paintAgentSavedFlash();
         return;
     }
-    const runtimeFields = external ? `
+    const runtimeFields = `
         <div class="agent-field">
             ${fieldLabelWithTip(t('agents_engine'), t('agents_engine_hint'))}
             ${engineDropdownHTML('agent-edit-engine-preset')}
             <div id="agent-edit-builtin-hint" class="agent-field-hint hidden">${escapeHtml(t('agents_engine_to_builtin_hint'))}</div>
         </div>
-        <div class="agent-engine-settings" id="agent-edit-engine-settings">${engineFormHTML('agent-edit', agent.engine)}</div>` : `
-        <div class="agent-field">
+        <div class="agent-engine-settings${external ? '' : ' hidden'}" id="agent-edit-engine-settings">
+            ${engineFormHTML('agent-edit', agent.engine || { own_memory: true })}
+        </div>
+        <div id="agent-edit-api" class="agent-field${external ? ' hidden' : ''}">
             <label class="agent-field-label">${escapeHtml(t('agents_model'))}</label>
             ${isDefault
                 ? `<div class="agent-input-locked">${escapeHtml(t('agents_model_follows_global'))}</div>
@@ -702,9 +704,8 @@ function renderAgentDetail() {
 
     renderAvatarPicker('agent-edit-avatar', agent, (file) => uploadAgentAvatar(agent.id, file));
 
-    if (external) {
-        initEngineForm('agent-edit', agent.engine, agent.id, onEditEngineChange, false, true);
-    } else if (!isDefault) {
+    initEngineForm('agent-edit', agent.engine, agent.id, onEditEngineChange, !external, true);
+    if (!isDefault) {
         const dd = document.getElementById('agent-edit-model');
         const opts = agentModelDropdownOptions();
         const current = agent.model ? `${agent.bot_type || ''}|${agent.model}` : '';
@@ -745,6 +746,7 @@ function agentModelDropdownOptions() {
     const opts = [{ value: '', label: t('agents_model_follows_global') }];
     const providers = (_sessCfg && _sessCfg.model && _sessCfg.model.providers) || [];
     providers.forEach(p => {
+        if (p.id === 'sdk') return; // Chosen in the engine dropdown.
         (p.models || []).forEach(m => {
             opts.push({ value: `${p.id}|${m}`, label: m, hint: localizedLabel(p.label) });
         });
@@ -1050,10 +1052,10 @@ function engineFormHTML(prefix, engine) {
         </button>
         <div id="${prefix}-engine-advanced" class="agent-engine-advanced${advancedOpen ? '' : ' hidden'}">
             <div class="agent-field">
-                ${fieldLabelWithTip(t('agents_engine_permission'), t('agents_engine_permission_hint'))}
+                <div id="${prefix}-engine-permission-label"></div>
                 <div id="${prefix}-engine-permission" class="agent-seg" role="group" data-value="${mode}">${seg}</div>
             </div>
-            <div class="agent-field">
+            <div class="agent-field${engine.own_memory ? ' hidden' : ''}">
                 ${fieldLabelWithTip(t('agents_engine_share'), t('agents_engine_share_hint'))}
                 <div id="${prefix}-engine-share" class="agent-seg" role="group" data-value="${share}">${shareSeg}</div>
             </div>
@@ -1148,7 +1150,9 @@ function switchEngineEnv(prefix, fromId, toId) {
     const stale = new Set(engineEnvNames(from).concat(ENGINE_ENV_NAMES[fromId] || []));
     const env = {};
     Object.entries(readEngineEnv(prefix)).forEach(([k, v]) => { if (!stale.has(k)) env[k] = v; });
-    Object.assign(env, (to && to.config_env) || {});
+    // Switching to the local Codex SDK should use its own login. Linking an
+    // API key is an explicit action in the editor.
+    if (prefix !== 'agent-edit' || toId !== 'codex') Object.assign(env, to?.config_env || {});
     renderEngineEnv(prefix, env, to && (to.env_keys || [])[0]);
 }
 
@@ -1200,9 +1204,16 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
     const presetEl = document.getElementById(`${prefix}-engine-preset`);
     if (!presetEl) return Promise.resolve();
     let selected = engine.preset || (engine.command ? ENGINE_CUSTOM : (isNew ? ENGINE_BUILTIN : 'claude-code'));
+    function showPermissionLabel() {
+        const label = document.getElementById(`${prefix}-engine-permission-label`);
+        const key = selected === 'codex' ? 'agents_engine_delegated_permission' : 'agents_engine_permission';
+        if (label) label.innerHTML = fieldLabelWithTip(t(key), t(key + '_hint'));
+    }
+    showPermissionLabel();
     const choose = value => {
         const previous = selected;
         selected = value;
+        showPermissionLabel();
         document.getElementById(`${prefix}-engine-command-field`)?.classList.toggle('hidden', value !== ENGINE_CUSTOM);
         delete engineChecks[key];
         if (value !== previous) switchEngineEnv(prefix, previous, value);
@@ -1227,7 +1238,7 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
         showEngineEnvLink(prefix, selected);
         renderEngineStatus(prefix, key);
         // A new Agent, or one with no env yet, gets CowAgent's settings linked.
-        if (!engine.env || !Object.keys(engine.env).length) {
+        if (!(prefix === 'agent-edit' && selected === 'codex') && !Object.keys(engine.env || {}).length) {
             linkDefaultEngineEnv(prefix, selected);
         }
     }).catch(() => {});
@@ -1317,6 +1328,17 @@ function engineSignInHtml(s) {
         .replace('{code}', `<code class="agent-engine-code">${escapeHtml(s.user_code)}</code>`);
 }
 
+// Keep the SDK panel, Agent editor and roster indicators in sync.
+function engineStatusDot(status) {
+    switch (status) {
+        case 'ready': return 'ok';
+        case 'unverified': return 'unverified';
+        case 'needs_login': return 'warn';
+        case 'not_installed': return '';
+        default: return 'bad';
+    }
+}
+
 function renderEngineStatus(prefix, key) {
     if (prefix === 'agent-edit' && selectedAdminAgentId !== key) return;
     const box = document.getElementById(`${prefix}-engine-status`);
@@ -1350,19 +1372,20 @@ function renderEngineStatus(prefix, key) {
         actions = button('cancelEngineSignIn', t('cancel'), 'fa-xmark');
     } else if (entry && entry.result) {
         const r = entry.result;
-        if (r.status === 'ready') {
+        dot = engineStatusDot(r.status);
+        if (r.status === 'ready' || r.status === 'unverified') {
             const info = r.agent || {};
             const who = [info.title || info.name, info.version].filter(Boolean).join(' ');
-            dot = 'ok'; text = t('agents_engine_ready') + (who ? ` · ${who}` : '');
+            text = t('agents_engine_' + r.status) + (who ? ` · ${who}` : '');
         } else if (r.status === 'not_installed') {
-            dot = 'bad'; text = t('agents_engine_not_installed').replace('{program}', r.program || '');
+            text = t('agents_engine_not_installed').replace('{program}', r.program || '');
             if (r.installable) actions = button('installEngine', t('agents_engine_install'), 'fa-download', true) + checkBtn;
             else extra = r.npm ? t('agents_engine_not_on_path') : t('agents_engine_need_npm');
-            if (r.fallback) { dot = 'warn'; extra = t('agents_engine_fallback'); }
+            if (r.fallback) extra = t('agents_engine_fallback');
         } else if (r.status === 'needs_login') {
-            dot = 'warn'; text = t('agents_engine_needs_login');
+            text = t('agents_engine_needs_login');
         } else {
-            dot = 'bad'; text = r.title || t('agents_engine_error');
+            text = r.title || t('agents_engine_error');
             if (!r.login) extra = r.message || '';
         }
         // Not signed in, or its credentials were refused: say how to sign in.
@@ -1496,11 +1519,10 @@ function cancelEngineSignIn(prefix, key) {
 // The status dot a roster card shows for an Agent checked in this page view.
 function engineCardDot(agentId) {
     const entry = engineChecks[agentId];
-    if (!entry || !entry.result) return '';
+    if (!entry?.result?.status) return '';
     const status = entry.result.status;
-    const usable = status === 'needs_login' || (status === 'not_installed' && entry.result.fallback);
-    const cls = status === 'ready' ? 'ok' : (usable ? 'warn' : 'bad');
-    return `<span class="agent-engine-dot ${cls}"></span>`;
+    const label = status === 'not_installed' ? 'not_installed_short' : status;
+    return `<span class="agent-engine-dot ${engineStatusDot(status)}" title="${escapeHtml(t('agents_engine_' + label))}"></span>`;
 }
 
 let _pendingCreateAvatar = null;
@@ -1781,7 +1803,9 @@ function createAgentWorkspace(_retried) {
 function onEditEngineChange(value) {
     const builtin = value === ENGINE_BUILTIN;
     document.getElementById('agent-edit-engine-settings')?.classList.toggle('hidden', builtin);
-    document.getElementById('agent-edit-builtin-hint')?.classList.toggle('hidden', !builtin);
+    document.getElementById('agent-edit-api')?.classList.toggle('hidden', !builtin);
+    document.getElementById('agent-edit-builtin-hint')?.classList.toggle('hidden',
+        !builtin || !findAgent(selectedAdminAgentId)?.engine);
 }
 
 function saveAgentProfile(confirmed) {
@@ -1791,8 +1815,8 @@ function saveAgentProfile(confirmed) {
         name: document.getElementById('agent-edit-name')?.value.trim(),
         description: document.getElementById('agent-edit-description')?.value.trim() || '',
     };
-    const toBuiltin = agent.engine
-        && getDropdownValue(document.getElementById('agent-edit-engine-preset')) === ENGINE_BUILTIN;
+    const choice = getDropdownValue(document.getElementById('agent-edit-engine-preset'));
+    const toBuiltin = agent.engine && choice === ENGINE_BUILTIN;
     if (toBuiltin) {
         if (confirmed !== true) {
             showConfirmDialog({
@@ -1805,7 +1829,7 @@ function saveAgentProfile(confirmed) {
             return;
         }
         payload.engine = null;
-    } else if (agent.engine) {
+    } else if (choice && choice !== ENGINE_BUILTIN) {
         payload.engine = readEngineForm('agent-edit', agent.engine);
         if (payload.engine.command === '') {
             const status = document.getElementById('agent-profile-status');
@@ -1815,7 +1839,7 @@ function saveAgentProfile(confirmed) {
     }
     // Absent for the default Agent, which follows the configured model.
     const picker = document.getElementById('agent-edit-model');
-    if (picker) {
+    if (picker && choice === ENGINE_BUILTIN) {
         const [provider, model] = (getDropdownValue(picker) || '').split('|');
         payload.model = model || '';
         payload.bot_type = provider || '';
@@ -1825,6 +1849,7 @@ function saveAgentProfile(confirmed) {
     // the feedback is instant, and only override it if the save actually fails.
     flashAgentProfileStatus();
     updateAgentWorkspace(agent.id, payload).then(ok => {
+        if (ok && agent.id === activeAgentId) refreshSessionSettings();
         if (!ok) {
             _agentSavedFlashUntil = 0;
             const status = document.getElementById('agent-profile-status');

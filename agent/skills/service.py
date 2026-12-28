@@ -198,14 +198,15 @@ class SkillService:
     # ------------------------------------------------------------------
     # query
     # ------------------------------------------------------------------
-    def query(self) -> List[dict]:
+    def query(self, *, refresh: bool = True) -> List[dict]:
         """
         Query all skills and return a serialisable list.
-        Reads from skills_config.json (refreshes from disk if needed).
+        :param refresh: Set to False only for a freshly constructed manager.
 
         :return: list of skill info dicts
         """
-        self.manager.refresh_skills()
+        if refresh:
+            self.manager.refresh_skills()
         config = self.manager.get_skills_config()
         result = list(config.values())
         for item in result:
@@ -218,7 +219,7 @@ class SkillService:
             else:
                 item["ships_with_install"] = item.get("source") == "builtin"
             item["deletable"] = not item["ships_with_install"]
-        logger.info(f"[SkillService] query: {len(result)} skills found")
+        logger.debug(f"[SkillService] query: {len(result)} skills found")
         return result
 
     # ------------------------------------------------------------------

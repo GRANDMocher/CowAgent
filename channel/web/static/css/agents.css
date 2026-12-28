@@ -667,7 +667,8 @@
     background: rgb(var(--cw-slate-300));
 }
 .agent-engine-dot.ok { background: #22c55e; }
-.agent-engine-dot.warn { background: #f59e0b; }
+.agent-engine-dot.unverified { background: #eab308; }
+.agent-engine-dot.warn { background: #f97316; }
 .agent-engine-dot.bad { background: #ef4444; }
 .agent-engine-spin { font-size: 11px; color: rgb(var(--cw-slate-400)); flex-shrink: 0; }
 .agent-engine-tag {

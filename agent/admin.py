@@ -757,21 +757,19 @@ class AgentAdminService:
             registry = self._registry(settings)
             current = registry.get(agent_id, require_enabled=False)
             self._check_owner(current, user_id)
-            # An Agent on an external engine can move to another engine or to
-            # CowAgent; one on CowAgent stays, as its own memory has no place
-            # on an engine that shares the default Agent's.
+            # Switching runtimes never moves the workspace or borrows another
+            # Agent's memory. Legacy SDK profiles retain their sharing choice.
             new_engine = current.engine
             to_builtin = False
             if engine is not _UNSET:
-                if not current.is_external:
-                    raise AgentAdminError("an agent on CowAgent cannot move to an external engine")
                 if engine:
                     new_engine = keep_masked_env(self._engine(engine), current.engine)
+                    if not current.engine or current.engine.get("own_memory"):
+                        new_engine["own_memory"] = True
                 else:
-                    new_engine, to_builtin = None, True
+                    new_engine, to_builtin = None, current.is_external
             if new_engine:
-                if make_default:
-                    raise AgentAdminError("an agent on an external engine cannot be the default")
+                # Retain the previous API selection as the return path.
                 model = bot_type = None
             new_enabled = current.enabled if enabled is None else enabled
             if not isinstance(new_enabled, bool):
@@ -810,10 +808,6 @@ class AgentAdminService:
                 if skills is _UNSET
                 else (None if skills is None else tuple(self._asset_list(list(skills), "skills")))
             )
-            # An engine starts from no skills, picked one by one; on CowAgent
-            # that would be an Agent without any, so it takes the shared set.
-            if to_builtin and skills is _UNSET and not new_skills:
-                new_skills = None
             new_tools = (
                 current.tools
                 if tools is _UNSET
@@ -843,7 +837,7 @@ class AgentAdminService:
             )
             if to_builtin:
                 # Older SDK workspaces may lack some of the initial files.
-                defaults = self._configured_default_files(settings, current.user_id, current.kind)
+                defaults = self.initial_core_files(settings, current.user_id, current.kind, new_name)
                 self._bootstrap_workspace(current.workspace, current.kind, defaults)
             registry.upsert(updated)
             if not new_enabled:

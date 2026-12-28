@@ -1,8 +1,8 @@
 """What CowAgent's own data does for an Agent on an external engine.
 
-Its core files (persona, user profile, rules) open each of its sessions. When
-it shares CowAgent's data, it also works from the default Agent's memory, the
-user's one long-term memory: its turns are summarized into that daily memory,
+Its core files (persona, user profile, rules) open each of its sessions.
+Switching engines keeps the Agent's memory. SDK profiles configured to share
+use their owner's default Agent instead. Turns are summarized into daily memory,
 which Deep Dream distills into MEMORY.md; MEMORY.md and the knowledge index
 open its sessions; and memory and knowledge search are served to it as tools
 (see :mod:`agent.external.tools`).
@@ -69,15 +69,16 @@ def _default_workspace(spec) -> str:
         from agent.users import DEFAULT_USER_ID
 
         profile = get_agent_registry().default_for_user(spec.user_id or DEFAULT_USER_ID)
-        return str(profile.workspace_path) if profile and not profile.is_external else ""
+        return str(profile.workspace_path) if profile else ""
     except Exception as e:
         logger.debug(f"[ExternalAgent] default workspace unavailable: {e}")
         return ""
 
 
 def memory_root(spec) -> str:
-    """The workspace whose memory an external Agent reads and adds to: the
-    default Agent's when it shares CowAgent's data, else none."""
+    """Resolve the same workspace for memory reads, tools and write-back."""
+    if spec.own_memory:
+        return spec.workspace
     return _default_workspace(spec) if spec.share_assets else ""
 
 

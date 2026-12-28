@@ -235,6 +235,8 @@ class _SessionPool:
         retired: List[ExternalSession] = []
         with self._lock:
             session = self._sessions.get(key)
+            if session is not None and session.busy and session.mode != mode:
+                raise AcpError("Wait for the current reply to finish before switching permissions")
             if session is not None and not session.busy and not session.matches(spec, mode, cwd, context):
                 retired.append(self._sessions.pop(key))
                 session = None
@@ -366,8 +368,9 @@ class ExternalAgentTransport(PeerTransport):
     def peers(self) -> Dict[str, PeerAgent]:
         return {k: PeerAgent.from_any(s.profile()) for k, s in self.specs().items()}
 
-    def invoke(self, request: InvokeRequest, on_event=None) -> InvokeResult:
-        spec = self.specs().get(request.target_id)
+    def invoke(self, request: InvokeRequest, on_event=None, *, spec=None) -> InvokeResult:
+        if spec is None:
+            spec = self.specs().get(request.target_id)
         if spec is None:
             return InvokeResult.failed(f"External agent '{request.target_id}' is not configured", request.target_id)
         if request.mode == MODE_CLEAR:

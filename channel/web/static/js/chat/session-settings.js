@@ -141,9 +141,7 @@ function _renderModelChip() {
     // Once a conversation has more than one Agent there is no single model to
     // show: each answers on its own. Pinning one here would silently apply to
     // whoever happens to own the conversation.
-    // An Agent on an external engine picks its own model.
-    const external = typeof findAgent === 'function' && !!findAgent(activeAgentId)?.engine;
-    const shared = sharedConversation() || external;
+    const shared = sharedConversation();
     btn.classList.toggle('hidden', shared);
     if (shared) {
         _modelMenu()?.classList.add('hidden');
@@ -158,7 +156,7 @@ function _renderModelChip() {
     const label = document.getElementById('model-selector-label');
     if (label) label.textContent = _modelAlias(state.providers, activeProvider, model) || model || t('model_unset');
 
-    const tip = t('model_tip').replace('{name}', model || t('model_unset'))
+    const tip = t('model_tip').replace('{name}', label?.textContent || model || t('model_unset'))
         + (state.source === 'global' ? ` · ${t('model_follow_global')}` : '')
         + (state.source === 'agent' ? ` · ${t('model_follow_agent')}` : '');
     btn.setAttribute('data-tooltip', tip);
@@ -372,26 +370,37 @@ function renderModelMenu() {
     const activeProvider = state.provider || (state.global && state.global.provider) || '';
 
     const parts = [`<div class="composer-menu-title">${escapeHtml(t('model_menu_title'))}</div>`];
+    if (pinned) {
+        const target = state.agent || state.global || {};
+        const name = _modelAlias(providers, target.provider, target.model) || target.model || t('model_unset');
+        parts.push(`<button class="composer-menu-item" onclick="selectSessionModel(null,null)">
+            <i class="fas fa-rotate-left"></i><span class="composer-menu-body">
+            <span class="composer-menu-name">${escapeHtml(t(state.agent ? 'model_follow_agent' : 'model_follow_global'))}</span>
+            <span class="composer-menu-desc">${escapeHtml(name)}</span></span></button>`);
+    }
     providers.forEach((p, idx) => {
         if (idx > 0) parts.push('<div class="composer-menu-divider"></div>');
         const current = p.id === activeProvider ? ' data-current-provider' : '';
         parts.push(`<div class="composer-menu-title"${current}>${escapeHtml(localizedLabel(p.label))}</div>`);
         (p.models || []).forEach(m => {
             const active = m === activeModel && p.id === activeProvider;
-            // Clicking the already-pinned model clears the pin (back to global);
-            // "follow global" is no longer a separate row.
+            // Keep the existing shortcut to clear a pin.
             const arg = (active && pinned)
                 ? 'null, null'
                 : `'${_wsAttr(p.id)}','${_wsAttr(m)}'`;
             const alias = _modelAlias([p], p.id, m);
-            const body = alias
+            const sdk = p.id === 'sdk';
+            const body = sdk
+                ? `<span class="composer-menu-name">${escapeHtml(alias || m)}</span>
+                   <span class="composer-menu-desc">${escapeHtml(t('sdk_switch_hint'))}</span>`
+                : alias
                 ? `<span class="composer-menu-name">${escapeHtml(alias)}</span>
                    <span class="composer-menu-desc break-all">${escapeHtml(m)}</span>`
                 : `<span class="composer-menu-name">${escapeHtml(m)}</span>`;
             parts.push(`
                 <button class="composer-menu-item ${active ? 'active' : ''}"
                         onclick="selectSessionModel(${arg})">
-                    <i class="fas fa-microchip"></i>
+                    <i class="fas ${sdk ? 'fa-terminal' : 'fa-microchip'}"></i>
                     <span class="composer-menu-body">
                         ${body}
                     </span>
@@ -429,7 +438,10 @@ async function _applySessionSettings(body) {
             body: JSON.stringify(body),
         });
         const data = await res.json();
-        if (data.status !== 'success') { _wsToast(data.message || t('session_settings_failed')); return; }
+        if (data.status !== 'success') {
+            _wsToast(data.code === 'engine_busy' ? t('sdk_switch_busy') : data.message || t('session_settings_failed'));
+            return;
+        }
         _sessCfg = {
             model: data.model,
             permission: data.permission,

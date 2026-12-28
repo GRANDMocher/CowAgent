@@ -106,7 +106,9 @@ class ChatService:
                 return
             speaker_id = self.agent_bridge._resolve_speaker(resolved_agent_id, context)
         # An owner on an external engine answers its own conversation there.
-        owner_engine = self._engine_peer(resolved_agent_id) if speaker_id == resolved_agent_id else None
+        owner_engine = None
+        if speaker_id == resolved_agent_id and not model_override:
+            owner_engine = self._engine_peer(resolved_agent_id, session_id)
         if owner_engine is not None:
             self._run_on_peer(
                 query,
@@ -654,7 +656,7 @@ class ChatService:
             return None
         return peer_of(addressed_id)
 
-    def _engine_peer(self, agent_id: str):
+    def _engine_peer(self, agent_id: str, session_id: str):
         """The peer that answers for ``agent_id`` when it runs on an external engine."""
         try:
             profile = self.agent_bridge.agent_registry.get(agent_id, require_enabled=False)
@@ -662,7 +664,7 @@ class ChatService:
             return None
         from agent import external
 
-        return external.peer_for(profile)
+        return external.owner_engine(profile, session_id)
 
     def _run_on_peer(
         self,
@@ -685,10 +687,9 @@ class ChatService:
         from agent import external
         from agent.multiagent import MODE_SPEAK, InvokeRequest, get_transport
 
-        transport = get_transport()
         owner = self.agent_bridge.agent_registry.get(owner_agent_id, require_enabled=False)
         roster = self._roster(session_id, owner_agent_id)
-        engine_profile = external.external_profile(peer.id)
+        engine_profile = owner if peer.id == owner.id else external.external_profile(peer.id)
 
         members = [owner.id, *(m for m in roster if m not in (owner.id, peer.id))]
         peers = []
@@ -753,7 +754,10 @@ class ChatService:
             send_chunk_fn(chunk)
 
         try:
-            result = transport.invoke(request, on_event=forward)
+            if peer.id == owner.id:
+                result = external.invoke_owner(peer, request, on_event=forward)
+            else:
+                result = get_transport().invoke(request, on_event=forward)
         finally:
             if cancel_key:
                 try:

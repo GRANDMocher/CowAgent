@@ -729,10 +729,14 @@ def _session_settings_state(session_id: str, agent_id: Optional[str]) -> dict:
     A conversation with members ignores the pin, as ``apply_session_prefs``
     does, and ``pin_ignored`` says so.
     """
+    from agent import external
+    from agent.registry import get_agent_registry
     from agent.workspace import session_prefs
 
     local_config = conf()
-    prefs = session_prefs.get_prefs(session_id, agent_id)
+    registry = get_agent_registry()
+    profile = registry.get_addressed(agent_id, require_enabled=False)
+    prefs = session_prefs.get_prefs(session_id, profile.id)
 
     global_bot_type = local_config.get("bot_type") or ""
     global_provider = "openai" if global_bot_type == const.CHATGPT else global_bot_type
@@ -741,20 +745,21 @@ def _session_settings_state(session_id: str, agent_id: Optional[str]) -> dict:
     global_model = local_config.get("model") or ""
     global_permission = permission_global_mode()
 
-    # The default Agent never has a model of its own: it *is* the global choice.
+    # Only this authenticated chat picker offers SDKs. The model catalog is
+    # also used by guests and the OpenAI-compatible endpoint.
+    sdk = {
+        "id": external.SDK_PROVIDER,
+        "label": "SDK",
+        "models": [external.CODEX_PRESET],
+        "labels": {external.CODEX_PRESET: "Codex SDK"},
+    }
     agent_default = None
-    try:
-        from agent.registry import get_agent_registry
-
-        registry = get_agent_registry()
-        profile = registry.get(agent_id or None, require_enabled=False)
-        if profile.id != registry.default_agent_id and profile.model:
-            agent_default = {
-                "model": profile.model,
-                "provider": profile.bot_type or global_provider,
-            }
-    except Exception as e:
-        logger.debug(f"[WebChannel] agent default model unavailable: {e}")
+    if profile.engine:
+        preset = profile.engine.get("preset") or "custom"
+        agent_default = {"model": preset, "provider": external.SDK_PROVIDER}
+        sdk["labels"].setdefault(preset, f"{preset} SDK")
+    elif profile.id != registry.default_agent_id and profile.model:
+        agent_default = {"model": profile.model, "provider": profile.bot_type or global_provider}
 
     is_group = bool(prefs.get("members"))
 
@@ -773,7 +778,7 @@ def _session_settings_state(session_id: str, agent_id: Optional[str]) -> dict:
             "pin_ignored": bool(prefs.get("model")) and is_group,
             "global": {"model": global_model, "provider": global_provider},
             "agent": agent_default,
-            "providers": _session_model_catalog(),
+            "providers": [sdk, *_session_model_catalog()],
         },
         "permission": {
             "mode": (
@@ -795,7 +800,7 @@ def _session_settings_state(session_id: str, agent_id: Optional[str]) -> dict:
             "default": permission_default_knowledge,
             "modes": list(permission_knowledge_modes),
         },
-        "team": _session_team_state(prefs, agent_id),
+        "team": _session_team_state(prefs, profile.id),
     }
 
 
@@ -883,10 +888,14 @@ class SessionSettingsHandler:
             if not session_id:
                 return json.dumps({"status": "error", "message": "session_id required"})
 
+            from agent import external
+            from agent.registry import get_agent_registry
             from agent.workspace import session_prefs
 
             body = json.loads(web.data() or b"{}")
-            agent_id = body.get("agent") or body.get("agent_id")
+            registry = get_agent_registry()
+            profile = registry.get_addressed(body.get("agent") or body.get("agent_id"))
+            agent_id = profile.id
 
             updates: Dict[str, Any] = {}
             if "permission" in body:
@@ -898,6 +907,8 @@ class SessionSettingsHandler:
             if "model" in body or "provider" in body:
                 model = (body.get("model") or "").strip() or None
                 provider = (body.get("provider") or "").strip() or None
+                if provider == external.SDK_PROVIDER and model != external.CODEX_PRESET:
+                    raise ValueError("Unsupported SDK")
                 # Clearing the model clears its provider too: a pinned provider
                 # with no model would route the global model to the wrong vendor.
                 updates["model"] = model
@@ -924,7 +935,21 @@ class SessionSettingsHandler:
                     }
                 )
 
-            session_prefs.set_prefs(session_id, agent_id, **updates)
+            current = session_prefs.get_prefs(session_id, agent_id)
+            before = external.owner_engine(profile, session_id, current)
+            if before != external.owner_engine(profile, session_id, {**current, **updates}):
+                from agent.protocol import get_cancel_registry
+                from bridge.agent_bridge import AgentBridge
+
+                key = AgentBridge._cancel_key(agent_id, session_id, registry.default_agent_id)
+                if get_cancel_registry().has_active(key):
+                    return json.dumps({"status": "error", "code": "engine_busy", "message": "Reply in progress"})
+            prefs = session_prefs.set_prefs(session_id, agent_id, **updates)
+            after = external.owner_engine(profile, session_id, prefs)
+            # An old SDK thread or API cache would skip intervening turns by
+            # the same author. Rebuild from the shared transcript on return.
+            if before != after:
+                external.end_session(agent_id, session_id)
 
             # Retarget the live agent so the change lands on the next message
             # without waiting for a fresh get_agent.
@@ -932,6 +957,8 @@ class SessionSettingsHandler:
                 from bridge.bridge import Bridge
 
                 ab = Bridge().get_agent_bridge()
+                if before != after:
+                    ab.clear_session(session_id, agent_id)
                 agent = ab.get_cached_agent(session_id, agent_id)
                 if agent is not None:
                     ab.apply_session_prefs(agent, session_id, agent_id)

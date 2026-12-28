@@ -1071,7 +1071,10 @@ class AgentBridge:
             if relayed is not None:
                 on_event(relayed)
 
-        result = get_transport().invoke(request, on_event=forward if on_event else None)
+        if peer.id == owner.id:
+            result = external.invoke_owner(peer, request, on_event=forward if on_event else None)
+        else:
+            result = get_transport().invoke(request, on_event=forward if on_event else None)
         if not result.ok:
             return Reply(ReplyType.ERROR, f"{peer.name} could not answer: {result.error}")
 
@@ -1602,7 +1605,9 @@ class AgentBridge:
                 # A conversation with members is a group: each Agent answers on
                 # its own configured model, so the session pin never applies.
                 is_group = bool(prefs.get("members"))
-                if owns_conversation and not is_group:
+                from agent.external import SDK_PROVIDER
+
+                if owns_conversation and not is_group and prefs.get("provider") != SDK_PROVIDER:
                     model.set_session_override(prefs.get("provider"), prefs.get("model"))
                 else:
                     model.set_session_override(None, None)
@@ -1820,7 +1825,9 @@ class AgentBridge:
             if speaker_agent_id == resolved_agent_id:
                 from agent import external
 
-                owner_engine = external.peer_for(self.agent_registry.get(resolved_agent_id, require_enabled=False))
+                owner_engine = external.owner_engine(
+                    self.agent_registry.get(resolved_agent_id, require_enabled=False), session_id
+                )
                 if owner_engine is not None:
                     return self._speak_on_peer(
                         query,
