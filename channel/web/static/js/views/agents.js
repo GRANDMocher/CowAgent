@@ -36,8 +36,7 @@ function agentBelongsToCurrentUser(agent) {
     return agentOwnerId(agent) === currentUserId();
 }
 
-// 权限：自己的智能体与分身可修改、可使用；他人的智能体可查看、可使用；
-// 他人的分身只能查看，不能修改也不能使用。
+// 只有归属人能修改智能体或用它发起新对话。
 function canModifyAgent(agent) {
     return agentBelongsToCurrentUser(agent);
 }
@@ -60,7 +59,7 @@ function canUseAgent(agent) {
     return agentKind(agent) === 'agent';
 }
 
-// 当前用户可使用的已启用清单：自己的智能体/分身 + 他人的智能体。
+// 协作清单保留他人的普通智能体，新对话的主智能体由 newChatOwnAgents 单独筛选。
 function enabledAgents() {
     return agentCatalog.filter(a => a.enabled && canUseAgent(a));
 }
@@ -580,7 +579,6 @@ function renderAgentDetail() {
     const profile = document.getElementById('agent-detail-profile');
     if (!agent || !identity || !profile) return;
     const canModify = canModifyAgent(agent);
-    const canUse = canUseAgent(agent);
     const canCopy = canCopyAgent(agent);
     const isAvatar = agentKind(agent) === 'avatar';
     const isDefault = agent.id === defaultAgentId;
@@ -637,15 +635,9 @@ function renderAgentDetail() {
                 <label class="agent-field-label">${escapeHtml(t(external ? 'agents_engine' : 'agents_model'))}</label>
                 <div class="agent-input-locked">${escapeHtml(modelText)}</div>
             </div>
-            <div class="agent-detail-actions">
-                ${canUse
-                    ? `<button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-primary">${escapeHtml(t('agents_chat'))}</button>`
-                    : `<button type="button" class="agent-btn agent-btn-ghost" disabled title="${escapeHtml(t('agents_owner_blocked_tip'))}">${escapeHtml(t('agents_chat'))}</button>
-                       <span class="agent-field-hint" style="align-self:center;margin-top:0">${escapeHtml(t('agents_owner_blocked_tip'))}</span>`}
-                ${canCopy
-                    ? `<button type="button" onclick="copyAgentToMine('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost">${escapeHtml(t('agents_copy_agent'))}</button>`
-                    : ''}
-            </div>
+            ${canCopy ? `<div class="agent-detail-actions">
+                <button type="button" onclick="copyAgentToMine('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost">${escapeHtml(t('agents_copy_agent'))}</button>
+            </div>` : ''}
             <div id="agent-profile-status" class="agent-field-hint mt-3"></div>`;
         paintAgentSavedFlash();
         return;
@@ -697,7 +689,7 @@ function renderAgentDetail() {
         ${runtimeFields}
         <div class="agent-detail-actions">
             <button type="button" onclick="saveAgentProfile()" class="agent-btn agent-btn-primary">${escapeHtml(t('save'))}</button>
-            <button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost">${escapeHtml(t('agents_chat'))}</button>
+            <button type="button" onclick="startChatWithAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-ghost" ${agent.enabled ? '' : 'disabled'}>${escapeHtml(t('agents_chat'))}</button>
             ${isDefault || agent.default_for_user ? '' : `<button type="button" onclick="deleteAgent('${escapeHtml(agent.id)}')" class="agent-btn agent-btn-danger agent-detail-delete">${escapeHtml(t('agents_delete'))}</button>`}
         </div>
         <div id="agent-profile-status" class="agent-field-hint mt-3"></div>`;
@@ -2326,14 +2318,8 @@ function saveUserProfile() {
     });
 }
 
-function startChatWithAgent(agentId) {
-    if (!agentId) return;
-    const target = findAgent(agentId);
-    if (target && !canUseAgent(target)) return;
-    activeAgentId = agentId;
-    localStorage.setItem('cow_active_agent', activeAgentId);
-    newChat(true);
-    navigateTo('chat');
+async function startChatWithAgent(agentId) {
+    if (!agentId || !await newChat(true, '', agentId)) return;
     renderComposerIdentity();
 }
 

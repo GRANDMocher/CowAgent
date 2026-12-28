@@ -167,24 +167,23 @@ async function submitNewProject() {
 // =====================================================================
 let _newChatPickState = { projectPath: '', isProject: false, agentId: '' };
 
-// 项目列表「新建对话」只允许选择当前模拟用户自己的启用智能体。
+// 所有新对话的主智能体都必须是当前用户自己的启用智能体或分身。
 function newChatOwnAgents() {
-    const agents = typeof enabledAgents === 'function' ? enabledAgents() : [];
-    if (typeof agentBelongsToCurrentUser !== 'function') return agents;
-    return agents.filter(agentBelongsToCurrentUser);
+    return enabledAgents().filter(agentBelongsToCurrentUser);
+}
+
+function preferredChatAgent(agents, preferred = activeAgentId) {
+    return agents.find(a => a.id === preferred) || agents.find(agentIsDefaultForOwner) || agents[0];
 }
 
 // 打开智能体选择弹窗；没有自己的智能体时展示空状态并禁用开始。
 function openNewChatAgentModal(projectPath, isProject) {
     const agents = newChatOwnAgents();
     // 默认选中当前智能体，其次当前用户的默认智能体，最后清单第一个。
-    const ownDefault = agents.find(a => typeof agentIsDefaultForOwner === 'function' && agentIsDefaultForOwner(a));
-    const preferred = [activeAgentId, ownDefault && ownDefault.id, defaultAgentId]
-        .find(id => id && agents.some(a => a.id === id)) || (agents[0] && agents[0].id) || '';
     _newChatPickState = {
         projectPath: projectPath || '',
         isProject: !!isProject,
-        agentId: preferred,
+        agentId: preferredChatAgent(agents)?.id || '',
     };
     const projectEl = document.getElementById('new-chat-agent-project');
     if (projectEl) {
@@ -244,13 +243,13 @@ function newChatInProject(projectPath, isProject, agentId) {
 // 多智能体对话
 // =====================================================================
 
-// The first checked Agent owns the conversation; the rest are invited as guests.
+// The first selected Agent belonging to this user hosts. Other Agents are guests.
 let _teamChatPicks = [];
 let _teamChatProjectDir = '';
 
 function openTeamChatModal(ownerId) {
-    const preferred = ownerId || activeAgentId || defaultAgentId;
-    _teamChatPicks = enabledAgents().some(a => a.id === preferred) ? [preferred] : [defaultAgentId];
+    const owner = preferredChatAgent(newChatOwnAgents(), ownerId || activeAgentId);
+    _teamChatPicks = owner ? [owner.id] : [];
     const status = document.getElementById('team-chat-status');
     if (status) status.textContent = '';
     renderTeamChatList();
@@ -276,13 +275,17 @@ function toggleTeamChatPick(agentId) {
     renderTeamChatList();
 }
 
+function teamChatOwner(picks) {
+    return picks.find(id => agentBelongsToCurrentUser(findAgent(id)));
+}
+
 function renderTeamChatList() {
     const list = document.getElementById('team-chat-list');
     if (!list) return;
+    const ownerId = teamChatOwner(_teamChatPicks);
     list.innerHTML = enabledAgents().map(agent => {
-        const rank = _teamChatPicks.indexOf(agent.id);
-        const on = rank !== -1;
-        const owner = rank === 0;
+        const on = _teamChatPicks.includes(agent.id);
+        const owner = agent.id === ownerId;
         return `<button type="button" class="team-chat-row${on ? ' on' : ''}" onclick="toggleTeamChatPick('${escapeHtml(agent.id)}')">
             ${agentAvatarHTML(agent, 28)}
             <span class="team-chat-name">${escapeHtml(agent.name)}</span>
@@ -293,15 +296,17 @@ function renderTeamChatList() {
 }
 
 async function startTeamChat() {
-    const picks = _teamChatPicks.filter(id => enabledAgents().some(a => a.id === id));
-    if (picks.length < 2) {
+    const agents = enabledAgents();
+    const picks = _teamChatPicks.filter(id => agents.some(a => a.id === id));
+    const owner = teamChatOwner(picks);
+    if (picks.length < 2 || !owner) {
         const status = document.getElementById('team-chat-status');
-        if (status) status.textContent = t('new_team_chat_min');
+        if (status) status.textContent = t(picks.length < 2 ? 'new_team_chat_min' : 'agents_owner_blocked_tip');
         return;
     }
     const projectDir = _teamChatProjectDir;
     closeTeamChatModal();
-    const [owner, ...guests] = picks;
+    const guests = picks.filter(id => id !== owner);
     if (!await newChat(true, projectDir, owner)) return;
     if (!projectDir && typeof resetWorkspaceToAgentRoot === 'function') resetWorkspaceToAgentRoot();
     // The fresh session exists client-side; invite the guests onto it so the
@@ -322,7 +327,15 @@ function _createSessionRecord(sid, projectDir, agentId) {
     }).then(r => r.json()).catch(() => null);
 }
 
-async function newChat(optimistic = true, projectDir = '', agentId = activeAgentId) {
+async function newChat(optimistic = true, projectDir = '', agentId) {
+    // Recheck explicit picks after a user switch. Only implicit starts can
+    // fall back from a shared conversation to the current user's own Agent.
+    const agents = newChatOwnAgents();
+    if (!agentId) agentId = preferredChatAgent(agents)?.id;
+    if (!agents.some(a => a.id === agentId)) {
+        _wsToast(t(agents.length ? 'agents_owner_blocked_tip' : 'new_chat_no_own_agent'));
+        return false;
+    }
     // A fresh session resets the preview panel, discarding an open editor.
     if (typeof wsGuardUnsaved === 'function'
         && !wsGuardUnsaved(() => newChat(optimistic, projectDir, agentId))) return;

@@ -1,12 +1,15 @@
 """Project requests and chat creation through the console's real HTTP handlers."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from agent import memory, registry, users
 from agent.memory.conversation_store import ConversationStore
+from agent.routing import AgentRouter
 from agent.workspace import project_store, session_prefs
+from bridge.bridge import Bridge
 from channel.web.web_channel import build_app
 
 
@@ -16,27 +19,46 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(project_store, "projects_root", lambda: str(tmp_path))
     monkeypatch.setattr(session_prefs, "members_index", lambda: {})
     monkeypatch.setattr(users, "user_exists", lambda settings, uid: uid in ("alice", "bob", "eve"))
-    profile = registry.AgentProfile("shared", "Shared", str(tmp_path))
-    roster = registry.AgentRegistry([profile], "shared")
+    profiles = [
+        registry.AgentProfile(uid, uid, str(tmp_path / uid), user_id=uid) for uid in ("alice", "bob", "eve")
+    ]
+    roster = registry.AgentRegistry(profiles, "alice")
     monkeypatch.setattr(registry, "get_agent_registry", lambda: roster)
-    store = ConversationStore(tmp_path / "history.db", agent_id="shared")
-    monkeypatch.setattr(memory, "get_conversation_store", lambda *args: store)
+    stores = {p.workspace: ConversationStore(tmp_path / f"{p.id}.db", agent_id=p.id) for p in profiles}
+    monkeypatch.setattr(memory, "get_conversation_store", stores.__getitem__)
+    monkeypatch.setattr(Bridge(), "get_agent_bridge", lambda: SimpleNamespace(agent_router=AgentRouter(roster)))
     app = build_app()
 
     def request(user, endpoint="projects/collaboration", method=None, **body):
         res = app.request(
-            "/api/" + endpoint,
+            endpoint if endpoint.startswith("/") else "/api/" + endpoint,
             method=method or ("POST" if body else "GET"),
             headers={"X-Cow-User-Id": user, "Content-Type": "application/json"},
-            data=json.dumps(dict(body, agent_id="shared")) if body else "",
+            data=json.dumps({"agent_id": user, **body}) if body else "",
         )
         data = json.loads(res.data)
         if data["status"] == "success":
             assert res.status.startswith("200")
+        if data.get("code") == "agent_owner_only":
+            assert res.status.startswith("403")
         return data
 
     yield request
-    store.close_thread_connection()
+    for store in stores.values():
+        store.close_thread_connection()
+
+
+def test_new_conversation_requires_own_agent(api):
+    path = api("alice", "projects/create", name="Demo")["path"]
+    foreign = {"agent_id": "bob", "session_id": "new"}
+    assert api("alice", "sessions", **foreign)["code"] == "agent_owner_only"
+    assert api("alice", "sessions", **foreign, project_dir=path)["code"] == "agent_owner_only"
+    assert project_store.get_project_dir("new", "bob") is None
+    assert api("alice", "/message", **foreign, message="hello")["code"] == "agent_owner_only"
+    assert api("alice", "sessions/new/generate_title", agent_id="bob", user_message="hi")["code"] == "agent_owner_only"
+    assert api("bob", "sessions", **foreign)["created"]
+    # Existing shared history remains accessible, without creating a second row.
+    assert not api("alice", "sessions", **foreign)["created"]
 
 
 def test_invitation_is_private_and_requires_the_recipient(api):
@@ -87,7 +109,8 @@ def test_application_decline_retry_and_default_space(api, tmp_path):
 
 def test_user_switch_after_selecting_an_empty_workspace(api, tmp_path):
     path = str(tmp_path.resolve())
-    project_store.set_project_dir("draft", path, "shared", user_id="alice")
+    project_store.set_project_dir("draft", path, "bob", user_id="alice")
+    project_store.set_project_dir("draft", path, "alice", user_id="alice")
     assert api("bob", "sessions", session_id="draft")["code"] == "project_members_only"
     assert api("alice", "sessions", session_id="draft")["created"]
     assert api("bob", "sessions?scope=all")["sessions"][0]["session_id"] == "draft"

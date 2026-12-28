@@ -208,7 +208,7 @@ function dispatchMessage(text, attachments) {
                 }
             } else {
                 loadingEl.remove();
-                addBotMessage(t('error_send'), new Date());
+                addBotMessage(t(data.code === 'agent_owner_only' ? 'agents_owner_blocked_tip' : 'error_send'), new Date());
                 resetSendBtnSendMode();
                 onDispatchFailed(dispatchKey);
             }

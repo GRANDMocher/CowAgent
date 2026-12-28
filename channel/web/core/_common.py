@@ -898,16 +898,24 @@ def _project_forbidden() -> str:
     return json.dumps({"status": "error", "code": "project_members_only", "message": "Project membership required"})
 
 
-def _can_start_session(session_id: str, agent_id: Optional[str]) -> bool:
-    """An idle project selection can predate the first message or the current user."""
-    from agent.workspace.project_store import ProjectSnapshot
+def _session_start_error(session_id: str, agent_id: Optional[str], *, project_dir: str = "") -> Optional[str]:
+    """Check creation only. Existing conversations retain their collaboration rules."""
     from agent.memory import get_conversation_store
+    from agent.registry import get_agent_registry
+    from agent.workspace.project_store import ProjectSnapshot
 
-    if ProjectSnapshot().can_create_session(session_id, agent_id, _current_user_id()):
-        return True
-    # Membership gates creation, not access to conversations already in the list.
-    store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
-    return store.get_session_creator(session_id) is not None
+    user_id = _current_user_id()
+    profile = get_agent_registry().get(agent_id)
+    owned = profile.user_id == user_id
+    # An explicit project is checked by set_project_dir under its write lock.
+    if owned and (project_dir or ProjectSnapshot().can_create_session(session_id, agent_id, user_id)):
+        return None
+    if not project_dir and get_conversation_store(profile.workspace).get_session_creator(session_id) is not None:
+        return None
+    if not owned:
+        web.ctx.status = "403 Forbidden"
+        return json.dumps({"status": "error", "code": "agent_owner_only", "message": "Start a chat with your own Agent"})
+    return _project_forbidden()
 
 
 def _can_manage_task(task: Optional[dict]) -> bool:

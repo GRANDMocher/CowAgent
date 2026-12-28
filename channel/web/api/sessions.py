@@ -29,7 +29,6 @@ from channel.web.api.models import ModelsHandler
 from channel.web.core._common import (
     _agent_badge,
     _build_artifact_payload,
-    _can_start_session,
     _current_user_id,
     _get_workspace_root,
     _project_forbidden,
@@ -37,6 +36,7 @@ from channel.web.core._common import (
     _require_auth,
     _rewrite_relative_media,
     _roster_from_members,
+    _session_start_error,
 )
 from channel.web.core.channel import WebChannel
 from channel.web.core.providers import PROVIDER_MODELS, provider_model_names
@@ -464,15 +464,17 @@ class SessionsHandler:
             if not session_id:
                 return json.dumps({"status": "error", "message": "session_id required"})
             agent_id = _request_agent_id(body) or _request_agent_id(params)
+            project_dir = body.get("project_dir") or ""
+            error = _session_start_error(session_id, agent_id, project_dir=project_dir)
+            if error:
+                return error
             from agent.memory import get_conversation_store
 
             store = get_conversation_store(_get_workspace_root(agent_id=agent_id))
-            if body.get("project_dir"):
+            if project_dir:
                 if store.get_session_creator(session_id) is not None:
                     return json.dumps({"status": "error", "message": "Session already exists"})
-                project_store.set_project_dir(session_id, body["project_dir"], agent_id, user_id=_current_user_id())
-            elif not _can_start_session(session_id, agent_id):
-                return _project_forbidden()
+                project_store.set_project_dir(session_id, project_dir, agent_id, user_id=_current_user_id())
             created = store.create_session(
                 session_id,
                 channel_type="web",
@@ -988,8 +990,9 @@ class SessionTitleHandler:
             if not user_message:
                 return json.dumps({"status": "error", "message": "user_message required"})
 
-            if not _can_start_session(session_id, agent_id):
-                return _project_forbidden()
+            error = _session_start_error(session_id, agent_id)
+            if error:
+                return error
             title = _generate_session_title(user_message, assistant_reply, session_id)
 
             from agent.memory import get_conversation_store

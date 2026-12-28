@@ -34,7 +34,6 @@ from channel.web.core._common import (
     _build_preview_url,
     _cancel_reply_text,
     _can_manage_task,
-    _can_start_session,
     _current_user_id,
     _desktop_token_matches,
     _first_value,
@@ -47,12 +46,12 @@ from channel.web.core._common import (
     _log_bind_failure,
     MAX_LOCAL_IMPORT_BYTES,
     _multipart_lists,
-    _project_forbidden,
     _read_uploaded_file_bytes,
     _resolve_upload_path,
     _rewrite_relative_media,
     _sanitize_upload_id,
     _scoped_agent_id,
+    _session_start_error,
     SERVING,
     _session_roster,
     SSEStreamState,
@@ -1148,8 +1147,9 @@ class WebChannel(ChatChannel):
             resolved_agent_id = agent_bridge.agent_router.resolve(
                 explicit_agent_id=json_data.get("agent_id"),
             )
-            if not _can_start_session(session_id, resolved_agent_id):
-                return _project_forbidden()
+            error = _session_start_error(session_id, resolved_agent_id)
+            if error:
+                return error
             prompt = json_data.get("message", "")
             # Kept before any prefixing or attachment lines, so mention parsing
             # still sees what the user actually typed.
