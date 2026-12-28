@@ -44,3 +44,49 @@ def test_pull_failure_does_not_install_or_reset(monkeypatch, tmp_path):
     calls.pull.assert_called_once_with(str(tmp_path), ff_only=True)
     calls.install.assert_not_called()
     calls.reset.assert_not_called()
+
+
+def test_update_auth_is_opt_in_and_prefers_environment(monkeypatch, tmp_path):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(update_service, "get_project_root", lambda: str(tmp_path))
+    account = SimpleNamespace(returncode=1, stdout="")
+    monkeypatch.setattr(update_service, "_run", Mock(return_value=account))
+    gcm = Mock(return_value=SimpleNamespace(returncode=0, stdout="username=test\npassword=example\n"))
+    monkeypatch.setattr(update_service.subprocess, "run", gcm)
+    assert "Authorization" not in update_service._github_headers()
+    gcm.assert_not_called()
+
+    account.returncode, account.stdout = 0, "test\n"
+    assert update_service._github_headers()["Authorization"] == "Bearer example"
+    assert gcm.call_args.kwargs["env"]["GCM_INTERACTIVE"] == "never"
+    assert "host=github.com\nusername=test\n" in gcm.call_args.kwargs["input"]
+    monkeypatch.setenv("GITHUB_TOKEN", "override")
+    assert update_service._github_headers()["Authorization"] == "Bearer override"
+    gcm.assert_called_once()
+    monkeypatch.delenv("GITHUB_TOKEN")
+    gcm.return_value.returncode = 1
+    with pytest.raises(update_service.UpdateCheckError, match="auth"):
+        update_service._github_headers()
+
+
+@pytest.mark.parametrize(
+    "status, headers, code, retry_at",
+    [
+        (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1200"}, "rate_limit", 1200),
+        (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "invalid"}, "rate_limit", None),
+        (429, {"Retry-After": "30"}, "rate_limit", 1030),
+        (429, {}, "rate_limit", None),
+        (403, {"X-RateLimit-Remaining": "50"}, "forbidden", None),
+        (401, {}, "auth", None),
+    ],
+)
+def test_update_check_error(monkeypatch, status, headers, code, retry_at):
+    monkeypatch.setattr(update_service, "_github_headers", lambda: {})
+    monkeypatch.setattr(update_service, "time", SimpleNamespace(time=lambda: 1000))
+    response = SimpleNamespace(status_code=status, headers=headers, text="private response")
+    monkeypatch.setattr("requests.get", Mock(return_value=response))
+    with pytest.raises(update_service.UpdateCheckError) as error:
+        update_service.fetch_github_releases()
+    assert (error.value.code, error.value.retry_at) == (code, retry_at)

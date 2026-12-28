@@ -40,6 +40,15 @@ class UpdateError(Exception):
         self.output = output or message
 
 
+class UpdateCheckError(UpdateError):
+    """Only send a stable reason and optional retry time to the console."""
+
+    def __init__(self, code: str, retry_at: Optional[int] = None):
+        super().__init__("check", code)
+        self.code = code
+        self.retry_at = retry_at
+
+
 @dataclass
 class InstallKind:
     kind: str
@@ -169,9 +178,47 @@ def version_payload(root: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
+def _github_account_token() -> Optional[str]:
+    """Only use Git Credential Manager when this checkout explicitly opts in."""
+    root = get_project_root()
+    if not os.path.exists(os.path.join(root, ".git")):
+        return None
+    try:
+        account = _run(["git", "config", "--local", "--get", "cowagent.githubAccount"], root, timeout=3)
+    except OSError:
+        return None
+    username = account.stdout.strip()
+    if account.returncode or not username:
+        return None
+    if not username.isascii() or not username.replace("-", "").isalnum():
+        raise UpdateCheckError("auth")
+
+    # Keep credentials out of argv, logs, the environment and other Git helpers.
+    try:
+        result = subprocess.run(
+            ["git", "credential-manager", "get"],
+            cwd=root,
+            input=f"protocol=https\nhost=github.com\nusername={username}\n\n",
+            text=True,
+            encoding="utf-8",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env={**os.environ, "GCM_INTERACTIVE": "never", "GIT_TERMINAL_PROMPT": "0"},
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        raise UpdateCheckError("auth") from None
+    if result.returncode == 0:
+        for line in result.stdout.splitlines():
+            key, _, value = line.partition("=")
+            if key == "password" and value:
+                return value
+    raise UpdateCheckError("auth")
+
+
 def _github_headers() -> Dict[str, str]:
     headers = {"Accept": "application/vnd.github.v3+json"}
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or _github_account_token()
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers
@@ -180,12 +227,38 @@ def _github_headers() -> Dict[str, str]:
 def fetch_github_releases(timeout: int = 20) -> List[Dict[str, Any]]:
     import requests
 
-    response = requests.get(
-        GITHUB_RELEASES_URL,
-        params={"per_page": 20},
-        timeout=timeout,
-        headers=_github_headers(),
-    )
+    try:
+        response = requests.get(
+            GITHUB_RELEASES_URL,
+            params={"per_page": 20},
+            timeout=timeout,
+            headers=_github_headers(),
+        )
+    except (requests.Timeout, requests.ConnectionError) as exc:
+        raise UpdateCheckError("network") from exc
+    if response.status_code == 401:
+        raise UpdateCheckError("auth")
+    if response.status_code in (403, 429):
+        headers = response.headers
+        exhausted = headers.get("X-RateLimit-Remaining") == "0"
+        if (
+            response.status_code == 429
+            or exhausted
+            or "Retry-After" in headers
+            or "rate limit" in response.text.lower()
+        ):
+            # GitHub returns Retry-After in seconds and X-RateLimit-Reset in Unix time.
+            now = int(time.time())
+            retry_at = None
+            try:
+                if "Retry-After" in headers:
+                    retry_at = now + int(headers["Retry-After"])
+                elif exhausted:
+                    retry_at = int(headers.get("X-RateLimit-Reset", ""))
+            except ValueError:
+                pass
+            raise UpdateCheckError("rate_limit", retry_at if retry_at and retry_at > now else None)
+        raise UpdateCheckError("forbidden")
     response.raise_for_status()
     data = response.json()
     if not isinstance(data, list):

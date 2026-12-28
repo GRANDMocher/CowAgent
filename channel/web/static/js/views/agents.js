@@ -2478,6 +2478,17 @@ function toggleComposerAgentMenu(event) {
     menu.classList.remove('hidden');
 }
 
+function composerAgentLabel(agent) {
+    // 会话成员摘要不含归属，按智能体 ID 查完整资料，避免同名时标错用户。
+    const ownerId = agent.user_id || findAgent(agent.id)?.user_id;
+    const owner = ownerId ? (userById(ownerId)?.name || ownerId) : '';
+    const name = agent.name || agent.id;
+    return `<span class="flex flex-1 min-w-0 items-baseline gap-1.5">
+        <span class="truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+        ${owner ? `<small class="shrink-0 max-w-[45%] truncate text-[11px] text-slate-500 dark:text-slate-400" title="${escapeHtml(owner)}">${escapeHtml(owner)}</small>` : ''}
+    </span>`;
+}
+
 /** Paint the agent menu's body from the current roster / team. Kept separate
  *  from the open/close toggle so an invite or removal can refresh the list in
  *  place — the menu stays open, the +/× flips, and the user can keep going. */
@@ -2499,7 +2510,7 @@ function renderComposerAgentMenu() {
             `<div class="composer-menu-title">${escapeHtml(t('composer_current_agent'))}</div>`
             + `<div class="composer-menu-item agent-row current">
                     ${agentAvatarHTML(current, 24)}
-                    <span>${escapeHtml(current.name || current.id)}</span>
+                    ${composerAgentLabel(current)}
                     <i class="fas fa-check ml-auto text-[11px]"></i>
                 </div>`
         );
@@ -2520,14 +2531,14 @@ function renderComposerAgentMenu() {
         const ownerRow = `
             <div class="composer-menu-item agent-row joined is-owner">
                 ${agentAvatarHTML(owner, 24)}
-                <span>${escapeHtml(owner.name || owner.id)}</span>
-                <span class="composer-menu-badge owner-badge ml-auto">${escapeHtml(t('composer_agent_owner'))}</span>
+                ${composerAgentLabel(owner)}
+                <span class="composer-menu-badge owner-badge ml-auto shrink-0">${escapeHtml(t('composer_agent_owner'))}</span>
             </div>`;
         const joined = members.filter(m => m.id !== activeAgentId).map(m => `
             <button type="button" class="composer-menu-item agent-row joined"
                     onclick="removeTeamMember('${escapeHtml(m.id)}')" title="${escapeHtml(t('team_remove'))}">
                 ${agentAvatarHTML(m, 24)}
-                <span>${escapeHtml(m.name || m.id)}</span>
+                ${composerAgentLabel(m)}
                 <i class="fas fa-check ml-auto text-[11px] joined-check"></i>
                 <i class="fas fa-xmark ml-auto text-[11px] joined-remove"></i>
             </button>`).join('');

@@ -117,6 +117,8 @@ python app.py
 > 2. 本仓库的安装脚本和版本检查使用 `GRANDMocher/CowAgent`。更新命令从当前分支配置的远端拉取，失败时不会切换远端。若以前使用过旧脚本，建议用 `git remote -v` 核对地址。
 > 3. 根目录 `Dockerfile` 与 `docker/docker-compose.yml` 仍引用上游镜像（`zhayujie/cowagent` / `ghcr.io/zhayujie/cowagent`），不包含本分支改动；如需 Docker 部署，请基于本仓库源码自行构建镜像。
 
+检查更新时优先使用 `GITHUB_TOKEN`，其次使用 `GH_TOKEN`。如果已通过 Git Credential Manager 登录 GitHub，可在本仓库运行 `git config --local cowagent.githubAccount 你的GitHub用户名`。这样只在本地记录用户名，点击「检查更新」时才读取凭据。使用 `git config --local --unset cowagent.githubAccount` 取消。未配置这三项时使用匿名访问。
+
 ### 公网部署
 
 在 `config.json` 中设置：

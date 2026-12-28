@@ -100,6 +100,7 @@ function _renderUpdateAction(state, label, opts) {
     text.textContent = label;
     item.classList.toggle('is-new', state === 'available');
     item.classList.toggle('is-ok', state === 'up_to_date');
+    item.classList.toggle('is-check-error', !!opts.checkError);
     item.classList.toggle('is-disabled', !!opts.disabled);
     item.disabled = !!opts.disabled;
     if (dot) dot.classList.toggle('hidden', state !== 'available');
@@ -145,6 +146,23 @@ function onUpdateActionClick() {
     }
 }
 
+function _showUpdateCheckError(data) {
+    let message = t('update_error');
+    if (data.code === 'rate_limit') {
+        const retry = new Date(data.retry_at * 1000);
+        if (retry.getTime() > Date.now()) {
+            // The console and server can be in different time zones.
+            const time = retry.toTimeString().slice(0, 8);
+            message = t('update_rate_limit_time').replace('{time}', time);
+        } else {
+            message = t('update_rate_limit');
+        }
+    } else if (['auth', 'forbidden', 'network'].includes(data.code)) {
+        message = t('update_' + data.code);
+    }
+    _renderUpdateAction('failed', message, { checkError: true });
+}
+
 // "检查更新": the only action that contacts GitHub. Turns the row into
 // "立即更新" (+ red dot) when a newer version exists.
 function checkForConsoleUpdate() {
@@ -155,7 +173,7 @@ function checkForConsoleUpdate() {
         .then(r => r.json())
         .then(data => {
             if (data.status === 'error') {
-                _renderUpdateAction('failed', data.message || t('update_error'));
+                _showUpdateCheckError(data);
                 return;
             }
             UPDATE_CHECK = data;
@@ -172,7 +190,7 @@ function checkForConsoleUpdate() {
                 _renderUpdateAction('available', reason, { disabled: true });
             }
         })
-        .catch(() => _renderUpdateAction('failed', t('update_error')))
+        .catch(() => _showUpdateCheckError({ code: 'network' }))
         .finally(() => { _updateChecking = false; });
 }
 

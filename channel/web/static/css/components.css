@@ -143,6 +143,9 @@
 .update-menu-item.is-new .update-menu-label { color: #ef4444; }
 .update-menu-item.is-new:hover .update-menu-label { color: #ef4444; }
 .update-menu-item.is-ok .update-menu-label { color: rgb(var(--cw-primary-400)); }
+/* Keep the retry time visible even on a narrow sidebar. */
+.update-menu-item.is-check-error { height: auto; min-height: 34px; padding-block: 7px; }
+.update-menu-item.is-check-error .update-menu-label { white-space: normal; line-height: 1.5; }
 .update-menu-ext { flex-shrink: 0; font-size: 10px; color: #6b6b6b; }
 .update-menu-item.is-disabled { cursor: default; }
 .update-menu-item.is-disabled:hover { background: transparent; color: #d4d4d4; }

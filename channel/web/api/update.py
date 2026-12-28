@@ -25,9 +25,9 @@ class UpdateCheckHandler:
     def POST(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
-        try:
-            from cli.update_service import check_for_updates, version_payload
+        from cli.update_service import UpdateCheckError, check_for_updates, version_payload
 
+        try:
             payload = version_payload()
             logger.info("[WebChannel] update check requested (current v%s)", payload["version"])
             result = check_for_updates(payload["version"])
@@ -44,9 +44,13 @@ class UpdateCheckHandler:
                 latest = (result.get("latest") or {}).get("tag") or "?"
                 logger.info("[WebChannel] update check: newer version available -> %s", latest)
             return json.dumps(result, ensure_ascii=False)
+        except UpdateCheckError as e:
+            logger.warning("[WebChannel] update check failed: %s (retry_at=%s)", e.code, e.retry_at)
+            return json.dumps({"status": "error", "code": e.code, "retry_at": e.retry_at})
         except Exception as e:
-            logger.error("[WebChannel] update check failed: %s", e, exc_info=True)
-            return json.dumps({"status": "error", "message": str(e)})
+            # Request failures may include sensitive details. Never echo them to the browser.
+            logger.error("[WebChannel] update check failed: %s", type(e).__name__)
+            return json.dumps({"status": "error", "code": "unknown"})
 
 
 class UpdateStartHandler:
