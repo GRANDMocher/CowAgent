@@ -671,6 +671,14 @@
 .agent-engine-dot.warn { background: #f97316; }
 .agent-engine-dot.bad { background: #ef4444; }
 .agent-engine-spin { font-size: 11px; color: rgb(var(--cw-slate-400)); flex-shrink: 0; }
+.sdk-tool-option {
+    display: flex; gap: 10px; align-items: flex-start; padding: 12px; cursor: pointer;
+    border: 1px solid rgb(var(--cw-slate-400) / .35); border-radius: 10px;
+}
+.sdk-tool-option input { margin-top: 4px; accent-color: rgb(var(--cw-primary-500)); }
+.sdk-tool-option:hover, .sdk-tool-option:has(:checked) { border-color: rgb(var(--cw-primary-500)); }
+.sdk-tool-option:has(:checked) { background: rgb(var(--cw-primary-500) / .06); }
+#sdk-tool-mode:disabled { opacity: .65; }
 .sdk-plan {
     padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
     color: rgb(var(--cw-primary-600)); background: rgb(var(--cw-primary-500) / .1);

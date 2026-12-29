@@ -11,6 +11,7 @@ from typing import Dict, Iterator, Optional, List, Tuple
 
 from agent.protocol import (
     Agent,
+    AgentCancelledError,
     LLMModel,
     LLMRequest,
     get_cancel_registry,
@@ -117,6 +118,7 @@ class AgentLLMModel(LLMModel):
     # picks a model for one conversation.
     _session_model = None
     _session_provider = None
+    _codex_profile = None
     # Per Agent, from its profile. Under the conversation's choice but above
     # the global one: an Agent picked for its judgement should not answer on
     # whatever the console was last set to. The default Agent never has one —
@@ -172,7 +174,7 @@ class AgentLLMModel(LLMModel):
         """
         raw = conf().get("chat_fallback")
         empty = {"chain": []}
-        if not isinstance(raw, dict) or not raw.get("enabled"):
+        if self._codex_profile is not None or not isinstance(raw, dict) or not raw.get("enabled"):
             return empty
         raw_chain = raw.get("chain")
         if not isinstance(raw_chain, list):
@@ -309,6 +311,12 @@ class AgentLLMModel(LLMModel):
         self._bot_model = None
         self._bot_type = None
 
+    def set_codex_sdk(self, profile):
+        """Use the SDK login for inference without registering an API provider."""
+        self.reset_fallback()
+        self.set_session_override("sdk", "codex")
+        self._codex_profile = profile
+
     def set_session_override(self, provider: Optional[str], model: Optional[str]) -> None:
         """Pin this session to one model/provider, or clear it with None/None.
 
@@ -318,6 +326,7 @@ class AgentLLMModel(LLMModel):
         """
         provider = (provider or "").strip() or None
         model = (model or "").strip() or None
+        self._codex_profile = None
         if provider == self._session_provider and model == self._session_model:
             return
         self._session_provider = provider
@@ -332,7 +341,7 @@ class AgentLLMModel(LLMModel):
         answer on the one the conversation would use without it. The pin is
         applied again when the next run fetches the agent. False when nothing
         is pinned or a fallback link already took over."""
-        if not self._session_model or self._fallback_model:
+        if self._codex_profile is not None or not self._session_model or self._fallback_model:
             return False
         logger.warning(
             f"[AgentLLMModel] pinned model {self._session_model} failed; "
@@ -441,6 +450,10 @@ class AgentLLMModel(LLMModel):
     @property
     def bot(self):
         """Lazy load the bot, re-create when model or bot_type changes"""
+        if self._codex_profile is not None:
+            from agent.external.codex_model import CodexModel
+
+            return CodexModel(self._codex_profile)
         from models.bot_factory import create_bot
 
         cur_model = self.model
@@ -583,6 +596,8 @@ class AgentLLMModel(LLMModel):
                     if effort:
                         kwargs["reasoning_effort"] = effort
 
+                if self._codex_profile is not None:
+                    kwargs["cancel_event"] = getattr(request, "cancel_event", None)
                 stream = self.bot.call_with_tools(**kwargs)
 
                 # Convert stream format to our expected format
@@ -592,6 +607,8 @@ class AgentLLMModel(LLMModel):
                 bot_type = type(self.bot).__name__
                 raise NotImplementedError(f"Bot {bot_type} does not support call_with_tools. Please add the method.")
 
+        except AgentCancelledError:
+            raise
         except Exception as e:
             logger.error(f"AgentLLMModel call_stream error: {e}", exc_info=True)
             raise
@@ -1623,9 +1640,22 @@ class AgentBridge:
                 # A conversation with members is a group: each Agent answers on
                 # its own configured model, so the session pin never applies.
                 is_group = bool(prefs.get("members"))
-                from agent.external import SDK_PROVIDER
+                from agent import external
 
-                if owns_conversation and not is_group and prefs.get("provider") != SDK_PROVIDER:
+                profile = getattr(agent, "agent_profile", None)
+                selected = None
+                if profile:
+                    selected = external.owner_engine(profile, session_id, prefs if owns_conversation else {})
+                if external.uses_cowagent_tools(selected):
+                    model.set_codex_sdk(selected)
+                    if not owns_conversation or permission_mode:
+                        from agent.external.spec import spec_from_profile
+                        from agent.external.transport import effective_mode
+
+                        permission_mode = effective_mode(
+                            spec_from_profile(selected), permission_mode or prefs.get("permission")
+                        )
+                elif owns_conversation and not is_group and prefs.get("provider") != external.SDK_PROVIDER:
                     model.set_session_override(prefs.get("provider"), prefs.get("model"))
                 else:
                     model.set_session_override(None, None)
@@ -1853,7 +1883,7 @@ class AgentBridge:
             if speaker_agent_id == resolved_agent_id:
                 from agent import external
 
-                owner_engine = external.owner_engine(
+                owner_engine = external.native_owner(
                     self.agent_registry.get(resolved_agent_id, require_enabled=False), session_id
                 )
                 if owner_engine is not None:

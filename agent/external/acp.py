@@ -19,11 +19,14 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from common.log import logger
 
 PROTOCOL_VERSION = 1
+# An isolated inference ends at a tool request. No synthetic result should advance it.
+DEFERRED = object()
 
 METHOD_NOT_FOUND = -32601
 INTERNAL_ERROR = -32603
@@ -76,11 +79,13 @@ class AcpConnection:
         on_notification: Optional[Callable[[str, dict], None]] = None,
         on_request: Optional[Callable[[str, dict], Any]] = None,
         label: str = "acp",
+        cancel_event: Optional[threading.Event] = None,
     ):
         self.argv = list(argv)
         self.cwd = cwd
         self.env = env
         self.label = label
+        self._cancel_event = cancel_event
         self._on_notification = on_notification
         self._on_request = on_request
         self._proc: Optional[subprocess.Popen] = None
@@ -192,11 +197,22 @@ class AcpConnection:
     def request(self, method: str, params: dict, timeout: Optional[float] = None) -> Any:
         """Send a request and wait for its result."""
         pending = self.begin(method, params)
-        if not pending.wait(timeout):
+        try:
+            if self._cancel_event is None:
+                if not pending.wait(timeout):
+                    raise TimeoutError(f"{method} timed out")
+            else:
+                # Isolated SDK inference can be stopped while starting the thread,
+                # before there is a turn id or a stream to interrupt.
+                deadline = time.monotonic() + timeout if timeout is not None else None
+                while not pending.wait(0.1):
+                    if self._cancel_event.is_set():
+                        raise AcpError(f"{method} cancelled")
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise TimeoutError(f"{method} timed out")
+            return pending.value()
+        finally:
             self._forget(pending)
-            raise TimeoutError(f"{method} timed out")
-        self._forget(pending)
-        return pending.value()
 
     def _forget(self, pending: PendingCall) -> None:
         with self._pending_lock:
@@ -289,6 +305,8 @@ class AcpConnection:
             if self._on_request is None:
                 raise AcpError(f"method not supported: {method}", code=METHOD_NOT_FOUND)
             reply["result"] = self._on_request(method, params)
+            if reply["result"] is DEFERRED:
+                return
         except AcpError as e:
             reply["error"] = {"code": e.code if e.code is not None else INTERNAL_ERROR, "message": str(e)}
         except Exception as e:

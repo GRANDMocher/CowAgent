@@ -664,7 +664,7 @@ class ChatService:
             return None
         from agent import external
 
-        return external.owner_engine(profile, session_id)
+        return external.native_owner(profile, session_id)
 
     def _run_on_peer(
         self,

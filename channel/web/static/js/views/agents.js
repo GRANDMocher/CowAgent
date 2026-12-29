@@ -197,6 +197,8 @@ function randomAgentId() {
     return 'agent-' + Math.random().toString(36).slice(2, 8);
 }
 
+let codexToolMode = 'native';
+
 function loadAgentCatalog() {
     // 部门人员名单依赖用户清单与部门清单；直接打开智能体页时也要先拉取。
     const usersReady = (typeof userCatalogLoaded !== 'undefined' && !userCatalogLoaded
@@ -212,6 +214,7 @@ function loadAgentCatalog() {
         .then(data => {
             if (data.status !== 'success') throw new Error(data.message || 'Failed to load Agents');
             agentCatalog = data.agents || [];
+            codexToolMode = data.codex_tool_mode || 'native';
             restoreEngineChecks(data.engine_checks || {});
             channelInstances = data.channel_instances || [];
             rosterRevision = data.revision || '';
@@ -466,12 +469,11 @@ function selectAgentCapTab(tab) {
 }
 
 // The capability pane has two sub-tabs: skills (shared library selection) and
-// tools (built-in tools this Agent may call). External engines bring their own
-// tools, so the tools tab is hidden for them.
+// tools (built-in tools this Agent may call). Hide tools when the SDK owns execution.
 function renderAgentCapabilityPane() {
     const agent = findAgent(selectedAdminAgentId);
     if (!agent) return;
-    const external = !!agent.engine;
+    const external = !!agent.engine && !(agent.engine.preset === 'codex' && codexToolMode === 'cowagent');
     const toolsTab = document.getElementById('agent-cap-tab-tools');
     if (toolsTab) toolsTab.classList.toggle('hidden', external);
     if (external && selectedAgentCapTab === 'tools') selectedAgentCapTab = 'skills';
@@ -1377,7 +1379,9 @@ function renderEngineStatus(prefix, agentId, changedKey) {
     let entry = engineChecks[key];
     // The catalog only checks PATH, so displaying installation options costs no model call.
     const preset = enginePreset(presetId);
-    if (preset && (!entry || entry.state === 'done')) {
+    // App Server may run directly from Codex Desktop without codex-acp on PATH.
+    const appServer = presetId === 'codex' && codexToolMode === 'cowagent';
+    if (preset && !appServer && (!entry || entry.state === 'done')) {
         if (!preset.installed && !entry?.result?.title) {
             entry = { result: {
                 status: 'not_installed', program: preset.command, npm: engineCatalog.npm,

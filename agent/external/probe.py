@@ -97,6 +97,27 @@ def _failure(spec, status: str, message: str, agent_info) -> dict:
     return detail
 
 
+def _check_app_server(spec):
+    """Read login state using the same CLI and environment as isolated inference."""
+    from agent.external.codex import app_server
+
+    started = time.monotonic()
+    try:
+        with app_server(spec) as server:
+            info = server.request("account/read", {"refreshToken": False}, timeout=10)
+        if info.get("account") or info.get("requiresOpenaiAuth") is False:
+            status = READY
+        elif "account" in info and info.get("requiresOpenaiAuth"):
+            return _failure(spec, NEEDS_LOGIN, "not signed in", None)
+        else:
+            status = UNVERIFIED
+        return {"status": status, "seconds": round(time.monotonic() - started, 1)}
+    except FileNotFoundError:
+        return {"status": NOT_INSTALLED, "program": "codex", "installable": bool(shutil.which("npm"))}
+    except Exception as exc:
+        return _failure(spec, ERROR, str(exc), None)
+
+
 def check(engine: Mapping, agent_id: str = "probe") -> dict:
     """What state ``engine`` is in; one of the status constants plus detail."""
     from agent.external.session import ExternalSession
@@ -108,6 +129,10 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
     spec = parse_spec(raw)
     if spec is None:
         return {"status": ERROR, "message": "the engine settings are incomplete"}
+    from agent.external import codex_tool_mode
+
+    if spec.preset == "codex" and codex_tool_mode() == "cowagent":
+        return _check_app_server(spec)
     missing = _missing_program(spec)
     if missing:
         preset = get_preset(spec.preset)
@@ -288,6 +313,10 @@ def _check_key(engine: Mapping, agent_id: str) -> str:
     if engine.get("preset") == "codex" and not engine.get("command"):
         agent_id = ""
         engine = {k: engine[k] for k in ("preset", "env", "args", "mode") if engine.get(k)}
+    if engine.get("preset") == "codex":
+        from agent.external import codex_tool_mode
+
+        engine = {**engine, "tool_mode": codex_tool_mode()}
     # Job responses must never contain the environment's credentials.
     settings = json.dumps(dict(engine), sort_keys=True, default=str)
     return f"{agent_id}|{hashlib.sha256(settings.encode()).hexdigest()}"

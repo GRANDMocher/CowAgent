@@ -8,17 +8,30 @@
                                     <div class="flex items-center gap-3">
                                         <img src="/assets/logos/codex.svg" class="w-10 h-10" alt="">
                                         <div>
-                                            <div class="flex flex-wrap items-center gap-2">
-                                                <h3 class="text-base font-semibold">Codex</h3>
-                                                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-xs text-slate-600 dark:text-slate-300">
-                                                    <i class="fas fa-wrench" aria-hidden="true"></i>
-                                                    <span data-i18n="sdk_codex_native_tools">使用 Codex 原生工具</span>
-                                                </span>
-                                            </div>
-                                            <p class="text-xs text-slate-500 dark:text-slate-400">OpenAI · Codex CLI · ACP</p>
+                                            <h3 class="text-base font-semibold">Codex</h3>
+                                            <p class="text-xs text-slate-500 dark:text-slate-400">OpenAI · Codex CLI</p>
                                         </div>
                                     </div>
                                     <div id="sdk-codex-engine-status" data-preset="codex" class="mt-4" aria-live="polite"></div>
+                                    <fieldset id="sdk-tool-mode" class="mt-5" disabled onchange="saveSdkToolMode(event.target.value)">
+                                        <legend class="text-sm font-semibold" data-i18n="sdk_tools_title"></legend>
+                                        <div class="grid sm:grid-cols-2 gap-3 mt-2">
+                                            <label class="sdk-tool-option">
+                                                <input type="radio" name="sdk-tools" value="native">
+                                                <span>
+                                                    <strong class="block text-sm font-medium" data-i18n="sdk_tools_native"></strong>
+                                                    <span class="block mt-1 text-xs text-slate-500 dark:text-slate-400" data-i18n="sdk_tools_native_desc"></span>
+                                                </span>
+                                            </label>
+                                            <label class="sdk-tool-option">
+                                                <input type="radio" name="sdk-tools" value="cowagent">
+                                                <span>
+                                                    <strong class="block text-sm font-medium" data-i18n="sdk_tools_cowagent"></strong>
+                                                    <span class="block mt-1 text-xs text-slate-500 dark:text-slate-400" data-i18n="sdk_tools_cowagent_desc"></span>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </fieldset>
                                     <div id="sdk-error" class="mt-2 text-sm text-red-500 hidden" role="alert">
                                         <span></span>
                                         <button type="button" class="agent-btn agent-btn-ghost agent-btn-sm" onclick="loadSdkView()" data-i18n="artifacts_retry"></button>

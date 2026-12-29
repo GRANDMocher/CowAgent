@@ -166,7 +166,10 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
             logger.warning(f"[WebChannel] clear_agent({agent_id}) failed: {e}")
 
 
-_ENGINE_ACTIONS = ("list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in", "codex_usage")
+_ENGINE_ACTIONS = (
+    "list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in",
+    "codex_usage", "set_codex_tool_mode",
+)
 
 
 def _engine_action(action: str, body: dict, service) -> dict:
@@ -180,6 +183,18 @@ def _engine_action(action: str, body: dict, service) -> dict:
     from agent.external import probe
     from agent.external.spec import get_preset, keep_masked_env, normalise_engine, preset_catalog
 
+    if action == "set_codex_tool_mode":
+        from agent.external import codex_tool_mode, retire_codex_sessions
+        from channel.web.api.integrations import save_config_values
+
+        mode = body.get("mode")
+        if mode not in ("native", "cowagent"):
+            raise ValueError("Invalid Codex tool mode")
+        if mode != codex_tool_mode():
+            if not retire_codex_sessions():
+                return {"busy": True, "codex_tool_mode": codex_tool_mode()}
+            save_config_values({"codex_tool_mode": mode})
+        return {"codex_tool_mode": mode}
     if action == "list_engines":
         presets = preset_catalog()
         for item in presets:
@@ -238,6 +253,7 @@ class AgentsHandler:
                     _reload_agent_runtime(service)
             except Exception as e:
                 logger.warning(f"[WebChannel] Default agent backfill failed: {e}")
+            from agent.external import codex_tool_mode
             from agent.external.probe import current_checks
             from agent.registry import get_agent_registry
 
@@ -248,6 +264,7 @@ class AgentsHandler:
                     "status": "success",
                     **_annotate_avatar_revs(service.snapshot()),
                     "engines": True,
+                    "codex_tool_mode": codex_tool_mode(),
                     "engine_checks": current_checks(p for p in profiles if not uid or p.user_id == uid),
                 },
                 ensure_ascii=False,

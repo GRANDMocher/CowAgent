@@ -1,4 +1,4 @@
-"""Account operations for the local Codex SDK, without opening a chat."""
+"""Shared Codex App Server startup and session-free account operations."""
 
 import shutil
 import tempfile
@@ -12,13 +12,18 @@ from agent.external.acp import AcpConnection, AcpError
 from agent.external.spec import parse_spec
 
 
-@contextmanager
 def account_server(on_notification=None):
     """Use the SDK's environment and CLI for both sign-in and quota checks."""
+    return app_server(parse_spec({"id": "account", "preset": "codex"}), on_notification)
+
+
+@contextmanager
+def app_server(spec, on_notification=None, on_request=None, cancel_event=None):
+    """Only inference needs the experimental isolated dynamic tools protocol."""
     from agent.external.session import _local_codex
     from agent.external.transport import child_env
 
-    env = child_env(parse_spec({"id": "account", "preset": "codex"}))
+    env = child_env(spec)
     cli = env.get("CODEX_PATH") or _local_codex()
     if cli:
         argv = [cli]
@@ -28,17 +33,22 @@ def account_server(on_notification=None):
             raise FileNotFoundError("Codex CLI not found.")
         argv = [adapter, "cli"]
 
-    cwd = tempfile.mkdtemp(prefix="cow-codex-account-")
+    cwd = tempfile.mkdtemp(prefix="cow-codex-")
     conn = AcpConnection(
         [*argv, "app-server", "--listen", "stdio://"],
         cwd=cwd,
         env=env,
-        label="codex-account",
+        label="codex-app-server",
+        cancel_event=cancel_event,
+        on_request=on_request,
         on_notification=on_notification,
     )
     try:
         conn.start()
-        conn.request("initialize", {"clientInfo": {"name": "cowagent", "version": "1.0"}}, timeout=10)
+        params: dict = {"clientInfo": {"name": "cowagent", "version": "1.0"}}
+        if on_request:
+            params["capabilities"] = {"experimentalApi": True}
+        conn.request("initialize", params, timeout=10)
         conn.notify("initialized", {})
         yield conn
     finally:

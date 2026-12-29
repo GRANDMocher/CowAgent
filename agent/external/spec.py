@@ -284,8 +284,12 @@ def registry_specs() -> Dict[str, ExternalAgentSpec]:
     except Exception as e:
         logger.debug(f"[ExternalAgent] roster unavailable: {e}")
         return {}
+    from agent.external import uses_cowagent_tools
+
     specs: Dict[str, ExternalAgentSpec] = {}
     for profile in profiles:
+        if uses_cowagent_tools(profile):
+            continue
         spec = spec_from_profile(profile)
         if spec is not None:
             specs[spec.id] = spec

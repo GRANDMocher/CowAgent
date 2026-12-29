@@ -3,6 +3,36 @@ let sdkLoadSeq = 0;
 let sdkUsageCache = null;
 let sdkUsageSeq = 0;
 
+let sdkSavingMode = false;
+
+function renderSdkToolMode() {
+    const group = document.getElementById('sdk-tool-mode');
+    group.disabled = sdkSavingMode;
+    group.querySelectorAll('input').forEach(input => { input.checked = input.value === codexToolMode; });
+}
+
+async function saveSdkToolMode(mode) {
+    if (sdkSavingMode || mode === codexToolMode) return;
+    sdkSavingMode = true;
+    document.getElementById('sdk-tool-mode').disabled = true;
+    sdkShowError('');
+    try {
+        const result = await engineApi({ action: 'set_codex_tool_mode', mode });
+        codexToolMode = result.codex_tool_mode;
+        if (result.busy) {
+            sdkShowError(t('sdk_tools_busy'));
+        } else {
+            // Each mode uses its own executable. Refresh login without starting a thread.
+            checkEngine('sdk-codex', SDK_CODEX_KEY);
+        }
+    } catch (err) {
+        sdkShowError(err.message);
+    } finally {
+        sdkSavingMode = false;
+        renderSdkToolMode();
+    }
+}
+
 function sdkShowError(message) {
     const error = document.getElementById('sdk-error');
     error.querySelector('span').textContent = message;
@@ -13,6 +43,7 @@ async function loadSdkView() {
     const seq = ++sdkLoadSeq;
     const status = document.getElementById('sdk-codex-engine-status');
     sdkShowError('');
+    document.getElementById('sdk-tool-mode').disabled = true;
     status.textContent = t('board_loading');
     refreshSdkUsage();
     try {
@@ -20,6 +51,7 @@ async function loadSdkView() {
         const [roster] = await Promise.all([loadAgentCatalog(), loadEngineCatalog(true)]);
         if (seq !== sdkLoadSeq) return;
         if (!roster || !enginePreset('codex')) throw new Error(t('board_load_failed'));
+        renderSdkToolMode();
         renderEngineStatus('sdk-codex', SDK_CODEX_KEY);
     } catch (err) {
         if (seq !== sdkLoadSeq) return;

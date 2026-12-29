@@ -2207,6 +2207,7 @@ class AgentStreamExecutor:
             stream=True,
             tools=tools_schema,
             max_tokens=self._catalog_max_output_tokens(),
+            cancel_event=self.cancel_event,
             system=request_system,  # Pass system prompt separately for Claude API
         )
 
@@ -2235,23 +2236,6 @@ class AgentStreamExecutor:
                 if _cancel_probe_counter >= _CANCEL_PROBE_EVERY:
                     _cancel_probe_counter = 0
                     if self.cancel_event is not None and self.cancel_event.is_set():
-                        # Persist partial text only; tool_use args may be
-                        # truncated mid-stream and would fail validation.
-                        logger.info("[Agent] cancel detected mid-stream, aborting LLM call")
-                        if full_content:
-                            partial_msg = {
-                                "role": "assistant",
-                                "content": [{"type": "text", "text": full_content}],
-                            }
-                            self.messages.append(partial_msg)
-                        self._emit_event(
-                            "message_end",
-                            {
-                                "content": full_content,
-                                "tool_calls": [],
-                                "cancelled": True,
-                            },
-                        )
                         raise AgentCancelledError("cancelled during LLM streaming")
                     steer_inbox = getattr(self, "steer_inbox", None)
                     if steer_inbox is not None and steer_inbox.has_pending():
@@ -2403,7 +2387,24 @@ class AgentStreamExecutor:
                 self._emit_event("message_update", {"delta": _think_tail_out})
 
         except AgentCancelledError:
-            # Must propagate untouched; never treat as a retryable error.
+            # Also handle providers that observe cancellation before the next chunk.
+            # Persist partial text only; tool_use args may be
+            # truncated mid-stream and would fail validation.
+            logger.info("[Agent] cancel detected mid-stream, aborting LLM call")
+            if full_content:
+                partial_msg = {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": full_content}],
+                }
+                self.messages.append(partial_msg)
+            self._emit_event(
+                "message_end",
+                {
+                    "content": full_content,
+                    "tool_calls": [],
+                    "cancelled": True,
+                },
+            )
             raise
 
         except Exception as e:

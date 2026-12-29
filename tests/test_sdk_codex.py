@@ -797,3 +797,210 @@ def test_sdk_role_initial_files(tmp_path, monkeypatch, kind):
     else:
         assert "assistant" in context and "private profile" in context
         assert files["RULE.md"].strip() in context
+
+
+def test_tool_mode_setting_retires_only_idle_codex_runtimes(monkeypatch, tmp_path, codex_runtime):
+    from agent import external
+    from channel.web.api.agents import _engine_action
+
+    bridge = Mock()
+    bridge.iter_agent_instances.return_value = [
+        ("writer", "sdk-chat", Mock()),
+        ("writer", "api-chat", Mock(model=Mock(_codex_profile=None))),
+    ]
+    bridge._runtime_is_busy.return_value = False
+    monkeypatch.setattr("bridge.bridge.Bridge", lambda: Mock(_agent_bridge=bridge))
+    monkeypatch.setattr(config, "get_data_root", lambda: str(tmp_path))
+    monkeypatch.setattr("channel.web.core._common.get_data_root", lambda: str(tmp_path))
+    path = tmp_path / "config.json"
+    path.write_text('{"model":"unchanged"}', encoding="utf-8")
+    native = Mock(root="native-chat", busy=True)
+    native.spec = parse_spec({"id": "writer", "preset": "codex"})
+    monkeypatch.setattr(codex_runtime.pool, "sessions", lambda: [native])
+    discard = Mock()
+    monkeypatch.setattr(codex_runtime.pool, "discard", discard)
+
+    def select(mode):
+        return _engine_action("set_codex_tool_mode", {"mode": mode}, None)
+
+    assert external.codex_tool_mode() == "native"
+    with pytest.raises(ValueError):
+        select("other")
+    assert select("cowagent")["busy"]
+    native.busy = False
+    bridge._runtime_is_busy.return_value = True
+    assert select("cowagent")["busy"]
+    bridge.clear_session.assert_not_called()
+    discard.assert_not_called()
+    bridge._runtime_is_busy.return_value = False
+    assert select("cowagent") == {"codex_tool_mode": "cowagent"}
+    assert external.codex_tool_mode() == "cowagent"
+    assert json.loads(path.read_text()) == {"model": "unchanged", "codex_tool_mode": "cowagent"}
+    bridge.clear_session.assert_called_once_with("sdk-chat", "writer")
+    discard.assert_called_once_with("writer", "native-chat", forget=False)
+    assert select("native") == {"codex_tool_mode": "native"}
+
+
+def test_tool_mode_check_uses_app_server_without_a_thread(usage_cli, codex_runtime):
+    engine = {"preset": "codex"}
+    native_key = probe._check_key(engine, "")
+    config.config["codex_tool_mode"] = "cowagent"
+    assert probe._check_key(engine, "") != native_key
+    assert probe._check_key(engine, "") == probe._check_key(engine, "writer")
+    cli = usage_cli.return_value
+    cli.request.side_effect = [{}, {"account": {"type": "chatgpt"}}]
+    assert check(engine)["status"] == probe.READY
+    assert [call.args[0] for call in cli.request.call_args_list] == ["initialize", "account/read"]
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+@pytest.mark.parametrize("permission", ["read-only", "workspace-write"])
+def test_isolated_codex_uses_agent_tool_loop(tmp_path, monkeypatch, usage_cli, codex_runtime, pinned, permission):
+    from agent import external
+    from agent.protocol.agent import Agent
+    from agent.protocol.agent_stream import AgentStreamExecutor
+    from agent.tools.write.write import Write
+    from agent.workspace import session_prefs
+    from bridge.agent_bridge import AgentBridge, AgentLLMModel
+
+    # Keep the test's catalog independent of MCP servers installed on this machine.
+    monkeypatch.setattr("agent.tools.ToolManager", Mock())
+    monkeypatch.setattr("agent.plugin.sync_tools_into_agent", Mock())
+    config.config["codex_tool_mode"] = "cowagent"
+    engine = {"preset": "codex"}
+    profile = registry.AgentProfile("writer", "Writer", str(tmp_path), engine=None if pinned else engine)
+    prefs = {"provider": "sdk", "model": "codex"} if pinned else {}
+    session_prefs.set_prefs("chat", profile.id, permission=permission, **prefs)
+    assert external.native_owner(profile, "chat") is None
+    assert external.peer_for(profile) is None
+    model = AgentLLMModel(None)
+    tools = [Write()]
+    agent = Agent("writer persona", model=model, tools=tools, workspace_dir=str(tmp_path), enable_skills=False)
+    agent.agent_profile = profile
+    agent.agent_id = profile.id
+    AgentBridge.apply_session_prefs(None, agent, "chat", profile.id)
+    assert model.model == "codex" and not model.drop_session_pin() and not model.fallback_available()
+    output = tmp_path / "result.txt"
+    injections = []
+    names = []
+    ids = {"threadId": "thread", "turnId": "turn"}
+
+    def request(method, params, timeout):
+        if method == "initialize":
+            assert params["capabilities"]["experimentalApi"]
+        elif method == "thread/start":
+            assert params["ephemeral"] and params["isolatedDynamicTools"]
+            assert params["environments"] == []
+            (tool,) = params["dynamicTools"]
+            names.append(tool["name"])
+            return {"thread": {"id": "thread", "ephemeral": True}, "isolatedDynamicTools": True}
+        elif method == "thread/inject_items":
+            injections.append(params["items"])
+        elif method == "turn/start":
+            handlers = usage_cli.call_args.kwargs
+            if len(names) == 1:
+                handlers["on_request"](
+                    "item/tool/call",
+                    {
+                        **ids,
+                        "tool": names[0],
+                        "arguments": {"path": str(output), "content": "done"},
+                    },
+                )
+            else:
+                notify = handlers["on_notification"]
+                notify("item/agentMessage/delta", {**ids, "itemId": "msg", "delta": "answer"})
+                notify("turn/completed", {**ids, "turn": {"id": "turn", "status": "completed"}})
+            return {"turn": {"id": "turn"}}
+        else:
+            pytest.fail(method)
+
+    usage_cli.return_value.request.side_effect = request
+    events: list = []
+    executor = AgentStreamExecutor(agent, model, agent.system_prompt, tools, max_turns=2, on_event=events.append)
+    assert executor.run_stream("write") == "answer"
+    assert len(names) == 2 and names[0] == names[1]
+    assert "writer persona" in json.dumps(injections[0])
+    call, result = injections[1][-2:]
+    assert call["name"] == names[0] and result["call_id"] == call["call_id"]
+    assert result["type"] == "function_call_output"
+    (done,) = [event["data"] for event in events if event["type"] == "tool_execution_end"]
+    assert done["tool_name"] == "write"
+    if permission == "read-only":
+        assert done["permission_denied"] and not output.exists()
+        assert "read-only" in result["output"]
+    else:
+        assert done["status"] == "success" and output.read_text() == "done"
+    session_prefs.set_prefs("chat", profile.id, provider="openai", model="api-model")
+    AgentBridge.apply_session_prefs(None, agent, "chat", profile.id)
+    assert model.model == "api-model" and model._codex_profile is None
+
+
+@pytest.mark.parametrize("isolated, ephemeral", [(False, True), (True, False)])
+def test_codex_refuses_unconfirmed_isolation(usage_cli, isolated, ephemeral):
+    from agent.external.codex_model import CodexModel
+
+    cli = usage_cli.return_value
+    cli.request.side_effect = [{}, {"thread": {"ephemeral": ephemeral}, "isolatedDynamicTools": isolated}]
+    model = CodexModel(registry.AgentProfile("writer", "Writer", "writer", engine={"preset": "codex"}))
+    response = model.call_with_tools([{"role": "user", "content": "private"}], system="private")
+    assert response["error"] and "isolated" in response["message"]
+    assert [call.args[0] for call in cli.request.call_args_list] == ["initialize", "thread/start"]
+    assert "private" not in str(cli.request.call_args_list)
+    cli.close.assert_called_once()
+
+
+def test_codex_cancel_while_waiting_for_first_delta(usage_cli):
+    from agent.external.codex_model import CodexModel
+    from agent.protocol.cancel import AgentCancelledError
+
+    cancel = threading.Event()
+    cli = usage_cli.return_value
+
+    def request(method, params, timeout):
+        if method == "thread/start":
+            return {"thread": {"id": "thread", "ephemeral": True}, "isolatedDynamicTools": True}
+        if method == "turn/start":
+            cancel.set()
+            return {"turn": {"id": "turn"}}
+
+    cli.request.side_effect = request
+    model = CodexModel(registry.AgentProfile("writer", "Writer", "writer", engine={"preset": "codex"}))
+    with pytest.raises(AgentCancelledError):
+        list(model.call_with_tools([{"role": "user", "content": "cancel"}], stream=True, cancel_event=cancel))
+    cli.close.assert_called_once()
+
+
+def test_codex_guest_keeps_its_tools_and_permission_ceiling(codex_runtime, tmp_path):
+    from agent import external
+    from agent.workspace import session_prefs
+    from bridge.agent_bridge import AgentBridge, AgentLLMModel
+
+    config.config["codex_tool_mode"] = "cowagent"
+    engine = {"preset": "codex", "permission_mode": "read-only"}
+    profile = registry.AgentProfile("guest", "Guest", str(tmp_path), engine=engine, tools=("read",))
+    guest = Mock(model=AgentLLMModel(None), agent_profile=profile)
+    session_prefs.set_prefs("chat", "host", provider="openai", model="host-model", permission="full-access")
+    assert external.peer_for(profile) is None
+    AgentBridge.apply_session_prefs(None, guest, "chat", "host", owns_conversation=False)
+    assert guest.model._codex_profile is profile
+    guest.apply_permission_mode.assert_called_once_with("read-only")
+
+
+def test_isolated_codex_rejects_unknown_tool(usage_cli):
+    from agent.external.codex_model import CodexModel
+
+    def request(method, params, timeout):
+        if method == "thread/start":
+            assert not params["dynamicTools"]
+            return {"thread": {"id": "thread", "ephemeral": True}, "isolatedDynamicTools": True}
+        if method == "turn/start":
+            usage_cli.call_args.kwargs["on_request"](
+                "item/tool/call", {"threadId": "thread", "turnId": "turn", "tool": "bash", "arguments": {}}
+            )
+            return {"turn": {"id": "turn"}}
+
+    usage_cli.return_value.request.side_effect = request
+    model = CodexModel(registry.AgentProfile("writer", "Writer", "writer", engine={"preset": "codex"}))
+    result = model.call_with_tools([{"role": "user", "content": "test"}], tools=[])
+    assert result["error"] and "unavailable" in result["message"]

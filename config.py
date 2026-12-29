@@ -358,6 +358,7 @@ available_setting = {
     # client (no config.json yet) is tightened to the stricter workspace-write
     # in load_config(); docker/source stay at full-access.
     "agent_permission_mode": "full-access",
+    "codex_tool_mode": "native",  # native (ACP) or cowagent (isolated App Server)
     # Optional hardening, all off so an upgrade changes nothing.
     # mark_external_content: results of tools that read the outside world (web
     # pages, search results, browser, MCP servers) reach the model inside a

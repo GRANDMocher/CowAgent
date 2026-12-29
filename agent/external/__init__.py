@@ -58,9 +58,50 @@ def install() -> bool:
     return True
 
 
+def codex_tool_mode():
+    from config import base_conf
+
+    return "cowagent" if base_conf().get("codex_tool_mode") == "cowagent" else "native"
+
+
+def uses_cowagent_tools(profile):
+    engine = getattr(profile, "engine", None) or {}
+    return engine.get("preset") == CODEX_PRESET and codex_tool_mode() == "cowagent"
+
+
+def native_owner(profile, session_id):
+    """Only native engines own the whole turn. Isolated Codex runs inside the local agent."""
+    selected = owner_engine(profile, session_id)
+    return None if uses_cowagent_tools(selected) else selected
+
+
+def retire_codex_sessions():
+    """Switch tool hosts from the persisted transcript, never an out-of-date runtime."""
+    from bridge.bridge import Bridge
+
+    bridge = Bridge()._agent_bridge
+    local = []
+    if bridge:
+        for agent_id, sid, agent in bridge.iter_agent_instances(include_defaults=False):
+            if getattr(agent.model, "_codex_profile", None) is not None:
+                if bridge._runtime_is_busy(agent_id, sid, agent):
+                    return False
+                local.append((agent_id, sid))
+    transport = _transport
+    if transport:
+        sessions = [s for s in transport.pool.sessions() if s.spec.preset == CODEX_PRESET]
+        if any(s.busy for s in sessions):
+            return False
+        for session in sessions:
+            transport.pool.discard(session.spec.id, session.root, forget=False)
+    for agent_id, sid in local:
+        bridge.clear_session(sid, agent_id)
+    return True
+
+
 def peer_for(profile):
     """The peer that runs ``profile``'s turns, or None for a built-in Agent."""
-    if profile is None or not getattr(profile, "is_external", False):
+    if not getattr(profile, "is_external", False) or uses_cowagent_tools(profile):
         return None
     from agent.multiagent import PeerAgent
 
