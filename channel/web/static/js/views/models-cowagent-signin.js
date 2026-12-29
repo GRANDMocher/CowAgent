@@ -37,7 +37,7 @@ function _csError(key) {
         cowagent_login_unavailable: 'setup_signin_unavailable',
         cowagent_login_rate_limited: 'setup_signin_rate_limited',
         cowagent_login_quota: 'setup_signin_quota',
-        models_codex_requires_password: 'setup_signin_requires_password',
+        cowagent_login_requires_password: 'setup_signin_requires_password',
     };
     return t(known[key] || 'setup_signin_failed');
 }

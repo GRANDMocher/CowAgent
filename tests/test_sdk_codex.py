@@ -10,11 +10,125 @@ import pytest
 import config
 from agent import registry, user_settings, users
 from agent.admin import AgentAdminService
-from agent.external import assets, probe, tools
+from agent.external import assets, codex, probe, tools
 from agent.external.acp import AUTH_REQUIRED, METHOD_NOT_FOUND, PROTOCOL_VERSION, AcpError
 from agent.external.probe import _readable, check
 from agent.external.session import ExternalSession
 from agent.external.spec import parse_spec, spec_from_profile
+
+
+@pytest.fixture
+def usage_cli(monkeypatch):
+    env = {"CODEX_HOME": "sdk-home", "CODEX_PATH": "local-codex"}
+    monkeypatch.setattr("agent.external.transport.child_env", lambda spec: env)
+    factory = Mock()
+    monkeypatch.setattr(codex, "AcpConnection", factory)
+    return factory
+
+
+def test_codex_is_sdk_only():
+    from channel.web.core.providers import PROVIDER_MODELS
+    from cli.cli import main
+
+    assert "codex" not in PROVIDER_MODELS
+    assert "openai" in PROVIDER_MODELS
+    assert "codex" not in main.commands
+    assert "login" in main.commands
+    assert parse_spec({"id": "writer", "preset": "codex"}).preset == "codex"
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_device_sign_in_uses_sdk_cli(usage_cli, cancel):
+    setup = codex.CodexSetup()
+    cli = usage_cli.return_value
+
+    def request(method, params, timeout):
+        if method == "account/login/start":
+            assert params == {"type": "chatgptDeviceCode"}
+            if cancel:
+                setup.dispatch("cancel")
+            else:
+                notify = usage_cli.call_args.kwargs["on_notification"]
+                notify("account/login/completed", {"loginId": "other", "success": False})
+                notify("account/login/completed", {"loginId": "test", "success": True})
+            return {"loginId": "test", "verificationUrl": "https://auth.openai.com/device", "userCode": "test"}
+        return {}
+
+    cli.request.side_effect = request
+    setup._state = {"phase": "starting"}
+    setup._run()
+    assert setup.dispatch("status") == {"phase": "idle", "signed_in": not cancel}
+    assert usage_cli.call_args.kwargs["env"]["CODEX_HOME"] == "sdk-home"
+    methods = [call.args[0] for call in cli.request.call_args_list]
+    assert methods == ["initialize", "account/login/start"] + (["account/login/cancel"] if cancel else [])
+    cli.close.assert_called_once()
+
+
+def test_sdk_usage_reads_only_plan_and_remaining_limits(usage_cli, monkeypatch):
+    from channel.web.api.agents import _engine_action
+
+    monkeypatch.setattr(probe, "_jobs", {})
+    monkeypatch.setattr(probe, "threading", Mock(Thread=lambda target, **kw: Mock(start=target)))
+    cli = usage_cli.return_value
+    cli.request.side_effect = [
+        {},
+        {"account": {"type": "chatgpt", "planType": "plus", "email": "private@example.org"}},
+        {
+            "rateLimits": {"primary": {"usedPercent": 99}},
+            "rateLimitsByLimitId": {
+                "codex": {
+                    "primary": {"windowDurationMins": 300, "usedPercent": 40, "resetsAt": 1800000000},
+                    "secondary": {"windowDurationMins": 10080, "usedPercent": 0},
+                    "credits": {"balance": "private"},
+                }
+            },
+        },
+    ]
+    job = _engine_action("codex_usage", {"engine": {"command": ["ignored"]}}, None)
+    assert job["result"] == {
+        "status": "ready",
+        "plan": "plus",
+        "windows": [
+            {"minutes": 300, "remaining": 60, "resets_at": 1800000000},
+            {"minutes": 10080, "remaining": 100, "resets_at": None},
+        ],
+    }
+    assert usage_cli.call_args.args[0] == ["local-codex", "app-server", "--listen", "stdio://"]
+    assert usage_cli.call_args.kwargs["env"]["CODEX_HOME"] == "sdk-home"
+    assert [call.args[0] for call in cli.request.call_args_list] == [
+        "initialize",
+        "account/read",
+        "account/rateLimits/read",
+    ]
+    assert cli.request.call_args_list[1].args[1] == {"refreshToken": False}
+    cli.notify.assert_called_once_with("initialized", {})
+    cli.close.assert_called_once()
+    assert probe.current_checks([]) == {}
+
+
+@pytest.mark.parametrize(
+    "info, expected",
+    [
+        ({"account": None, "requiresOpenaiAuth": True}, "needs_login"),
+        ({"account": {"type": "apiKey"}}, "unsupported"),
+        ({}, "error"),
+    ],
+)
+def test_sdk_usage_without_subscription(usage_cli, info, expected):
+    cli = usage_cli.return_value
+    cli.request.side_effect = [{}, info]
+    assert probe.codex_usage()["status"] == expected
+    assert cli.request.call_count == 2
+    cli.close.assert_called_once()
+
+
+def test_sdk_usage_partial_result(usage_cli):
+    cli = usage_cli.return_value
+    cli.request.side_effect = [{}, {"account": {"type": "chatgpt", "planType": "pro"}}, AcpError("private error")]
+    assert probe.codex_usage() == {"status": "error", "plan": "pro", "windows": []}
+    cli.close.assert_called_once()
+    limits = {"primary": {"usedPercent": 101}, "secondary": {"usedPercent": None}}
+    assert probe._usage_windows({"rateLimits": limits}) == [{"minutes": None, "remaining": 0, "resets_at": None}]
 
 
 def test_codex_probes_are_per_connection_and_event(monkeypatch):
@@ -194,8 +308,7 @@ def test_sdk_default_can_use_api_without_replacing_login():
 
     engine = {"preset": "codex", "env": {"CODEX_HOME": "agent-home"}, "permission_mode": "read-only"}
     profile = registry.AgentProfile("writer", "Writer", "writer", engine=engine)
-    # The subscription model provider "codex" is distinct from the ACP engine.
-    pin = {"provider": "codex", "model": "api-model"}
+    pin = {"provider": "openai", "model": "api-model"}
     assert external.owner_engine(profile, "chat", pin) is None
     assert external.owner_engine(profile, "chat", {**pin, "members": ["other"]}) is profile
     assert external.owner_engine(profile, "chat", {}) is profile

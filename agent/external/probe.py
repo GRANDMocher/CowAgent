@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -141,6 +142,67 @@ def check(engine: Mapping, agent_id: str = "probe") -> dict:
         return _failure(spec, ERROR, str(e), None)
     finally:
         shutil.rmtree(cwd, ignore_errors=True)
+
+
+def _usage_windows(limits: dict) -> list:
+    """Expose only the Codex plan windows, never the account or billing payload."""
+    by_id = limits.get("rateLimitsByLimitId")
+    rates = by_id.get("codex") if isinstance(by_id, dict) else None
+    if not isinstance(rates, dict):
+        rates = limits.get("rateLimits")
+    if not isinstance(rates, dict):
+        return []
+    windows = []
+    for name in ("primary", "secondary"):
+        window = rates.get(name)
+        if not isinstance(window, dict):
+            continue
+        used = window.get("usedPercent")
+        if not isinstance(used, (int, float)) or isinstance(used, bool) or used < 0:
+            continue
+        if isinstance(used, float) and not math.isfinite(used):
+            continue
+        minutes = window.get("windowDurationMins")
+        reset = window.get("resetsAt")
+        windows.append(
+            {
+                "remaining": round(max(0, 100 - used), 2),
+                "minutes": minutes if type(minutes) is int and minutes > 0 else None,
+                "resets_at": reset if type(reset) is int and reset > 0 else None,
+            }
+        )
+    return windows
+
+
+def codex_usage() -> dict:
+    """Read plan and remaining limits for the local Codex SDK."""
+    from agent.external.codex import account_server
+
+    result = {"status": ERROR, "plan": "", "windows": []}
+    try:
+        with account_server() as conn:
+            info = conn.request("account/read", {"refreshToken": False}, timeout=10)
+            if not isinstance(info, dict) or "account" not in info:
+                return result
+            account = info["account"]
+            if not account:
+                return {"status": NEEDS_LOGIN if info.get("requiresOpenaiAuth") else "unsupported"}
+            if not isinstance(account, dict) or account.get("type") != "chatgpt":
+                return {"status": "unsupported"}
+            plan = account.get("planType")
+            if isinstance(plan, str) and plan != "unknown":
+                result["plan"] = plan
+            limits = conn.request("account/rateLimits/read", {}, timeout=15)
+            if isinstance(limits, dict):
+                result["windows"] = _usage_windows(limits)
+                if result["windows"]:
+                    result["status"] = READY
+    except FileNotFoundError:
+        return {"status": NOT_INSTALLED}
+    except (AcpError, TimeoutError, OSError) as exc:
+        # Keep a known plan on a quota timeout. CLI errors may contain private data.
+        logger.debug(f"[ExternalAgent] Codex usage unavailable: {type(exc).__name__}")
+    return result
 
 
 def install(preset_name: str) -> dict:

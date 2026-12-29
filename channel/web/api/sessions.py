@@ -639,7 +639,7 @@ def _session_model_catalog() -> List[dict]:
             continue
         key_field = pinfo.get("api_key_field")
         has_key = bool(key_field and str(local_config.get(key_field) or "").strip())
-        if pid != const.CODEX and not has_key and pid != active_provider:
+        if not has_key and pid != active_provider:
             continue
         # Overlay onto the presets, then keep only text-tagged entries — only
         # those belong in the conversation switcher. Without an overlay this is

@@ -188,7 +188,7 @@ python app.py
 | `cow knowledge ...` | 管理知识库（列表、查看等） |
 | `cow backup \| restore` | 备份与恢复配置及 Agent 工作区 |
 | `cow pair` | 生成配对码，连接其他设备 |
-| `cow login \| codex` | 登录 CowAgent 模型服务 / 管理 Codex 订阅登录 |
+| `cow login` | 登录 CowAgent 模型服务 |
 | `cow context ...` | 上下文相关管理 |
 | `cow install-browser` | 安装浏览器工具（Playwright + Chromium） |
 

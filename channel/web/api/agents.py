@@ -166,7 +166,7 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
             logger.warning(f"[WebChannel] clear_agent({agent_id}) failed: {e}")
 
 
-_ENGINE_ACTIONS = ("list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in")
+_ENGINE_ACTIONS = ("list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in", "codex_usage")
 
 
 def _engine_action(action: str, body: dict, service) -> dict:
@@ -189,6 +189,8 @@ def _engine_action(action: str, body: dict, service) -> dict:
             fallback = preset.get("fallback")
             item["fallback"] = bool(fallback and shutil.which(fallback[0]))
         return {"presets": presets, "npm": bool(shutil.which("npm"))}
+    if action == "codex_usage":
+        return probe.start("usage", "sdk:codex", probe.codex_usage)
     if action == "engine_job":
         job = probe.job(str(body.get("job_id") or ""))
         if job is None:
@@ -201,7 +203,7 @@ def _engine_action(action: str, body: dict, service) -> dict:
         # engine reads; "status" polls it, "login" starts it, "cancel" stops it.
         if get_preset(str(body.get("preset") or "")).get("sign_in") != "chatgpt":
             raise ValueError("this engine has no console sign-in")
-        from models.codex.web_login import engine_codex_setup
+        from agent.external.codex import engine_codex_setup
 
         return engine_codex_setup.dispatch(str(body.get("op") or "status"))
 

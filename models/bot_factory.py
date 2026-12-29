@@ -40,11 +40,6 @@ def create_bot(bot_type, credential_bot_type=None):
 
         return MimoBot()
 
-    elif bot_type == const.CODEX:
-        from models.codex.codex_bot import CodexBot
-
-        return CodexBot()
-
     elif bot_type in (const.OPENAI, const.CHATGPT, const.CUSTOM) or bot_type.startswith(
         "custom:"
     ):  # OpenAI-compatible API

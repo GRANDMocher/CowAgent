@@ -1,6 +1,6 @@
 ---
 title: プロセス管理
-description: "cow コマンドで CowAgent のバックグラウンドプロセスを管理します。start、stop、restart、更新して再起動する update、status による状態確認、ログ表示、デバイスのペアリング、Codex へのログインに対応。"
+description: "cow コマンドで CowAgent のバックグラウンドプロセスを管理します。start、stop、restart、更新して再起動する update、status による状態確認、ログ表示、デバイスのペアリングに対応。"
 ---
 
 プロセス管理コマンドは CowAgent バックグラウンドプロセスのライフサイクルを制御します。これらのコマンドはターミナルでのみ使用可能です。
@@ -121,22 +121,6 @@ cow pair
 | `--no-wait` | 接続を待たずにペアリングコードだけを出力 |
 
 ペアリングコードの有効期限は 5 分で、1 回のみ使用できます。サービスが `127.0.0.1` でのみリスンしている場合は他のデバイスから接続できないため、先に `web_password` を設定して再起動してください。詳しくは [デバイス管理](/ja/guide/devices) を参照してください。
-
-## codex
-
-[Codex プロバイダー](/ja/models/openai) で使う ChatGPT のログインを管理します。
-
-```bash
-cow codex login
-```
-
-| コマンド | 説明 |
-| --- | --- |
-| `cow codex login` | ChatGPT でログイン。Codex CLI がない場合はインストールを確認します。`--yes` でインストールを自動確認、`--browser` でこのマシンのブラウザからログイン |
-| `cow codex install` | 公式の Codex CLI のみをインストール |
-| `cow codex status` | ログイン状態を確認 |
-| `cow codex models` | 利用可能なモデル一覧を同期 |
-| `cow codex logout` | ログアウト |
 
 ## run.sh との互換性
 

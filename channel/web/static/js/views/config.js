@@ -236,8 +236,8 @@ function initConfigView(data) {
     const providerOpts = providerIds.map(pid => ({ value: pid, label: localizedLabel(configProviders[pid].label) }));
     cfgProviderValue = detected || providerIds.find(cfgProviderHasKey) || (providerOpts[0] ? providerOpts[0].value : '');
 
-    // An older or keyless bot type (codex, custom, one the list doesn't know) is never shown as empty.
-    const knownKeyedBot = !data.bot_type || (!!configProviders[data.bot_type] && !['codex', 'custom'].includes(data.bot_type));
+    // An older or keyless bot type (custom, one the list doesn't know) is never shown as empty.
+    const knownKeyedBot = !data.bot_type || (!!configProviders[data.bot_type] && data.bot_type !== 'custom');
     const empty = knownKeyedBot && !data.use_linkai && !Object.keys(configProviders).some(cfgProviderHasKey);
     document.getElementById('cfg-model-empty').classList.toggle('hidden', !empty);
     document.getElementById('cfg-model-fields').classList.toggle('hidden', empty);

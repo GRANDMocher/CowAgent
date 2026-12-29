@@ -10,7 +10,6 @@
 
 const PERSONA_STYLE_KEYS = ['persona_style_pro', 'persona_style_fun', 'persona_style_warm', 'persona_style_brief'];
 const DEFAULT_AGENT_NAME = 'CowAgent';
-const CODEX_PROVIDER_ID = 'codex';
 const CUSTOM_MODEL_VALUE = '__custom__';
 // Skipping hides the guide until the tab is closed, as on the desktop app.
 const ONBOARDING_SKIP_KEY = 'cow_onboarding_skipped';
@@ -212,10 +211,6 @@ function _modelStepHtml() {
                     <button type="button" id="ob-manual" class="text-slate-500 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400 cursor-pointer">${escapeHtml(t('setup_signin_manual'))}</button>
                 </p>
             </div>
-            <div id="ob-codex" class="hidden rounded-lg border border-slate-200 dark:border-white/10 p-4">
-                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">${escapeHtml(t('models_codex_intro'))}</p>
-                <button type="button" id="ob-codex-login" class="mt-3 px-4 py-2 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-sm font-medium cursor-pointer transition-colors">${escapeHtml(t('models_codex_sign_in'))}</button>
-            </div>
             <div id="ob-key-wrap" class="hidden">
                 <label class="${OB_LABEL_CLS}">API Key</label>
                 <input id="ob-key" type="password" autocomplete="off" class="${OB_INPUT_CLS} font-mono placeholder:font-sans" placeholder="${escapeHtml(t('onboarding_apikey_placeholder'))}">
@@ -270,7 +265,6 @@ function _bindModelStep() {
     document.getElementById('ob-key').addEventListener('input', _syncNext);
     document.getElementById('ob-base').addEventListener('input', _syncBasePresets);
     document.getElementById('ob-model-custom').addEventListener('input', _syncNext);
-    document.getElementById('ob-codex-login').addEventListener('click', _codexSignIn);
     document.getElementById('ob-manual').addEventListener('click', () => {
         _ob.manualKey = true;
         _pickProvider(COWAGENT_PROVIDER_ID);
@@ -287,12 +281,9 @@ function _pickProvider(id) {
     _ob.provider = id;
     _setError('');
     const meta = _providerMeta(id);
-    const isCodex = id === CODEX_PROVIDER_ID;
     const isCowAgent = id === COWAGENT_PROVIDER_ID;
     // A CowAgent key saved before (e.g. in config.json) goes straight to the fields.
     const signIn = isCowAgent && !(meta && meta.configured);
-    const fields = !isCodex && (!signIn || _ob.manualKey);
-    const codexReady = isCodex && !!(meta && meta.configured && (meta.models || []).length);
 
     const signinHost = document.getElementById('ob-signin');
     const showSignIn = signIn && !_ob.manualKey;
@@ -302,17 +293,16 @@ function _pickProvider(id) {
     } else {
         unmountCowAgentSignIn(signinHost);
     }
-    document.getElementById('ob-codex').classList.toggle('hidden', !isCodex || codexReady);
-    document.getElementById('ob-key-wrap').classList.toggle('hidden', !fields);
-    document.getElementById('ob-base-wrap').classList.toggle('hidden', !fields || !(meta && meta.api_base_field));
-    document.getElementById('ob-model-wrap').classList.toggle('hidden', isCodex ? !codexReady : !fields);
+    document.getElementById('ob-key-wrap').classList.toggle('hidden', showSignIn);
+    document.getElementById('ob-base-wrap').classList.toggle('hidden', showSignIn || !(meta && meta.api_base_field));
+    document.getElementById('ob-model-wrap').classList.toggle('hidden', showSignIn);
     document.getElementById('ob-signin-back').classList.toggle('hidden', !signIn || !_ob.manualKey);
 
     const key = document.getElementById('ob-key');
     key.value = '';
     // A key saved before (e.g. in config.json) can stay as it is.
     key.placeholder = meta && meta.configured && meta.api_key_masked ? meta.api_key_masked : t('onboarding_apikey_placeholder');
-    if (fields && meta && meta.api_base_field) _fillBase(meta);
+    if (!showSignIn && meta && meta.api_base_field) _fillBase(meta);
     _fillModels(id);
     _syncNext();
 }
@@ -390,7 +380,6 @@ function _modelStepReady() {
     const id = _ob.provider;
     if (!id || _onSignIn()) return false;
     const meta = _providerMeta(id);
-    if (id === CODEX_PROVIDER_ID) return !!(meta && meta.configured) && !!_selectedModel();
     const hasKey = !!document.getElementById('ob-key').value.trim() || !!(meta && meta.configured);
     return hasKey && !!_selectedModel();
 }
@@ -415,21 +404,6 @@ async function _onSignedIn() {
     _enterPersonaStep();
 }
 
-// Codex signs in with a ChatGPT account through the models page dialog.
-function _codexSignIn() {
-    modelsState.providers = _ob.state.providers || [];
-    modelsState.capabilities = _ob.state.capabilities || {};
-    openVendorModal(CODEX_PROVIDER_ID, async () => {
-        if (!_ob) return;
-        try {
-            _ob.state = await _loadModelsState();
-        } catch (e) {
-            return;
-        }
-        _pickProvider(CODEX_PROVIDER_ID);
-    });
-}
-
 async function _saveModelStep() {
     if (!_modelStepReady()) return;
     const provider = _ob.provider;
@@ -439,7 +413,7 @@ async function _saveModelStep() {
     _setError('');
     _setBusy(true);
     try {
-        if (provider !== CODEX_PROVIDER_ID && (key || base)) {
+        if (key || base) {
             const res = await _modelsPost({
                 action: 'set_provider',
                 provider_id: provider,

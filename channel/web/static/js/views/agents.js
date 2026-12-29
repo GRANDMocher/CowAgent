@@ -1407,6 +1407,8 @@ function _engineCheckDone(prefix, key, result, seq) {
     if (seq && (engineChecks[key] || {}).seq !== seq) return;
     engineChecks[key] = { state: 'done', result };
     renderEngineStatus(prefix, key);
+    // Installation and sign-in can change the account behind the SDK card.
+    if (key === SDK_CODEX_KEY && result === null) refreshSdkUsage(true);
     renderAgentsGrid();
 }
 

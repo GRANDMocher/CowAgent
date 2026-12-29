@@ -985,7 +985,7 @@ class ModelsHandler:
             overrides = catalog_map.get(pid) or []
             hidden = hidden_map.get(pid) or []
             seed = [] if pid == "custom" else cls._preset_seed(pid)
-            configured = bool(seed) if pid == const.CODEX else is_real_key(raw_key)
+            configured = is_real_key(raw_key)
             # The editor prefills from the effective list (presets minus
             # removals, plus overrides), so the user always edits the full
             # list — adding one model can no longer wipe the rest.
@@ -1938,8 +1938,6 @@ class ModelsHandler:
         try:
             data = json.loads(web.data() or b"{}")
             action = data.get("action") or ""
-            if action in ("codex_status", "codex_login", "codex_cancel", "codex_refresh", "codex_logout"):
-                return self._handle_codex_setup(action[len("codex_") :])
             if action in ("cowagent_login_status", "cowagent_login_start", "cowagent_login_cancel"):
                 return self._handle_cowagent_login(action[len("cowagent_login_") :], data)
             if action == "discover_models":
@@ -1962,18 +1960,6 @@ class ModelsHandler:
             logger.error(f"[ModelsHandler] POST failed: {e}")
             return json.dumps({"status": "error", "message": str(e)})
 
-    @staticmethod
-    def _handle_codex_setup(action: str) -> str:
-        from models.codex.web_login import codex_setup
-
-        web.header("Cache-Control", "no-store")
-        content_type = (web.ctx.env.get("CONTENT_TYPE") or "").split(";", 1)[0].strip().lower()
-        if content_type != "application/json":
-            return json.dumps({"status": "error", "message": "Expected application/json."})
-        if not _is_password_enabled() and not _is_loopback_request():
-            return json.dumps({"status": "error", "message_key": "models_codex_requires_password"})
-        return json.dumps({"status": "success", **codex_setup.dispatch(action)})
-
     def _handle_cowagent_login(self, action: str, data: dict) -> str:
         from models.cowagent_login import cowagent_login
 
@@ -1982,7 +1968,7 @@ class ModelsHandler:
         if content_type != "application/json":
             return json.dumps({"status": "error", "message": "Expected application/json."})
         if not _is_password_enabled() and not _is_loopback_request():
-            return json.dumps({"status": "error", "message_key": "models_codex_requires_password"})
+            return json.dumps({"status": "error", "message_key": "cowagent_login_requires_password"})
 
         api_key, configured_base = resolve_cowagent_credentials()
         if action != "start":
@@ -2549,14 +2535,6 @@ class ModelsHandler:
                 return json.dumps({"status": "error", "message": f"unknown custom provider id: {custom_id}"})
         elif provider_id and provider_id not in PROVIDER_MODELS:
             return json.dumps({"status": "error", "message": f"unknown provider: {provider_id}"})
-
-        if provider_id == const.CODEX:
-            available = provider_model_names(provider_id)
-            if not available:
-                return json.dumps(
-                    {"status": "error", "message": "Sign in to Codex from the Models console or run 'cow codex login'."}
-                )
-            model = model or available[0]
 
         if reasoning_effort is not None:
             from models.reasoning_capabilities import get_reasoning_capability

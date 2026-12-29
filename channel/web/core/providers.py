@@ -16,7 +16,6 @@ from collections import OrderedDict
 from typing import Any, Dict, OrderedDict as OrderedDictType
 
 from common import const
-from models.codex.app_server import cached_models
 
 
 _RECOMMENDED_MODELS = [
@@ -355,16 +354,6 @@ PROVIDER_MODELS: OrderedDictType[str, Dict[str, Any]] = OrderedDict(
             },
         ),
         (
-            const.CODEX,
-            {
-                "label": "Codex",
-                "api_key_field": None,
-                "api_base_key": None,
-                "api_base_default": "",
-                "models": [],
-            },
-        ),
-        (
             "cowagent",
             {
                 "label": "CowAgent",
@@ -423,9 +412,7 @@ PROVIDER_MODELS: OrderedDictType[str, Dict[str, Any]] = OrderedDict(
 
 
 def provider_model_names(provider_id: str):
-    """Return local subscription models or the built-in provider presets."""
-    if provider_id == const.CODEX:
-        return cached_models()
+    """Return the built-in provider presets."""
     return PROVIDER_MODELS.get(provider_id, {}).get("models") or []
 
 
