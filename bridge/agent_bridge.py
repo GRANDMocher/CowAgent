@@ -1018,6 +1018,7 @@ class AgentBridge:
         on_event=None,
         creator_user_id: str = "",
         permission_mode: str = "",
+        cancel_event=None,
     ) -> Reply:
         """Let a teammate elsewhere answer this turn, as itself.
 
@@ -1058,6 +1059,7 @@ class AgentBridge:
             mode=MODE_SPEAK,
             history=tuple(self._shared_history(session_id, owner.id)),
             permission_mode=permission_mode,
+            cancel=cancel_event,
         )
         logger.info(
             f"[AgentBridge] Turn addressed to peer {peer.id}; "
@@ -1065,6 +1067,8 @@ class AgentBridge:
         )
 
         def forward(event) -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                return
             if not isinstance(event, dict) or event.get("type") != "chunk":
                 return
             relayed = _chunk_as_agent_event(event.get("data"))
@@ -1075,17 +1079,30 @@ class AgentBridge:
             result = external.invoke_owner(peer, request, on_event=forward if on_event else None)
         else:
             result = get_transport().invoke(request, on_event=forward if on_event else None)
-        if not result.ok:
+        cancelled = cancel_event is not None and cancel_event.is_set()
+        if not result.ok and not cancelled:
             return Reply(ReplyType.ERROR, f"{peer.name} could not answer: {result.error}")
 
-        content = result.content or ""
+        # Ignore a completed answer that raced a stop. An interrupted SDK
+        # turn carries only the text and tool steps seen before cancellation.
+        content = "" if cancelled and result.ok else (result.content or "")
+        messages = [] if cancelled and result.ok else list(result.messages or [])
+        if not messages and (content or not cancelled):
+            messages.append({"role": "assistant", "content": [{"type": "text", "text": content}]})
+        if cancelled:
+            # The web channel needs a non-empty reply to close the stream even
+            # when the user stopped before the first token.
+            if on_event:
+                on_event({"type": "agent_cancelled", "data": {"final_response": content}})
+            messages.append({"role": "assistant", "content": [{"type": "text", "text": "_(Cancelled by user)_"}]})
+            content = content or "_(Cancelled)_"
         # The turn happened in this conversation, so it belongs in its record;
         # nothing local ran to write it down.
         turn = [
             {"role": "user", "content": [{"type": "text", "text": query}]},
-            *(result.messages or [{"role": "assistant", "content": [{"type": "text", "text": content}]}]),
+            *messages,
         ]
-        if result.files:
+        if result.files and not cancelled:
             closing = next((m for m in reversed(turn) if m.get("role") == "assistant"), None)
             if closing is not None:
                 closing["extras"] = {**(closing.get("extras") or {}), "files_written": list(result.files)}
@@ -1094,7 +1111,7 @@ class AgentBridge:
 
                 for artifact in peer_artifacts(result.files, session_id, owner.id):
                     on_event({"type": "artifact", "timestamp": time.time(), "data": artifact})
-        if result.output_truncated:
+        if result.output_truncated and not cancelled:
             turn[-1]["extras"] = {**(turn[-1].get("extras") or {}), "output_truncated": True}
             if show_output_limit_notice:
                 from agent.protocol.agent_stream import output_limit_notice
@@ -1108,7 +1125,8 @@ class AgentBridge:
             creator_user_id=creator_user_id,
         )
         reply = Reply(ReplyType.TEXT, content)
-        reply.output_truncated = result.output_truncated
+        reply.cancelled = cancelled
+        reply.output_truncated = result.output_truncated and not cancelled
         return reply
 
     @staticmethod
@@ -1789,6 +1807,15 @@ class AgentBridge:
                 self.route_context(context) if context is not None else self.agent_registry.default_agent_id
             )
 
+            # Register before dispatch: SDK owners and @mentions return before the
+            # local agent loop. The Web cancel endpoint uses the conversation owner.
+            default_id = self.agent_registry.default_agent_id
+            if session_id:
+                scoped_session_id = self._cancel_key(resolved_agent_id, session_id, default_id)
+            token_key = self._cancel_key(resolved_agent_id, request_id, default_id) if request_id else scoped_session_id
+            if token_key:
+                cancel_event = get_cancel_registry().register(token_key, session_id=scoped_session_id)
+
             # A team channel bot (e.g. a Feishu instance with members) carries
             # its roster on every inbound message. Materialize it into the
             # session the first time we see the conversation so the shared
@@ -1817,6 +1844,7 @@ class AgentBridge:
                     show_output_limit_notice=show_output_limit_notice,
                     on_event=context.get("on_event") if context else None,
                     creator_user_id=creator_user_id,
+                    cancel_event=cancel_event,
                 )
                 if channel_type == "web":
                     context["output_truncated"] = getattr(reply, "output_truncated", False)
@@ -1838,6 +1866,7 @@ class AgentBridge:
                         permission_mode=context.get("delegated_permission_mode") if context and background else "",
                         on_event=context.get("on_event") if context else None,
                         creator_user_id=creator_user_id,
+                        cancel_event=cancel_event,
                     )
             # With multiple Agents (and especially several bound channel
             # instances) it isn't obvious from the logs which Agent a message
@@ -1871,32 +1900,6 @@ class AgentBridge:
             model_query = (
                 self._strip_address(query, speaker_agent_id) if speaker_agent_id != resolved_agent_id else query
             )
-
-            # Register a cancel token. Prefer per-turn request_id (web),
-            # fall back to session_id (IM channels). The Event is polled by
-            # AgentStreamExecutor at safe checkpoints.
-            registry = get_cancel_registry()
-            # Both the cancel token and the session grouping are namespaced:
-            # session ids are only unique within one Agent, so two Agents
-            # serving the same id must not cancel or steer each other. The
-            # steer registry is keyed by the same scoped id.
-            scoped_session_id = (
-                self._cancel_key(
-                    resolved_agent_id,
-                    session_id,
-                    self.agent_registry.default_agent_id,
-                )
-                if session_id
-                else None
-            )
-            token_key = request_id or session_id
-            if token_key:
-                token_key = self._cancel_key(
-                    resolved_agent_id,
-                    token_key,
-                    self.agent_registry.default_agent_id,
-                )
-                cancel_event = registry.register(token_key, session_id=scoped_session_id)
 
             # Get agent for this session (will auto-initialize if needed)
             cached = self._has_runtime(speaker_agent_id, session_id)
@@ -2059,12 +2062,6 @@ class AgentBridge:
                 # Log execution summary
                 event_handler.log_summary()
 
-                # Release cancel token; keep registry bounded.
-                if token_key:
-                    try:
-                        registry.unregister(token_key)
-                    except Exception:
-                        pass
                 if scoped_session_id and steer_inbox is not None:
                     get_steer_registry().unregister(scoped_session_id, steer_inbox)
 
@@ -2128,12 +2125,6 @@ class AgentBridge:
             # The in-memory context may have been reset to recover from a format
             # error or overflow, but the stored history is deliberately left
             # intact: it is irreplaceable and is never reloaded with tool blocks.
-            # Release cancel token on error path too (idempotent).
-            if cancel_event is not None and token_key:
-                try:
-                    get_cancel_registry().unregister(token_key)
-                except Exception:
-                    pass
             if scoped_session_id and steer_inbox is not None:
                 try:
                     get_steer_registry().unregister(scoped_session_id, steer_inbox)
@@ -2144,6 +2135,8 @@ class AgentBridge:
             return Reply(ReplyType.ERROR, f"Agent error: {str(e)}")
 
         finally:
+            if token_key:
+                get_cancel_registry().unregister(token_key)
             # Hand-off outcomes finished during this turn are stored only now,
             # after the turn's own messages are persisted: writing them from
             # inside the tool would interleave rows with the still-open turn

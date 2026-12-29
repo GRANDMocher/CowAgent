@@ -417,13 +417,21 @@ class ExternalAgentTransport(PeerTransport):
         # patch), so what it produced is read off its directory, not its steps.
         files_before = {root: snapshot_dir_files(root) for root in [cwd, *extra_roots]}
         try:
+            if request.cancel is not None and request.cancel.is_set():
+                raise Stopped("cancelled")
             # Started first: whether it resumed decides what the prompt repeats.
             session.ensure_started()
             stop_reason = session.run(build_prompt(spec, request, session), turn, timeout, request.cancel)
         except Stopped as s:
             turn.finish(failed=True)
-            what = "was cancelled" if s.reason == "cancelled" else f"timed out after {int(timeout)}s"
-            return self._failed(spec, turn, f"{spec.name} {what}", started)
+            if s.reason == "cancelled":
+                # Keep the partial reply separate from errors and out of memory write-back.
+                result = InvokeResult.failed(f"{spec.name} was cancelled", spec.id, spec.name)
+                result.duration_seconds = time.monotonic() - started
+                result.content = turn.content()
+                result.messages = turn.messages(result.content)
+                return result
+            return self._failed(spec, turn, f"{spec.name} timed out after {int(timeout)}s", started)
         except (AcpError, TimeoutError, OSError) as e:
             turn.finish(failed=True)
             if not session.alive:

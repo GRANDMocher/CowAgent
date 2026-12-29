@@ -393,9 +393,12 @@ class ExternalSession:
         self._grant = None
         self._conn: Optional[AcpConnection] = None
         self._session_id: Optional[str] = None
+        # CowAgent owns the transcript. Never resume an old, visible Codex thread.
+        self._ephemeral = spec.preset == "codex"
         self._start_lock = threading.Lock()
         self._busy = threading.Lock()
         self._turn: Optional[Turn] = None
+        self._cancel_event: Optional[threading.Event] = None
         self._exchanges: List[dict] = []
         self._exchanges_lock = threading.Lock()
         self.prompts = 0
@@ -547,7 +550,7 @@ class ExternalSession:
             try:
                 conn, caps = self._connect()
                 params = self._session_params(caps)
-                resumed = self._resume(conn, caps, params)
+                resumed = None if self._ephemeral else self._resume(conn, caps, params)
                 if resumed is not None:
                     session_id, created = resumed
                     self._context_pending = False
@@ -559,14 +562,17 @@ class ExternalSession:
                     session_id = created.get("sessionId")
                     if not session_id:
                         raise AcpError("agent returned no session id")
-                    resume.remember(
-                        self.spec.id,
-                        self.root,
-                        self._command_key(),
-                        self.cwd,
-                        str(session_id),
-                        context=self.context_key,
-                    )
+                    # A replacement process needs recent CowAgent history again.
+                    self.prompts = 0
+                    if not self._ephemeral:
+                        resume.remember(
+                            self.spec.id,
+                            self.root,
+                            self._command_key(),
+                            self.cwd,
+                            str(session_id),
+                            context=self.context_key,
+                        )
                 self._session_id = str(session_id)
                 self.resumed = resumed is not None
                 self._apply_mode(conn, created.get("modes"))
@@ -589,6 +595,13 @@ class ExternalSession:
 
     def _session_params(self, caps: dict) -> dict:
         params: dict = {"cwd": self.cwd, "mcpServers": []}
+        session_caps = caps.get("sessionCapabilities")
+        if self._ephemeral:
+            # Older adapters can silently ignore unknown session/new metadata.
+            meta = session_caps.get("_meta") if isinstance(session_caps, dict) else None
+            if not isinstance(meta, dict) or not isinstance(meta.get("ephemeral"), dict):
+                raise AcpError("Update codex-acp to a version that supports ephemeral sessions.")
+            params["_meta"] = {"codex": {"ephemeral": True}}
         mcp = caps.get("mcpCapabilities")
         if self._tools is not None and isinstance(mcp, dict) and mcp.get("http"):
             if self._grant is None:
@@ -597,7 +610,6 @@ class ExternalSession:
                 params["mcpServers"] = [self._grant[0]]
         self._context_pending = False
         if self._context:
-            session_caps = caps.get("sessionCapabilities")
             if isinstance(session_caps, dict) and "systemPrompt" in session_caps:
                 params["systemPrompt"] = {"mode": "append", "content": [{"type": "text", "text": self._context}]}
             else:
@@ -642,7 +654,7 @@ class ExternalSession:
         current = str(modes.get("currentModeId") or "")
         available = [str(m.get("id")) for m in modes.get("availableModes") or [] if isinstance(m, dict)]
         target = next((m for m in wanted if m in available), None)
-        # A resumed Codex thread may still have the previous turn's permissions.
+        # Codex must confirm the requested mode even on a freshly created thread.
         optional = self.mode == FULL_ACCESS and self.spec.preset != "codex"
         if target is None:
             if optional or self.spec.mode:
@@ -670,10 +682,15 @@ class ExternalSession:
 
     def run(self, text: str, turn: Turn, timeout: float, cancel=None) -> str:
         """Send one prompt and wait for its stop reason."""
+        if cancel is not None and cancel.is_set():
+            raise Stopped("cancelled")
         if not self._busy.acquire(timeout=5):
             raise AcpError(f"{self.spec.name} is still working on another request")
         try:
             self.ensure_started()
+            if cancel is not None and cancel.is_set():
+                raise Stopped("cancelled")
+            self._cancel_event = cancel
             self._turn = turn
             self.prompts += 1
             if self._context_pending:
@@ -687,17 +704,17 @@ class ExternalSession:
                 },
             )
             deadline = time.monotonic() + max(timeout, 1.0)
-            stopped = None
-            while not pending.wait(_POLL):
-                if cancel is not None and cancel.is_set():
-                    stopped = "cancelled"
-                elif time.monotonic() > deadline:
-                    stopped = "timeout"
-                if stopped:
+            while True:
+                done = pending.wait(_POLL)
+                if self._cancelled():
+                    if not done:
+                        self._cancel(pending)
+                    raise Stopped("cancelled")
+                if done:
                     break
-            if stopped:
-                self._cancel(pending)
-                raise Stopped(stopped)
+                if time.monotonic() > deadline:
+                    self._cancel(pending)
+                    raise Stopped("timeout")
             try:
                 result = pending.value() or {}
             except AcpError as e:
@@ -705,6 +722,7 @@ class ExternalSession:
             return str(result.get("stopReason") or "end_turn")
         finally:
             self._turn = None
+            self._cancel_event = None
             self.last_used = time.monotonic()
             self._busy.release()
 
@@ -717,7 +735,13 @@ class ExternalSession:
             )
         return error
 
+    def _cancelled(self) -> bool:
+        event = self._cancel_event
+        return event is not None and event.is_set()
+
     def _cancel(self, pending) -> None:
+        # Detach before waiting for ACP to acknowledge the stop.
+        self._turn = None
         try:
             self._conn.notify("session/cancel", {"sessionId": self._session_id})
         except AcpError:
@@ -733,7 +757,7 @@ class ExternalSession:
             return
         turn = self._turn
         update = params.get("update")
-        if turn is not None and isinstance(update, dict):
+        if turn is not None and not self._cancelled() and isinstance(update, dict):
             turn.update(update)
 
     def _read_only_tools(self) -> List[str]:
@@ -746,6 +770,8 @@ class ExternalSession:
     def _on_request(self, method: str, params: dict):
         if method != "session/request_permission":
             raise AcpError(f"method not supported: {method}", code=-32601)
+        if self._turn is None or self._cancelled():
+            return {"outcome": {"outcome": "cancelled"}}
         tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
         verdict = permission.decide(
             self.mode,

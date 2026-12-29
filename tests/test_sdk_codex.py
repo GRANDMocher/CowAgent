@@ -261,18 +261,62 @@ def test_failed_handshake_and_missing_program(adapter, monkeypatch):
     adapter.assert_called_once()
 
 
-def test_normal_chat_still_opens_a_session(adapter, tmp_path, monkeypatch):
-    monkeypatch.setattr("agent.external.session.resume.recall", lambda *args, **kwargs: None)
-    monkeypatch.setattr("agent.external.session.resume.remember", Mock())
+def codex_handshake() -> dict:
+    caps: dict = {"resume": {}, "systemPrompt": {}, "_meta": {"ephemeral": {}}}
+    return {"protocolVersion": PROTOCOL_VERSION, "agentCapabilities": {"sessionCapabilities": caps}}
+
+
+def test_codex_chat_uses_only_ephemeral_sessions(adapter, tmp_path, monkeypatch):
+    from agent.external import resume
+
+    recall, remember = Mock(return_value="old-visible-thread"), Mock()
+    monkeypatch.setattr(resume, "recall", recall)
+    monkeypatch.setattr(resume, "remember", remember)
     conn = adapter.return_value
     modes = {"currentModeId": "read-only", "availableModes": [{"id": "read-only"}]}
-    conn.request.side_effect = [{"protocolVersion": PROTOCOL_VERSION}, {"sessionId": "chat", "modes": modes}]
+    conn.request.side_effect = [codex_handshake(), {"sessionId": "chat", "modes": modes}]
     spec = parse_spec({"id": "chat", "preset": "codex"})
     session = ExternalSession(spec, "read-only", str(tmp_path), {}, [])
     try:
         session.ensure_started()
+        session.ensure_started()
         assert session.alive
         assert [call.args[0] for call in conn.request.call_args_list] == ["initialize", "session/new"]
+        assert conn.request.call_args.args[1]["_meta"] == {"codex": {"ephemeral": True}}
+        recall.assert_not_called()
+        remember.assert_not_called()
+    finally:
+        session.close()
+
+
+def test_codex_does_not_fall_back_to_persistent_chat(adapter, tmp_path):
+    conn = adapter.return_value
+    conn.request.return_value = {"protocolVersion": PROTOCOL_VERSION}
+    spec = parse_spec({"id": "chat", "preset": "codex"})
+    session = ExternalSession(spec, "read-only", str(tmp_path), {}, [])
+    with pytest.raises(AcpError, match="ephemeral"):
+        session.ensure_started()
+    assert [call.args[0] for call in conn.request.call_args_list] == ["initialize"]
+    conn.begin.assert_not_called()
+    conn.close.assert_called_once()
+
+
+def test_other_engines_keep_resuming_saved_sessions(adapter, tmp_path, monkeypatch):
+    from agent.external import resume
+
+    monkeypatch.setattr(resume, "recall", lambda *args, **kwargs: "saved")
+    spec = parse_spec({"id": "other", "command": ["custom-acp"]})
+    session = ExternalSession(spec, "read-only", str(tmp_path), {}, [])
+    conn = adapter.return_value
+    conn.request.side_effect = [
+        {"protocolVersion": PROTOCOL_VERSION, "agentCapabilities": {"sessionCapabilities": {"resume": {}}}},
+        {},
+    ]
+    try:
+        session.ensure_started()
+        method, params = conn.request.call_args.args
+        assert session.resumed and method == "session/resume"
+        assert params["sessionId"] == "saved" and "_meta" not in params
     finally:
         session.close()
 
@@ -316,11 +360,10 @@ def test_sdk_default_can_use_api_without_replacing_login():
     assert profile.engine == engine
 
 
-@pytest.mark.parametrize("pinned", [True, False])
-def test_codex_follows_chat_permissions_on_resume(adapter, tmp_path, monkeypatch, pinned):
+@pytest.fixture
+def codex_runtime(tmp_path, monkeypatch):
     from agent import external
     from agent.external import resume, transport
-    from agent.multiagent.transport import MODE_SPEAK, InvokeRequest
     from agent.workspace import session_prefs
 
     monkeypatch.setattr(config, "config", {"agent_permission_mode": "workspace-write"})
@@ -333,6 +376,18 @@ def test_codex_follows_chat_permissions_on_resume(adapter, tmp_path, monkeypatch
     monkeypatch.setattr(transport, "default_cwd", lambda *_: str(tmp_path))
     runtime = transport.ExternalAgentTransport()
     monkeypatch.setattr(external, "_transport", runtime)
+    yield runtime
+    runtime.pool.close_all()
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+def test_codex_follows_chat_permissions_on_reconnect(adapter, tmp_path, pinned, codex_runtime):
+    from agent import external
+    from agent.external import transport
+    from agent.multiagent.transport import MODE_SPEAK, InvokeRequest
+    from agent.workspace import session_prefs
+
+    runtime = codex_runtime
     engine = None if pinned else {"preset": "codex", "permission_mode": "read-only"}
     profile = registry.AgentProfile("writer", "Writer", str(tmp_path), engine=engine)
     if pinned:
@@ -343,12 +398,12 @@ def test_codex_follows_chat_permissions_on_resume(adapter, tmp_path, monkeypatch
 
     def request(method, params, timeout):
         if method == "initialize":
-            return {"protocolVersion": PROTOCOL_VERSION, "agentCapabilities": {"sessionCapabilities": {"resume": {}}}}
+            return codex_handshake()
         if method == "session/set_mode":
             assert params["sessionId"] == "thread"
             applied.append(params["modeId"])
             return {}
-        assert method == ("session/resume" if applied else "session/new")
+        assert method == "session/new" and params["_meta"]["codex"]["ephemeral"] is True
         return {
             "sessionId": "thread",
             "modes": {
@@ -372,7 +427,7 @@ def test_codex_follows_chat_permissions_on_resume(adapter, tmp_path, monkeypatch
     assert applied == [*modes, "workspace-write"]
     # An adapter that rejects a downgrade must never run in the old mode.
     conn.request.side_effect = [
-        {"protocolVersion": PROTOCOL_VERSION, "agentCapabilities": {"sessionCapabilities": {"resume": {}}}},
+        codex_handshake(),
         {"modes": {"currentModeId": "workspace-write", "availableModes": [{"id": "read-only"}]}},
         AcpError("permission change refused"),
     ]
@@ -380,7 +435,108 @@ def test_codex_follows_chat_permissions_on_resume(adapter, tmp_path, monkeypatch
     assert conn.begin.call_count == 4
     if not pinned:
         assert transport.effective_mode(spec_from_profile(profile), "full-access") == "read-only"
-    runtime.pool.close_all()
+
+
+@pytest.mark.parametrize("stop_at", ["startup", "streaming", "finishing", "unresponsive"])
+def test_web_cancel_stops_sdk_turn(adapter, codex_runtime, tmp_path, monkeypatch, stop_at):
+    from agent.external import session
+    from agent.protocol import get_cancel_registry
+    from agent.workspace import session_prefs
+    from bridge.agent_bridge import AgentBridge
+    from bridge.context import Context
+    from bridge.reply import ReplyType
+    from channel.web.core import channel
+
+    # Exercise the Web channel's AgentBridge route, including a per-chat SDK pin.
+    pinned = stop_at in ("streaming", "finishing")
+    engine = None if pinned else {"preset": "codex"}
+    owner = registry.AgentProfile("writer", "Writer", str(tmp_path), engine=engine)
+    if pinned:
+        session_prefs.set_prefs("chat", owner.id, provider="sdk", model="codex")
+    bridge = object.__new__(AgentBridge)
+    bridge.agent_registry = Mock(default_agent_id="default")
+    bridge.agent_registry.get.return_value = owner
+    monkeypatch.setattr(registry, "get_agent_registry", lambda: bridge.agent_registry)
+    bridge.route_context = Mock(return_value=owner.id)
+    bridge._persist_messages = Mock()
+    bridge._shared_history = Mock(return_value=[])
+    monkeypatch.setattr("bridge.bridge.Bridge", lambda: Mock(get_agent_bridge=lambda: bridge))
+    web = channel.WebChannel()
+    monkeypatch.setattr(web, "request_to_agent", {"req": owner.id})
+    monkeypatch.setattr(web, "request_to_session", {"req": "chat"})
+    monkeypatch.setattr(web, "sse_streams", {"req": object()})
+    monkeypatch.setattr(web, "_publish_sse_event", Mock())
+    monkeypatch.setattr(web, "_fetch_latest_pair_seqs", lambda *_: {})
+    monkeypatch.setattr(web, "_maybe_dispatch_auto_tts", lambda *_: False)
+    monkeypatch.setattr(channel, "_get_workspace_root", lambda *_: str(tmp_path))
+    monkeypatch.setattr(channel, "web", Mock())
+    channel.web.data.return_value = json.dumps({"request_id": "req", "session_id": "chat"})
+    context = Context(kwargs={
+        "session_id": "chat", "request_id": "req", "channel_type": "web", "agent_id": owner.id,
+        "on_event": web._make_sse_callback("req"),
+    })
+    monkeypatch.setattr(session, "CANCEL_GRACE", 0)
+    conn = adapter.return_value
+    stopped = []
+
+    def cancel():
+        stopped.append(json.loads(web.cancel_request())["cancelled"])
+
+    def request(method, params, timeout):
+        if method == "initialize":
+            return codex_handshake()
+        if stop_at == "startup":
+            cancel()
+        modes = {"currentModeId": "workspace-write", "availableModes": [{"id": "workspace-write"}]}
+        return {"sessionId": "thread", "modes": modes}
+
+    def emit(text):
+        update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}
+        adapter.call_args.kwargs["on_notification"]("session/update", {"sessionId": "thread", "update": update})
+
+    def begin(method, params):
+        emit("partial")
+        cancel()
+        emit("late")
+        # Either the final response raced cancellation or we must interrupt the pending call.
+        return Mock(wait=Mock(side_effect=[stop_at == "finishing", stop_at != "unresponsive"]))
+
+    conn.request.side_effect = request
+    conn.begin.side_effect = begin
+    conn.notify.side_effect = lambda *_: emit("after cancel")
+    cancels = get_cancel_registry()
+    other = cancels.register("other::req", session_id="other::chat")
+    try:
+        reply = bridge.agent_reply("question", context)
+        assert stopped == [1] and not other.is_set()
+    finally:
+        cancels.unregister("other::req")
+    assert reply.type == ReplyType.TEXT and reply.cancelled
+    assert reply.content == ("_(Cancelled)_" if stop_at == "startup" else "partial")
+    assert not cancels.has_active("writer::chat") and cancels.get_event("writer::req") is None
+    assert not codex_runtime.pool.sessions()[0].exchanges()
+    web.send(reply, context)
+    events = [call.args[1] for call in web._publish_sse_event.call_args_list]
+    assert any(event["type"] == "cancelled" for event in events)
+    assert [event["type"] for event in events[-2:]] == ["done", "stream_end"]
+    assert "late" not in str(events) and "after cancel" not in str(events)
+    history = bridge._persist_messages.call_args.args[1]
+    assert history[-1]["content"][0]["text"] == "_(Cancelled by user)_"
+    assert "late" not in str(history) and "after cancel" not in str(history)
+    if stop_at == "startup":
+        conn.begin.assert_not_called()
+    elif stop_at != "finishing":
+        conn.notify.assert_called_once_with("session/cancel", {"sessionId": "thread"})
+    if stop_at == "unresponsive":
+        conn.close.assert_called_once()
+    else:
+        def next_prompt(method, params):
+            emit("next")
+            return Mock(wait=lambda _: True, value=lambda: {})
+
+        conn.begin.side_effect = next_prompt
+        followup = bridge.agent_reply("continue", context)
+        assert followup.content == "next" and not followup.cancelled
 
 
 def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeypatch):
@@ -466,10 +622,11 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
     assert external.owner_engine(owner, "different") is None
     assert external.owner_engine(owner, sid, dict(session_prefs.get_prefs(sid, owner.id), members=["other"])) is None
     conn = adapter.return_value
-    conn.request.side_effect = [
-        {"protocolVersion": PROTOCOL_VERSION, "agentCapabilities": {"sessionCapabilities": {"systemPrompt": {}}}},
+    startup = [
+        codex_handshake(),
         {"sessionId": "sdk-chat", "modes": {"currentModeId": "read-only", "availableModes": [{"id": "read-only"}]}},
     ]
+    conn.request.side_effect = startup * 2
 
     def reply(method, params):
         update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "SDK answer"}}
@@ -482,6 +639,13 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
     prompt = conn.request.call_args.args[1]["systemPrompt"]["content"][0]["text"]
     assert "writer persona" in prompt and "writer memory" in prompt and "private default memory" not in prompt
     assert "earlier API turn" in conn.begin.call_args.args[1]["prompt"][0]["text"]
+    # Losing the ephemeral thread must not lose the last exchange in CowAgent.
+    runtime.pool.sessions()[0].close()
+    chat.run("after reconnect", sid, Mock(), agent_id=owner.id)
+    assert conn.request.call_args.args[0] == "session/new"
+    assert conn.request.call_args.args[1]["_meta"]["codex"]["ephemeral"] is True
+    replay = conn.begin.call_args.args[1]["prompt"][0]["text"]
+    assert "continue" in replay and "SDK answer" in replay and "after reconnect" in replay
     assert select("openai", "api-model")["model"]["provider"] == "openai"
     assert chat._engine_peer(owner.id, sid) is None
     assert not runtime.pool.sessions()
@@ -493,7 +657,8 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
     assert api.messages[-1]["content"][0]["text"] == "SDK answer"
     chat.run("back on API", sid, Mock(), agent_id=owner.id)
     assert [m["content"][0]["text"] for m in store.load_messages(sid)] == [
-        "earlier API turn", "API answer", "continue", "SDK answer", "back on API", "API answer",
+        "earlier API turn", "API answer", "continue", "SDK answer", "after reconnect", "SDK answer",
+        "back on API", "API answer",
     ]
     assert select(None, None)["model"]["source"] == "global"
 

@@ -316,7 +316,7 @@ function agentRosterCardHTML(agent) {
             ${agentAvatarHTML(agent, 32)}
             <div class="min-w-0 flex-1">
                 <div class="agent-card-name truncate">${escapeHtml(agent.name)}${agent.engine
-                    ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent.id)}${escapeHtml(engineLabel(agent.engine))}</span>`
+                    ? `<span class="agent-engine-tag" data-tooltip="${escapeHtml(t('agents_engine_external'))}">${engineCardDot(agent)}${escapeHtml(engineLabel(agent.engine))}</span>`
                     : ''}</div>
                 <div class="agent-card-desc">${desc ? escapeHtml(desc) : `<span class="agent-card-desc-empty">${escapeHtml(t('agents_no_desc'))}</span>`}</div>
             </div>
@@ -1015,7 +1015,6 @@ function engineFormHTML(prefix, engine) {
     const command = (engine.command || []).concat(engine.args || []).join(' ');
     const mode = engine.permission_mode || 'workspace-write';
     const share = engine.share_assets === false ? 'off' : 'on';
-    const advancedOpen = mode !== 'workspace-write' || share === 'off';
     const seg = ENGINE_PERMISSIONS.map(m => `<button type="button" class="agent-seg-btn${m === mode ? ' active' : ''}"
             data-mode="${m}">${escapeHtml(enginePermissionLabel(m))}</button>`).join('');
     const shareSeg = ['on', 'off'].map(v => `<button type="button" class="agent-seg-btn${v === share ? ' active' : ''}"
@@ -1027,22 +1026,23 @@ function engineFormHTML(prefix, engine) {
                    placeholder="${escapeHtml(t('agents_engine_command_placeholder'))}" class="agent-input font-mono">
         </div>
         <div id="${prefix}-engine-status" class="agent-engine-status"></div>
-        <div class="agent-field">
-            ${fieldLabelWithTip(t('agents_engine_env'), t('agents_engine_env_hint'))}
-            <div id="${prefix}-engine-env" class="agent-env-list"></div>
-            <div class="agent-engine-links">
-                <button type="button" class="agent-engine-link" onclick="addEngineEnvRow('${prefix}')">
-                    <i class="fas fa-plus"></i><span>${escapeHtml(t('agents_engine_env_add'))}</span>
-                </button>
-                <button type="button" id="${prefix}-engine-env-link" class="agent-engine-link hidden" onclick="linkEngineEnv('${prefix}')">
-                    <i class="fas fa-link"></i><span>${escapeHtml(t('agents_engine_env_link'))}</span>
-                </button>
-            </div>
-        </div>
-        <button type="button" class="agent-engine-more${advancedOpen ? ' open' : ''}" onclick="toggleEngineAdvanced('${prefix}')">
+        <button type="button" class="agent-engine-more" aria-expanded="false"
+                aria-controls="${prefix}-engine-advanced" onclick="toggleEngineAdvanced('${prefix}')">
             <i class="fas fa-chevron-right"></i><span>${escapeHtml(t('agents_engine_advanced'))}</span>
         </button>
-        <div id="${prefix}-engine-advanced" class="agent-engine-advanced${advancedOpen ? '' : ' hidden'}">
+        <div id="${prefix}-engine-advanced" class="agent-engine-advanced hidden">
+            <div class="agent-field">
+                ${fieldLabelWithTip(t('agents_engine_env'), t('agents_engine_env_hint'))}
+                <div id="${prefix}-engine-env" class="agent-env-list"></div>
+                <div class="agent-engine-links">
+                    <button type="button" class="agent-engine-link" onclick="addEngineEnvRow('${prefix}')">
+                        <i class="fas fa-plus"></i><span>${escapeHtml(t('agents_engine_env_add'))}</span>
+                    </button>
+                    <button type="button" id="${prefix}-engine-env-link" class="agent-engine-link hidden" onclick="linkEngineEnv('${prefix}')">
+                        <i class="fas fa-link"></i><span>${escapeHtml(t('agents_engine_env_link'))}</span>
+                    </button>
+                </div>
+            </div>
             <div class="agent-field">
                 <div id="${prefix}-engine-permission-label"></div>
                 <div id="${prefix}-engine-permission" class="agent-seg" role="group" data-value="${mode}">${seg}</div>
@@ -1059,6 +1059,7 @@ function toggleEngineAdvanced(prefix) {
     if (!box) return;
     const open = box.classList.toggle('hidden') === false;
     box.previousElementSibling?.classList.toggle('open', open);
+    box.previousElementSibling?.setAttribute('aria-expanded', String(open));
 }
 
 // --- Environment variables: one row per KEY / value ---------------------
@@ -1109,8 +1110,9 @@ function removeEngineEnvRow(button) {
     const row = button.closest('.agent-env-row');
     const list = row && row.parentElement;
     if (!row || !list) return;
-    if (list.children.length > 1) { row.remove(); return; }
-    list.innerHTML = engineEnvRowHTML('', '');
+    if (list.children.length > 1) row.remove();
+    else list.innerHTML = engineEnvRowHTML('', '');
+    list.dispatchEvent(new Event('input'));
 }
 
 function readEngineEnv(prefix) {
@@ -1173,6 +1175,7 @@ function linkEngineEnv(prefix) {
     Object.entries(readEngineEnv(prefix)).forEach(([k, v]) => { if (!drop.has(k)) env[k] = v; });
     Object.assign(env, (preset && preset.config_env) || {});
     renderEngineEnv(prefix, env, preset && (preset.env_keys || [])[0]);
+    document.getElementById(`${prefix}-engine-env`)?.dispatchEvent(new Event('input'));
 }
 
 function enginePresetOptions(catalog, withBuiltin) {
@@ -1207,8 +1210,10 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
         selected = value;
         showPermissionLabel();
         document.getElementById(`${prefix}-engine-command-field`)?.classList.toggle('hidden', value !== ENGINE_CUSTOM);
-        delete engineChecks[key];
-        if (value !== previous) switchEngineEnv(prefix, previous, value);
+        if (value !== previous) {
+            delete engineChecks[key];
+            switchEngineEnv(prefix, previous, value);
+        }
         showEngineEnvLink(prefix, value);
         renderEngineStatus(prefix, key);
         if (onChange) onChange(value);
@@ -1223,16 +1228,21 @@ function initEngineForm(prefix, engine, key, onChange, isNew, withBuiltin) {
         }));
     });
     renderEngineEnv(prefix, engine.env, (enginePreset(selected)?.env_keys || [])[0]);
+    const envList = document.getElementById(`${prefix}-engine-env`);
+    if (envList) envList.oninput = () => {
+        delete engineChecks[key];
+        renderEngineStatus(prefix, key);
+    };
     renderEngineStatus(prefix, key);
     // The "not installed" marks and the settings to link arrive with the catalog.
     return loadEngineCatalog().then(catalog => {
         fill(catalog);
         showEngineEnvLink(prefix, selected);
-        renderEngineStatus(prefix, key);
         // A new Agent, or one with no env yet, gets CowAgent's settings linked.
         if (!(prefix === 'agent-edit' && selected === 'codex') && !Object.keys(engine.env || {}).length) {
             linkDefaultEngineEnv(prefix, selected);
         }
+        renderEngineStatus(prefix, key);
     }).catch(() => {});
 }
 
@@ -1283,15 +1293,18 @@ function restoreEngineChecks(jobs) {
         if (entry.jobId && !jobs[key]) delete engineChecks[key];
     }
     for (const [key, job] of Object.entries(jobs)) {
+        // The server also lists the shared job under each saved Agent id.
+        if (key !== SDK_CODEX_KEY && job.id === jobs[SDK_CODEX_KEY]?.id) continue;
         const prior = engineChecks[key];
         if (prior?.jobId === job.id || (prior && !prior.jobId && prior.state !== 'done')) continue;
         const entry = { jobId: job.id, state: job.state === 'done' ? 'done' : 'checking', result: job.result };
         engineChecks[key] = entry;
+        if (key === SDK_CODEX_KEY) refreshEngineCheck(key);
         if (entry.state === 'done') continue;
         waitEngineJob(job).catch(err => ({ status: 'error', message: err.message })).then(result => {
             if (engineChecks[key] !== entry) return;
             Object.assign(entry, { state: 'done', result });
-            renderEngineStatus(key === SDK_CODEX_KEY ? 'sdk-codex' : 'agent-edit', key);
+            refreshEngineCheck(key);
             renderAgentsGrid();
         });
     }
@@ -1331,18 +1344,39 @@ function engineStatusDot(status) {
     }
 }
 
-function renderEngineStatus(prefix, key) {
-    if (prefix === 'agent-edit' && selectedAdminAgentId !== key) return;
+// Match probe._check_key: permissions and shared assets do not change the CLI login.
+function engineCheckKey(agentId, engine, preset = engine?.preset, env = engine?.env) {
+    if (preset !== 'codex' || engine?.mode || Object.keys(env || {}).length) return agentId;
+    // Switching presets drops the previous command and arguments.
+    if (engine?.preset === preset && (engine.command?.length || engine.args?.length)) return agentId;
+    return SDK_CODEX_KEY;
+}
+
+function refreshEngineCheck(key) {
+    if (key === SDK_CODEX_KEY) renderEngineStatus('sdk-codex', key);
+    if (selectedAdminAgentId) renderEngineStatus('agent-edit', selectedAdminAgentId, key);
+    renderEngineStatus('agent-create', '', key);
+}
+
+function renderEngineStatus(prefix, agentId, changedKey) {
+    if (prefix === 'agent-edit' && selectedAdminAgentId !== agentId) return;
     const box = document.getElementById(`${prefix}-engine-status`);
     if (!box) return;
+    const presetId = engineStatusPreset(prefix);
+    const stored = prefix === 'agent-edit' ? findAgent(agentId)?.engine : null;
+    // Unsaved choices and environment edits must take effect immediately.
+    const key = prefix === 'sdk-codex' ? SDK_CODEX_KEY
+        : engineCheckKey(agentId, stored, presetId, readEngineEnv(prefix));
+    if (changedKey !== undefined && key !== changedKey) return;
+    const actionPrefix = key === SDK_CODEX_KEY ? 'sdk-codex' : prefix;
     box.classList.remove('opacity-0');
     const button = (fn, label, icon, primary) =>
         `<button type="button" class="agent-btn ${primary ? 'agent-btn-primary' : 'agent-btn-ghost'} agent-btn-sm"
-                 onclick="${fn}('${prefix}','${escapeHtml(key)}')"><i class="fas ${icon} mr-1"></i>${escapeHtml(label)}</button>`;
+                 onclick="${fn}('${actionPrefix}','${escapeHtml(key)}')"><i class="fas ${icon} mr-1"></i>${escapeHtml(label)}</button>`;
     const checkBtn = button('checkEngine', t('agents_engine_check'), 'fa-stethoscope');
     let entry = engineChecks[key];
     // The catalog only checks PATH, so displaying installation options costs no model call.
-    const preset = enginePreset(engineStatusPreset(prefix));
+    const preset = enginePreset(presetId);
     if (preset && (!entry || entry.state === 'done')) {
         if (!preset.installed && !entry?.result?.title) {
             entry = { result: {
@@ -1402,11 +1436,11 @@ function renderEngineStatus(prefix, key) {
 
 let _engineCheckSeq = 0;
 
-function _engineCheckDone(prefix, key, result, seq) {
+function _engineCheckDone(key, result, seq) {
     // A check for settings since changed (another engine picked) is dropped.
     if (seq && (engineChecks[key] || {}).seq !== seq) return;
     engineChecks[key] = { state: 'done', result };
-    renderEngineStatus(prefix, key);
+    refreshEngineCheck(key);
     // Installation and sign-in can change the account behind the SDK card.
     if (key === SDK_CODEX_KEY && result === null) refreshSdkUsage(true);
     renderAgentsGrid();
@@ -1424,38 +1458,38 @@ function checkEngine(prefix, key) {
     const agent = key ? findAgent(key) : null;
     const engine = preset ? { protocol: 'acp', preset } : readEngineForm(prefix, agent && agent.engine);
     if (engine.command === '') {
-        _engineCheckDone(prefix, key, { status: 'error', message: t('agents_engine_command_required') });
+        _engineCheckDone(key, { status: 'error', message: t('agents_engine_command_required') });
         return;
     }
     const seq = ++_engineCheckSeq;
     engineChecks[key] = { state: 'checking', seq };
-    renderEngineStatus(prefix, key);
+    refreshEngineCheck(key);
     const body = { action: 'check_engine', engine };
     if (key && !preset) body.id = key;
     engineApi(body)
         .then(waitEngineJob)
-        .then(result => _engineCheckDone(prefix, key, result || { status: 'error' }, seq))
-        .catch(err => _engineCheckDone(prefix, key, { status: 'error', message: err.message }, seq));
+        .then(result => _engineCheckDone(key, result || { status: 'error' }, seq))
+        .catch(err => _engineCheckDone(key, { status: 'error', message: err.message }, seq));
 }
 
 function installEngine(prefix, key) {
     const preset = engineStatusPreset(prefix);
     engineChecks[key] = { state: 'installing' };
-    renderEngineStatus(prefix, key);
+    refreshEngineCheck(key);
     engineApi({ action: 'install_engine', preset })
         .then(waitEngineJob)
         .then(result => {
             if (result && result.status === 'installed') {
-                return loadEngineCatalog(true).then(() => _engineCheckDone(prefix, key, null));
+                return loadEngineCatalog(true).then(() => _engineCheckDone(key, null));
             }
             const r = result || {};
-            _engineCheckDone(prefix, key, {
+            _engineCheckDone(key, {
                 status: 'error',
                 title: t('agents_engine_install_failed'),
                 message: [r.message, r.output].filter(Boolean).join('\n'),
             });
         })
-        .catch(err => _engineCheckDone(prefix, key, {
+        .catch(err => _engineCheckDone(key, {
             status: 'error', title: t('agents_engine_install_failed'), message: err.message,
         }));
 }
@@ -1467,7 +1501,7 @@ function signInEngine(prefix, key) {
     const preset = engineStatusPreset(prefix);
     const result = (engineChecks[key] || {}).result;
     engineChecks[key] = { state: 'signing_in', preset, result };
-    renderEngineStatus(prefix, key);
+    refreshEngineCheck(key);
     _engineSignInStep(prefix, key, 'login');
 }
 
@@ -1475,7 +1509,7 @@ function _engineSignInStep(prefix, key, op) {
     clearTimeout(_engineSignInTimer);
     const entry = engineChecks[key];
     if (!entry || entry.state !== 'signing_in') return;
-    const failed = message => _engineCheckDone(prefix, key, {
+    const failed = message => _engineCheckDone(key, {
         status: 'error', title: t('agents_engine_sign_in_failed'), message,
     });
     const cancel = () => engineApi({ action: 'engine_sign_in', preset: entry.preset, op: 'cancel' });
@@ -1491,12 +1525,12 @@ function _engineSignInStep(prefix, key, op) {
         if (entry.canceled && s.phase === 'waiting') cancel().catch(() => {});
         if (s.phase === 'error') return failed(s.message || '');
         if (s.phase === 'idle') {
-            if (s.signed_in) _engineCheckDone(prefix, key, null);
-            else _engineCheckDone(prefix, key, entry.result || { status: 'needs_login' });
+            if (s.signed_in) _engineCheckDone(key, null);
+            else _engineCheckDone(key, entry.result || { status: 'needs_login' });
             return;
         }
         entry.signIn = s;
-        renderEngineStatus(prefix, key);
+        refreshEngineCheck(key);
         _engineSignInTimer = setTimeout(() => _engineSignInStep(prefix, key, 'status'), 1500);
     }).catch(err => failed(err.message));
 }
@@ -1511,8 +1545,8 @@ function cancelEngineSignIn(prefix, key) {
 }
 
 // The status dot a roster card shows for an Agent checked in this page view.
-function engineCardDot(agentId) {
-    const entry = engineChecks[agentId];
+function engineCardDot(agent) {
+    const entry = engineChecks[engineCheckKey(agent.id, agent.engine)];
     if (!entry?.result?.status) return '';
     const status = entry.result.status;
     const label = status === 'not_installed' ? 'not_installed_short' : status;
