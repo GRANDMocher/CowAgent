@@ -160,6 +160,7 @@ from channel.web.api.skills import (  # noqa: F401
     SkillFilesHandler,
     SkillsHandler,
     SkillUploadHandler,
+    ToolContentHandler,
     ToolsHandler,
     _install_skill_for_agent,
 )
@@ -360,6 +361,8 @@ URLS = (
     "FeishuRegisterHandler",
     "/api/tools",
     "ToolsHandler",
+    "/api/tools/content",
+    "ToolContentHandler",
     "/api/mcp/servers",
     "McpServersHandler",
     "/api/mcp/servers/test",

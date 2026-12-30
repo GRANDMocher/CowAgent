@@ -25,7 +25,11 @@ class Write(FileTool):
     """Tool for writing file content"""
 
     name: str = "write"
-    description: str = "Write content to a file, overwriting the existing file if there is one at the path. Creates parent directories automatically. Prefer the edit tool for modifying an existing file - it only sends the text being changed. Only use write to create new files or for complete rewrites."
+    description: str = (
+        "Write a complete file and create missing parent directories.\n\n"
+        "Use when creating a file or intentionally replacing all its contents. This overwrites any "
+        "existing file at the path. Use edit for partial changes. Remove line numbers added by read."
+    )
 
     params: dict = {
         "type": "object",

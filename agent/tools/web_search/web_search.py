@@ -182,7 +182,11 @@ class WebSearch(BaseTool):
 
     name: str = "web_search"
     external_content: bool = True
-    description: str = "Search the web for real-time information. Returns titles, URLs, and snippets."
+    description: str = (
+        "Search the web and return titles, URLs, and snippets.\n\n"
+        "Use when you need to discover sources, check current facts, or compare results. "
+        "Open relevant URLs with web_fetch to verify details beyond the snippets."
+    )
 
     params: dict = {
         "type": "object",

@@ -101,7 +101,13 @@ class Read(FileTool):
     """Tool for reading file contents"""
 
     name: str = "read"
-    description: str = f"Read or inspect file contents. For text/PDF/Word/Excel/PPT files, returns content (truncated to {DEFAULT_MAX_LINES} lines or {DEFAULT_MAX_BYTES // 1024}KB). Each line is prefixed with its line number as `12|content` - these prefixes are display aids for locating lines and are NOT part of the file, so strip them whenever you reuse the content (in edit's oldText/newText, when writing it elsewhere, or when quoting it to the user). For images/videos/audio, returns metadata only (file info, size, type). Use offset/limit for large text files."
+    description: str = (
+        "Read text, PDF, and Office files or inspect media metadata.\n\n"
+        "Use when you know the local path and need the contents, especially before editing. "
+        f"Output is limited to {DEFAULT_MAX_LINES} lines or {DEFAULT_MAX_BYTES // 1024} KB. "
+        "Use offset and limit for long text files, or pages for PDFs. Strip display prefixes such as "
+        "'12|' before quoting or reusing text. Images, audio, and video return metadata only."
+    )
 
     params: dict = {
         "type": "object",

@@ -37,11 +37,9 @@ class EnvConfig(BaseTool):
     name: str = "env_config"
     secret_params: tuple = ("value",)
     description: str = (
-        "Manage API keys and skill configurations securely. "
-        "Use this tool when user wants to configure API keys (like BOCHA_API_KEY, OPENAI_API_KEY), "
-        "view configured keys, or manage skill settings. "
-        "Actions: 'set' (add/update key), 'get' (view specific key), 'list' (show all configured keys), 'delete' (remove key). "
-        "Values are automatically masked for security. Changes take effect immediately via hot reload."
+        "List, inspect, set, or remove API keys and other environment variables used by skills.\n\n"
+        "Use when the user asks to check or change configuration. Use list or get to inspect masked "
+        "values. Use set or delete only for requested changes and never echo secrets in the reply."
     )
 
     params: dict = {
@@ -61,7 +59,7 @@ class EnvConfig(BaseTool):
                     "- CLAUDE_API_KEY: Anthropic Claude API\n"
                     "- GEMINI_API_KEY: Google Gemini API\n"
                     "- LINKAI_API_KEY: LinkAI platform\n"
-                    "- BOCHA_API_KEY: Bocha AI search (博查搜索)\n"
+                    "- BOCHA_API_KEY: Bocha AI search\n"
                     "Use exact key names (case-sensitive, all uppercase with underscores)"
                 ),
             },

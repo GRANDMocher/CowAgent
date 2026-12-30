@@ -16,8 +16,13 @@ from common.log import logger
 
 
 _STATIC_DESCRIPTION = (
-    "Hand a self-contained task to a sub agent that works in its own context and reports back with only its conclusion."
+    "Delegate independent work to a subagent and receive its findings in this turn.\n\n"
+    "Use when substantial research or investigation benefits from a separate context. "
+    "Handle simple work directly. The subagent shares the workspace but cannot see this conversation "
+    "or ask for clarification. Give it a complete goal and include paths, inputs, and constraints in context. "
+    "Review the result and summarize it for the user."
 )
+
 
 # How much of a failed step's error travels out with it. Enough to say what
 # went wrong, not enough for twenty of them to weigh on the stream.
@@ -256,22 +261,11 @@ class SubagentTool(BaseTool):
             return _STATIC_DESCRIPTION
 
         listing = "\n".join(f"- {name}: {template.description}" for name, template in sorted(templates.items()))
+        # Keep the same instructions if template discovery fails.
         return (
-            "Hand a self-contained task to a sub agent that runs in its own "
-            "context and returns only its conclusion, keeping everything it "
-            "reads or runs out of yours.\n\n"
-            "Reach for it on substantial research, investigation or data "
-            "gathering — one task, or several at once via `tasks` (up to "
-            f"{settings.max_concurrent}) which run in parallel. A sub agent "
-            "takes more time and costs more than working directly, so use it "
-            "only when needed; do simple work you can finish yourself directly "
-            "instead.\n\n"
-            "The sub agent starts with no history and cannot reach you or the "
-            "user mid-task, so state the goal in full and put every path, "
-            "identifier and constraint it needs into `context`; a vague goal "
-            "comes back as a vague answer. Its reply is not shown to the user, "
-            "so read it and say what matters in your own words.\n\n"
-            "Available sub agent types:\n"
+            f"{_STATIC_DESCRIPTION}\n"
+            f"Use tasks for independent assignments in parallel (up to {settings.max_concurrent}). "
+            "Choose a subagent_type from the available roles below.\n"
             f"{listing}"
         )
 

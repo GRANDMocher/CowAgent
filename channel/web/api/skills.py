@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import List, Optional
 
 import web
@@ -42,46 +43,34 @@ def _clear_agent_runtimes():
         logger.warning(f"[WebChannel] Failed to refresh Agent runtimes after tool change: {e}")
 
 
+def _tool_manager():
+    """Keep the list, switches and source viewer on the same tool registry."""
+    from agent.tools.tool_manager import ToolManager
+
+    tm = ToolManager()
+    if not tm.tool_classes:
+        tm.load_tools()
+    return tm
+
+
 class ToolsHandler:
     def GET(self):
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            from agent.tools.tool_manager import ToolManager
             from agent.tools.tool_settings import disabled_tool_names
-            from common import i18n
 
-            tm = ToolManager()
-            if not tm.tool_classes:
-                tm.load_tools()
+            tm = _tool_manager()
             disabled = disabled_tool_names()
             tools = []
-            lang = i18n.get_language()
             for name, cls in tm.tool_classes.items():
                 try:
                     instance = tm.create_tool(name) if name == "bash" else cls()
+                    # Show the same English instructions that the model receives.
                     desc = instance.description
-                    if lang == i18n.ZH_HANT and desc:
-                        desc = i18n.to_traditional(desc)
-                    elif lang == "en" and name == "scheduler":
-                        desc = (
-                            "Create, query and manage scheduled tasks (reminders, periodic tasks, etc.).\n\n"
-                            "⚠️ IMPORTANT: Only use this tool when delayed or periodic execution is needed."
-                        )
-                    entry = {
-                        "name": name,
-                        "description": desc,
-                        "enabled": name not in disabled,
-                    }
-                    tools.append(entry)
                 except Exception:
-                    tools.append(
-                        {
-                            "name": name,
-                            "description": "",
-                            "enabled": name not in disabled,
-                        }
-                    )
+                    desc = ""
+                tools.append({"name": name, "description": desc, "enabled": name not in disabled})
             return json.dumps({"status": "success", "tools": tools}, ensure_ascii=False)
         except Exception as e:
             logger.error(f"[WebChannel] Tools API error: {e}")
@@ -100,12 +89,7 @@ class ToolsHandler:
             if not isinstance(enabled, bool):
                 return json.dumps({"status": "error", "message": "enabled must be a boolean"})
 
-            from agent.tools.tool_manager import ToolManager
-
-            tm = ToolManager()
-            if not tm.tool_classes:
-                tm.load_tools()
-            if name not in tm.tool_classes:
+            if name not in _tool_manager().tool_classes:
                 return json.dumps({"status": "error", "message": f"unknown tool: {name}"})
 
             from agent.tools.tool_settings import set_tool_enabled
@@ -120,6 +104,58 @@ class ToolsHandler:
         except Exception as e:
             logger.error(f"[WebChannel] Tools POST error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
+
+
+class ToolContentHandler:
+    """Read one built-in tool source file, defaulting to its defining module."""
+
+    def GET(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            import agent.tools
+
+            params = web.input(name="", path="")
+            cls = _tool_manager().tool_classes.get(params.name)
+            # Names such as "time" need not match their package. Only trust a
+            # registered built-in class, never a directory supplied by the UI.
+            module = getattr(cls, "__module__", "")
+            match = re.fullmatch(r"agent\.tools\.(\w+)\.(\w+)", module)
+            if not match or cls.__name__ not in agent.tools.__all__ or getattr(agent.tools, cls.__name__) is not cls:
+                raise ValueError
+            root = Path(agent.tools.__file__).resolve().parent
+            directory = root / match[1]
+            if directory.resolve() != directory:
+                raise ValueError
+
+            # Only direct source files and the bundled README are viewable.
+            # Look up the requested name in this list instead of joining paths.
+            main = match[2] + ".py"
+            files = {
+                item.name: item
+                for item in directory.iterdir()
+                if (re.fullmatch(r"\w+\.py", item.name) or item.name == "README.md")
+                and item.is_file()
+                and not item.is_symlink()
+                and item.resolve() == item
+            }
+            selected = files.get(params.path or main)
+            if not selected or main not in files or selected.stat().st_size > 1024 * 1024:
+                raise ValueError
+            return json.dumps(
+                {
+                    "status": "success",
+                    "files": [main, *sorted(files.keys() - {main})],
+                    "filename": selected.name,
+                    "content": selected.read_text(encoding="utf-8"),
+                },
+                ensure_ascii=False,
+            )
+        except (ValueError, OSError):
+            return json.dumps({"status": "error", "message": "Tool file unavailable"})
+        except Exception:
+            logger.exception("[WebChannel] Tool content error")
+            return json.dumps({"status": "error", "message": "Failed to read tool file"})
 
 
 def _install_skill_for_agent(spec: str, agent_id: str = None):

@@ -35,7 +35,12 @@ class Edit(FileTool):
     """Tool for precise file editing"""
 
     name: str = "edit"
-    description: str = "Edit a file by replacing exact text, or append to end if oldText is empty. For append: use empty oldText. For replace: oldText must match exactly (including whitespace) and must be unique unless replaceAll is true. IMPORTANT: the read tool prefixes each line with `12|` for display only - never include those prefixes in oldText or newText."
+    description: str = (
+        "Replace exact text in a file or append content at the end.\n\n"
+        "Use when changing part of an existing file. Read it first and match oldText exactly, "
+        "including whitespace. Use a unique match unless every occurrence should change (replaceAll=true). "
+        "Set oldText to an empty string to append. Omit the line numbers added by read from both text fields."
+    )
 
     params: dict = {
         "type": "object",

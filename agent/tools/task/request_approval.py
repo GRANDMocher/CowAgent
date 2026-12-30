@@ -18,14 +18,12 @@ class RequestApprovalTool(BaseTool):
 
     name: str = "request_approval"
     description: str = (
-        "Pause this background task and ask the user to approve before you go on. Use it "
-        'where the task or its checkpoints say to check with the user ("ask me before '
-        'merging", "show me the summary first"), and before anything consequential the '
-        "user may not want. Put everything they need to decide in `details`; they may read "
-        "it on a phone, away from this work. After calling it, end your turn with one line "
-        "saying what you are waiting for: the task resumes with their decision and note. "
-        "Never ask for approval any other way (messages, email, chat CLIs or bots)."
+        "Pause a background task for a user decision and resume with their response.\n\n"
+        "Use when a task reaches a requested checkpoint or before a consequential action the user "
+        "may not want. Include the facts and options needed to decide in details. Request approval "
+        "only through this tool. After requesting it, state what you are waiting for in one line and end the turn."
     )
+
     params: dict = {
         "type": "object",
         "properties": {

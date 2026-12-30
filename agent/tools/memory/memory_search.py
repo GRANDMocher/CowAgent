@@ -14,8 +14,9 @@ class MemorySearchTool(BaseTool):
 
     name: str = "memory_search"
     description: str = (
-        "Search agent's long-term memory using semantic and keyword search. "
-        "Use this to recall past conversations, preferences, and knowledge."
+        "Find relevant passages in long-term memory by meaning or keyword.\n\n"
+        "Use when the answer depends on past conversations, preferences, or decisions. "
+        "Filter by date for a specific period and use memory_get to check the surrounding text."
     )
     params: dict = {
         "type": "object",
@@ -59,8 +60,9 @@ class MemorySearchTool(BaseTool):
 
         if conf().get("knowledge", True):
             self.description = (
-                "Search agent's long-term memory and knowledge base using semantic and keyword search. "
-                "Use this to recall past conversations, preferences, and knowledge pages."
+                "Find relevant passages in long-term memory and the knowledge base by meaning or keyword.\n\n"
+                "Use when the answer depends on past conversations, preferences, decisions, or knowledge pages. "
+                "Date filters apply to daily memories. Use memory_get to check the surrounding text."
             )
 
     def execute(self, args: dict):

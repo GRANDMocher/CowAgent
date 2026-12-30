@@ -142,10 +142,12 @@ class AgentDelegateTool(BaseTool):
 
     name = "agent_delegate"
     description = (
-        "Hand this turn to ONE teammate in the current conversation. This must be your last call. "
-        "On success your run ends immediately. The teammate continues in the shared conversation "
-        "and can hand off again, including back to the host. Include your findings and the next task."
+        "Hand the current turn to one teammate in this shared conversation.\n\n"
+        "Use when a listed teammate should take over the conversation. Include your findings and "
+        "the next task. Make this your last call because success ends your run immediately. "
+        "The teammate can hand the turn back. Use subagent for private research you will summarize."
     )
+
     params = {
         "type": "object",
         "properties": {

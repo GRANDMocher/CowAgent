@@ -60,23 +60,12 @@ class SchedulerTool(BaseTool):
 
     name: str = "scheduler"
     description: str = (
-        "创建、查询和管理定时任务（提醒、周期性任务等）。\n\n"
-        "用于安排需要延后或周期执行的事项。除用户明确要求的提醒和周期任务外，"
-        "对于当前无法完成、需要稍后重试或需要长周期反复检查的事项，也可主动创建。\n\n"
-        "使用方法：\n"
-        "- 创建：action='create', name='任务名', message/ai_task='内容', schedule_type='once/interval/cron', schedule_value='...'\n"
-        "- 查询：action='list' / action='get', task_id='任务ID'\n"
-        "- 修改：action='update', task_id='任务ID'，只传要改的字段（name / ai_task 或 message / schedule_type+schedule_value）\n"
-        "- 管理：action='delete/enable/disable', task_id='任务ID'\n\n"
-        "每次执行都从空白上下文开始，看不到创建它的对话，也看不到之前的执行。"
-        "用户要求以后的执行按新要求来时，用 update 改任务本身，不要只在对话里答应。\n\n"
-        "调度类型：\n"
-        "- once: 一次性任务，支持相对时间(+5s,+10m,+1h,+1d)或ISO时间\n"
-        "- interval: 固定间隔(秒)，如3600表示每小时\n"
-        "- cron: cron表达式，如'0 8 * * *'表示每天8点\n\n"
-        "注意：'X秒后'用once+相对时间，'每X秒'用interval\n"
-        "For Web cross-channel delivery, call action='list_recipients' first, "
-        "then create a task (fixed message or ai_task) using the returned channel_type and receiver."
+        "Schedule and manage reminders, delayed actions, and recurring tasks.\n\n"
+        "Use when work must start at a specific time, after a delay, or on a recurring schedule. "
+        "Use task for background work that should start now.\n"
+        "To create a schedule, supply name, schedule_type, schedule_value, and exactly one of message or ai_task. "
+        "Each run starts with fresh context. Use update with task_id and only the changed fields for future runs.\n"
+        "For cross-channel delivery from the Web console, call list_recipients first and use its returned target."
     )
     params: dict = {
         "type": "object",
@@ -84,28 +73,33 @@ class SchedulerTool(BaseTool):
             "action": {
                 "type": "string",
                 "enum": ["create", "list", "list_recipients", "get", "update", "delete", "enable", "disable"],
-                "description": "操作类型: create(创建), list(列表), get(查询), update(修改), delete(删除), enable(启用), disable(禁用)",
+                "description": "Manage schedules or list trusted recipients for cross-channel delivery.",
             },
-            "task_id": {"type": "string", "description": "任务ID (用于 get/update/delete/enable/disable 操作)"},
-            "name": {"type": "string", "description": "任务名称 (用于 create/update 操作)"},
-            "message": {"type": "string", "description": "固定消息内容 (与ai_task二选一)"},
+            "task_id": {"type": "string", "description": "Schedule ID for get, update, delete, enable, or disable."},
+            "name": {"type": "string", "description": "Schedule name for create or update."},
+            "message": {
+                "type": "string",
+                "description": "Fixed text to send verbatim. Mutually exclusive with ai_task.",
+            },
             "ai_task": {
                 "type": "string",
                 "description": (
-                    "任务描述 (与message二选一)，描述到点时需要 Agent 执行的任务，例如执行什么操作、交付什么内容，"
-                    "无需重复声明调度时间（由 schedule 决定）。"
-                    "执行时看不到当前对话和之前的执行，描述需自包含，写清执行所需的信息和用户提过的要求。"
-                    "达成某个条件后就不再需要执行的，写明该条件，执行时会自行结束任务。"
+                    "Instructions for the agent to execute at run time. Mutually exclusive with message. "
+                    "Include inputs, requirements, expected output, and any condition for stopping future runs. "
+                    "The agent cannot see this conversation or prior runs. Set timing in the schedule fields."
                 ),
             },
             "schedule_type": {
                 "type": "string",
                 "enum": ["cron", "interval", "once"],
-                "description": "调度类型 (用于 create/update 操作): cron(cron表达式), interval(固定间隔秒数), once(一次性)",
+                "description": "Use once for a single run, interval for fixed intervals, or cron for calendar times.",
             },
             "schedule_value": {
                 "type": "string",
-                "description": "调度值: cron表达式/间隔秒数/时间(+5s,+10m,+1h或ISO格式)",
+                "description": (
+                    "For once, use a delay such as +10m or an ISO timestamp. For interval, use seconds "
+                    "(3600 for hourly). For cron, use an expression such as '0 8 * * *' for 8 AM daily."
+                ),
             },
             "silent": {
                 "type": "boolean",

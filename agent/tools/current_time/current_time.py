@@ -53,11 +53,9 @@ class TimeTool(BaseTool):
 
     name: str = "time"
     description: str = (
-        "Get the current local date and time, with weekday and timezone. "
-        "Only today's date is given elsewhere, so call this first whenever the answer "
-        "depends on the time of day: what time it is, how long until or since something, "
-        "whether a time today has already passed, or when to schedule a reminder or task. "
-        "Never guess the time."
+        "Get the current local date, time, weekday, and time zone.\n\n"
+        "Use when the answer depends on the current time. Check before calculating elapsed or remaining "
+        "time, deciding whether a time has passed, or scheduling a reminder. Never guess the time of day."
     )
 
     params: dict = {

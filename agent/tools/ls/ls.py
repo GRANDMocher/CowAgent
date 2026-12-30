@@ -28,7 +28,12 @@ class Ls(FileTool):
     """Tool for listing directory contents"""
 
     name: str = "ls"
-    description: str = f"List directory contents. Returns entries sorted alphabetically, with '/' suffix for directories. Includes dotfiles. Output is truncated to {DEFAULT_LIMIT} entries or {DEFAULT_MAX_BYTES // 1024}KB (whichever is hit first)."
+    description: str = (
+        "List the entries in one directory, including hidden files.\n\n"
+        "Use when you need to inspect a directory or confirm a path before opening a file. "
+        f"Entries are alphabetical, with '/' marking directories. The default limit is {DEFAULT_LIMIT} "
+        f"entries and output is capped at {DEFAULT_MAX_BYTES // 1024} KB. Use search_files for recursive searches."
+    )
 
     params: dict = {
         "type": "object",

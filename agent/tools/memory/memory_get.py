@@ -16,8 +16,9 @@ class MemoryGetTool(BaseTool):
 
     name: str = "memory_get"
     description: str = (
-        "Read specific content from memory files. "
-        "Use this to get full context from a memory file or specific line range."
+        "Read a memory file or a range of its lines.\n\n"
+        "Use when you know the memory path or need context around a memory_search result. "
+        "Set start_line and num_lines to read only the relevant passage."
     )
     params: dict = {
         "type": "object",
@@ -53,8 +54,9 @@ class MemoryGetTool(BaseTool):
 
         if conf().get("knowledge", True):
             self.description = (
-                "Read specific content from memory or knowledge files. "
-                "Use this to get full context from a memory file, knowledge page, or specific line range."
+                "Read a memory file, knowledge page, or range of lines.\n\n"
+                "Use when you know the path or need context around a memory_search result. "
+                "Set start_line and num_lines to read only the relevant passage."
             )
             self.params = {**self.params}
             self.params["properties"] = {**self.params["properties"]}

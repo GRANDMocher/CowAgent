@@ -232,13 +232,11 @@ class SearchFiles(BaseTool):
 
     name: str = "search_files"
     description: str = (
-        "Search file contents, or find files by name. Prefer this over running "
-        "grep/rg/find in the bash tool.\n"
-        "Content search (target='content', default): regex search inside files, returning "
-        "matching lines with their file path and line number. Narrow with file_glob, "
-        "choose the result shape with output_mode.\n"
-        "File search (target='files'): find files by a name glob such as '*.py' or "
-        "'*report*', recursively under path, ordered most-recently-modified first."
+        "Find files by name or search their contents recursively.\n\n"
+        "Use when you need to locate a file, definition, or reference. Prefer this tool to shell searches. "
+        "Use target='files' with a filename glob such as '*.py' for paths ordered by most recent change. "
+        "Use target='content' (default) with a regex for matching lines and line numbers. "
+        "Narrow the search with file_glob or request paths or counts with output_mode."
     )
 
     params: dict = {

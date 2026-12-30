@@ -43,32 +43,22 @@ class Bash(BaseTool):
     MAX_TIMEOUT = 600
 
     name: str = "bash"
-    description: str = f"""Execute a {
-        "command" if _IS_WIN else "bash command"
-    } in the current working directory. Returns stdout and stderr. Output is truncated to last {
-        DEFAULT_MAX_LINES
-    } lines or {
-        DEFAULT_MAX_BYTES // 1024
-    }KB (whichever is hit first). If truncated, full output is saved to a temp file. To wait for something and then act on it, use the task tool (or the scheduler for checks repeated over a long period), not a detached shell loop.
-{
-        '''
-PLATFORM: Windows (cmd.exe), not Bash, WSL, PowerShell, or Windows Terminal. Use cmd.exe syntax: double quotes (single quotes are literal), `>nul 2>&1` instead of `/dev/null`, `&&` instead of `;`, and `findstr /I "pattern"` without grep-style `-i`/`-e` flags. Do not invoke `bash script.sh` or use Unix-only commands such as grep, head, tail, sed, or awk. Use the search_files tool for file/content search and Python for portable scripting.
-'''
-        if _IS_WIN
-        else ""
-    }
-ENVIRONMENT: All API keys from env_config are auto-injected. Use $VAR_NAME directly.
-
-SAFETY:
-- Freely create/modify/delete files within the workspace
-- For destructive commands out of workspace ({{cwd}}), explain and confirm first"""
+    description: str = (
+        "Run a shell command in the current working directory and return stdout and stderr.\n\n"
+        "Use when you need to run a script, build, test, or invoke a command-line program. "
+        "Prefer search_files for file searches. Increase timeout for slow commands and reserve "
+        "run_in_background for persistent processes such as servers. Use task to wait for an event "
+        "and act on it, or scheduler for recurring checks.\n"
+        f"Output is limited to the last {DEFAULT_MAX_LINES} lines or {DEFAULT_MAX_BYTES // 1024} KB. "
+        "If truncated, the full output is saved to a temporary file."
+    )
 
     params: dict = {
         "type": "object",
         "properties": {
             "command": {
                 "type": "string",
-                "description": "Bash command to execute. Omit when reading from or killing a background command.",
+                "description": "Command for the active shell. Omit when reading or stopping a background command.",
             },
             "timeout": {
                 "type": "integer",
@@ -96,65 +86,41 @@ SAFETY:
         self.default_timeout = self.config.get("timeout", self.DEFAULT_TIMEOUT)
         # Enable safety mode by default (can be disabled in config)
         self.safety_mode = self.config.get("safety_mode", True)
-        # Keep the template with the {cwd} placeholder so the description can be
-        # re-rendered when the working directory changes (e.g. opening a project).
+        # Resolve the shell before describing its syntax to the model.
         self.windows_shell = self.config.get("windows_shell", "cmd")
         if self.windows_shell not in ("cmd", "pwsh"):
             logger.warning("Invalid windows_shell %r; falling back to cmd", self.windows_shell)
             self.windows_shell = "cmd"
             self.config["windows_shell"] = "cmd"
         self._shell_changed = False
-        self._description_template = type(self).description
         self._render_shell_description()
-        # Desktop runs on the user's own machine (often non-technical users),
-        # so require explicit confirmation for destructive ops outside the workspace.
-        if is_desktop():
-            self._description_template = self._description_template.replace(
-                "- For destructive commands out of workspace ({cwd}), explain and confirm first",
-                "- For delete or destructive operations on files out of workspace ({cwd}), "
-                "be cautious and confirm with the user before executing, unless the user explicitly requested it",
-            )
-        # Show the concrete workspace path so the model knows what "the workspace" is
-        self.description = self._description_template.replace("{cwd}", self.cwd)
 
     def _render_shell_description(self):
+        """Keep syntax, environment references, and the workspace in sync with the actual shell."""
         if not self._IS_WIN:
-            return
-
-        if self.windows_shell == "pwsh":
-            platform = (
-                "PLATFORM: Windows (PowerShell 7 / pwsh). Use PowerShell syntax: "
-                "$env:NAME for environment variables, single or double quoted strings, "
-                "$null for redirection, and Select-String for text search. Do not use "
-                "cmd %VAR%, >nul, or Unix-only commands. Commands run without a profile, "
-                "with UTF-8 output and $ErrorActionPreference='Stop'; cmdlet errors stop "
-                "execution and return a nonzero exit code. Native process failures return "
-                "their exit code.\n"
-            )
-            self._description_template = self._description_template.replace(
-                "Use $VAR_NAME directly.", "Use $env:VAR_NAME."
+            shell = "Use Bash syntax and $NAME for environment variables."
+        elif self.windows_shell == "pwsh":
+            shell = (
+                "On Windows, use PowerShell 7 (pwsh) syntax, $env:NAME for environment variables, "
+                "$null for redirection, and Select-String for text search. Commands run without a profile "
+                "and use UTF-8 output. Cmdlet errors stop execution and native programs return their exit code."
             )
         else:
-            platform = (
-                "PLATFORM: Windows (cmd.exe), not Bash, WSL, PowerShell, or Windows Terminal. "
-                "Use cmd.exe syntax: double quotes (single quotes are literal), `>nul 2>&1` "
-                'instead of `/dev/null`, `&&` instead of `;`, and `findstr /I "pattern"` '
-                "without grep-style `-i`/`-e` flags. Do not invoke `bash script.sh` or use "
-                "Unix-only commands such as grep, head, tail, sed, or awk. Use the "
-                "search_files tool for file/content search and Python for portable scripting.\n"
+            shell = (
+                "On Windows, use cmd.exe syntax, %NAME% for environment variables, double quotes, "
+                '>nul 2>&1 for redirection, && to chain commands, and findstr /I "pattern" for text search. '
+                "Single quotes are literal. Avoid Bash scripts and Unix-only commands."
             )
-
-        if re.search(r"PLATFORM: Windows.*?\n", self._description_template):
-            self._description_template = re.sub(
-                r"PLATFORM: Windows.*?\n",
-                lambda _match: platform,
-                self._description_template,
+        safety = "Explain destructive operations outside the workspace and confirm with the user first."
+        if is_desktop():
+            safety = (
+                "Confirm destructive operations outside the workspace with the user first "
+                "unless they explicitly requested them."
             )
-        else:
-            self._description_template = self._description_template.replace(
-                "ENVIRONMENT:", platform + "ENVIRONMENT:", 1
-            )
-        self._description_template = self._description_template.replace("Execute a bash command", "Execute a command")
+        self.description = (
+            f"{type(self).description}\n{shell} Keys from env_config are injected automatically.\n"
+            f"The current workspace is {self.cwd}. {safety}"
+        )
 
     def runtime_shell_notice(self):
         """Return a notice for PowerShell or a shell change, not default CMD."""
@@ -194,14 +160,7 @@ SAFETY:
         self._shell_changed = True
         self.windows_shell = selected
         self.config["windows_shell"] = selected
-        self._description_template = type(self).description
         self._render_shell_description()
-        if is_desktop():
-            self._description_template = self._description_template.replace(
-                "- For destructive commands out of workspace ({cwd}), explain and confirm first",
-                "- For delete or destructive operations on files out of workspace ({cwd}), be cautious and confirm with the user before executing, unless the user explicitly requested it",
-            )
-        self.description = self._description_template.replace("{cwd}", self.cwd)
 
     def set_cwd(self, cwd: str) -> None:
         """Retarget the working directory and re-render the description.
@@ -217,9 +176,7 @@ SAFETY:
                 os.makedirs(self.cwd, exist_ok=True)
             except Exception:
                 pass
-        template = getattr(self, "_description_template", None)
-        if template:
-            self.description = template.replace("{cwd}", self.cwd)
+        self._render_shell_description()
 
     def execute(self, args: Dict[str, Any]) -> ToolResult:
         """

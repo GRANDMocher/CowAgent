@@ -9,56 +9,37 @@ from common.log import logger
 
 ACTIONS = ("list", "get", "create", "follow", "cancel", "delete")
 
-_INTRO = (
-    "Manage this conversation's background tasks: work that runs on its own, apart "
-    "from this chat, and sends its result back here when it finishes. A task's status "
-    "changes outside this chat, so when the user asks how one is going, check it with "
-    "list or get instead of answering from earlier messages.\n\n"
-    "Actions:\n"
-    "- list: this conversation's tasks with their status.\n"
-    "- get (task_id): one task in detail: times, what it is waiting on, its latest "
-    "steps while running, and its result or error once finished.\n"
+# Keep the guidance aligned with the actions exposed by params in each run.
+_EXISTING = (
+    "Manage this conversation's background tasks and check their progress.\n\n"
+    "Use when the user asks about an existing task or wants to change it. "
 )
 _CREATE = (
-    "- create (title, prompt): start a task for long-running work, or for waiting on "
-    "something you don't control before acting on it, so this chat is not blocked; also "
-    "whenever the user asks for background work. Not for work you can finish right now in "
-    "this reply; waiting does not count as that. For a set time or a repeat, use the "
-    "scheduler instead; for background work, use this, not a one-off scheduled job, and "
-    "put any check-ins the user wants in `checkpoints` rather than in the brief. The task "
-    "cannot see this chat, so `prompt` must be a complete, "
-    "self-contained brief: goal, inputs (paths, links, names), constraints and the "
-    "expected output.\n"
+    "Start background work that reports back when finished, or manage this conversation's tasks.\n\n"
+    "Use when the user requests background work, a long job or external wait would block the chat, "
+    "or an existing task needs attention. Finish quick work here. Use scheduler for a specific time or recurrence.\n"
+    "For create, supply a title and a self-contained prompt with the goal, inputs, constraints, and expected output. "
+    "Put user-requested approval points in checkpoints.\n"
 )
-_SPLIT = (
-    "- create inside a background task (title, prompt, key): split the work into separate "
-    "tasks, one per item it is about (an issue, a pull request, an email), so each runs and "
-    'reports on its own. `key` names the item, e.g. "github:owner/repo#123": an item whose '
-    "key already has a task is not created again and its existing task is returned, so going "
-    'over the same list again is safe. Add a version to the key ("github:owner/repo#123@<head '
-    'sha>") when an item that changed should be handled again. Each `prompt` must stand on '
-    "its own. A task can split off at most {limit} tasks, and those cannot split further."
+_IN_TASK = (
+    "Split this background task into independent tasks that run and report separately.\n\n"
+    "Use when distinct items need separate results. Call create once per item with a title, a self-contained "
+    "prompt, and a stable key such as 'github:owner/repo#123'. Reusing a key returns the existing task. "
+    "Include a version in the key only when a changed item needs another run. "
+    "Split off at most {limit} tasks. Child tasks cannot split further."
 )
-_SPLIT_ONLY = " This is the only action available inside a background task.\n"
-_IN_TASK = "Actions available inside this background task:\n"
 _END_SCHEDULE = (
-    "- end_schedule: in a run of a schedule, stop the schedule from running again. Only "
-    "when its brief says to stop once something happens and that has now happened.\n"
+    "\nUse end_schedule only when the schedule specifies a stopping condition and that condition has been met. "
+    "This disables future runs."
 )
 _MANAGE = (
-    "- follow (task_id, message): pass the user's new instruction to an existing task, "
-    'e.g. "add a chart to #3". A running task reads it after its current step and a '
-    "finished one carries on with its full context.\n"
-    "- cancel (task_id): stop a task the user wants stopped. If they would rather have "
-    'it done here ("do it now", "直接做"), cancel it and do the work in this reply.\n'
-    "- delete (task_id): remove a task and its record; only when the user explicitly "
-    "asks to delete it.\n\n"
-    "When the user is talking about an existing task, act on that task with follow or "
-    "cancel; do not do its work here yourself or create a new task for it. A message "
-    'quoting a task\'s notice ("【任务 #3 …】", "[Task #3 …]", or an approval card naming '
-    "task #3) is about that task, though a question about the result can just be "
-    "answered. If it is unclear which task they mean, ask. After {after}, tell the "
-    "user in one sentence what happens next and end the turn."
+    "Check live status with list or use get with task_id for steps, blockers, results, or errors. "
+    "Treat a quoted task notice or approval card as referring to that task. Ask if the task is unclear. "
+    "Answer questions about its result directly. Use follow with task_id and the full message to steer a "
+    "running task or resume a finished one. Avoid duplicating its work.\n"
+    "Use cancel to stop a task, including before doing its work here at the user's request. "
+    "Use delete only when the user explicitly asks to remove the task and its record. "
+    "After {after}, tell the user what happens next in one sentence and end the turn."
 )
 _CREATE_PARAMS = {
     "title": {
@@ -89,7 +70,7 @@ _CREATE_PARAMS = {
         "type": "string",
         "description": (
             "For create: only when the user names somewhere else for the result and approvals, "
-            'e.g. "飞书", "产品群", "Feishu Alice". Leave empty to report back here.'
+            'e.g. "Feishu", "Product team", "Feishu Alice". Leave empty to report back here.'
         ),
     },
     "model": {
@@ -172,12 +153,12 @@ class TaskTool(BaseTool):
     @property
     def description(self) -> str:
         context = self._run_context()
-        split = _SPLIT.format(limit=MAX_SPLIT_CHILDREN)
         if _is_background(context):
-            return _IN_TASK + split + "\n" + (_END_SCHEDULE if _is_schedule_run(context) else "")
+            split = _IN_TASK.format(limit=MAX_SPLIT_CHILDREN)
+            return split + (_END_SCHEDULE if _is_schedule_run(context) else "")
         if self._offers_create():
-            return _INTRO + _CREATE + split + _SPLIT_ONLY + _MANAGE.format(after="create or follow")
-        return _INTRO + _MANAGE.format(after="follow")
+            return _CREATE + _MANAGE.format(after="create or follow")
+        return _EXISTING + _MANAGE.format(after="follow")
 
     @property
     def params(self) -> dict:

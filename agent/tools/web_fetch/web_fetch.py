@@ -369,9 +369,10 @@ class WebFetch(BaseTool):
     name: str = "web_fetch"
     external_content: bool = True
     description: str = (
-        "Fetch content from a http/https URL. For web pages, extracts readable text. "
-        "For document files (PDF, Word, TXT, Markdown, Excel, PPT), downloads and parses the file content. "
-        "Supported file types: .pdf, .docx, .txt, .md, .csv, .xls, .xlsx, .ppt, .pptx"
+        "Extract readable text from a public web page or linked document.\n\n"
+        "Use when you already have an HTTP or HTTPS URL and need its contents. Supported documents "
+        "include PDF, DOCX, TXT, Markdown, CSV, Excel, and PowerPoint. Use browser for pages that "
+        "require interaction or sign-in."
     )
 
     params: dict = {

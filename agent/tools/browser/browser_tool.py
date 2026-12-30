@@ -48,24 +48,14 @@ class BrowserTool(BaseTool):
     name: str = "browser"
     external_content: bool = True
     description: str = (
-        "Control a browser to navigate web pages, interact with elements, and extract content. "
-        "Actions: navigate, snapshot, click, fill, select, scroll, screenshot, wait, back, forward, "
-        "get_text, press, evaluate, upload, tabs, new_tab, switch_tab, close_tab.\n\n"
-        "Workflow: navigate (auto-includes snapshot with element refs) → click/fill/select by ref → snapshot to verify.\n\n"
-        "Use snapshot as the primary way to read pages. Use screenshot + send to show key results to the user. "
-        "A screenshot is attached directly to you when the model supports image input. "
-        "For login/CAPTCHA/authorization etc., screenshot and ask the user for help. "
-        "A control missing from the snapshot can be clicked by x/y from a screenshot, which is "
-        "in the same CSS pixels; check results in the page (snapshot / get_text / evaluate) "
-        "rather than trusting what an image description says. "
-        "Login state is persisted across sessions (cookies / localStorage are kept in a "
-        "user profile directory), so once the user logs in to a site, the agent can keep "
-        "using it without logging in again.\n\n"
-        "Tabs: each conversation works in its own tab(s). navigate replaces the current page, so "
-        "to keep a page you still need (e.g. a half-filled form), open the next one with "
-        "new_tab or navigate with new_tab=true. When the task is done and the user does not "
-        "need the page, close_tab; leave it open when the user has to take over (log in, "
-        "review, confirm) and say so."
+        "Navigate websites, interact with page controls, and capture text or screenshots.\n\n"
+        "Use when a page requires interaction, login, dynamic rendering, or visual verification. "
+        "Start with navigate, act on element references from its snapshot, and verify changes with "
+        "a fresh snapshot or get_text. For missing controls, use screenshot coordinates in CSS pixels. "
+        "Share relevant screenshots with send.\n"
+        "Use new_tab to preserve an unfinished page. For login, CAPTCHA, or authorization, capture the "
+        "page, ask the user to take over, and leave the tab open. Login state can persist across sessions. "
+        "Close tabs once neither you nor the user needs them."
     )
 
     params: dict = {

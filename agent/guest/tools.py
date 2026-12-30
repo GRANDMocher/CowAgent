@@ -261,9 +261,11 @@ class GuestSend(BaseTool):
 
     name = "send"
     description = (
-        "Send a file to the visitor as a download (images are shown inline). "
-        "Use it for files you created under /work or material they may have."
+        "Offer a local file to the visitor as a download or inline image.\n\n"
+        "Use when sharing a file created under /work or material the visitor is allowed to access. "
+        "Put URLs directly in the reply."
     )
+
     params = {
         "type": "object",
         "properties": {

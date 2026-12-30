@@ -107,7 +107,8 @@ function renderToolCard(tool) {
     const thumbTranslate = enabled ? 'translate-x-3' : 'translate-x-0.5';
 
     const card = document.createElement('div');
-    card.className = 'bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-4 flex items-start gap-3';
+    card.className = 'relative bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-4 flex items-start gap-3 '
+        + 'transition-colors hover:border-slate-300 dark:hover:border-white/20';
     card.dataset.toolName = tool.name;
     card.innerHTML = `
         <div class="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
@@ -115,7 +116,10 @@ function renderToolCard(tool) {
         </div>
         <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2">
-                <span class="flex-1 min-w-0 font-medium text-sm text-slate-700 dark:text-slate-200 font-mono truncate">${escapeHtml(tool.name)}</span>
+                <button type="button" data-tool-open title="${escapeHtml(t('tool_open_hint'))}"
+                        class="flex-1 min-w-0 font-medium text-sm text-left text-slate-700 dark:text-slate-200 font-mono truncate after:absolute after:inset-0 after:rounded-xl">
+                    ${escapeHtml(tool.name)} <i class="fas fa-chevron-right text-[10px] text-slate-400"></i>
+                </button>
                 <button type="button" role="switch" data-tool-switch aria-checked="${enabled}"
                         class="relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none ${trackClass}"
                         title="${escapeHtml(t(enabled ? 'tool_click_disable' : 'tool_click_enable'))}">
@@ -124,6 +128,8 @@ function renderToolCard(tool) {
             </div>
             <p class="text-xs text-slate-400 dark:text-slate-500 mt-1 line-clamp-2">${escapeHtml(tool.description || '--')}</p>
         </div>`;
+    // The name button spans the card. Positioned controls above it stay independent.
+    card.querySelector('[data-tool-open]').onclick = () => openToolViewer(tool);
     const openSettings = { bash: openBashSettings, browser: openBrowserSettings }[tool.name];
     if (openSettings) {
         const title = t(`${tool.name}_settings_title`);
@@ -132,7 +138,7 @@ function renderToolCard(tool) {
         button.id = `${tool.name}-open-settings`;
         button.title = title;
         button.setAttribute('aria-label', title);
-        button.className = 'flex-shrink-0 p-1 -my-1 rounded text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-300 transition-colors';
+        button.className = 'relative flex-shrink-0 p-1 -my-1 rounded text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-300 transition-colors';
         button.innerHTML = '<i class="fas fa-gear text-xs"></i>';
         // Only Windows has a shell to choose; shown once the platform is known.
         button.hidden = tool.name === 'bash' && bashSettingsState?.platform !== 'windows';
@@ -189,6 +195,68 @@ function loadToolsSection() {
         toolsLoaded = true;
         loadBashEnvironment().catch(() => {});
     }).catch(() => showEmpty('tools_load_failed'));
+}
+
+// Keep tool source out of the skill editor, including its read/write callbacks.
+let viewedTool = null;
+
+function openToolViewer(tool) {
+    viewedTool = tool;
+    document.getElementById('skills-panel-list').classList.add('hidden');
+    document.getElementById('skills-panel-viewer').classList.remove('hidden');
+    document.getElementById('tool-viewer-controls').classList.remove('hidden');
+    document.getElementById('tool-file-picker').replaceChildren();
+    docRenderTitle('skill-viewer-title', tool.name);
+    skillShowReadonlyBadge('perm_read_only');
+    showToolDescription();
+    document.getElementById('skill-viewer-back').focus();
+}
+
+function setToolViewerTab(tab) {
+    const files = tab === 'files';
+    for (const [id, active] of [['tool-view-description', !files], ['tool-view-files', files]]) {
+        const button = document.getElementById(id);
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    }
+    const picker = document.getElementById('tool-file-picker');
+    picker.classList.toggle('hidden', !files || !picker.length);
+    const body = document.getElementById('skill-viewer-content');
+    body.scrollTop = 0;
+    return body;
+}
+
+function showToolDescription() {
+    ++_skillReadSeq;
+    const body = setToolViewerTab('description');
+    body.innerHTML = '<div class="whitespace-pre-wrap break-words leading-relaxed"></div>';
+    body.firstChild.textContent = viewedTool.description || t('tool_no_desc');
+}
+
+async function showToolFile() {
+    // A slower response must not replace a newer file, description or skill.
+    const mine = ++_skillReadSeq;
+    const picker = document.getElementById('tool-file-picker');
+    const body = setToolViewerTab('files');
+    body.innerHTML = '<div class="py-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin"></i></div>';
+    try {
+        const query = new URLSearchParams({ name: viewedTool.name, path: picker.value });
+        const response = await fetch(`/api/tools/content?${query}`);
+        const data = await response.json();
+        if (mine !== _skillReadSeq) return;
+        if (data.status !== 'success') throw new Error('read failed');
+        picker.replaceChildren(...data.files.map(name => new Option(name, name)));
+        picker.value = data.filename;
+        picker.classList.remove('hidden');
+        if (data.content) {
+            // Wrap long source lines without changing indentation or copied text.
+            renderCapabilityCode(body, data.filename, data.content).classList.add('whitespace-pre-wrap');
+        } else {
+            body.textContent = t('tool_file_empty');
+        }
+    } catch {
+        if (mine === _skillReadSeq) body.textContent = t('tool_file_error');
+    }
 }
 
 // Execution-host settings. Read afresh whenever the dialog opens.
@@ -1854,6 +1922,18 @@ function skillFileEntry(path) {
     return _skillFiles.find(file => file.path === path) || null;
 }
 
+/** Show the file verbatim, including any HTML embedded in source strings. */
+function renderCapabilityCode(el, path, content) {
+    const filename = (path || '').split('/').pop();
+    const ext = filename.includes('.') ? filename.split('.').pop().toLowerCase() : '';
+    el.innerHTML = '<div class="msg-content"><pre><code></code></pre></div>';
+    const code = el.querySelector('code');
+    if (ext) code.className = 'language-' + ext;
+    code.textContent = content || '';
+    applyHighlighting(el);
+    return code;
+}
+
 /**
  * Render one of a skill's files into the viewer.
  *
@@ -1883,14 +1963,7 @@ function skillRenderBody(doc) {
     const isMarkdown = entry ? entry.kind === 'markdown'
                              : /\.(md|markdown)$/i.test(doc.path || '');
     if (!isMarkdown) {
-        // Only a real extension names a language: left unguarded a `LICENSE`
-        // would be labelled one, and the highlighter asked to find it.
-        const filename = (doc.path || '').split('/').pop();
-        const ext = filename.includes('.') ? filename.split('.').pop().toLowerCase() : '';
-        el.innerHTML = '<div class="msg-content"><pre><code'
-            + (ext ? ` class="language-${escapeHtml(ext)}"` : '') + '>'
-            + `${escapeHtml(doc.content || '')}</code></pre></div>`;
-        applyHighlighting(el);
+        renderCapabilityCode(el, doc.path, doc.content);
         return;
     }
 
@@ -2104,7 +2177,12 @@ function selectSkillFile(path) {
 
 function closeSkillViewer() {
     if (!skillEditor.guard(closeSkillViewer)) return;
+    const tool = viewedTool;
     resetSkillViewer();
+    if (tool) {
+        document.querySelector(`[data-tool-name="${CSS.escape(tool.name)}"] [data-tool-open]`)?.focus();
+        return;
+    }
     // A saved edit can change the name and description in the frontmatter, so
     // the cards behind this panel may be out of date.
     loadSkillsSection();
@@ -2112,6 +2190,11 @@ function closeSkillViewer() {
 
 /** Drop the viewer and show the list, without asking about unsaved edits. */
 function resetSkillViewer() {
+    ++_skillReadSeq;
+    // Release the highlighted source when returning to the list.
+    if (viewedTool) document.getElementById('skill-viewer-content').replaceChildren();
+    viewedTool = null;
+    document.getElementById('tool-viewer-controls')?.classList.add('hidden');
     skillEditor.forget();
     _skillFiles = [];
     _skillFoldedDirs = new Set();

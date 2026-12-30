@@ -22,22 +22,11 @@ class DesktopTool(BaseTool):
 
     name: str = "desktop"
     description: str = (
-        "Inspect desktop GUI windows of programs running from the current workspace "
-        "(e.g. a local .exe you launched to test a UI). Actions: list_windows, screenshot.\n\n"
-        "- list_windows: list visible windows whose executable is under the workspace. "
-        "Each entry gives the window id, title, executable and its screen pixel range "
-        "(left, top, width, height).\n"
-        "- screenshot: capture a pixel region inside one of those windows. Pass window "
-        "(the id from list_windows) and x, y, width, height as integer pixels relative "
-        "to the window's top-left corner (0, 0). The region must fit inside the window's "
-        "width and height; an out-of-range request fails and reports the allowed range.\n\n"
-        "Workflow: call list_windows first to see the window and its pixel range, then "
-        "screenshot a region within that window. Screenshots are never full-screen - "
-        "they are bounded to the chosen window and region. The saved PNG path is "
-        "returned and the screenshot is attached to you directly when the model "
-        "supports image input. You can send the saved PNG to the user. If a window "
-        "is missing, the program may not be running, its window may be minimized, or its "
-        "executable may live outside the workspace."
+        "Inspect desktop apps on Windows and capture a window region as a PNG.\n\n"
+        "Use when checking a running application whose executable is under the current workspace. "
+        "Call list_windows first to get its window ID and bounds. For screenshot, supply the ID and "
+        "a rectangle in pixels relative to the top-left corner, entirely inside the window. "
+        "If the window is missing, check whether it is running and visible. Use send to share the saved PNG."
     )
 
     params: dict = {
