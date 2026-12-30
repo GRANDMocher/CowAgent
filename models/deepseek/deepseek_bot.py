@@ -115,8 +115,7 @@ class DeepSeekBot(Bot, OpenAICompatibleBot):
         """deepseek-flash (V4.1) is natively multimodal, and the dedicated
         deepseek-v4-flash-vision-exp accepts images too. The other chat models
         (deepseek-v4-flash / -pro / -chat / -reasoner) return 400 on image
-        input, so gate on the exact model name to let the vision tool route to
-        a vision-capable model instead of misfiring the non-vision main model."""
+        input, so only attach images for the exact model names below."""
         return (model_name or "").lower() in (const.DEEPSEEK_FLASH, const.DEEPSEEK_V4_FLASH_VISION_EXP)
 
     @staticmethod

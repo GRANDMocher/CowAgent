@@ -6,10 +6,10 @@
 // Models View
 // =====================================================================
 // Capability cards rendered on the Models page. Order matters — main model
-// comes first because it transitively decides defaults for vision and image.
+// comes first because it transitively decides the default for image generation.
 // Icon palette is grouped by capability family:
 //   - chat                       → primary (brand green; the "main" capability)
-//   - vision + image             → blue    (everything visual)
+//   - image                      → blue    (everything visual)
 //   - asr + tts                  → amber   (everything audio)
 //   - embedding                  → purple  (vectors)
 //   - search                     → orange  (retrieval)
@@ -23,8 +23,6 @@ const MODELS_CAPABILITY_DEFS = [
     // rarely-touched safety net, so it lives behind a small gear on the main
     // model card (see renderCapabilityHeaderTag / openChatFallbackModal) and
     // is edited in a modal that reuses the same picker machinery.
-    { id: 'vision',    icon: 'fa-eye',              editable: true,  needsModel: true,  titleKey: 'models_capability_vision',    descKey: 'models_capability_vision_desc',
-      iconChip: 'bg-blue-50 dark:bg-blue-900/30',        iconGlyph: 'text-blue-500' },
     { id: 'image',     icon: 'fa-image',            editable: true,  needsModel: true,  titleKey: 'models_capability_image',     descKey: 'models_capability_image_desc',
       iconChip: 'bg-blue-50 dark:bg-blue-900/30',        iconGlyph: 'text-blue-500' },
     { id: 'asr',       icon: 'fa-microphone',       editable: true,  needsModel: true,  titleKey: 'models_capability_asr',       descKey: 'models_capability_asr_desc',
@@ -1530,7 +1528,7 @@ function renderCapabilityHints(def, cap, body, currentProvider) {
 
     // The hint mirrors what the runtime would actually pick when in auto
     // mode. fallback_provider/model are pre-computed on the backend (see
-    // _predict_vision_auto, _predict_image_auto) so we can trust them
+    // _predict_image_auto) so we can trust them
     // here without re-implementing the provider chain.
     const fbProv = cap.fallback_provider || '';
     const fbModel = cap.fallback_model || '';
@@ -1606,7 +1604,7 @@ function buildCapabilityProviderOptions(def, cap) {
 function capabilitySupportsAuto(capId) {
     // Embedding is intentionally NOT here: runtime only auto-falls back to
     // OpenAI/LinkAI, so dressing it up as "auto" hides reality from users.
-    return capId === 'image' || capId === 'vision';
+    return capId === 'image';
 }
 
 // After initDropdown renders the capability provider menu, decorate each
@@ -1711,7 +1709,7 @@ function rebuildCapabilityModelDropdown(def, providerId, selectedModel, scope) {
     if (!el) return;
 
     // Prefer the capability-scoped model list when the backend provides one
-    // (vision / image). It reflects the models the runtime can actually
+    // (e.g. image generation). It reflects the models the runtime can actually
     // dispatch to for this capability, instead of the vendor's full chat-
     // model catalog. Fall back to the generic provider.models for chat /
     // embedding / tts where any vendor model is fair game.

@@ -46,23 +46,7 @@ MiMo V2.6 系列默认开启「思考模式」：模型在输出最终回答前�
 
 ## 图像理解
 
-配置 `mimo_api_key` 后，Agent 的 Vision 工具可以自动使用 MiMo 视觉模型：
-
-- 当主模型本身是多模态时（`mimo-v2.6-pro` / `mimo-v2.6-flash`），直接由主模型识别图像，无需额外配置
-- 当主模型是其他厂商时，Vision 工具会根据顺序自动 fallback 到 `mimo-v2.6-pro`
-
-如需手动指定 Vision 模型，可在配置文件中显式配置：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "provider": "mimo",
-      "model": "mimo-v2.6-pro"
-    }
-  }
-}
-```
+选择 `mimo-v2.6-pro` 等支持图像输入的主模型后，即可直接分析对话中的图片。
 
 ## 语音识别
 

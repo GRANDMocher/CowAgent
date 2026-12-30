@@ -1,6 +1,6 @@
 ---
 title: 智谱 GLM
-description: "在 CowAgent 中配置智谱 GLM 模型：一份 API Key 即可启用文本对话、图像理解、语音识别和向量能力，纯文本模型会自动回落到视觉模型识图，可在 Web 控制台一站式配置。"
+description: "在 CowAgent 中配置智谱 GLM 模型：一份 API Key 即可启用文本对话、图像理解、语音识别和向量能力，可在 Web 控制台一站式配置。"
 ---
 
 智谱 AI 支持文本对话、图像理解、语音识别（ASR）和向量（Embedding），一份 `zhipu_ai_api_key` 即可启用全部能力。
@@ -26,7 +26,7 @@ description: "在 CowAgent 中配置智谱 GLM 模型：一份 API Key 即可启
 
 ## 图像理解
 
-`glm-5.3-flash` 本身即多模态，作为主模型时 Agent 的 Vision 工具会直接使用它识别图像。纯文本 chat 模型（`glm-5.2`、`glm-5.1`、`glm-5-turbo` 等）不支持视觉，此时视觉调用会自动回落到专用的 `glm-5v-turbo` 模型。配置 `zhipu_ai_api_key` 后无需额外设置。
+选择 `glm-5.3-flash` 等支持图像输入的主模型后，即可直接分析对话中的图片。
 
 ## 语音识别
 

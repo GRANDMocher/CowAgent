@@ -41,7 +41,6 @@ READ_ONLY_TOOLS = (
     "search_files",
     "web_search",
     "web_fetch",
-    "vision",
     "memory_search",
     "memory_get",
     "time",

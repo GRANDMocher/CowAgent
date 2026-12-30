@@ -38,18 +38,7 @@ CowAgent にはグローバルサイトと中国サイトがあり、アカウ�
 
 ## 画像理解
 
-Key を設定すれば追加設定は不要です。メインモデルが画像入力に対応していればメインモデルが画像を処理し、そうでなければ Vision ツールが `deepseek-v4.1-flash` を使用します。モデルを指定する場合：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "provider": "cowagent",
-      "model": "deepseek-v4.1-flash"
-    }
-  }
-}
-```
+画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。
 
 画像入力に対応するモデル：`gpt-6.2-sol`、`gpt-6.3-astra`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-luna`、`gpt-6-astra`、`claude-haiku-5-5`、`claude-fable-5-2`、`claude-fable-5-1`、`gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon`、`deepseek-v4.1-flash`、`qwen3.8-flash`、`qwen3.8-max`、`qwen3.6-plus`、`glm-5.3-flash`、`MiniMax-M3.1-Flash`、`MiniMax-M4`、`doubao-seed-2-1-turbo`。
 

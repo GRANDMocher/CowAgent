@@ -30,19 +30,7 @@ Google Gemini 支持文本对话、图像理解和图像生成（Nano Banana 系
 
 ## 图像理解
 
-Gemini 全系列模型均原生支持视觉，配置 `gemini_api_key` 后 Agent 的 Vision 工具会自动使用主模型识别图像，无需额外配置。
-
-如需手动指定 Vision 模型：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gemini-3.1-flash-lite-preview"
-    }
-  }
-}
-```
+选择支持图像输入的主模型后，即可直接分析对话中的图片。
 
 ## 向量嵌入
 

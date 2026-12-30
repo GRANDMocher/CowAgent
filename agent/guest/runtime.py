@@ -89,6 +89,7 @@ class GuestAgent(Agent):
 
     def __init__(self, model, tools, prompt_inputs: Dict[str, Any], work_dir: str, max_steps: int = 30):
         self._prompt_inputs = prompt_inputs
+        self.image_attachments: Dict[str, str] = {}
         super().__init__(
             system_prompt="",
             description="Guest share agent",
@@ -564,13 +565,17 @@ class GuestService:
             agent = self._prepare_agent(state, session)
             guard = session.guard
             vpaths = []
+            agent.image_attachments = {}
             for path in attachments[:10]:
                 try:
                     real = guard.resolve(path)
                 except Exception:
                     continue
                 if os.path.isfile(real):
-                    vpaths.append(guard.virtual_of(real) or path)
+                    vpath = guard.virtual_of(real) or path
+                    vpaths.append(vpath)
+                    if (mimetypes.guess_type(vpath)[0] or "").startswith("image/"):
+                        agent.image_attachments[vpath] = real
             session.requests.append(time.time())
             session.turns += 1
             store.add_question(state.slug, visitor_id)
@@ -613,6 +618,7 @@ class GuestService:
     def _release(self, turn: GuestTurn) -> None:
         with self._lock:
             turn.finished = True
+            turn.agent.image_attachments = {}
             self._turns.pop(turn.id, None)
             session = self._sessions.get((turn.slug, turn.session_id))
             if session is not None:

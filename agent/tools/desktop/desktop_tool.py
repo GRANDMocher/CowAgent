@@ -35,8 +35,7 @@ class DesktopTool(BaseTool):
         "screenshot a region within that window. Screenshots are never full-screen - "
         "they are bounded to the chosen window and region. The saved PNG path is "
         "returned and the screenshot is attached to you directly when the model "
-        "supports image input; otherwise use the vision tool with that path "
-        "(or send it to the user). If a window "
+        "supports image input. You can send the saved PNG to the user. If a window "
         "is missing, the program may not be running, its window may be minimized, or its "
         "executable may live outside the workspace."
     )

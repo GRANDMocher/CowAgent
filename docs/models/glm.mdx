@@ -1,6 +1,6 @@
 ---
 title: GLM
-description: "Configure Zhipu GLM in CowAgent: one API key enables chat, image understanding, speech recognition and embeddings, with automatic fallback to a vision model, set up from the web console."
+description: "Configure Zhipu GLM in CowAgent: one API key enables chat, image understanding, speech recognition and embeddings, set up from the web console."
 ---
 
 Zhipu AI supports text chat, image understanding, speech-to-text (ASR), and embedding. A single `zhipu_ai_api_key` enables all capabilities.
@@ -26,7 +26,7 @@ Zhipu AI supports text chat, image understanding, speech-to-text (ASR), and embe
 
 ## Image Understanding
 
-`glm-5.3-flash` is natively multimodal, so when it is the main model the Agent's Vision tool uses it directly. Text-only chat models (`glm-5.2`, `glm-5.1`, `glm-5-turbo`, etc.) do not support vision; for those, vision calls automatically fall back to the dedicated `glm-5v-turbo` model. Once `zhipu_ai_api_key` is configured, no extra setup is needed.
+Select `glm-5.3-flash` or another multimodal chat model to analyze attached images directly.
 
 ## Speech-to-Text (ASR)
 

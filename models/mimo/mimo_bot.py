@@ -96,7 +96,7 @@ class MimoBot(Bot, OpenAICompatibleBot):
 
     @property
     def supports_vision(self) -> bool:
-        """主模型为多模态模型时，允许 vision tool 走主 bot 通道。"""
+        """主模型是否支持直接接收图片。"""
         return self.model_supports_vision(conf().get("model"))
 
     @staticmethod

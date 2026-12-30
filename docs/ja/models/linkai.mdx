@@ -28,19 +28,9 @@ description: "LinkAI プラットフォームの linkai_api_key ひとつで Ope
 
 ## 画像理解
 
-設定が完了すると、Agent の Vision ツールは自動的にゲートウェイ上のマルチモーダルモデルを呼び出します。追加設定は不要です。Vision モデルを手動で指定したい場合：
+画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。
 
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gpt-5.4-mini"
-    }
-  }
-}
-```
-
-選択可能なモデル：`deepseek-flash`（デフォルト）、`gpt-4.1-mini`、`gpt-5.4-mini`、`qwen3.8-flash`、`qwen3.7-plus`、`doubao-seed-2-1-pro-260628`、`kimi-k2.6`、`claude-sonnet-5`、`claude-fable-5-1`、`claude-fable-5`、`gemini-3.1-flash-lite-preview` など。
+選択可能なモデル：`deepseek-flash`、`gpt-4.1-mini`、`gpt-5.4-mini`、`qwen3.8-flash`、`qwen3.7-plus`、`doubao-seed-2-1-pro-260628`、`kimi-k2.6`、`claude-sonnet-5`、`claude-fable-5-1`、`claude-fable-5`、`gemini-3.1-flash-lite-preview` など。
 
 ## 画像生成
 

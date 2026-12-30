@@ -38,18 +38,7 @@ Available models: `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.1-terr
 
 ## Image Understanding
 
-No extra setup once the key is configured: images go to the main model when it accepts image input, otherwise the Vision tool uses `deepseek-v4.1-flash`. To pin a model:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "provider": "cowagent",
-      "model": "deepseek-v4.1-flash"
-    }
-  }
-}
-```
+Choose a chat model that accepts images to analyze attachments directly.
 
 Models with image input: `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-6-astra`, `claude-haiku-5-5`, `claude-fable-5-2`, `claude-fable-5-1`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `deepseek-v4.1-flash`, `qwen3.8-flash`, `qwen3.8-max`, `qwen3.6-plus`, `glm-5.3-flash`, `MiniMax-M3.1-Flash`, `MiniMax-M4`, `doubao-seed-2-1-turbo`.
 

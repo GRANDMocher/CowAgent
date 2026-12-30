@@ -1,6 +1,6 @@
 ---
 title: Kimi
-description: "CowAgent で Kimi（Moonshot）を設定します。テキスト対話とネイティブの画像理解に対応し、moonshot_api_key を設定すれば vision ツールも Kimi を使用。"
+description: "CowAgent で Kimi（Moonshot）を設定します。テキスト対話とネイティブの画像理解に対応します。"
 ---
 
 Kimi は Moonshot が提供するモデルで、テキスト対話と画像理解をサポートします。`kimi-k3.1-pro`、`kimi-k3` と `kimi-k2.x` シリーズはネイティブにビジョンをサポートしています。
@@ -28,16 +28,4 @@ Kimi は Moonshot が提供するモデルで、テキスト対話と画像理�
 
 ## 画像理解
 
-`moonshot_api_key` を設定すると、Agent の Vision ツールは自動的に `kimi-k2.6` を使用して画像を認識します。追加設定は不要です。
-
-Vision モデルを手動で指定したい場合：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "kimi-k2.6"
-    }
-  }
-}
-```
+`kimi-k3.1-pro` などの画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。

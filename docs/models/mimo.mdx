@@ -46,23 +46,7 @@ Use the global `enable_thinking` flag to toggle visibility (also switchable from
 
 ## Image Understanding
 
-Once `mimo_api_key` is configured, the Agent's Vision tool can automatically use MiMo's vision models:
-
-- When the main model itself is multimodal (`mimo-v2.6-pro` / `mimo-v2.6-flash`), images are handled directly by the main model with no extra setup.
-- When the main model belongs to another provider, the Vision tool falls back to `mimo-v2.6-pro` in order.
-
-To force a specific Vision model, set it explicitly in the configuration:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "provider": "mimo",
-      "model": "mimo-v2.6-pro"
-    }
-  }
-}
-```
+Select `mimo-v2.6-pro` or another multimodal chat model to analyze attached images directly.
 
 ## Speech-to-Text (ASR)
 

@@ -30,17 +30,7 @@ OpenAI 是覆盖最完整的厂商，可同时承担文本对话、视觉理解�
 
 ## 图像理解
 
-`gpt-5.5`、`gpt-5.4`、`gpt-4o`、`gpt-4.1` 等 OpenAI 模型均原生支持视觉，配置 `open_ai_api_key` 后 Agent 的 Vision 工具会自动使用主模型识别图像。若主模型不支持视觉或希望显式指定，可在配置文件中配置：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gpt-5.4-mini"
-    }
-  }
-}
-```
+选择支持图像输入的主模型后，即可直接分析对话中的图片。
 
 支持的 Vision 模型：`gpt-5.5`、`gpt-5.4`、`gpt-5.4-mini`、`gpt-5.4-nano`、`gpt-5`、`gpt-4.1`、`gpt-4.1-mini`、`gpt-4o`。
 

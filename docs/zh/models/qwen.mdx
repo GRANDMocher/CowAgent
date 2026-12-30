@@ -25,19 +25,7 @@ description: "在 CowAgent 中配置通义千问（阿里百炼）：一份 dash
 
 ## 图像理解
 
-配置 `dashscope_api_key` 后 Agent 的 Vision 工具会自动调用千问的视觉模型识别图像。`qwen3.8-flash` / `qwen3.7-plus` / `qwen3.6-plus` / `qwen3.5-plus` / `qwen3-max` 等模型本身就是多模态；若主模型是纯文本（如 `qwen-turbo`），会自动回落到 `qwen-vl-max`。
-
-如需手动指定 Vision 模型：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "qwen3.8-flash"
-    }
-  }
-}
-```
+选择支持图像输入的主模型后，即可直接分析对话中的图片。
 
 支持模型：`qwen3.8-flash`、`qwen3.7-plus`、`qwen3.6-plus`、`qwen3.5-plus`、`qwen3-max`。
 

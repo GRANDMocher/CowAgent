@@ -189,7 +189,6 @@ _KNOWN_TOOLS = frozenset(
         "memory_get",
         "web_search",
         "web_fetch",
-        "vision",
         "send",
         "subagent",
         "bash",

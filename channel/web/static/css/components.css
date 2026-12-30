@@ -437,7 +437,7 @@
     color: rgb(var(--cw-primary-300) / 0.6);
 }
 /* The active row gets a trailing brand-green checkmark via a Font Awesome
-   pseudo-element so every dropdown (chat / vision / image / asr / tts / etc.)
+   pseudo-element so every dropdown (chat / image / asr / tts / etc.)
    surfaces "this is what's currently selected" without per-call JS plumbing.
    When a hint is present, the ✓ sits to its right with a small gap; without
    a hint, margin-left:auto pushes the ✓ flush against the right edge. */

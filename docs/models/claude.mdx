@@ -54,16 +54,4 @@ Controlled by the global `enable_thinking` setting, which can also be toggled on
 
 ## Image Understanding
 
-Once `claude_api_key` is configured, the Agent's Vision tool automatically uses the Claude main model to recognize images, with no extra setup required.
-
-To manually specify a Vision model, set it explicitly in the configuration file:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "claude-sonnet-5"
-    }
-  }
-}
-```
+Choose a chat model that accepts images to analyze attachments directly.

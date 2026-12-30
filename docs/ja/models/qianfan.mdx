@@ -1,6 +1,6 @@
 ---
 title: Baidu Qianfan / ERNIE
-description: "CowAgent で Baidu Qianfan の ERNIE モデルを設定します。テキスト対話と画像理解に対応し、テキスト専用モデルの画像認識は自動で ERNIE のビジョンモデルが担います。"
+description: "CowAgent で Baidu Qianfan の ERNIE モデルを設定します。テキスト対話と画像理解に対応します。"
 ---
 
 方法 1: 公式接続（推奨）:
@@ -29,24 +29,9 @@ description: "CowAgent で Baidu Qianfan の ERNIE モデルを設定します�
 | `ernie-4.5-turbo-128k` | 長いコンテキストと一般的なチャット向け |
 | `ernie-4.5-turbo-32k` | コンテキスト長とコストのバランスが良い一般チャット向け |
 
-## Vision ツール
+## 画像理解
 
-`qianfan_api_key` を設定すると、Agent モードの Vision ツールは Qianfan を自動検出します：
-
-- 主モデルが多モーダル（`ernie-5.1`、`ernie-5.0`、`ernie-x1.1`、`ernie-4.5-turbo-vl` など）の場合は、追加設定なしで主モデルがそのまま画像を処理します。
-- 主モデルがテキスト専用（`ernie-4.5-turbo-128k` など）の場合は、Vision ツールが自動的に `ernie-4.5-turbo-vl` にフォールバックします。
-
-特定の Vision モデルを強制したい場合は、`config.json` で明示的に指定できます：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "ernie-4.5-turbo-vl"
-    }
-  }
-}
-```
+`ernie-5.1` などの画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。
 
 方法 2: OpenAI 互換接続:
 

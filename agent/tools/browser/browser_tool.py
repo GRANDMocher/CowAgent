@@ -53,8 +53,7 @@ class BrowserTool(BaseTool):
         "get_text, press, evaluate, upload, tabs, new_tab, switch_tab, close_tab.\n\n"
         "Workflow: navigate (auto-includes snapshot with element refs) → click/fill/select by ref → snapshot to verify.\n\n"
         "Use snapshot as the primary way to read pages. Use screenshot + send to show key results to the user. "
-        "A screenshot is attached directly to you when the model supports image input; "
-        "otherwise use the vision tool with its saved path. "
+        "A screenshot is attached directly to you when the model supports image input. "
         "For login/CAPTCHA/authorization etc., screenshot and ask the user for help. "
         "A control missing from the snapshot can be clicked by x/y from a screenshot, which is "
         "in the same CSS pixels; check results in the page (snapshot / get_text / evaluate) "
@@ -218,7 +217,7 @@ class BrowserTool(BaseTool):
         schemes, or hosts that fail DNS resolution.
 
         Loopback and RFC1918/LAN targets are intentionally left reachable:
-        unlike the vision/web_fetch tools, the browser legitimately opens local
+        unlike web_fetch, the browser legitimately opens local
         pages (a dev server on ``localhost`` / ``127.0.0.1`` / a LAN IP), so a
         blanket "block all internal" policy would break that core workflow.
 

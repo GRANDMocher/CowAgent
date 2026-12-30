@@ -30,17 +30,7 @@ OpenAI offers the most complete coverage and can simultaneously serve text chat,
 
 ## Image Understanding
 
-OpenAI models like `gpt-5.5`, `gpt-5.4`, `gpt-4o`, and `gpt-4.1` natively support vision. Once `open_ai_api_key` is configured, the Agent's Vision tool automatically uses the main model to recognize images. If the main model does not support vision or you want to specify it explicitly, set it in the configuration file:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gpt-5.4-mini"
-    }
-  }
-}
-```
+Choose a chat model that accepts images to analyze attachments directly.
 
 Supported Vision models: `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5`, `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o`.
 

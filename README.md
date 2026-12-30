@@ -55,7 +55,7 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 
 ### 工具与技能
 
-内置工具包括文件读写与检索（`read`/`write`/`edit`/`ls`/`search_files`）、终端（`bash`）、发送（`send`）、联网（`web_fetch`/`web_search`）、视觉（`vision`）、浏览器（`browser`）、桌面窗口（`desktop`）、记忆（`memory_get`/`memory_search`）、定时任务（`scheduler`）、任务与审批（`task`/`request_approval`）、子智能体与团队委派（`subagent`/`agent_delegate`）、环境变量（`env_config`）、时间（`time`）等，并支持 MCP 接入。
+内置工具包括文件读写与检索（`read`/`write`/`edit`/`ls`/`search_files`）、终端（`bash`）、发送（`send`）、联网（`web_fetch`/`web_search`）、浏览器（`browser`）、桌面窗口（`desktop`）、记忆（`memory_get`/`memory_search`）、定时任务（`scheduler`）、任务与审批（`task`/`request_approval`）、子智能体与团队委派（`subagent`/`agent_delegate`）、环境变量（`env_config`）、时间（`time`）等，并支持 MCP 接入。
 
 技能可从技能市场、GitHub 等来源安装，也可上传或通过表单/对话创建；在「团队管理 → 能力」中统一管理，并可对单个智能体勾选可用技能与工具。
 
@@ -194,7 +194,7 @@ python app.py
 
 ## 支持的模型与通道
 
-模型厂商：DeepSeek、Claude、OpenAI、Gemini、Qwen（DashScope）、GLM（智谱）、Kimi（Moonshot）、MiniMax、Doubao（火山方舟）、ERNIE（千帆）、MiMo、CowAgent 模型服务、LinkAI，以及自定义 OpenAI 兼容接口。对话、视觉、图像生成、语音识别/合成与向量嵌入可分别路由到不同厂商。
+模型厂商：DeepSeek、Claude、OpenAI、Gemini、Qwen（DashScope）、GLM（智谱）、Kimi（Moonshot）、MiniMax、Doubao（火山方舟）、ERNIE（千帆）、MiMo、CowAgent 模型服务、LinkAI，以及自定义 OpenAI 兼容接口。图片由支持图像输入的对话模型直接处理。对话、图像生成、语音识别/合成与向量嵌入可分别路由到不同厂商。
 
 通道：Web 控制台（默认）、Terminal、微信（Weixin）、飞书、钉钉、企微机器人（WeCom Bot）、QQ、企微自建应用（WeCom App）、微信客服、微信公众号、Telegram、Slack、Discord。可在「个人管理 → 集成」中接入与配置；支持多实例的通道类型包括飞书、钉钉、企微机器人、QQ、Telegram、Slack、Discord、微信。
 

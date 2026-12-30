@@ -21,7 +21,7 @@ class ToolResult:
     ``ext_data`` is an optional side channel never sent to the model; a tool
     that returns local images (screenshots) puts their paths under
     ``{"images": [...]}`` and the agent attaches them when the model can see
-    images, falling back to the saved path for the vision tool otherwise.
+    images. The saved path remains available in the tool result.
     """
 
     def __init__(

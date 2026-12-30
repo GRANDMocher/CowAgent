@@ -1,6 +1,6 @@
 ---
 title: Kimi
-description: "Configure Kimi (Moonshot) in CowAgent: chat with native image understanding; once moonshot_api_key is set the vision tool uses Kimi automatically. Set up from the web console."
+description: "Configure Kimi (Moonshot) in CowAgent: chat with native image understanding. Set up from the web console."
 ---
 
 Kimi is provided by Moonshot and supports both text chat and image understanding. The `kimi-k3.1-pro`, `kimi-k3` and `kimi-k2.x` series natively support vision.
@@ -28,16 +28,4 @@ Kimi is provided by Moonshot and supports both text chat and image understanding
 
 ## Image Understanding
 
-Once `moonshot_api_key` is configured, the Agent's Vision tool automatically uses `kimi-k2.6` to recognize images, with no extra setup required.
-
-To manually specify a Vision model:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "kimi-k2.6"
-    }
-  }
-}
-```
+Select `kimi-k3.1-pro` or another multimodal chat model to analyze attached images directly.

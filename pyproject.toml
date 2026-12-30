@@ -50,5 +50,4 @@ ignore = [
 "common/package_manager.py" = ["F401"]
 "voice/xunfei/xunfei_voice.py" = ["F401"]
 # __init__.py re-exports the package's public API on purpose.
-"agent/tools/vision/__init__.py" = ["F401"]
 "plugins/cow_cli/__init__.py" = ["F401"]

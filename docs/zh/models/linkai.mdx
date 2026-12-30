@@ -28,19 +28,9 @@ description: "通过 LinkAI 平台的一个 linkai_api_key 调用 OpenAI、Claud
 
 ## 图像理解
 
-配置完成后 Agent 的 Vision 工具会自动调用网关上的多模态模型，无需额外配置。如需手动指定 Vision 模型：
+选择支持图像输入的主模型后，即可直接分析对话中的图片。
 
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gpt-5.4-mini"
-    }
-  }
-}
-```
-
-可选模型：`deepseek-flash`（默认）、`gpt-4.1-mini`、`gpt-5.4-mini`、`qwen3.8-flash`、`qwen3.7-plus`、`doubao-seed-2-1-pro-260628`、`kimi-k2.6`、`claude-sonnet-5`、`claude-fable-5-1`、`claude-fable-5`、`gemini-3.1-flash-lite-preview` 等。
+可选模型：`deepseek-flash`、`gpt-4.1-mini`、`gpt-5.4-mini`、`qwen3.8-flash`、`qwen3.7-plus`、`doubao-seed-2-1-pro-260628`、`kimi-k2.6`、`claude-sonnet-5`、`claude-fable-5-1`、`claude-fable-5`、`gemini-3.1-flash-lite-preview` 等。
 
 ## 图像生成
 

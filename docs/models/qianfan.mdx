@@ -1,6 +1,6 @@
 ---
 title: ERNIE
-description: "Configure Baidu Qianfan ERNIE models in CowAgent: chat and image understanding, with automatic fallback to an ERNIE vision model, set up in the web console or config.json."
+description: "Configure Baidu Qianfan ERNIE models in CowAgent: chat and image understanding, set up in the web console or config.json."
 ---
 
 Option 1: Native integration (recommended):
@@ -29,24 +29,9 @@ Option 1: Native integration (recommended):
 | `ernie-4.5-turbo-128k` | Long-context and general chat |
 | `ernie-4.5-turbo-32k` | General chat with a balanced context window and cost |
 
-## Vision tool
+## Image Understanding
 
-Once `qianfan_api_key` is configured, Agent mode can auto-discover Qianfan for the Vision tool:
-
-- When the main model itself is multimodal (e.g. `ernie-5.1`, `ernie-5.0`, `ernie-x1.1`, `ernie-4.5-turbo-vl`), images are handled directly by the main model with no extra setup.
-- When the main model is text-only (e.g. `ernie-4.5-turbo-128k`), the Vision tool automatically falls back to `ernie-4.5-turbo-vl`.
-
-To force a specific Vision model, set it explicitly in `config.json`:
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "ernie-4.5-turbo-vl"
-    }
-  }
-}
-```
+Select `ernie-5.1` or another multimodal chat model to analyze attached images directly.
 
 Option 2: OpenAI-compatible configuration:
 

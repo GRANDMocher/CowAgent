@@ -256,44 +256,6 @@ class GuestWebFetch(GuestTool):
             return super().execute(params)
 
 
-def _is_url(value: str) -> bool:
-    return value.lower().startswith(("http://", "https://"))
-
-
-class GuestVision(GuestTool):
-    """vision on a file in the mounts, or on an image URL when the page may
-    reach the network, under the same rules as web_fetch."""
-
-    def __init__(self, inner: BaseTool, guard: PathGuard, network: Dict[str, Any]):
-        super().__init__(inner, guard, path_keys=["image"])
-        self.network_enabled = bool(network.get("enabled"))
-        self.allow_domains = list(network.get("allow_domains") or [])
-
-    def _map_args(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        if _is_url(str((params or {}).get("image") or "").strip()):
-            return dict(params or {})
-        return super()._map_args(params)
-
-    def execute(self, params: Dict[str, Any]) -> ToolResult:
-        from agent.tools.utils.url_safety import host_allowed, strict_url_guard
-
-        image = str((params or {}).get("image") or "").strip()
-        if _is_url(image):
-            if not self.network_enabled:
-                return ToolResult.fail("Error: images from the web are not available here; use an uploaded file.")
-            host = urlparse(image).hostname or ""
-            if self.allow_domains and not host_allowed(host, self.allow_domains):
-                return ToolResult.fail(f"Error: {host or image} is not an allowed domain for this page.")
-            with strict_url_guard(self.allow_domains):
-                result = super().execute(params)
-        else:
-            result = super().execute(params)
-        # The stock message tells the model how to configure API keys.
-        if result.status != "success" and "No model available for Vision" in str(result.result):
-            return ToolResult.fail("Error: image understanding is not available on this page.")
-        return result
-
-
 class GuestSend(BaseTool):
     """Offer a file to the visitor. Only files the visitor could read anyway."""
 
@@ -394,13 +356,9 @@ def build_guest_tools(config: Dict[str, Any], guard: PathGuard) -> List[BaseTool
 
                 domains = (config.get("network") or {}).get("allow_domains") or []
                 tools.append(GuestWebFetch(WebFetch(dict(base)), guard, domains, max_work_bytes=max_work))
-            elif name == "vision":
-                from agent.tools.vision.vision import Vision
-
-                tools.append(GuestVision(Vision(dict(base)), guard, config.get("network") or {}))
         except Exception as e:
             logger.warning(f"[GuestShare] Tool {name} unavailable: {e}")
     return tools
 
 
-__all__ = ["GuestTool", "GuestSearchFiles", "GuestWebFetch", "GuestVision", "GuestSend", "build_guest_tools", "WORK"]
+__all__ = ["GuestTool", "GuestSearchFiles", "GuestWebFetch", "GuestSend", "build_guest_tools", "WORK"]

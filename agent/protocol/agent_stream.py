@@ -14,6 +14,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import List, Dict, Any, Optional, Callable, Tuple
 
 from agent.protocol.cancel import AgentCancelledError
+from agent.protocol.image_input import accepts_images, build_image_content
 from agent.protocol.models import LLMRequest, LLMModel
 from agent.protocol.message_utils import (
     sanitize_claude_messages,
@@ -291,26 +292,10 @@ def format_tool_calls_for_log(tool_calls, tools) -> str:
 _IMAGE_MARKER_RE = re.compile(r"\[(?:图片|Image):\s*([^\]]+)\]")
 _IMAGE_ATTACHED = (
     "If the task requires image analysis, use the images attached to this request directly. "
-    "Use the vision tool only if you need an image that is not attached. "
-    "The attached image paths, in order, are: "
-)
-_IMAGE_ATTACHED_NO_VISION = (
-    "If the task requires image analysis, use the images attached to this request directly. "
     "The attached image paths, in order, are: "
 )
 _TOOL_IMAGE_ATTACHED = (
-    "The screenshot image(s) returned by the tool call(s) above are attached to this request. "
-    "Inspect them directly; use the vision tool only for an image that is not attached."
-)
-_TOOL_IMAGE_ATTACHED_NO_VISION = (
     "The screenshot image(s) returned by the tool call(s) above are attached to this request. Inspect them directly."
-)
-_TOOL_IMAGE_NOT_ATTACHED = (
-    "(The screenshot image(s) referenced above are not attached to this request; "
-    "use the vision tool with the saved path if you need to view them.)"
-)
-_IMAGE_NOT_ATTACHED = (
-    "(The images referenced above are not attached to this request; use the vision tool if you need to view them.)"
 )
 
 
@@ -2416,7 +2401,7 @@ class AgentStreamExecutor:
 
             # The model may not accept images after all. Retry without them before
             # the classification below, which could read the rejection as a broken
-            # history and reset the context; the vision tool still covers the images.
+            # history and reset the context.
             if sent_images and not _is_retryable_error(error_str_lower):
                 self._run_images_disabled = True
                 logger.warning(f"[Agent] Request with attached images failed, retrying without them: {e}")
@@ -3690,113 +3675,54 @@ class AgentStreamExecutor:
         not as a message. The AgentLLMModel will handle this.
         """
         # Don't add system message here - it will be handled separately by the LLM adapter
-        has_vision_tool = "vision" in (self.tools or {})
-        images = self._run_image_blocks()
         self._images_in_request = False
+        if self._run_images_disabled:
+            return self.messages
+
+        refs: Dict[str, str] = {}
+        if self._run_images is None and self.run_user_message is not None:
+            if getattr(self.agent, "is_guest", False):
+                # Only the guest runtime can resolve visitor uploads. Ignore markers typed in chat.
+                refs = self.agent.image_attachments
+            else:
+                for match in _IMAGE_MARKER_RE.findall(_user_text(self.run_user_message.get("content"))):
+                    ref = match.strip().strip("'\"")
+                    refs[ref] = ref
+        if not (refs or self._run_images or self._tool_result_images):
+            return self.messages
+        # A fallback may change the effective model between requests.
+        if not accepts_images(self.model):
+            return self.messages
+
+        images = self._run_image_blocks(refs)
         tool_images = self._tool_image_blocks()
-        # The vision tool is only one way to read an image. Without it, a
-        # vision-capable main model can still receive the image blocks
-        # directly; when neither path can attach anything, leave the history
-        # untouched (no misleading "use the vision tool" note).
-        if not has_vision_tool and not images and not tool_images:
+        if not images and not tool_images:
             return self.messages
 
         prepared = []
         for msg in self.messages:
             content = msg.get("content")
             if msg is self.run_user_message and images and isinstance(content, list):
-                note_text = _IMAGE_ATTACHED if has_vision_tool else _IMAGE_ATTACHED_NO_VISION
-                note = {"type": "text", "text": note_text + json.dumps(list(images), ensure_ascii=False)}
+                note = {"type": "text", "text": _IMAGE_ATTACHED + json.dumps(list(images), ensure_ascii=False)}
                 msg = {**msg, "content": content + [note, *images.values()]}
                 self._images_in_request = True
-            elif msg.get("role") == "user" and _IMAGE_MARKER_RE.search(_user_text(content)):
-                # A model that answered earlier images directly would otherwise
-                # describe one it no longer (or never) received.
-                if has_vision_tool:
-                    if isinstance(content, list):
-                        msg = {**msg, "content": content + [{"type": "text", "text": _IMAGE_NOT_ATTACHED}]}
-                    else:
-                        msg = {**msg, "content": f"{content}\n{_IMAGE_NOT_ATTACHED}"}
             else:
                 msg = self._attach_tool_result_images(msg, tool_images)
             prepared.append(msg)
         return prepared
 
-    def _vision_on_main_model(self):
-        """The Vision helper when the main model analyzes images itself, else None.
-
-        Checked per request because a fallback can switch the model mid-run.
-        When the ``vision`` tool is absent (disabled globally, not selected for
-        this Agent, or omitted from a sub agent template), a probe Vision
-        instance still detects a vision-capable main model so screenshots can
-        be attached directly instead of being sent back through a redundant
-        ``vision`` tool call.
-        """
-        vision = (self.tools or {}).get("vision")
-        if vision is not None:
-            if not hasattr(vision, "runs_on_main_model"):
-                return None
-            vision.model = self.model
-            try:
-                return vision if vision.runs_on_main_model() else None
-            except Exception as e:
-                logger.debug(f"[Agent] Native image input skipped: {e}")
-                return None
-
-        probe = self._vision_probe_for_native_images()
-        if probe is None:
-            return None
-        probe.model = self.model
-        try:
-            return probe if probe.main_model_accepts_images() else None
-        except Exception as e:
-            logger.debug(f"[Agent] Native image input skipped: {e}")
-            return None
-
-    def _vision_probe_for_native_images(self):
-        """A Vision instance used only for capability checks and image blocks."""
-        try:
-            from agent.tools.vision.vision import Vision
-        except Exception as e:
-            logger.debug(f"[Agent] Vision helper unavailable: {e}")
-            return None
-        cwd = None
-        agent = self.agent
-        if agent is not None:
-            effective_cwd = getattr(agent, "effective_cwd", None)
-            if callable(effective_cwd):
-                try:
-                    cwd = effective_cwd()
-                except Exception:
-                    cwd = None
-            if not cwd:
-                cwd = getattr(agent, "project_dir", None) or getattr(agent, "workspace_dir", None)
-        try:
-            return Vision({"cwd": cwd or os.getcwd()})
-        except Exception as e:
-            logger.debug(f"[Agent] Vision helper init failed: {e}")
-            return None
-
-    def _run_image_blocks(self) -> Dict[str, Dict[str, Any]]:
-        """Image blocks for the query's attached images, when the main model
-        would be the one analyzing them anyway (see Vision.runs_on_main_model).
-
-        Checked per request because a fallback can switch the model mid-run.
-        Later runs only see the "[图片: path]" text, so the image never piles
-        up in the history.
-        """
-        if self._run_images_disabled or self.run_user_message is None:
-            return {}
-        vision = self._vision_on_main_model()
-        if vision is None:
-            return {}
-
+    def _run_image_blocks(self, refs: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
+        """Cache query images for this run only. History keeps the original path markers."""
         if self._run_images is None:
             self._run_images = {}
-            refs = _IMAGE_MARKER_RE.findall(_user_text(self.run_user_message.get("content")))
-            for ref in dict.fromkeys(ref.strip().strip("'\"") for ref in refs):
+            cwd = (
+                self._artifact_root()
+                or getattr(self.agent, "project_dir", None)
+                or getattr(self.agent, "workspace_dir", None)
+            )
+            for ref, path in refs.items():
                 try:
-                    self._run_images[ref] = vision._build_image_content(ref)
+                    self._run_images[ref] = build_image_content(path, cwd)
                 except Exception as e:
                     logger.warning(f"[Agent] Cannot attach image {ref}: {e}")
             if self._run_images:
@@ -3823,24 +3749,12 @@ class AgentStreamExecutor:
             self._tool_result_images[tool_id] = paths
 
     def _tool_image_blocks(self) -> Dict[str, List[Dict[str, Any]]]:
-        """Image blocks for tool screenshots returned during this run.
-
-        Built per request: a fallback can switch the model mid-run, and a
-        provider that rejected images has already set _run_images_disabled.
-        Empty means the model will get the attached-saved-path note instead
-        (see _attach_tool_result_images) and still has the vision tool.
-        """
-        if not self._tool_result_images or self._run_images_disabled:
-            return {}
-        vision = self._vision_on_main_model()
-        if vision is None:
-            return {}
         blocks: Dict[str, List[Dict[str, Any]]] = {}
         for tool_id, paths in self._tool_result_images.items():
             built = []
             for path in paths:
                 try:
-                    built.append(vision._build_image_content(path))
+                    built.append(build_image_content(path))
                 except Exception as e:
                     logger.warning(f"[Agent] Cannot attach screenshot {path}: {e}")
             if built:
@@ -3855,27 +3769,17 @@ class AgentStreamExecutor:
         """Attach a tool's screenshot to the user message holding its tool_result.
 
         Same user message, not a second one: adjacent user messages break
-        strict user/assistant alternation on some providers. When nothing could
-        be attached (main model cannot take images, or the provider rejected
-        them earlier in the run) a note points at the saved path instead.
+        strict user/assistant alternation on some providers.
         """
-        if msg.get("role") != "user" or not self._tool_result_images:
+        if msg.get("role") != "user" or not tool_images:
             return msg
         content = msg.get("content")
         if not isinstance(content, list):
             return msg
         ids = [b.get("tool_use_id") for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
-        matching = [tid for tid in ids if isinstance(tid, str) and tid in self._tool_result_images]
-        if not matching:
+        blocks = [block for tid in ids if isinstance(tid, str) for block in tool_images.get(tid, [])]
+        if not blocks:
             return msg
-        blocks = [block for tid in matching for block in tool_images.get(tid, [])]
-        has_vision_tool = "vision" in (self.tools or {})
-        if blocks:
-            self._images_in_request = True
-            note = _TOOL_IMAGE_ATTACHED if has_vision_tool else _TOOL_IMAGE_ATTACHED_NO_VISION
-            extra = [{"type": "text", "text": note}, *blocks]
-        elif has_vision_tool:
-            extra = [{"type": "text", "text": _TOOL_IMAGE_NOT_ATTACHED}]
-        else:
-            return msg
+        self._images_in_request = True
+        extra = [{"type": "text", "text": _TOOL_IMAGE_ATTACHED}, *blocks]
         return {**msg, "content": content + extra}

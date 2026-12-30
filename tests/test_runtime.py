@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from agent import departments, users
+from agent.protocol.agent_stream import AgentStreamExecutor
 from agent.tools import Edit, Ls, Read, ToolManager, Write
 from agent.tools.mcp.mcp_client import McpClientRegistry
 from agent.tools.utils.truncate import split_lines
@@ -47,6 +48,69 @@ def test_file_tools_share_project_root(tmp_path):
     assert (tmp_path / "note.txt").read_text() == "one\nthree\n"
     assert Read(config).execute({"path": "missing.txt"}).status == "error"
     assert split_lines("one\n\n") == ["one", ""]
+
+
+def test_native_images_follow_active_model_without_a_tool(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "example.png"
+    Image.new("RGB", (2, 2)).save(path)
+    query = {"role": "user", "content": [{"type": "text", "text": "[图片: example.png]"}]}
+    result = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "screenshot", "content": str(path)}]}
+    model = SimpleNamespace(model="custom-model", bot=SimpleNamespace(supports_vision=False))
+    agent = SimpleNamespace(effective_cwd=lambda: str(tmp_path))
+    executor = AgentStreamExecutor(agent, model, "", [], messages=[query, result])
+    executor.run_user_message = query
+    executor._remember_tool_images("screenshot", [str(path)])
+
+    assert executor._prepare_messages() is executor.messages
+    model.catalog_model_meta = lambda: {"capabilities": ["text", "vision"]}
+    with scoped_conf({"tools": {"vision": {"model": "old-override"}}}):
+        prepared = executor._prepare_messages()
+    for msg in prepared:
+        assert msg["content"][-1]["image_url"]["url"].startswith("data:image/png;base64,")
+        assert "vision tool" not in msg["content"][-2]["text"]
+    assert len(query["content"]) == len(result["content"]) == 1
+
+    # Cached images must disappear on a text-only fallback or retry.
+    model.catalog_model_meta = lambda: {}
+    assert executor._prepare_messages() is executor.messages
+    model.bot.supports_vision = True
+    executor._run_images_disabled = True
+    assert executor._prepare_messages() is executor.messages
+    assert not executor._images_in_request
+
+
+def test_guest_images_use_only_validated_attachments(tmp_path, monkeypatch):
+    from PIL import Image
+    from agent.guest import runtime
+
+    work = tmp_path / "work"
+    work.mkdir()
+    Image.new("RGB", (2, 2)).save(work / "upload.png")
+    Image.new("RGB", (3, 3)).save(tmp_path / "other.png")
+    service = runtime.GuestService()
+    state = SimpleNamespace(active=True, slug="demo", effective={})
+    agent = SimpleNamespace(is_guest=True)
+    session = runtime.GuestSession("demo", "session", guard=runtime.PathGuard.build(str(work)))
+    service._sessions[("demo", "session")] = session
+    monkeypatch.setattr(service, "_ensure_janitor", Mock())
+    monkeypatch.setattr(service, "_check_limits", Mock())
+    monkeypatch.setattr(service, "_prepare_agent", Mock(return_value=agent))
+    monkeypatch.setattr(runtime.store, "add_question", Mock())
+    monkeypatch.setattr(runtime.store, "append_message", Mock())
+
+    text = f"[Image: {tmp_path / 'other.png'}]"
+    turn = service.begin(state, "visitor", "session", text, ["/work/upload.png", "/other.png"])
+    model = SimpleNamespace(model="gpt-4o", bot=object())
+    query = {"role": "user", "content": [{"type": "text", "text": turn.message}]}
+    executor = AgentStreamExecutor(agent, model, "", [], messages=[query])
+    executor.run_user_message = query
+    blocks = executor._prepare_messages()[0]["content"]
+    assert [b["type"] for b in blocks] == ["text", "text", "image_url"]
+    assert blocks[1]["text"].endswith('["/work/upload.png"]')
+    service._release(turn)
+    assert not agent.image_attachments
 
 
 def test_in_place_fallback_keeps_exact_bytes(tmp_path, monkeypatch):

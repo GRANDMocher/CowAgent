@@ -321,7 +321,7 @@ class ModelsHandler:
                             Stored as flat *_api_key / *_api_base fields in
                             config.json — the same fields ConfigHandler
                             already manages.
-      Layer 2 (capabilities): which provider/model is used by chat / vision /
+      Layer 2 (capabilities): which provider/model is used by chat /
                             asr / tts / embedding / image / search.
 
     GET  /api/models           -> overview (providers + capabilities)
@@ -690,12 +690,7 @@ class ModelsHandler:
         "custom": [],
     }
 
-    # Capability-scoped model catalogs. The chat dropdown can reuse the
-    # provider's generic model list, but vision and image generation are
-    # served by a narrower subset that the runtime actually dispatches to —
-    # see agent/tools/vision/vision.py and skills/image-generation/SKILL.md.
-    # Anything not listed here intentionally hides the model dropdown so
-    # users cannot pin a chat-only model and silently get a 4xx at runtime.
+    # Native image input tags for the model catalog. Image understanding follows chat.
     _VISION_PROVIDER_MODELS = {
         # DeepSeek 视觉模型：deepseek-flash（V4.1，原生多模态），其次是
         # deepseek-v4-flash-vision-exp。deepseek-flash 是项目默认主模型，一把
@@ -719,9 +714,6 @@ class ModelsHandler:
         "doubao": [const.DOUBAO_SEED_2_1_PRO, const.DOUBAO_SEED_2_1_TURBO, const.DOUBAO_SEED_2_PRO],
         "moonshot": [const.KIMI_K2_6],
         "dashscope": [const.QWEN38_FLASH, const.QWEN37_PLUS, const.QWEN36_PLUS],
-        # claude-sonnet-5 stays first here (unlike the chat lists): the first
-        # entry is the auto-picked vision model, and image understanding does
-        # not justify the Opus price.
         "claudeAPI": [
             const.CLAUDE_SONNET_5,
             const.CLAUDE_OPUS_5_5,
@@ -749,17 +741,13 @@ class ModelsHandler:
             const.GEMINI_3_FLASH_PRE,
         ],
         "qianfan": [const.ERNIE_45_TURBO_VL],
-        # glm-5.3-flash is natively multimodal and dispatched as-is; the
-        # text-only chat models (glm-5.2, glm-5-turbo, etc.) fall back to the
-        # dedicated glm-5v-turbo vision model (see
-        # models/zhipuai/zhipuai_bot.py::call_vision).
         "zhipu": [const.GLM_5_3_FLASH, const.GLM_5V_TURBO],
         # MiniMax-M3 natively accepts text, image, and video input. The M2.x
         # chat family remains text-only and is not offered for vision.
         "minimax": [const.MINIMAX_M3_1_FLASH, const.MINIMAX_M4, const.MINIMAX_M3],
         # MiMo 原生全模态模型：v2.6-pro / v2.6-flash 支持图像/音频/视频输入
         "mimo": [const.MIMO_V2_6_PRO, const.MIMO_V2_6_FLASH],
-        # Multimodal models of the CowAgent API; the first is the auto pick.
+        # Multimodal models of the CowAgent API.
         "cowagent": [
             "deepseek-v4.1-flash",
             "MiniMax-M3.1-Flash",
@@ -783,9 +771,6 @@ class ModelsHandler:
             "qwen3.6-plus",
             "doubao-seed-2-1-turbo",
         ],
-        # LinkAI proxies the underlying vendor; surface a curated set of
-        # multimodal models. The first entry is the auto-picked vision model,
-        # then the cross-vendor baselines and each vendor's recommended default.
         "linkai": [
             const.DEEPSEEK_FLASH,
             const.GPT_41_MINI,
@@ -1210,169 +1195,6 @@ class ModelsHandler:
             "primary_model": primary.get("current_model", ""),
         }
 
-    # Auto-fallback order for vision when no explicit model is pinned.
-    # Mirrors agent/tools/vision/vision.py::_resolve_providers — DeepSeek and
-    # other text-only chat bots are intentionally absent, since they cannot
-    # actually serve a vision request. Each entry is
-    #   (provider_id, api_key_field, default_vision_model)
-    # and lookups are case-insensitive on the api_key_field. LinkAI and
-    # OpenAI are handled separately below so use_linkai can promote LinkAI
-    # to the front of the chain.
-    _VISION_AUTO_ORDER = [
-        ("moonshot", "moonshot_api_key", const.KIMI_K2_6),
-        ("doubao", "ark_api_key", const.DOUBAO_SEED_2_PRO),
-        ("dashscope", "dashscope_api_key", const.QWEN37_PLUS),
-        ("claudeAPI", "claude_api_key", const.CLAUDE_SONNET_5),
-        ("gemini", "gemini_api_key", const.GEMINI_38_FLASH),
-        ("qianfan", "qianfan_api_key", const.ERNIE_45_TURBO_VL),
-        ("zhipu", "zhipu_ai_api_key", const.GLM_5V_TURBO),
-        ("minimax", "minimax_api_key", const.MINIMAX_M3),
-        ("mimo", "mimo_api_key", const.MIMO_V2_6_PRO),
-    ]
-
-    @staticmethod
-    def _linkai_model_sees_images(model: str) -> bool:
-        """Same verdict the vision tool reaches for a main model served by LinkAI."""
-        try:
-            from models.linkai.link_ai_bot import LinkAIBot
-
-            verdict = LinkAIBot.model_supports_vision(model)
-            if verdict is not None:
-                return bool(verdict)
-            from agent.tools.vision.vision import Vision
-
-            return Vision.model_name_suggests_vision(model)
-        except Exception:
-            return False
-
-    @classmethod
-    def _predict_vision_auto(cls, local_config: dict) -> dict:
-        """Predict which provider vision.py will actually dispatch to when
-        no tools.vision.model is set. Mirrors the fallback order in
-        agent/tools/vision/vision.py::_resolve_providers so the UI hint
-        matches reality."""
-        chat = cls._chat_capability(local_config)
-        main_provider = chat["current_provider"]
-        main_model = chat["current_model"]
-        use_linkai_flag = bool(local_config.get("use_linkai", False))
-        linkai_configured = is_real_key(local_config.get("linkai_api_key", ""))
-
-        def _try(pid: str, model_default: str):
-            # Look up the api_key for this provider via the canonical
-            # provider table so we don't hardcode field names here.
-            meta = PROVIDER_MODELS.get(pid) or {}
-            key_field = meta.get("api_key_field")
-            if not key_field:
-                return None
-            if not is_real_key(local_config.get(key_field, "")):
-                return None
-            # Pick a model that the vision runtime can actually dispatch to
-            # for this provider. Using `main_model` here is unsafe — for
-            # vendors like Zhipu/MiniMax the bot hard-codes the vision model
-            # name regardless of the chat-model name, so surfacing the chat
-            # model name in the hint is misleading. Trust the curated
-            # _VISION_PROVIDER_MODELS list: prefer the main model only if
-            # it appears there; otherwise show the vendor's first vision-
-            # capable model.
-            allowed = cls._VISION_PROVIDER_MODELS.get(pid, [])
-            if pid == main_provider and main_model and main_model in allowed:
-                return {"provider": pid, "model": main_model}
-            fallback = allowed[0] if allowed else model_default
-            return {"provider": pid, "model": fallback}
-
-        # 1. use_linkai → a main model that sees images gets them directly;
-        #    otherwise LinkAI's default vision model reads them.
-        if use_linkai_flag and linkai_configured:
-            if main_model and cls._linkai_model_sees_images(main_model):
-                return {"provider": "linkai", "model": main_model}
-            return {"provider": "linkai", "model": cls._VISION_PROVIDER_MODELS["linkai"][0]}
-
-        # 2. Main bot — only when it natively supports vision. We approximate
-        #    "natively supports" by membership in _VISION_PROVIDER_MODELS,
-        #    which is the same set vision.py's _DISCOVERABLE_MODELS covers
-        #    (the DeepSeek family is included since V4 Flash vision).
-        if main_provider in cls._VISION_PROVIDER_MODELS:
-            hit = _try(main_provider, main_model)
-            if hit:
-                return hit
-
-        # 3. Other discoverable providers in declared order
-        for pid, _key, default_model in cls._VISION_AUTO_ORDER:
-            hit = _try(pid, default_model)
-            if hit:
-                return hit
-
-        # 4. OpenAI raw HTTP
-        if is_real_key(local_config.get("open_ai_api_key", "")):
-            return {"provider": "openai", "model": const.GPT_55}
-
-        # 5. CowAgent with its own default vision model
-        if is_real_key(local_config.get("cowagent_api_key", "")):
-            return {"provider": "cowagent", "model": cls._VISION_PROVIDER_MODELS["cowagent"][0]}
-
-        # 6. LinkAI as last resort (only reached when use_linkai is off)
-        if linkai_configured:
-            return {"provider": "linkai", "model": cls._VISION_PROVIDER_MODELS["linkai"][0]}
-
-        return {"provider": "", "model": ""}
-
-    @classmethod
-    def _vision_capability(cls, local_config: dict) -> dict:
-        """Vision model. tools.vision.model is the explicit override; otherwise
-        the runtime fallback chain in agent/tools/vision/vision.py decides."""
-        tools_conf = local_config.get("tools") or local_config.get("tool") or {}
-        if not isinstance(tools_conf, dict):
-            tools_conf = {}
-        vision_conf = tools_conf.get("vision") or {}
-        if not isinstance(vision_conf, dict):
-            vision_conf = {}
-        user_specified = (vision_conf.get("model") or "").strip()
-        explicit_provider = (vision_conf.get("provider") or "").strip()
-
-        # Build provider list: built-in providers + expanded custom:<id> entries.
-        # Same pattern as _embedding_capability — each user-created custom
-        # provider gets its own dropdown entry showing the user-chosen name.
-        providers = []
-        custom_cards = cls._custom_provider_cards(local_config)
-        for pid in cls._VISION_PROVIDER_MODELS:
-            if pid == "custom":
-                if custom_cards:
-                    providers.extend(c["id"] for c in custom_cards)
-            else:
-                providers.append(pid)
-
-        # Provider resolution priority:
-        #   1. Explicit `tools.vision.provider` (persisted via UI; supports
-        #      custom model names that prefix-inference can't recognize).
-        #   2. Scan per-provider model lists by model name.
-        # Empty provider keeps the dropdown on "auto" when we can't tell.
-        inferred_provider = ""
-        if explicit_provider and explicit_provider in providers:
-            inferred_provider = explicit_provider
-        elif user_specified:
-            for pid, models in cls._VISION_PROVIDER_MODELS.items():
-                if user_specified in models:
-                    # For "custom" key, map to the first custom card
-                    inferred_provider = custom_cards[0]["id"] if pid == "custom" and custom_cards else pid
-                    break
-
-        # In auto mode the hint should reflect what vision.py will actually
-        # dispatch to — surface that prediction via fallback_* so the UI
-        # shows e.g. "openai / gpt-4.1-mini" instead of the chat-model name.
-        predicted = cls._predict_vision_auto(local_config)
-
-        return {
-            "editable": True,
-            "strategy": "specified" if user_specified else "auto",
-            "user_specified_model": user_specified,
-            "current_provider": inferred_provider,
-            "current_model": user_specified,
-            "fallback_provider": predicted["provider"],
-            "fallback_model": predicted["model"],
-            "providers": providers,
-            "provider_models": cls._apply_catalog(cls._VISION_PROVIDER_MODELS, "vision", custom_cards),
-        }
-
     @classmethod
     def _asr_capability(cls, local_config: dict) -> dict:
         # "Pick or empty" — when voice_to_text is unset we don't show a
@@ -1388,8 +1210,6 @@ class ModelsHandler:
                 if key_field and is_real_key(local_config.get(key_field, "")):
                     suggested = pid
                     break
-        # Custom (OpenAI-compatible) vendors are selectable too — same pattern
-        # as _vision_capability: each expanded custom:<id> gets an entry.
         providers = list(cls._ASR_PROVIDERS)
         custom_cards = cls._custom_provider_cards(local_config)
         if custom_cards:
@@ -1541,7 +1361,7 @@ class ModelsHandler:
         The runtime resolver in skills/image-generation/scripts/generate.py
         reads this via the SKILL_IMAGE_GENERATION_MODEL env var that the
         agent_initializer syncs at startup; provider is inferred from the
-        model name prefix, mirroring vision.py's design.
+        model name prefix.
 
         ``skill`` (singular) is still tolerated as a legacy fallback —
         config.load_config() folds it into ``skills`` at startup.
@@ -1697,7 +1517,6 @@ class ModelsHandler:
         return {
             "chat": cls._chat_capability(local_config),
             "chat_fallback": cls._chat_fallback_capability(local_config),
-            "vision": cls._vision_capability(local_config),
             "asr": cls._asr_capability(local_config),
             "tts": cls._tts_capability(local_config),
             "embedding": cls._embedding_capability(local_config),
@@ -2215,7 +2034,7 @@ class ModelsHandler:
         If ``bot_type`` is given, also update ``bot_type``.  When activating a
         provider (bot_type is ``custom:<id>``), also write the provider's
         ``model`` into the global ``model`` field so that all paths (chat,
-        agent, vision) automatically use the correct model."""
+        agent) automatically use the correct model."""
         from models.custom_provider import parse_custom_bot_type
 
         local_config = conf()
@@ -2427,8 +2246,6 @@ class ModelsHandler:
                 bool(data.get("enabled")),
                 chain=data.get("chain"),
             )
-        if capability == "vision":
-            return self._set_vision(provider_id, model)
         if capability == "asr":
             return self._set_asr(provider_id, model)
         if capability == "tts":
@@ -2692,46 +2509,6 @@ class ModelsHandler:
 
         logger.info(f"[ModelsHandler] chat fallback updated: {payload}")
         return json.dumps({"status": "success", "applied": payload})
-
-    def _set_vision(self, provider_id: str, model: str) -> str:
-        # Source of truth: tools.vision.{provider, model}. The provider field
-        # is persisted so users picking a custom model under a specific vendor
-        # still get routed there — runtime falls back to model-name prefix
-        # inference only when provider is empty.
-        # Validate provider_id — mirrors _set_chat / _set_embedding pattern.
-        if provider_id.startswith("custom:"):
-            from models.custom_provider import parse_custom_bot_type
-
-            _, custom_id = parse_custom_bot_type(provider_id)
-            providers = self._normalize_custom_providers(conf().get("custom_providers"))
-            custom_provider = next((p for p in providers if p.get("id") == custom_id), None)
-            if custom_provider is None:
-                return json.dumps({"status": "error", "message": f"unknown custom provider id: {custom_id}"})
-            if not model:
-                model = custom_provider.get("model") or ""
-        elif provider_id and provider_id not in {k for k in ModelsHandler._VISION_PROVIDER_MODELS if k != "custom"}:
-            return json.dumps({"status": "error", "message": f"unknown provider: {provider_id}"})
-
-        if provider_id and not model:
-            return json.dumps(
-                {
-                    "status": "error",
-                    "message": "vision model is required when a provider is selected",
-                }
-            )
-
-        local_config = conf()
-        file_cfg = self._read_file_config()
-        self._set_nested_namespace_value(file_cfg, "tools", "vision", "model", model)
-        self._set_nested_namespace_value(local_config, "tools", "vision", "model", model)
-        self._set_nested_namespace_value(file_cfg, "tools", "vision", "provider", provider_id or "")
-        self._set_nested_namespace_value(local_config, "tools", "vision", "provider", provider_id or "")
-        self._drop_legacy_namespace(file_cfg, "tool", "tools", child="vision")
-        self._drop_legacy_namespace(local_config, "tool", "tools", child="vision")
-
-        self._write_file_config(file_cfg)
-        logger.info(f"[ModelsHandler] vision updated: provider={provider_id!r} model={model!r}")
-        return json.dumps({"status": "success", "provider": provider_id, "model": model})
 
     @staticmethod
     def _set_nested_namespace_value(cfg, top: str, name: str, key: str, value):

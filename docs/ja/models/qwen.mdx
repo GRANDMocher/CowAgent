@@ -25,19 +25,7 @@ Tongyi Qianwen（DashScope / Bailian）は国内で最も広範な機能をカ�
 
 ## 画像理解
 
-`dashscope_api_key` を設定すると、Agent の Vision ツールは自動的に Qwen のビジョンモデルを呼び出して画像を認識します。`qwen3.8-flash` / `qwen3.7-plus` / `qwen3.6-plus` / `qwen3.5-plus` / `qwen3-max` などのモデルはそのままマルチモーダルです。メインモデルがテキスト専用（`qwen-turbo` など）の場合は、自動的に `qwen-vl-max` にフォールバックします。
-
-Vision モデルを手動で指定したい場合：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "qwen3.8-flash"
-    }
-  }
-}
-```
+画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。
 
 サポートするモデル：`qwen3.8-flash`、`qwen3.7-plus`、`qwen3.6-plus`、`qwen3.5-plus`、`qwen3-max`。
 

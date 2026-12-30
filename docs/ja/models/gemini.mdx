@@ -30,19 +30,7 @@ Google Gemini はテキスト対話、画像理解、画像生成（Nano Banana 
 
 ## 画像理解
 
-Gemini の全シリーズモデルはネイティブにビジョンをサポートしています。`gemini_api_key` を設定すると、Agent の Vision ツールは自動的にメインモデルを使用して画像を認識します。追加設定は不要です。
-
-Vision モデルを手動で指定したい場合：
-
-```json
-{
-  "tools": {
-    "vision": {
-      "model": "gemini-3.1-flash-lite-preview"
-    }
-  }
-}
-```
+画像入力に対応したメインモデルを選ぶと、添付画像を直接解析できます。
 
 ## ベクトル
 

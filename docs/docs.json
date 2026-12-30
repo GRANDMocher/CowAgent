@@ -242,7 +242,6 @@
                 "group": "Optional Tools",
                 "pages": [
                   "tools/web-search",
-                  "tools/vision",
                   "tools/browser"
                 ]
               },
@@ -549,7 +548,6 @@
                 "group": "可选工具",
                 "pages": [
                   "zh/tools/web-search",
-                  "zh/tools/vision",
                   "zh/tools/browser"
                 ]
               },
@@ -856,7 +854,6 @@
                 "group": "オプションツール",
                 "pages": [
                   "ja/tools/web-search",
-                  "ja/tools/vision",
                   "ja/tools/browser"
                 ]
               },
