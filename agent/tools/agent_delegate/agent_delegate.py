@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import threading
 from dataclasses import dataclass
 from typing import Mapping, Optional, Tuple
 
+from agent.multiagent.transport import delegation_session_id
 from agent.tools.base_tool import BaseTool, ToolResult
 from bridge.context import Context
 from bridge.reply import ReplyType
@@ -176,10 +176,8 @@ class AgentDelegateTool(BaseTool):
 
         return DelegationPolicy.from_config(conf().get("agent_delegation", {}))
 
-    @staticmethod
-    def _session_id(source_agent_id: str, target_agent_id: str, root_session_id: str) -> str:
-        digest = hashlib.sha256(root_session_id.encode("utf-8")).hexdigest()[:16]
-        return f"delegate_{source_agent_id}_{target_agent_id}_{digest}"
+    # Incoming peer requests and permanent session deletion must agree on the key.
+    _session_id = staticmethod(delegation_session_id)
 
     def _team_members(self, context_values: dict, source_agent_id: str) -> list:
         """Allow only other members of this conversation, including its owner."""

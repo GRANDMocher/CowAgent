@@ -17,10 +17,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, Optional, Tuple
 
+from agent.tools.memory import MEMORY_TOOLS
 from common.log import logger
 
 SERVER_NAME = "cowagent"
-TOOL_NAMES = ("memory_search", "memory_get")
+TOOL_NAMES = tuple(MEMORY_TOOLS)
 _PATH = "/mcp"
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _MAX_BODY = 1 << 20
@@ -37,12 +38,17 @@ def _host_name(header: str) -> str:
 
 def _tools(workspace: str) -> list:
     from agent.external.assets import memory_manager
-    from agent.tools import MemoryGetTool, MemorySearchTool
+    from agent.tools.tool_settings import disabled_tool_names
 
+    # Check both list and call so an existing session cannot use a disabled tool.
+    disabled = disabled_tool_names()
+    allowed = [cls for name, cls in MEMORY_TOOLS.items() if name not in disabled]
+    if not allowed:
+        return []
     manager = memory_manager(workspace)
     if manager is None:
         return []
-    return [MemorySearchTool(manager), MemoryGetTool(manager)]
+    return [cls(manager) for cls in allowed]
 
 
 def reported_names() -> list:

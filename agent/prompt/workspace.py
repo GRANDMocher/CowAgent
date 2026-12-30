@@ -347,7 +347,8 @@ def _truncate_memory_content(content: str) -> str:
 
     result = "\n".join(lines)
     if truncated:
-        result = "...(older entries truncated, use `memory_search` or `memory_get` for full content)\n\n" + result
+        # The two retrieval tools can be disabled independently.
+        result = "...(older entries truncated, consult the full memory file if available)\n\n" + result
     return result
 
 

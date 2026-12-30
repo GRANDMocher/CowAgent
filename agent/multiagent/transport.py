@@ -15,12 +15,19 @@ knows the target.
 
 from __future__ import annotations
 
+import hashlib
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from common.log import logger
+
+
+def delegation_session_id(source_agent_id: str, target_agent_id: str, root_session_id: str) -> str:
+    """Use the original conversation for every hop, including nested delegations."""
+    digest = hashlib.sha256(root_session_id.encode("utf-8")).hexdigest()[:16]
+    return f"delegate_{source_agent_id}_{target_agent_id}_{digest}"
 
 
 @dataclass(frozen=True)

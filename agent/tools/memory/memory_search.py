@@ -13,11 +13,14 @@ class MemorySearchTool(BaseTool):
     """Tool for searching agent memory"""
 
     name: str = "memory_search"
-    description: str = (
-        "Find relevant passages in long-term memory by meaning or keyword.\n\n"
-        "Use when the answer depends on past conversations, preferences, or decisions. "
-        "Filter by date for a specific period and use memory_get to check the surrounding text."
+    _USAGE = (
+        "\n\nUse when the answer depends on past conversations, preferences, or decisions and the "
+        "source is unknown. Search before answering. Date filters apply to daily notes.\n"
+        "This tool only searches. When the user asks you to remember something or confirms an important "
+        "decision, save it before replying if permitted. Record lasting facts in MEMORY.md and progress "
+        "in memory/YYYY-MM-DD.md. Use edit for existing files and write for new ones. Never store secrets."
     )
+    description: str = "Find relevant passages in long-term memory by meaning or keyword." + _USAGE
     params: dict = {
         "type": "object",
         "properties": {
@@ -34,7 +37,7 @@ class MemorySearchTool(BaseTool):
             },
             "date_from": {
                 "type": "string",
-                "description": "Optional, YYYY-MM-DD. Only search daily memory files on or after this date; use when the question refers to a time period",
+                "description": "Optional start date for daily notes, inclusive (YYYY-MM-DD).",
             },
             "date_to": {
                 "type": "string",
@@ -44,14 +47,8 @@ class MemorySearchTool(BaseTool):
         "required": ["query"],
     }
 
-    def __init__(self, memory_manager, user_id: Optional[str] = None):
-        """
-        Initialize memory search tool
-
-        Args:
-            memory_manager: MemoryManager instance
-            user_id: Optional user ID for scoped search
-        """
+    def __init__(self, memory_manager=None, user_id: Optional[str] = None):
+        """Allow metadata discovery without opening an Agent's memory."""
         super().__init__()
         self.memory_manager = memory_manager
         self.user_id = user_id
@@ -59,11 +56,7 @@ class MemorySearchTool(BaseTool):
         from config import conf
 
         if conf().get("knowledge", True):
-            self.description = (
-                "Find relevant passages in long-term memory and the knowledge base by meaning or keyword.\n\n"
-                "Use when the answer depends on past conversations, preferences, decisions, or knowledge pages. "
-                "Date filters apply to daily memories. Use memory_get to check the surrounding text."
-            )
+            self.description = "Search long-term memory and the knowledge base by meaning or keyword." + self._USAGE
 
     def execute(self, args: dict):
         """
@@ -118,20 +111,14 @@ class MemorySearchTool(BaseTool):
             # 知识库权限为“不可访问”时，过滤掉知识库条目的搜索结果（记忆检索不受影响）。
             if not self._knowledge_search_allowed():
                 results = [r for r in results if not self._is_knowledge_result(r)]
-                if not results:
-                    return ToolResult.success(
-                        f"No memories found for '{query}'. "
-                        f"This is normal if no memories have been stored yet. "
-                        f"You can store new memories by writing to MEMORY.md or memory/YYYY-MM-DD.md files."
-                    )
 
             if not results:
                 # Return clear message that no memories exist yet
                 # This prevents infinite retry loops
                 return ToolResult.success(
                     f"No memories found for '{query}'. "
-                    f"This is normal if no memories have been stored yet. "
-                    f"You can store new memories by writing to MEMORY.md or memory/YYYY-MM-DD.md files."
+                    "This is normal if no memories have been stored yet. "
+                    "If permitted, save new lasting facts before replying. Do not store secrets."
                 )
 
             # Format results

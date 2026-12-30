@@ -1077,25 +1077,81 @@ class ConversationStore:
                 conn.close()
         return result
 
-    def clear_session(self, session_id: str) -> None:
-        """Delete all messages and the session record for a given session_id."""
+    def _delegated_sessions(self, conn: sqlite3.Connection, session_id: str, default_id: str) -> set:
+        """Find only delegation chains originating at this Agent's conversation."""
+        from agent.multiagent.transport import delegation_session_id
+
+        # A deleted run may still have a transcript, and an expired transcript
+        # may still have a run or an artifact. Never rely on just one index.
+        pattern = delegation_session_id("*", "*", session_id)
+        queries = ["SELECT agent_id, session_id FROM sessions WHERE channel_type = 'agent' AND session_id GLOB ?"]
+        if self._runs_ready:
+            queries.append(
+                "SELECT agent_id, session_id FROM runs WHERE task_source = 'delegation' AND session_id GLOB ?"
+            )
+        if self._artifacts_ready:
+            queries.append("SELECT agent_id, session_id FROM artifacts WHERE session_id GLOB ?")
+        candidates = conn.execute(" UNION ".join(queries), [pattern] * len(queries)).fetchall()
+
+        # The suffix alone is insufficient: different Agents can have the same
+        # root ID. Reconstruct each exact key without splitting IDs on '_'.
+        pending = {self._agent_id or default_id}
+        visited = set()
+        related = set()
+        while pending:
+            source = pending.pop()
+            visited.add(source)
+            for aid, sid in candidates:
+                target = aid or default_id
+                if not source or not target or sid != delegation_session_id(source, target, session_id):
+                    continue
+                key = ("" if target == default_id else target, sid)
+                # An artifact alone must never turn a user-created chat into a delegation.
+                if conn.execute(
+                    "SELECT 1 FROM sessions WHERE agent_id = ? AND session_id = ? AND channel_type != 'agent'", key
+                ).fetchone():
+                    continue
+                related.add(key)
+                if target not in visited:
+                    pending.add(target)
+        return related
+
+    def clear_session(self, session_id: str, *, delete_related: bool = False) -> None:
+        """Clear a transcript. Only explicit deletion removes associated history."""
+        if not session_id:
+            return
+        default_id = ""
+        if delete_related:
+            # The default Agent has an empty storage key, but runs and
+            # delegation IDs can carry its configured name.
+            from agent.registry import get_agent_registry
+
+            default_id = get_agent_registry().default_agent_id
+
         with self._lock:
             conn = self._connect()
             try:
                 with conn:
-                    aid = self._agent_id
-                    conn.execute(
-                        "DELETE FROM messages WHERE agent_id = ? AND session_id = ?",
-                        (aid, session_id),
-                    )
-                    conn.execute(
-                        "DELETE FROM session_pins WHERE agent_id = ? AND session_id = ?",
-                        (aid, session_id),
-                    )
-                    conn.execute(
-                        "DELETE FROM sessions WHERE agent_id = ? AND session_id = ?",
-                        (aid, session_id),
-                    )
+                    root = (self._agent_id, session_id)
+                    keys = {root}
+                    if delete_related:
+                        # Discover and delete under the same write lock. A nonexistent
+                        # root must never authorize deletion in another Agent's scope.
+                        conn.execute("BEGIN IMMEDIATE")
+                        if conn.execute(
+                            "SELECT 1 FROM sessions WHERE agent_id = ? AND session_id = ?", root
+                        ).fetchone():
+                            keys.update(self._delegated_sessions(conn, session_id, default_id))
+                        if self._runs_ready:
+                            run_keys = keys | {(default_id, sid) for aid, sid in keys if not aid}
+                            conn.executemany("DELETE FROM runs WHERE agent_id = ? AND session_id = ?", run_keys)
+                        if self._artifacts_ready:
+                            # Only remove index entries still bound to these sessions.
+                            # Files on disk and paths since reused by other chats survive.
+                            conn.executemany("DELETE FROM artifacts WHERE agent_id = ? AND session_id = ?", keys)
+                    conn.executemany("DELETE FROM messages WHERE agent_id = ? AND session_id = ?", keys)
+                    conn.executemany("DELETE FROM session_pins WHERE agent_id = ? AND session_id = ?", keys)
+                    conn.executemany("DELETE FROM sessions WHERE agent_id = ? AND session_id = ?", keys)
             finally:
                 conn.close()
 

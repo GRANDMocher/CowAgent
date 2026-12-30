@@ -136,11 +136,14 @@ def build_agent_system_prompt(
 
     # 3. Memory (standalone memory capability)
     if memory_manager:
-        sections.extend(_build_memory_section(memory_manager, tools, language, workspace_dir, project_dir))
+        sections.extend(
+            _build_memory_section(memory_manager, tools, language, workspace_dir, project_dir, permission_mode)
+        )
 
     # 3.5 Knowledge (structured knowledge base)
     if conf().get("knowledge", True):
-        sections.extend(_build_knowledge_section(workspace_dir, language, project_dir))
+        can_search = any(getattr(tool, "name", tool) == "memory_search" for tool in tools or [])
+        sections.extend(_build_knowledge_section(workspace_dir, language, project_dir, can_search=can_search))
 
     # 4. Workspace (working environment description). Two of its blocks only
     # hold when the context files were actually loaded, which sub agents skip.
@@ -492,112 +495,92 @@ def _build_memory_section(
     language: str,
     workspace_dir: str = "",
     project_dir: Optional[str] = None,
+    permission_mode: Optional[str] = None,
 ) -> List[str]:
-    """Build the memory section.
-
-    ``workspace_dir``/``project_dir`` let project-mode sessions keep memory paths
-    anchored to ``workspace_dir`` (absolute) instead of the project cwd.
-    """
-    if not memory_manager:
+    """Describe only the memory operations this Agent can actually perform."""
+    names = {tool.name if hasattr(tool, "name") else str(tool) for tool in tools or []}
+    if not memory_manager or not names.intersection({"memory_search", "memory_get"}):
         return []
 
-    # In project mode, memory files must be addressed absolutely under ~/cow.
-    p = _state_path_prefix(workspace_dir, project_dir)
-    mem_md = f"{p}MEMORY.md"
-    mem_dir = f"{p}memory"
-    kb_dir = _knowledge_base_path(workspace_dir, project_dir)
-
-    has_memory_tools = False
-    if tools:
-        tool_names = [tool.name if hasattr(tool, "name") else str(tool) for tool in tools]
-        has_memory_tools = any(name in ["memory_search", "memory_get"] for name in tool_names)
-
-    if not has_memory_tools:
-        return []
-
+    from agent.permission import READ_ONLY
     from common.timezone import now_in_timezone
 
-    today_file = now_in_timezone().strftime("%Y-%m-%d") + ".md"
-
-    if language == "en":
-        lines = [
-            "## 🧠 Memory",
-            "",
-            "### Memory Recall (mandatory)",
-            "",
-            "When the user asks about past events, references an earlier decision, mentions relationships, preferences or to-dos, or when you are unsure about something, **you must search memory before answering**.",
-            "No need to re-search if the info is already in MEMORY.md. Full content and daily memory must be retrieved via tools.",
-            "",
-            "1. Location unknown → `memory_search` (keyword / semantic search)",
-            "2. Location known → `memory_get` to read the exact lines",
-            "3. Search returns nothing → `memory_get` to read the last two days of memory",
-            "",
-            "**Memory file structure**:",
-            f"- `{mem_md}`: long-term memory index (already auto-loaded into context: core info, preferences, decisions, etc.)",
-            f"- `{mem_dir}/YYYY-MM-DD.md`: daily memory; today is `{mem_dir}/{today_file}`",
-            f"- `{kb_dir}/`: structured knowledge base (see the knowledge system below)",
-            "",
-            "### Writing memory",
-            "",
-            "In the following cases, **proactively** write info to memory files (no need to tell the user):",
-            "",
-            '- The user asks you to remember something, or uses words like "remember", "from now on", "always", "never", "prefer", "default"',
-            "- The user shares important personal preferences, habits or decisions",
-            "- The conversation produces an important conclusion, plan or agreement",
-            "- A complex task is completed and the key steps and results are worth recording",
-            "",
-            "**Storage rules**:",
-            f"- Long-term core info, including what the user asked you to remember or set as a default → `{mem_md}`",
-            f"- Today's events/progress → `{mem_dir}/{today_file}`",
-            f"- Structured knowledge → `{kb_dir}/` (see the knowledge system)",
-            "- Append → `edit` tool with empty oldText",
-            "- Modify → `edit` tool with oldText set to the text to replace",
-            "- Info that only holds on this machine (paths, ports, environment setup) → note which device",
-            "- **Never write sensitive info** (API keys, tokens, etc.)",
-            "",
-            "**Principle**: use memory naturally, as if you simply knew it; don't bring it up unless asked.",
+    # A project changes the working directory, never the Agent's memory root.
+    prefix = _state_path_prefix(workspace_dir, project_dir)
+    index = f"{prefix}MEMORY.md"
+    daily = f"{prefix}memory/{now_in_timezone():%Y-%m-%d}.md"
+    en = language == "en"
+    lines = [
+        "## 🧠 Memory" if en else "## 🧠 记忆系统",
+        "",
+        "Check memory before answering about past events, relationships, decisions, preferences, or pending work "
+        "and whenever you are unsure about prior context. Use already loaded information without searching again."
+        if en
+        else "涉及过往事件、人物关系、决策、偏好、待办或不确定的背景时，必须先查阅记忆。"
+        "已加载的信息无需重复检索，自然使用即可。",
+    ]
+    if "memory_search" in names:
+        lines.append(
+            "Use `memory_search` to find relevant passages by keyword or meaning when the location is unknown."
+            if en
+            else "不确定位置时，用 `memory_search` 按关键词或语义检索相关片段。"
+        )
+    if "memory_get" in names:
+        lines.append(
+            "Use `memory_get` for known paths and exact lines. If context is missing, check the last two daily notes."
+            if en
+            else "已知路径时，用 `memory_get` 读取对应行。缺少上下文时可查阅最近两天的每日记忆。"
+        )
+    lines.extend(
+        [
+            f"Long-term memory is in `{index}`. Today's notes are in `{daily}`."
+            if en
+            else f"长期记忆位于 `{index}`，今天的每日记忆位于 `{daily}`。",
             "",
         ]
-    else:
-        lines = [
-            "## 🧠 记忆系统",
-            "",
-            "### Memory Recall（mandatory）",
-            "",
-            "当用户询问过往事件、引用之前的决定、提到人物关系、偏好、待办、或你对某事不确定时，**必须先检索记忆再回答**。",
-            "如果 MEMORY.md 中已有相关信息则无需重复检索。完整内容和每日记忆需要通过工具检索。",
-            "",
-            "1. 不确定位置 → `memory_search` 关键词/语义检索",
-            "2. 已知位置 → `memory_get` 直接读取对应行",
-            "3. search 无结果 → `memory_get` 读最近两天记忆",
-            "",
-            "**记忆文件结构**:",
-            f"- `{mem_md}`: 长期记忆索引（已自动加载到上下文，核心信息、偏好、决策等）",
-            f"- `{mem_dir}/YYYY-MM-DD.md`: 每日记忆，今天是 `{mem_dir}/{today_file}`",
-            f"- `{kb_dir}/`: 结构化知识库（见下方知识系统）",
-            "",
-            "### 写入记忆",
-            "",
-            "遇到以下情况时，**主动**将信息写入记忆文件（无需告知用户）：",
-            "",
-            "- 用户要求记住某些信息，或使用了「记住」「以后」「总是」「不要」「偏好」「默认」等表达",
-            "- 用户分享了重要的个人偏好、习惯、决策",
-            "- 对话中产生了重要的结论、方案、约定",
-            "- 完成了复杂任务，值得记录关键步骤和结果",
-            "",
-            "**存储规则**:",
-            f"- 长期核心信息，包括用户要求记住的内容、设定的默认做法 → `{mem_md}`",
-            f"- 当天事件/进展 → `{mem_dir}/{today_file}`",
-            f"- 结构化知识 → `{kb_dir}/`（见知识系统）",
-            "- 追加 → `edit` 工具，oldText 留空",
-            "- 修改 → `edit` 工具，oldText 填写要替换的文本",
-            "- 只属于本机的信息（路径、端口、环境配置等）注明所在设备",
-            "- **禁止写入敏感信息**（API密钥、令牌等）",
-            "",
-            "**使用原则**: 自然使用记忆，就像你本来就知道；不用刻意提起，除非用户问起。",
+    )
+
+    if permission_mode == READ_ONLY or not names.intersection({"edit", "write"}):
+        lines.append(
+            "Memory is read-only here. Never claim that new information was saved."
+            if en
+            else "当前只能读取记忆，不能声称已保存新信息。"
+        )
+        return lines + [""]
+
+    lines.extend(
+        [
+            "### Writing memory" if en else "### 写入记忆",
+            "**Save important updates in this turn before replying.** Record explicit requests to remember, "
+            "stable preferences, corrections, and agreed decisions in long-term memory. Record meaningful progress "
+            "and outcomes of complex tasks in today's notes. Respect requests to forget or avoid saving."
+            if en
+            else "**在本轮回复前及时写入记忆，不要等到对话结束。** "
+            "用户明确要求记住的事项、稳定偏好、纠正和已确认的决策写入长期记忆，"
+            "重要进展和复杂任务的结果写入今天的每日记忆。尊重用户关于遗忘或不保存的要求。",
+        ]
+    )
+    if "edit" in names:
+        lines.append(
+            "Use `edit` to update an existing entry or append a new one with empty oldText. Avoid duplicates."
+            if en
+            else "用 `edit` 修正已有条目，追加新条目时将 oldText 留空。避免重复记录。"
+        )
+    if "write" in names:
+        lines.append(
+            "Use `write` only to create a missing memory file. Never overwrite existing notes."
+            if en
+            else "仅在记忆文件不存在时用 `write` 创建，禁止覆盖已有记忆。"
+        )
+    lines.extend(
+        [
+            "Label device-specific settings with the device. Never store secrets or sensitive data. "
+            "Check that the write succeeded before claiming anything was saved."
+            if en
+            else "本机专属配置须标明设备。禁止保存密钥、令牌等敏感信息。确认写入成功后才能声称已保存。",
             "",
         ]
-
+    )
     return lines
 
 
@@ -642,7 +625,9 @@ def _compact_knowledge_index(content: str) -> Tuple[str, int, bool]:
     return "\n".join(kept), omitted, True
 
 
-def _build_knowledge_section(workspace_dir: str, language: str, project_dir: Optional[str] = None) -> List[str]:
+def _build_knowledge_section(
+    workspace_dir: str, language: str, project_dir: Optional[str] = None, *, can_search: bool = True
+) -> List[str]:
     """Build knowledge wiki section. Injects knowledge/index.md when present.
 
     In project mode ``project_dir`` anchors knowledge paths to ``workspace_dir``
@@ -734,27 +719,18 @@ def _build_knowledge_section(workspace_dir: str, language: str, project_dir: Opt
                 more = f", {omitted} more entries are not listed" if omitted else ""
                 note = (
                     f"The index is large, so only the directory structure and file names are listed here{more}. "
-                    f"`read` `{kb}/index.md` for the full index, or use `memory_search`."
+                    f"Use `read` to open `{kb}/index.md` for the full index."
                 )
             else:
                 more = f"，另有 {omitted} 条未列出" if omitted else ""
-                note = (
-                    f"索引较大，此处只列出目录结构与文件名{more}。"
-                    f"完整索引请 `read` `{kb}/index.md` 查看，或用 `memory_search` 检索。"
-                )
+                note = f"索引较大，此处只列出目录结构与文件名{more}。完整索引请用 `read` 查看 `{kb}/index.md`。"
             lines.extend([note, ""])
         lines.extend([index_text, ""])
 
-    lines.extend(
-        [
-            (
-                "**How to query**: use `read` to open a knowledge page, or `memory_search` (knowledge is in the vector index)."
-                if language == "en"
-                else "**查询方式**：用 `read` 读取知识页面，或用 `memory_search` 检索（知识已纳入向量索引）。"
-            ),
-            "",
-        ]
-    )
+    query = "Use `read` to open a knowledge page." if language == "en" else "用 `read` 读取知识页面。"
+    if can_search:
+        query += " Use `memory_search` to find pages." if language == "en" else "用 `memory_search` 检索知识页面。"
+    lines.extend([query, ""])
 
     return lines
 

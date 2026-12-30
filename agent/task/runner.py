@@ -855,18 +855,21 @@ def delete_task(task_id: int) -> bool:
         return False
     if task["status"] in st.ACTIVE_STATUSES:
         cancel_task(task_id)
-    _clear_task_session(task)
+    _clear_task_session(task, delete_related=True)
     return store.delete_task(task_id)
 
 
-def _clear_task_session(task: dict) -> None:
+def _clear_task_session(task: dict, *, delete_related: bool = False) -> None:
     if not st.task_id_from_session(task.get("session_id") or ""):
         return  # a schedule's shared session outlives any one firing
     agent_bridge = _get_bridge()
     agent_id = task.get("agent_id") or None
     try:
         agent_bridge.clear_session(task.get("session_id"), agent_id=agent_id)
-        agent_bridge.get_conversation_store(agent_id).clear_session(task.get("session_id"))
+        # A retry resets the transcript but keeps earlier attempts in the run history.
+        agent_bridge.get_conversation_store(agent_id).clear_session(
+            task.get("session_id"), delete_related=delete_related
+        )
     except Exception as e:
         logger.debug(f"[Task] Could not clear session of #{task.get('id')}: {e}")
 

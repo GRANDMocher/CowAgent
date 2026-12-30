@@ -9,7 +9,9 @@ from urllib.parse import urlencode
 import pytest
 
 from agent.protocol.agent_stream import build_tools_schema
+from agent.prompt.builder import _build_memory_section
 from agent.tools import Bash, MemoryGetTool, MemorySearchTool, TaskTool, TimeTool, ToolManager
+from bridge.agent_initializer import AgentInitializer
 from channel.web.core import _common
 from channel.web.web_channel import build_app
 from config import conf
@@ -29,9 +31,9 @@ def test_console_shows_model_descriptions(console, monkeypatch):
     monkeypatch.setattr("common.i18n.get_language", lambda: "en")
     listing = json.loads(console.request("/api/tools").data)["tools"]
     manager = ToolManager()
-    tools = [manager.create_tool(item["name"]) for item in listing]
+    tools = [manager.create_tool(item["name"], memory_manager=object()) for item in listing]
     descriptions = {item["name"]: item["description"] for item in listing}
-    assert "time" in descriptions
+    assert {"time", "memory_search", "memory_get"} <= descriptions.keys()
     for schema in build_tools_schema(tools):
         name = schema["name"]
         assert descriptions[name] == schema["description"]
@@ -52,12 +54,73 @@ def test_runtime_descriptions_follow_context(monkeypatch):
         assert "\n\nUse when " in description and "create" in description
         assert ("end_schedule" in description) == scheduled
 
-    # Memory tools are supplied separately by the agent with its memory manager.
+    # Both knowledge settings must describe recall and prompt timely persistence.
     for enabled in (False, True):
         monkeypatch.setitem(conf(), "knowledge", enabled)
-        for tool in (MemoryGetTool(None), MemorySearchTool(None)):
+        for tool in (MemoryGetTool(), MemorySearchTool()):
             assert "\n\nUse when " in tool.description
+            assert "before replying" in tool.description and "MEMORY.md" in tool.description
             assert ("knowledge" in tool.description) == enabled
+
+
+def test_memory_tool_controls(console, tmp_path, monkeypatch):
+    from agent.external.tools import ToolBridge
+
+    # Use a real file in a temporary Agent workspace, without starting an embedding service.
+    (tmp_path / "MEMORY.md").write_text("Preference: green", encoding="utf-8")
+    manager = SimpleNamespace(config=SimpleNamespace(get_workspace=lambda: tmp_path))
+    monkeypatch.setattr("agent.external.assets.memory_manager", lambda _: manager)
+    monkeypatch.setattr("channel.web.api.skills._clear_agent_runtimes", lambda: None)
+    initializer = AgentInitializer(None, None)
+    names = ("memory_search", "memory_get")
+
+    def load(selection, memory=manager):
+        tools = initializer._load_tools(str(tmp_path), memory, session_id="test", tool_selection=selection)
+        return [tool for tool in tools if tool.name in names]
+
+    def toggle(name, enabled):
+        data = json.dumps({"name": name, "enabled": enabled})
+        assert json.loads(console.request("/api/tools", method="POST", data=data).data)["status"] == "success"
+
+    for name in names:
+        detail = json.loads(console.request(f"/api/tools/content?name={name}").data)
+        assert detail["filename"] == name + ".py"
+        assert "before replying" in detail["content"]
+    assert not load([]) and not load(names, None)
+    assert [tool.name for tool in load(["memory_search"])] == ["memory_search"]
+    assert {tool.name for tool in load(None)} == set(names)
+    toggle("memory_search", False)
+    (reader,) = load(names)
+    assert reader.name == "memory_get" and reader.memory_manager is manager
+    assert "Preference: green" in reader.execute({"path": "MEMORY.md"}).result
+    listing = json.loads(console.request("/api/tools").data)["tools"]
+    assert not next(item["enabled"] for item in listing if item["name"] == "memory_search")
+
+    # The external bridge must reject a disabled tool even if the client cached the list.
+    external = ToolBridge()
+    result = external.handle(str(tmp_path), {"id": 1, "method": "tools/list"})["result"]
+    assert [tool["name"] for tool in result["tools"]] == ["memory_get"]
+    toggle("memory_get", False)
+    assert not load(names)
+    call = {"id": 2, "method": "tools/call", "params": {"name": "memory_get", "arguments": {"path": "MEMORY.md"}}}
+    assert external.handle(str(tmp_path), call)["result"]["isError"]
+    toggle("memory_search", True)
+    assert [tool.name for tool in load(names)] == ["memory_search"]
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_memory_prompt_respects_available_tools(lang):
+    def prompt(names, mode=None):
+        return "\n".join(_build_memory_section(object(), names, lang, permission_mode=mode))
+
+    assert not prompt(["edit", "write"])
+    search = prompt(["memory_search", "edit", "write"])
+    assert "memory_search" in search and "memory_get" not in search
+    assert ("before replying" if lang == "en" else "本轮回复前") in search
+    assert "`edit`" in search and "`write`" in search
+    read_only = prompt(["memory_get", "edit", "write"], "read-only")
+    assert "memory_get" in read_only and "memory_search" not in read_only
+    assert "`edit`" not in read_only and "`write`" not in read_only
 
 
 def test_shell_description_tracks_settings_and_workspace(tmp_path, monkeypatch):

@@ -15,11 +15,14 @@ class MemoryGetTool(BaseTool):
     """Tool for reading memory file contents"""
 
     name: str = "memory_get"
-    description: str = (
-        "Read a memory file or a range of its lines.\n\n"
-        "Use when you know the memory path or need context around a memory_search result. "
-        "Set start_line and num_lines to read only the relevant passage."
+    _USAGE = (
+        "\n\nUse when you know the path or need to verify the context of a search result. "
+        "Use start_line and num_lines for a specific passage.\n"
+        "This tool only reads. When the user asks you to remember something, corrects a fact, or confirms "
+        "a lasting preference or decision, update MEMORY.md before replying if permitted. "
+        "Use edit for existing entries and write only for missing files. Never store secrets."
     )
+    description: str = "Read a memory file or a range of lines." + _USAGE
     params: dict = {
         "type": "object",
         "properties": {
@@ -40,29 +43,23 @@ class MemoryGetTool(BaseTool):
         "required": ["path"],
     }
 
-    def __init__(self, memory_manager):
-        """
-        Initialize memory get tool
-
-        Args:
-            memory_manager: MemoryManager instance
-        """
+    def __init__(self, memory_manager=None):
+        """Allow metadata discovery without opening an Agent's memory."""
         super().__init__()
         self.memory_manager = memory_manager
 
         from config import conf
 
         if conf().get("knowledge", True):
-            self.description = (
-                "Read a memory file, knowledge page, or range of lines.\n\n"
-                "Use when you know the path or need context around a memory_search result. "
-                "Set start_line and num_lines to read only the relevant passage."
-            )
+            self.description = "Read a memory file, knowledge page, or range of lines." + self._USAGE
             self.params = {**self.params}
             self.params["properties"] = {**self.params["properties"]}
             self.params["properties"]["path"] = {
                 "type": "string",
-                "description": "Relative path to the memory or knowledge file (e.g. 'MEMORY.md', 'memory/2026-01-01.md', 'knowledge/concepts/moe.md')",
+                "description": (
+                    "Relative path to a memory or knowledge file, e.g. 'MEMORY.md', "
+                    "'memory/2026-01-01.md', or 'knowledge/concepts/moe.md'."
+                ),
             }
 
     def execute(self, args: dict):

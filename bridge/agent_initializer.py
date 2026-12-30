@@ -180,13 +180,12 @@ class AgentInitializer:
             logger.info(f"[AgentInitializer] Workspace initialized at: {workspace_root}")
 
         # Setup memory system
-        memory_manager, memory_tools = self._setup_memory_system(workspace_root, session_id)
+        memory_manager = self._setup_memory_system(workspace_root, session_id)
 
         # Load tools (filtered to what this Agent's profile allows)
         tools = self._load_tools(
             workspace_root,
             memory_manager,
-            memory_tools,
             session_id,
             host_profile.id,
             tool_selection=profile.tools,
@@ -833,18 +832,11 @@ class AgentInitializer:
                 logger.warning(f"[AgentInitializer] Failed to load .env file: {e}")
 
     def _setup_memory_system(self, workspace_root: str, session_id: Optional[str] = None):
-        """
-        Setup memory system
-
-        Returns:
-            (memory_manager, memory_tools) tuple
-        """
+        """Initialize the Agent's memory independently of its allowed retrieval tools."""
         memory_manager = None
-        memory_tools = []
 
         try:
             from agent.memory import MemoryManager, MemoryConfig, register_memory_config
-            from agent.tools import MemorySearchTool, MemoryGetTool
             from config import conf
 
             # Opt-in via config.json: memory.hit_boost turns the retrieval-hit
@@ -882,15 +874,13 @@ class AgentInitializer:
             memory_manager = MemoryManager(memory_config, embedding_provider=embedding_provider, reranker=reranker)
             self._sync_memory(memory_manager, session_id)
 
-            memory_tools = [MemorySearchTool(memory_manager), MemoryGetTool(memory_manager)]
-
             if session_id is None:
                 logger.info("[AgentInitializer] Memory system initialized")
 
         except Exception as e:
             logger.warning(f"[AgentInitializer] Memory system not available: {e}")
 
-        return memory_manager, memory_tools
+        return memory_manager
 
     def _init_embedding_provider(self, memory_config, session_id: Optional[str] = None):
         """
@@ -966,7 +956,6 @@ class AgentInitializer:
         self,
         workspace_root: str,
         memory_manager,
-        memory_tools: List,
         session_id: Optional[str] = None,
         host_agent_id: Optional[str] = None,
         tool_selection=None,
@@ -975,7 +964,7 @@ class AgentInitializer:
 
         ``tool_selection`` mirrors the profile's ``tools`` field: ``None`` means
         every built-in tool, a collection is an explicit subset, an empty one
-        means no built-in tools. MCP, plugin and memory tools are not gated here.
+        means no built-in tools. Only MCP and plugin tools are added separately.
         """
         from config import conf
 
@@ -1031,7 +1020,7 @@ class AgentInitializer:
 
                     tool = EnvConfig({"agent_bridge": self.agent_bridge})
                 else:
-                    tool = tool_manager.create_tool(tool_name)
+                    tool = tool_manager.create_tool(tool_name, memory_manager=memory_manager)
 
                 if tool:
                     # Apply workspace config to file operation tools.
@@ -1092,12 +1081,6 @@ class AgentInitializer:
         if plugin_tools:
             known = {t.name for t in tools}
             tools.extend(t for t in plugin_tools if t.name not in known)
-
-        # Add memory tools
-        if memory_tools:
-            tools.extend(memory_tools)
-            if session_id is None:
-                logger.info(f"[AgentInitializer] Added {len(memory_tools)} memory tools")
 
         if session_id is None:
             logger.info(f"[AgentInitializer] Loaded {len(tools)} tools: {[t.name for t in tools]}")

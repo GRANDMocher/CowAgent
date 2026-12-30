@@ -534,7 +534,7 @@ class SessionDetailHandler:
             sessions = SessionService()
             teammates = sessions.team_members(session_id, agent_id)
 
-            store.clear_session(session_id)
+            store.clear_session(session_id, delete_related=True)
 
             # Drop the session's side stores too. Left behind, a stale project
             # binding would keep inflating the "how many spaces are in use"

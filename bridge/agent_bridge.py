@@ -769,7 +769,7 @@ class AgentBridge:
                 if tool_name in disabled_tools:
                     continue
                 try:
-                    tool = tool_manager.create_tool(tool_name)
+                    tool = tool_manager.create_tool(tool_name, memory_manager=kwargs.get("memory_manager"))
                     if tool:
                         if workspace_dir:
                             tool.cwd = workspace_dir

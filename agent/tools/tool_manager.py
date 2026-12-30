@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 from typing import Dict, Optional
 from agent.tools.base_tool import BaseTool, FileTool
+from agent.tools.memory import MEMORY_TOOLS
 from common.log import logger
 from config import conf
 
@@ -139,10 +140,6 @@ class ToolManager:
 
                             if isinstance(cls, type) and issubclass(cls, BaseTool) and cls not in (BaseTool, FileTool):
                                 try:
-                                    # Skip tools that need special initialization
-                                    if class_name in ["MemorySearchTool", "MemoryGetTool"]:
-                                        logger.debug(f"Skipped tool {class_name} (requires memory_manager)")
-                                        continue
                                     # McpTool instances are registered dynamically via _load_mcp_tools()
                                     if class_name == "McpTool":
                                         logger.debug(
@@ -207,11 +204,6 @@ class ToolManager:
                         cls = getattr(module, attr_name)
                         if isinstance(cls, type) and issubclass(cls, BaseTool) and cls not in (BaseTool, FileTool):
                             try:
-                                # Skip memory tools (they need special initialization with memory_manager)
-                                if attr_name in ["MemorySearchTool", "MemoryGetTool"]:
-                                    logger.debug(f"Skipped tool {attr_name} (requires memory_manager)")
-                                    continue
-
                                 # Create a temporary instance to get the name
                                 temp_instance = cls()
                                 tool_name = temp_instance.name
@@ -764,7 +756,7 @@ class ToolManager:
             self._embedding_provider_initialized = True
         return self._embedding_provider
 
-    def create_tool(self, name: str) -> Optional[BaseTool]:
+    def create_tool(self, name: str, *, memory_manager=None) -> Optional[BaseTool]:
         """
         Get a new instance of a tool by name.
 
@@ -773,6 +765,10 @@ class ToolManager:
         """
         tool_class = self.tool_classes.get(name)
         if tool_class:
+            # The catalog can describe memory tools without a workspace. Never
+            # hand out an executable one without the calling Agent's manager.
+            if name in MEMORY_TOOLS:
+                return tool_class(memory_manager) if memory_manager is not None else None
             # Bash needs its selected backend before rendering its description.
             # Read the instance-wide shell value live: managers may predate a save.
             if name == "bash":

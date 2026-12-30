@@ -389,7 +389,7 @@ class SessionService:
 
         self._cancel_running(session_id, agent_id)
         store = self._get_store(agent_id)
-        store.clear_session(session_id)
+        store.clear_session(session_id, delete_related=True)
         self._forget_side_stores(session_id, agent_id)
         self._remove_agent(session_id, agent_id)
         # A team conversation keeps one transcript per participant.
