@@ -178,7 +178,8 @@ def _make_peer_transport(send):
             action = message.get("action")
             if action not in (PEER_EVENT_ACTION, PEER_RESULT_ACTION):
                 return False
-            body = message.get("data") if isinstance(message.get("data"), dict) else message
+            data = message.get("data")
+            body = data if isinstance(data, dict) else message
             request_id = str(body.get("request_id") or "")
             with self._lock:
                 pending = self._pending.get(request_id)
@@ -201,6 +202,7 @@ def _make_peer_transport(send):
                     agent_name=str(body.get("agent_name") or ""),
                     duration_seconds=duration,
                     output_truncated=body.get("output_truncated") is True,
+                    handoff=body.get("handoff") if isinstance(body.get("handoff"), dict) else None,
                 )
             )
             return True

@@ -1145,6 +1145,7 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
         return []
 
     own_id = runtime_info.get("agent_id") or ""
+    host_id = runtime_info.get("host_agent_id") or own_id
     own_name = runtime_info.get("agent_name") or own_id
     whoami = f"{own_name}(@{own_id})" if own_id else own_name
 
@@ -1152,7 +1153,7 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
         return [
             "## 👥 Team conversation",
             "",
-            f"You are {whoami}. Also in this conversation:",
+            f"You are {whoami}. The conversation host is @{host_id}. Other participants:",
             "",
             *[f"- {line}" for line in roster],
             "",
@@ -1169,19 +1170,18 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
             "prefix your reply with your own name or id — that label is only "
             "how others' past turns are shown to you.",
             "",
-            "Use agent_delegate for work that belongs to a teammate, passing "
-            "their id above as agent_id (without the @), and say who you handed "
-            "it to and what you asked for. Refer to teammates by name to the "
-            "user and keep the @id out of your reply — the id is internal. "
-            "Never answer in a teammate's place: hand any question or task "
-            "that is theirs straight over, and do not report their words or "
-            "actions without a hand-off.",
+            "A [HANDOFF] message gives you the next task in this conversation. "
+            "To pass the floor to a teammate or return it to the host, call agent_delegate "
+            "with their id (without @) and a clear task as your final action. "
+            "Success ends your run immediately. If a guest finishes without handing off, "
+            "the host reviews progress and may hand off remaining work. "
+            "Only the host verifies and delivers the final result.",
             "",
         ]
     return [
         "## 👥 团队会话",
         "",
-        f"你是 {whoami}。同在这个会话里的还有：",
+        f"你是 {whoami}。主智能体是 @{host_id}。其他会话成员有：",
         "",
         *[f"- {line}" for line in roster],
         "",
@@ -1194,10 +1194,10 @@ def _build_team_section(runtime_info: Dict[str, Any], language: str) -> List[str
         "这一轮由你来回答，以你自己的身份回答即可，回答时不要在开头加自己的名字或 id "
         "前缀（前缀只是用来向你标记其他成员的历史发言）。",
         "",
-        "该由某位同事做的事，用 agent_delegate 交出去：把那位同事上面的 id "
-        "作为 agent_id 传入 (不含@符号)，并说明交给了谁、交办了什么。对用户提到同事时只用名字，"
-        "回复内容不要带 @id，id 只用于内部。不要替同事回答：该由某位成员回答的问题或执行的任务直接转交，"
-        "未经转交不得转述其言行。",
+        "[HANDOFF] 是当前会话的交接提示。需要其他成员接手或主动交还主智能体时，"
+        "把 agent_delegate 作为最后一个操作，传入对方 id（不含 @）和明确任务。"
+        "交接成功即结束你的运行。其他成员发言后如未交接，主智能体会检查任务完成情况，"
+        "可继续分配和交接剩余工作。只有主智能体负责最终验收和交付。",
         "",
     ]
 

@@ -30,7 +30,6 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
         TASK_SOURCE,
         AgentDelegateTool,
         DelegationPolicy,
-        _DelegateView,
         _relay_lock,
         delegated_prompt,
         delegated_result_text,
@@ -183,7 +182,15 @@ def serve_invoke(payload: dict, agent_bridge, send_chunk: Callable[[dict], None]
 
     # The caller's side brackets and attributes these; here we only decide what
     # crosses the wire, and it is the same set a local hand-off relays.
-    _forwarded = (*_DelegateView.RELAYED, _DelegateView.START, _DelegateView.END)
+    _forwarded = (
+        "message_update",
+        "reasoning_update",
+        "tool_execution_start",
+        "tool_execution_progress",
+        "tool_execution_end",
+        "peer_message_start",
+        "peer_message_end",
+    )
 
     def forward(event) -> None:
         if isinstance(event, dict) and event.get("type") in _forwarded:
@@ -247,6 +254,7 @@ def _serve_speak(
     """Answer as ``target`` on its own copy of the conversation, seeded with the
     handed-over transcript; every chunk is forwarded as an event."""
     from agent.chat.service import ChatService
+    from agent.multiagent.handoff import TeamTurn
 
     def fail(error: str) -> None:
         logger.warning(f"[MultiAgent] speaking turn {request_id or '?'} failed: {error}")
@@ -263,6 +271,13 @@ def _serve_speak(
 
     session_id = _speak_session_id(root_session_id)
     transcript = _attributed_history(payload.get("history"), local, target.id)
+    # Depth here is advisory. The origin rechecks every transfer against its
+    # own roster, policy and hop count before starting the next speaker.
+    try:
+        hops = max(0, int(payload.get("depth", 0)))
+    except (ValueError, TypeError):
+        return fail("Invalid handoff depth")
+    turn = TeamTurn(owner=str(payload.get("source_agent_id") or target.id), speaker=target.id, depth=hops)
     spoken = []
     output_truncated = False
 
@@ -301,17 +316,23 @@ def _serve_speak(
             request_id=request_id or None,
             members=members,
             transcript=transcript,
+            peer_turn=turn,
             permission_mode=_narrowed_mode(payload) or None,
         )
     except Exception as exc:
         return fail(str(exc))
 
+    handoff = None
+    if turn.pending and not turn.cancelled:
+        recipient, task, _ = turn.pending
+        handoff = {"agent_id": recipient, "task": task}
     send_chunk(
         {
             "chunk_type": CHUNK_RESULT,
             "request_id": request_id,
             "status": "done",
             "content": "".join(spoken),
+            "handoff": handoff,
             "output_truncated": output_truncated,
             "agent_id": target.id,
             "agent_name": target.name,

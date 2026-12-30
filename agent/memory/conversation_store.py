@@ -268,11 +268,15 @@ _LOOP_HINT_TEXTS = (
 )
 
 
-def _is_visible_user_message(content: Any) -> bool:
+def _is_visible_user_message(content: Any, *, include_handoff: bool = False) -> bool:
     """
     Return True when a user-role message represents actual user input
     (not an internal tool_result injected by the agent loop).
     """
+    # Handoffs split speaker bubbles but belong to the original question
+    # when counting, retrying or deleting user turns.
+    if not include_handoff and _extract_display_text(content).lstrip().startswith(_HANDOFF_MARKER):
+        return False
     if isinstance(content, str):
         return bool(content.strip()) and content.strip() not in _LOOP_HINT_TEXTS
     if isinstance(content, list):
@@ -314,6 +318,7 @@ _SCHEDULED_DISPLAY_MARKERS = ("[SCHEDULED]", "Scheduled task")
 _TASK_DISPLAY_MARKER = "[TASK]"
 # A finished teammate hand-off recorded in the transcript (see agent_delegate).
 _DELEGATION_DISPLAY_MARKER = "[DELEGATION]"
+_HANDOFF_MARKER = "[HANDOFF]"
 # An instruction sent to a run in flight (agent_stream's steering text). The
 # model reads the whole note; the user sees what they wrote, as it streamed.
 _STEERING_DISPLAY_MARKER = "[Steering update for the active task]"
@@ -333,6 +338,7 @@ def _is_internal_user_marker(text: str) -> bool:
     return (
         t.startswith(_TASK_DISPLAY_MARKER)
         or t.startswith(_DELEGATION_DISPLAY_MARKER)
+        or t.startswith(_HANDOFF_MARKER)
         or any(t.startswith(m) for m in _SCHEDULED_DISPLAY_MARKERS)
     )
 
@@ -476,7 +482,7 @@ def _group_into_display_turns(
         except Exception:
             extras = {}
 
-        if role == "user" and _is_visible_user_message(content):
+        if role == "user" and _is_visible_user_message(content, include_handoff=True):
             if started:
                 groups.append((cur_user, cur_rest))
             cur_user = (content, created_at, extras, seq, run_id or "")
@@ -587,6 +593,8 @@ def _group_into_display_turns(
             }
             if run_state:
                 turn["run_state"] = run_state
+                if user_row and user_row[2].get("speaker_agent_id"):
+                    merged_extras.setdefault("agent_id", user_row[2]["speaker_agent_id"])
             if run_id:
                 turn["run_id"] = run_id
             if merged_extras:
@@ -1061,15 +1069,8 @@ class ConversationStore:
                     try:
                         content = json.loads(content_raw)
                     except Exception:
-                        result["user_seq"] = int(seq)
-                        break
-                    if isinstance(content, list):
-                        has_text = any(isinstance(b, dict) and b.get("type") == "text" for b in content)
-                        has_tool_result = any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
-                        if has_text and not has_tool_result:
-                            result["user_seq"] = int(seq)
-                            break
-                    else:
+                        content = content_raw
+                    if _is_visible_user_message(content):
                         result["user_seq"] = int(seq)
                         break
             finally:

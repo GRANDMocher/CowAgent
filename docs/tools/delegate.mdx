@@ -1,9 +1,9 @@
 ---
 title: agent_delegate - Delegation
-description: "The agent_delegate tool lets one agent hand a task to another resident agent in a team session, which answers from its own workspace, memory and skills. Available only with two or more agents."
+description: "Transfer the floor between agents in one team conversation. The host gives the final reply."
 ---
 
-`agent_delegate` lets one Agent hand a task to another Agent in the session. The delegate is a persistent, full member with its own workspace, memory, skills, and sessions; it answers within its own environment, and the result returns to the caller rather than being sent to the user directly.
+`agent_delegate` transfers the floor to another resident Agent in the same conversation. Each speaker reads the shared history and works with its own workspace, memory and skills.
 
 This is the underlying capability behind [Agent team](/multi-agent/team) collaboration. For how a team is formed and how the lead Agent decides to delegate in a group chat, see the team documentation.
 
@@ -22,16 +22,16 @@ This is the underlying capability behind [Agent team](/multi-agent/team) collabo
 
 Use a sub-Agent when you need to parallelize your own work. Use delegation only when the task genuinely belongs to someone else, that is, the Agent that owns that codebase, that knowledge base, or that customer relationship.
 
-## Synchronous Execution
+## How handoffs work
 
-Delegation hands off the task, waits for the other Agent to answer, and then returns the reply. The call blocks until the other Agent finishes or the time budget runs out, so there is no status to poll and no handle to track.
+A successful call immediately returns an acknowledgement and ends the caller’s run. The next speaker can hand off to a third member or explicitly return to the host.
 
 ```
 agent_delegate(agent_id="research", task="...")
-  -> { status: "done", content: "..." }
+  -> { status: "handed_off", delegated_by: "assistant", agent_id: "research", agent_name: "Research", depth: 1 }
 ```
 
-Under the hood, this run is recorded in the target's workspace with the delegating run as its parent, so a delegation chain can be traced from either end.
+Only the host can end the conversation. When a guest stops without a handoff, the host checks the work against the user’s request. It can complete missing work, use `agent_delegate` to reassign it, or deliver the verified result. This also applies when you address a guest directly.
 
 ## Who Can Be Delegated To
 
@@ -42,7 +42,7 @@ The eligible targets are the members of the current session. Delegation is alway
 | Parameter | Description |
 | --- | --- |
 | `agent_id` | The ID of a session member |
-| `task` | A self-contained task description the other Agent can act on without seeing this session |
+| `task` | The next task, relevant findings and any file paths the recipient needs |
 
 ## Boundaries
 
@@ -52,8 +52,8 @@ Delegation happens between full Agents, so it comes with boundaries:
 | --- | --- |
 | Membership | The target must be a member of the current session |
 | Allowlist | Who may reach whom; if unset, any Agent may delegate to any other |
-| Cycles | An Agent already in the chain cannot be delegated to again |
-| Depth | The maximum number of hops allowed in a chain |
+| Return | A previous speaker can take over again. A speaker cannot hand off to itself. |
+| Depth | Automatic review neither consumes nor resets the hop count. At the limit, guests can still return to the host if permitted or finish speaking to trigger review. |
 | Length | The upper limit on the text of a single task |
 | Time budget | The maximum time a single delegation run may take before it is abandoned |
 

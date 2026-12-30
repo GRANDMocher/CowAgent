@@ -103,8 +103,8 @@ In a group chat, use `@` followed by a member's name to hand the current turn to
 A group chat always has a lead Agent (the owner). Unless the user `@`s someone else, it receives every task. Delegation lets the lead Agent hand a task outside its own domain to a more suitable member:
 
 - **Decide**: after receiving a task, the lead Agent decides automatically, answering directly if the task is within its domain and forwarding it to a more suitable member in the session otherwise.
-- **Execute**: the delegated member completes the task in its own workspace and returns the result to the lead Agent.
-- **Reply**: the lead Agent consolidates the results and replies to the user, who always faces a single entry point.
+- A successful call immediately returns an acknowledgement and ends the caller’s run. The next speaker can hand off to a third member or explicitly return to the host.
+- Only the host can end the conversation. When a guest stops without a handoff, the host checks the work against the user’s request. It can complete missing work, use `agent_delegate` to reassign it, or deliver the verified result. This also applies when you address a guest directly.
 
 Details such as the delegation scope, chain depth, and time budget are handled by the [agent_delegate tool](/tools/delegate) and can be adjusted in the configuration.
 

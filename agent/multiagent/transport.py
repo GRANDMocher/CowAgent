@@ -116,6 +116,7 @@ class InvokeResult:
     messages: List[dict] = field(default_factory=list, repr=False)
     # Absolute paths of the user-facing files the turn created or changed.
     files: List[str] = field(default_factory=list)
+    handoff: Optional[dict] = None
 
     @property
     def ok(self) -> bool:

@@ -28,6 +28,7 @@ from common.log import logger
 BLOCKED_TOOLS = frozenset(
     {
         "subagent",
+        "agent_delegate",  # Only the active team speaker can transfer the floor.
         "send",
         "scheduler",
         "task",

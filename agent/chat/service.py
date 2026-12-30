@@ -9,6 +9,7 @@ import uuid
 from typing import Callable, Optional
 
 from common.log import logger
+from config import conf
 
 
 class ChatService:
@@ -37,11 +38,12 @@ class ChatService:
         request_id: str = None,  # noqa: RUF013
         speaker_agent_id: str = None,
         members: list = None,
-        transcript: list = None,
+        transcript: Optional[list] = None,
         persist: bool = True,
-        model_override: tuple = None,
+        model_override: Optional[tuple] = None,
         show_output_limit_notice: bool = False,
         permission_mode: str = None,
+        peer_turn=None,
     ):
         """
         Run the agent for *query* and stream results back via *send_chunk_fn*.
@@ -70,11 +72,76 @@ class ChatService:
             clients that only render text chunks
         :param permission_mode: mode a team turn runs under instead of the
             conversation's own, for a turn handed over by a remote caller
+        :param peer_turn: a single speaker run requested by a remote host.
+            The originating conversation drives any further transfers.
         """
         # The conversation belongs to ``resolved_agent_id`` (its owner); only the
         # voice answering this turn may differ. Same model as agent_reply.
         resolved_agent_id = self.agent_bridge._resolve_agent_id(agent_id)
 
+        from agent.multiagent.handoff import TeamTurn
+        from agent.protocol.agent_stream import AgentStreamExecutor
+
+        turn = peer_turn or TeamTurn(owner=resolved_agent_id, speaker=speaker_agent_id or resolved_agent_id)
+        if not persist or not conf().get("conversation_persistence", True):
+            turn.history = []
+        usage = None
+        try:
+            while True:
+                error = ""
+                try:
+                    current = self._run_turn(
+                        turn,
+                        resolved_agent_id,
+                        query,
+                        session_id,
+                        send_chunk_fn,
+                        channel_type,
+                        request_id,
+                        speaker_agent_id,
+                        members,
+                        transcript,
+                        persist,
+                        model_override,
+                        show_output_limit_notice,
+                        permission_mode,
+                    )
+                    if current:
+                        usage = AgentStreamExecutor._merge_usage(usage, current)
+                except Exception as exc:
+                    if peer_turn is not None or turn.speaker == turn.owner or turn.cancelled:
+                        raise
+                    logger.warning(f"[ChatService] Speaker {turn.speaker} failed: {exc}")
+                    error = str(exc) or "Speaker failed"
+                # A remote conversation has exactly one driver, at its origin.
+                if peer_turn is not None:
+                    return usage
+                query = turn.advance(error)
+                if query is None:
+                    return usage
+                speaker_agent_id = turn.speaker
+                transcript = turn.local_history() if turn.history else None
+                model_override = None
+        finally:
+            turn.close()
+
+    def _run_turn(
+        self,
+        turn,
+        resolved_agent_id,
+        query,
+        session_id,
+        send_chunk_fn,
+        channel_type,
+        request_id,
+        speaker_agent_id,
+        members,
+        transcript,
+        persist,
+        model_override,
+        show_output_limit_notice,
+        permission_mode,
+    ):
         # Build a context so context-aware tools (e.g. scheduler) can resolve the
         # receiver/session. This streaming path bypasses agent_bridge.agent_reply,
         # so the attach step that normally happens there must be done here too.
@@ -83,7 +150,7 @@ class ChatService:
         model_query = query
         is_team = False
         cached = False
-        team_turn = bool(speaker_agent_id) or members is not None
+        team_turn = bool(speaker_agent_id) or members is not None or self._has_team(session_id, resolved_agent_id)
         if team_turn:
             if members is not None:
                 context["members"] = list(members)
@@ -92,7 +159,9 @@ class ChatService:
             self.agent_bridge._seed_team_members(session_id, resolved_agent_id, context)
             peer_speaker = self._peer_speaker(speaker_agent_id, resolved_agent_id)
             if peer_speaker is not None:
+                turn.speaker = peer_speaker.id
                 self._run_on_peer(
+                    turn,
                     query,
                     session_id,
                     channel_type,
@@ -105,12 +174,14 @@ class ChatService:
                 )
                 return
             speaker_id = self.agent_bridge._resolve_speaker(resolved_agent_id, context)
+        turn.speaker = speaker_id
         # An owner on an external engine answers its own conversation there.
         owner_engine = None
         if speaker_id == resolved_agent_id and not model_override:
             owner_engine = self._engine_peer(resolved_agent_id, session_id)
         if owner_engine is not None:
             self._run_on_peer(
+                turn,
                 query,
                 session_id,
                 channel_type,
@@ -161,7 +232,7 @@ class ChatService:
             agent.model.session_id = session_id or ""
             agent.model.agent_id = speaker_id
 
-        self._attach_context_aware_tools(agent, context)
+        self._attach_context_aware_tools(agent, context, turn)
 
         # State shared between the event callback and this method
         state = _StreamState()
@@ -244,7 +315,7 @@ class ChatService:
                     # a new segment; collect tool results until turn_end.
                     state.pending_tool_results = []
 
-            elif event_type == "agent_end" and data.get("output_truncated"):
+            elif event_type == "agent_end" and data.get("output_truncated") and not turn.continuing:
                 if channel_type in ("openai_api", "agent"):
                     send_chunk_fn({"chunk_type": "finish_reason", "finish_reason": "length"})
 
@@ -319,10 +390,7 @@ class ChatService:
                     "id": tool_call_id,
                 }
 
-                # A call settles when its own tool finishes, not when the round
-                # does. A delegated turn holds the round open for as long as the
-                # teammate works, so every call made inside one - the hand-off
-                # included - would otherwise sit unfinished until it returns.
+                # Settle the card before the next speaker starts.
                 send_chunk_fn(
                     {
                         "chunk_type": "tool_end",
@@ -416,11 +484,11 @@ class ChatService:
             f"[ChatService] Starting agent run: agent={resolved_agent_id}, session={session_id}, query={query[:80]}"
         )
 
-        from config import conf
-
         max_context_turns = conf().get("agent_max_context_turns", 30)
 
-        # Get full system prompt with skills
+        # A remote speaker owns its local copy, but the host lives at the origin.
+        if turn.owner != resolved_agent_id and agent.runtime_info is not None:
+            agent.runtime_info["host_agent_id"] = turn.owner
         full_system_prompt = agent.get_full_system_prompt()
 
         # Create a copy of messages for this execution
@@ -431,14 +499,15 @@ class ChatService:
             # from so the write-back can tell what was appended meanwhile.
             base_messages = agent.messages.copy()
 
+        turn.seed_history(base_messages)
+
         from agent.protocol.agent_stream import AgentStreamExecutor
         from agent.protocol.message_utils import merge_run_history
 
         # Register a cancel token so /cancel can abort this in-flight run.
         # API calls can key by request; IM channels remain session scoped.
-        from agent.protocol import get_cancel_registry, get_steer_registry
+        from agent.protocol import get_steer_registry
 
-        registry = get_cancel_registry()
         steer_registry = get_steer_registry()
         scoped_session_key = (
             self.agent_bridge._cancel_key(
@@ -460,7 +529,8 @@ class ChatService:
         )
         # Both the token and its session grouping are namespaced: two Agents
         # serving the same session id must not cancel or steer each other.
-        cancel_event = registry.register(cancel_key, session_id=scoped_session_key) if cancel_key else None
+        turn.register(cancel_key, scoped_session_key)
+        cancel_event = turn.speaker_stop()
         steer_inbox = steer_registry.register(scoped_session_key) if scoped_session_key else None
 
         executor = AgentStreamExecutor(
@@ -484,12 +554,11 @@ class ChatService:
                     f"[ChatService] Skipping pre-cancelled run: agent={resolved_agent_id}, session={session_id}"
                 )
                 return
-            executor.run_stream(model_query)
+            response = executor.run_stream(model_query)
+            turn.remember(query, response)
         except Exception:
             # Keep the steps finished before the failure.
             writer.step()
-            if persist and session_id:
-                self._flush_delegation_records(session_id, resolved_agent_id)
             # If executor cleared messages (context overflow), sync back
             if len(executor.messages) == 0:
                 with agent.messages_lock:
@@ -497,12 +566,6 @@ class ChatService:
                     logger.info("[ChatService] Cleared agent message history after executor recovery")
             raise
         finally:
-            # Release cancel token to keep the registry bounded.
-            if cancel_key:
-                try:
-                    registry.unregister(cancel_key)
-                except Exception:
-                    pass
             if scoped_session_key and steer_inbox is not None:
                 steer_registry.unregister(scoped_session_key, steer_inbox)
 
@@ -565,12 +628,6 @@ class ChatService:
         # can be queried via the HISTORY interface. Steps already stored at
         # turn_end are skipped.
         writer.finish(new_messages)
-
-        # Hand-off outcomes finish inside this turn but are written after its
-        # own messages so the transcript keeps the turn intact and the record
-        # survives a cancelled or abandoned reply.
-        if persist and session_id:
-            self._flush_delegation_records(session_id, resolved_agent_id)
 
         # Store executor reference for files_to_send access
         agent.stream_executor = executor
@@ -668,6 +725,7 @@ class ChatService:
 
     def _run_on_peer(
         self,
+        turn,
         query: str,
         session_id: str,
         channel_type: str,
@@ -699,13 +757,10 @@ class ChatService:
                 peers.append(profile)
 
         # Same token as a local run, so the console's stop button reaches it.
-        from agent.protocol import get_cancel_registry
-
-        cancels = get_cancel_registry()
         default_id = self.agent_bridge.agent_registry.default_agent_id
         scoped_key = self.agent_bridge._cancel_key(owner.id, session_id, default_id) if session_id else None
         cancel_key = self.agent_bridge._cancel_key(owner.id, request_id, default_id) if request_id else scoped_key
-        cancel_event = cancels.register(cancel_key, session_id=scoped_key) if cancel_key else None
+        cancel_event = turn.register(cancel_key, scoped_key)
 
         request = InvokeRequest(
             request_id=uuid.uuid4().hex,
@@ -715,12 +770,12 @@ class ChatService:
             source_name=owner.name,
             root_session_id=session_id,
             trace=(owner.id,),
-            depth=0,
+            depth=turn.depth,
             members=tuple(members),
             peers=tuple(peers),
             timeout_seconds=self._speak_timeout(),
             mode=MODE_SPEAK,
-            history=tuple(self._shared_history(session_id, owner)),
+            history=tuple(turn.history if turn.history is not None else self._shared_history(session_id, owner)),
             permission_mode=external.session_mode(session_id, owner.id),
             cancel=cancel_event,
         )
@@ -753,24 +808,19 @@ class ChatService:
                 spoken.append(str(chunk.get("delta") or ""))
             send_chunk_fn(chunk)
 
-        try:
-            if peer.id == owner.id:
-                result = external.invoke_owner(peer, request, on_event=forward)
-            else:
-                result = get_transport().invoke(request, on_event=forward)
-        finally:
-            if cancel_key:
-                try:
-                    cancels.unregister(cancel_key)
-                except Exception:
-                    pass
+        if peer.id == owner.id:
+            result = external.invoke_owner(peer, request, on_event=forward)
+        else:
+            result = get_transport().invoke(request, on_event=forward)
         if not result.ok:
             if cancel_event is not None and cancel_event.is_set():
                 logger.info(f"[ChatService] Turn on {peer.id} cancelled, session={session_id}")
                 return
             raise RuntimeError(f"{peer.name} could not answer: {result.error}")
 
+        turn.accept_peer(result, members)
         content = result.content or "".join(spoken)
+        turn.remember(query, content)
         if content and not spoken:
             # nothing was streamed: deliver the reply in one piece
             send_chunk_fn({"chunk_type": "content", "delta": content, "segment_id": 0})
@@ -789,15 +839,15 @@ class ChatService:
                 send_chunk_fn({"chunk_type": "finish_reason", "finish_reason": "length"})
         if not persist:
             return
-        turn = [
+        messages = [
             {"role": "user", "content": [{"type": "text", "text": query}]},
             *(result.messages or [{"role": "assistant", "content": [{"type": "text", "text": content}]}]),
         ]
         if result.output_truncated:
-            turn[-1]["extras"] = {"output_truncated": True}
+            messages[-1]["extras"] = {"output_truncated": True}
         self._persist_messages(
             session_id,
-            self.agent_bridge._attribute_to_speaker(turn, peer.id),
+            self.agent_bridge._attribute_to_speaker(messages, peer.id),
             channel_type,
             workspace_root=owner.workspace,
         )
@@ -857,8 +907,6 @@ class ChatService:
     @staticmethod
     def _speak_timeout() -> float:
         try:
-            from config import conf
-
             return float((conf().get("agent_delegation") or {}).get("timeout_seconds") or 600)
         except Exception:
             return 600.0
@@ -866,8 +914,6 @@ class ChatService:
     def _shared_history(self, session_id: str, owner) -> list:
         """Text-only history with authors, oldest first."""
         try:
-            from config import conf
-
             if not conf().get("conversation_persistence", True):
                 return []
             from agent.memory import get_conversation_store
@@ -917,16 +963,7 @@ class ChatService:
         except Exception:
             return agent.workspace_dir
 
-    def _flush_delegation_records(self, session_id, agent_id):
-        """Store hand-off outcomes finished during this turn (best-effort)."""
-        try:
-            from agent.tools.agent_delegate.agent_delegate import flush_delegation_records
-
-            flush_delegation_records(self.agent_bridge, session_id, agent_id)
-        except Exception as e:
-            logger.debug(f"[ChatService] Delegation record flush skipped: {e}")
-
-    def _attach_context_aware_tools(self, agent, context):
+    def _attach_context_aware_tools(self, agent, context, turn):
         """Attach the current context to tools that need turn metadata."""
         try:
             if not (context and getattr(agent, "tools", None)):
@@ -939,7 +976,7 @@ class ChatService:
                 elif tool.name == "agent_delegate":
                     from agent.tools.agent_delegate.agent_delegate import attach_agent_delegate_to_tool
 
-                    attach_agent_delegate_to_tool(tool, self.agent_bridge, context)
+                    attach_agent_delegate_to_tool(tool, self.agent_bridge, context, turn)
         except Exception as e:
             logger.warning(f"[ChatService] Failed to attach context to scheduler: {e}")
 
@@ -952,8 +989,6 @@ class ChatService:
     ):
         """Best-effort write, reporting failure to the incremental writer."""
         try:
-            from config import conf
-
             if not conf().get("conversation_persistence", True):
                 return True
         except Exception:

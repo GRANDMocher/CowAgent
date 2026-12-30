@@ -186,7 +186,7 @@ def _add_delegate_displays(steps) -> None:
             payload = json.loads(step.get("result") or "{}")
         except (ValueError, TypeError):
             continue
-        if not isinstance(payload, dict) or not payload.get("content"):
+        if not isinstance(payload, dict) or not (payload.get("content") or payload.get("status") == "handed_off"):
             continue
         source_id = payload.get("delegated_by") or ""
         source_name = source_id

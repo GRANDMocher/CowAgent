@@ -235,13 +235,14 @@ function handoffPayload(step) {
     } catch (e) {
         return null;
     }
-    return (payload && payload.content) ? payload : null;
+    return (payload && (payload.content || payload.status === 'handed_off')) ? payload : null;
 }
 
 /**
  * The bubbles one persisted assistant turn was shown as while it streamed.
  *
- * A hand-off is stored as an `agent_delegate` step inside the delegating
+ * Only legacy replies need splitting. New handoffs already have separate turns.
+ * A legacy hand-off is stored as an `agent_delegate` step inside the delegating
  * Agent's turn, but it was shown as the teammate answering in a bubble of its
  * own. Replaying it as a card would tell a different story from the one the
  * user watched, so split the turn back apart: what the Agent did up to the
@@ -250,14 +251,14 @@ function handoffPayload(step) {
  */
 function splitAssistantTurn(msg) {
     const steps = (msg && msg.steps) || [];
-    if (!steps.some(handoffPayload)) return [{ msg: msg, peer: null }];
+    if (!steps.some(step => handoffPayload(step)?.content)) return [{ msg: msg, peer: null }];
 
     const bubbles = [];
     let pending = [];
     for (let i = 0; i < steps.length; i++) {
         pending.push(steps[i]);
         const payload = handoffPayload(steps[i]);
-        if (!payload) continue;
+        if (!payload?.content) continue;
         // Everything the Agent did up to and including asking for help. No
         // answer text and no seq: those belong to the turn's last bubble.
         bubbles.push({

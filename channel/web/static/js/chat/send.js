@@ -265,17 +265,11 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
     let handedOff = false;
     let lastSeq = (resume && resume.afterSeq) || 0;
 
-    // Who the bubble currently being written belongs to. A delegation hands the
-    // floor to a teammate partway through the turn: the teammate's reply gets
-    // its own bubble, and when it ends the floor returns to whoever held it
-    // before. Nesting therefore reads as a flat run of turns, in the order they
-    // happened, rather than turns buried inside each other.
+    // A handoff permanently changes speaker. Legacy peer events may nest within a run.
+    let activeSpeaker = null;
     const speakerStack = [];
     const peerSpeaker = () => (speakerStack.length ? speakerStack[speakerStack.length - 1] : null);
 
-    // Seal the current bubble so whatever comes next starts a new one. In-flight
-    // tools are deliberately left alone: the delegating call is still running
-    // while its teammate speaks, and its card should keep spinning.
     function closeBubble() {
         if (currentReasoningEl) {
             finalizeThinking(currentReasoningEl, reasoningStartTime, reasoningText);
@@ -358,7 +352,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
         // teammate if one was named, else the conversation's own Agent. Wrapped
         // in .bot-face so a later avatar change repaints it like any bubble.
         const peer = peerSpeaker();
-        const speaker = peer || liveSpeakerAgent(requestId);
+        const speaker = peer || activeSpeaker || liveSpeakerAgent(requestId);
         if (speaker && speaker.id) botEl.dataset.speakerAgent = speaker.id;
         // Marks the bubble as belonging to a teammate rather than to the Agent
         // this request was addressed to, so lookups for "the reply" skip it.
@@ -539,6 +533,10 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                     scrollChatToBottom();
                 }
 
+            } else if (item.type === 'speaker_change') {
+                closeBubble();
+                activeSpeaker = findAgent(item.agent_id) || { id: item.agent_id, name: item.agent_name };
+
             } else if (item.type === 'peer_start') {
                 // A teammate takes the floor. Everything until the matching
                 // peer_end is its reply, and it renders through the very same
@@ -689,6 +687,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                 const toolEl = toolElements.get(item.tool_call_id);
                 if (toolEl) {
                     const isError = item.status !== 'success';
+                    if (!isError && item.handoff) markHandoffCard(toolEl, item.handoff);
                     // A hand-off keeps the icon that says what it was, rather
                     // than the generic tick: the teammate's bubble below is the
                     // outcome, and this row is the fact that work was passed on.

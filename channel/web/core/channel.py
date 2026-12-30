@@ -415,6 +415,9 @@ class WebChannel(ChatChannel):
             elif event_type == "user_stored":
                 publish({"type": "user_stored", "user_seq": data.get("user_seq")})
 
+            elif event_type == "speaker_change":
+                publish({"type": "speaker_change", "agent_id": data["agent_id"], "agent_name": data["agent_name"]})
+
             elif event_type == "peer_message_start":
                 # A teammate takes over for a stretch of this turn. What follows
                 # is its reply, in the same event types as any other, until the
@@ -502,7 +505,7 @@ class WebChannel(ChatChannel):
                 result_str = str(result)
                 if len(result_str) > 2000:
                     result_str = result_str[:2000] + "…"
-                payload = {
+                tool_event: dict = {
                     "type": "tool_end",
                     "tool_call_id": data.get("tool_call_id"),
                     "tool": tool_name,
@@ -510,11 +513,13 @@ class WebChannel(ChatChannel):
                     "result": result_str,
                     "execution_time": round(exec_time, 2),
                 }
+                if tool_name == "agent_delegate" and isinstance(result, dict) and result.get("status") == "handed_off":
+                    tool_event["handoff"] = result
                 # Carry the permission-refusal marker so the UI can offer a
                 # one-click "switch permission" hint rather than a generic error.
                 if data.get("permission_denied"):
-                    payload["permission_denied"] = True
-                    payload["permission_mode"] = data.get("permission_mode")
+                    tool_event["permission_denied"] = True
+                    tool_event["permission_mode"] = data.get("permission_mode")
                 # A tool that wrote its outcome for a person sends that
                 # instead. It gets a far larger budget than `result`: this is
                 # the report itself, not a trace of how it was produced.
@@ -523,8 +528,8 @@ class WebChannel(ChatChannel):
                     display = str(display)
                     if len(display) > MAX_DISPLAY_STREAM_CHARS:
                         display = display[:MAX_DISPLAY_STREAM_CHARS] + "…"
-                    payload["display"] = display
-                publish(payload)
+                    tool_event["display"] = display
+                publish(tool_event)
 
             elif event_type == "tool_confirm_request":
                 publish(

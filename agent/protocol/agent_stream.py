@@ -772,8 +772,10 @@ class AgentStreamExecutor:
 
     @staticmethod
     def _unrun_tool_result(tool_call: Dict, halted_by: str) -> Dict:
-        """Close a tool_use that never ran because a steer or cancel stopped the turn."""
-        if halted_by == "steer":
+        """Pair a skipped tool_use after steering, cancellation or handoff."""
+        if halted_by == "handoff":
+            content = "Skipped because the conversation was handed to another agent."
+        elif halted_by == "steer":
             content = "Skipped because the user redirected the active task."
         else:
             content = "Error: Tool execution was interrupted"
@@ -1594,6 +1596,10 @@ class AgentStreamExecutor:
                         else:
                             result = self._execute_tool(tool_call)
                         tool_results.append(result)
+                        # A successful transfer closes this run, including any remaining
+                        # calls in this batch. Still pair every tool_use with a result.
+                        if tool_call["name"] == "agent_delegate" and result.get("status") == "success":
+                            halted_by = "handoff"
 
                         # Debug: Check if tool is being called repeatedly with same args
                         if turn > 2:
@@ -1738,6 +1744,10 @@ class AgentStreamExecutor:
                     "turn_end",
                     {"turn": turn, "has_tool_calls": True, "tool_count": len(tool_calls), "stop_reason": stop_reason},
                 )
+                if halted_by == "handoff":
+                    self._check_cancelled()
+                    finished_with_answer = True
+                    break
                 if loop_suspected:
                     # Only after turn_end: the step stored there must not include
                     # the hint, which the next model call reads and then drops.
@@ -3685,7 +3695,9 @@ class AgentStreamExecutor:
                 # Only the guest runtime can resolve visitor uploads. Ignore markers typed in chat.
                 refs = self.agent.image_attachments
             else:
-                for match in _IMAGE_MARKER_RE.findall(_user_text(self.run_user_message.get("content"))):
+                # Only real user uploads may introduce local image references.
+                text = _user_text(self.run_user_message.get("content"))
+                for match in _IMAGE_MARKER_RE.findall("" if text.startswith("[HANDOFF]") else text):
                     ref = match.strip().strip("'\"")
                     refs[ref] = ref
         if not (refs or self._run_images or self._tool_result_images):

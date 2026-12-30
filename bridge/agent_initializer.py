@@ -213,6 +213,7 @@ class AgentInitializer:
         runtime_info = self._get_runtime_info(workspace_root)
         runtime_info["agent_id"] = profile.id
         runtime_info["agent_name"] = profile.name
+        runtime_info["host_agent_id"] = host_profile.id
         runtime_info["_get_teammates"] = self._teammates_getter(session_id, profile.id, host_profile.id)
 
         system_prompt = prompt_builder.build(
@@ -711,7 +712,7 @@ class AgentInitializer:
         All tool_use, tool_result, intermediate assistant thoughts, and
         internal hint messages injected by the agent loop are discarded.
 
-        Work handed to a teammate is the exception. It arrives as an
+        Legacy delegated work is the exception. It arrives as an
         ``agent_delegate`` result, and dropping it with the rest of the tool
         chain leaves the teammate's answer looking like something the speaker
         knew by itself — which is what teaches it to answer in a teammate's

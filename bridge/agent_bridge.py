@@ -1030,6 +1030,7 @@ class AgentBridge:
         session_id: str,
         host_agent_id: str,
         peer,
+        team_turn,
         channel_type: str = "",
         show_output_limit_notice: bool = False,
         on_event=None,
@@ -1069,12 +1070,12 @@ class AgentBridge:
             source_name=owner.name,
             root_session_id=session_id,
             trace=(owner.id,),
-            depth=0,
+            depth=team_turn.depth,
             members=tuple(members),
             peers=tuple(peers),
             timeout_seconds=self._delegation_timeout(),
             mode=MODE_SPEAK,
-            history=tuple(self._shared_history(session_id, owner.id)),
+            history=tuple(team_turn.history or self._shared_history(session_id, owner.id)),
             permission_mode=permission_mode,
             cancel=cancel_event,
         )
@@ -1099,6 +1100,9 @@ class AgentBridge:
         cancelled = cancel_event is not None and cancel_event.is_set()
         if not result.ok and not cancelled:
             return Reply(ReplyType.ERROR, f"{peer.name} could not answer: {result.error}")
+
+        if not cancelled:
+            team_turn.accept_peer(result, members)
 
         # Ignore a completed answer that raced a stop. An interrupted SDK
         # turn carries only the text and tool steps seen before cancellation.
@@ -1792,18 +1796,67 @@ class AgentBridge:
         return count
 
     def agent_reply(self, query: str, context: Context = None, on_event=None, clear_history: bool = False) -> Reply:
-        """
-        Use super agent to reply to a query
+        """Run successive speakers in the owner's conversation, never inside a tool call."""
+        from agent.multiagent.handoff import TeamTurn
 
-        Args:
-            query: User query
-            context: COW context (optional, contains session_id for user isolation)
-            on_event: Event callback (optional)
-            clear_history: Whether to clear conversation history
+        turn = TeamTurn(history=None if conf().get("conversation_persistence", True) else [])
+        original = context
+        files: list = []
+        callback = on_event or (context.get("on_event") if context else None)
 
-        Returns:
-            Reply object
-        """
+        def forward(event):
+            # Intermediate runs (including a tool-only transfer) must not close SSE.
+            if event.get("type") in ("agent_end", "error", "agent_cancelled") and turn.continuing:
+                return
+            if callback:
+                callback(event)
+
+        try:
+            while True:
+                reply = self._agent_reply_turn(query, context, forward if callback else None, clear_history, turn)
+                if original is not None and context is not original:
+                    original["output_truncated"] = context.get("output_truncated", False)
+                error = str(reply.content) if reply.type == ReplyType.ERROR else ""
+                if not error:
+                    turn.remember(query, getattr(reply, "text_content", None) or reply.content)
+                next_query = turn.advance(error)
+                if next_query is None:
+                    if files and not turn.cancelled and not error:
+                        if reply.type == ReplyType.TEXT:
+                            files[0].text_content = reply.content
+                            reply = files[0]
+                            reply.extra_replies = files[1:]
+                        else:
+                            reply.extra_replies = files + list(getattr(reply, "extra_replies", []) or [])
+                    return reply
+
+                if reply.type in (ReplyType.FILE, ReplyType.IMAGE_URL):
+                    files.extend([reply, *(getattr(reply, "extra_replies", None) or [])])
+                    reply.extra_replies = []
+                    reply.text_content = ""
+                # Keep the request/session identity and channel, but never re-use
+                # the original user's display text or an explicit run id.
+                query = next_query
+                clear_history = False
+                context = Context(original.type, query, kwargs=dict(original.kwargs))
+                for key in ("display", "run_id", "output_truncated"):
+                    context.kwargs.pop(key, None)
+                context["agent_id"] = turn.owner
+                context["speaker_agent_id"] = turn.speaker
+                if callback:
+                    from agent.multiagent import resolve_teammate
+
+                    profile = resolve_teammate(turn.speaker, self.agent_registry) or {}
+                    callback(
+                        {
+                            "type": "speaker_change",
+                            "data": {"agent_id": turn.speaker, "agent_name": profile.get("name") or turn.speaker},
+                        }
+                    )
+        finally:
+            turn.close()
+
+    def _agent_reply_turn(self, query, context, on_event, clear_history, turn) -> Reply:
         session_id = None
         agent = None
         request_id = None
@@ -1833,7 +1886,7 @@ class AgentBridge:
                 and not background
                 and not context.get("is_delegated_task")
             )
-            resolved_agent_id = (
+            resolved_agent_id = turn.owner or (
                 self.route_context(context) if context is not None else self.agent_registry.default_agent_id
             )
 
@@ -1844,7 +1897,7 @@ class AgentBridge:
                 scoped_session_id = self._cancel_key(resolved_agent_id, session_id, default_id)
             token_key = self._cancel_key(resolved_agent_id, request_id, default_id) if request_id else scoped_session_id
             if token_key:
-                cancel_event = get_cancel_registry().register(token_key, session_id=scoped_session_id)
+                cancel_event = turn.register(token_key, scoped_session_id)
 
             # A team channel bot (e.g. a Feishu instance with members) carries
             # its roster on every inbound message. Materialize it into the
@@ -1863,16 +1916,19 @@ class AgentBridge:
             # recorded in this conversation either way.
             addressed = (context.get("speaker_agent_id") if context else "") or ""
             creator_user_id = (context.get("creator_user_id") or "") if context else ""
+            turn.owner = resolved_agent_id
             remote_speaker = self._peer_speaker(addressed, resolved_agent_id)
             if remote_speaker is not None:
+                turn.speaker = remote_speaker.id
                 reply = self._speak_on_peer(
                     query,
                     session_id,
                     resolved_agent_id,
                     remote_speaker,
+                    team_turn=turn,
                     channel_type=channel_type,
                     show_output_limit_notice=show_output_limit_notice,
-                    on_event=context.get("on_event") if context else None,
+                    on_event=on_event,
                     creator_user_id=creator_user_id,
                     cancel_event=cancel_event,
                 )
@@ -1880,6 +1936,8 @@ class AgentBridge:
                     context["output_truncated"] = getattr(reply, "output_truncated", False)
                 return reply
             speaker_agent_id = self._resolve_speaker(resolved_agent_id, context)
+            turn.speaker = speaker_agent_id
+            cancel_event = turn.speaker_stop()
             if speaker_agent_id == resolved_agent_id:
                 from agent import external
 
@@ -1892,9 +1950,10 @@ class AgentBridge:
                         session_id,
                         resolved_agent_id,
                         owner_engine,
+                        team_turn=turn,
                         channel_type=(context.get("channel_type") or "") if context else "",
                         permission_mode=context.get("delegated_permission_mode") if context and background else "",
-                        on_event=context.get("on_event") if context else None,
+                        on_event=on_event,
                         creator_user_id=creator_user_id,
                         cancel_event=cancel_event,
                     )
@@ -1949,7 +2008,13 @@ class AgentBridge:
             # (and the host would miss guest replies). Reload the shared
             # transcript with author labels before this turn is appended; a
             # runtime built for this turn has only just restored it.
-            if cached:
+            if turn.history is not None:
+                with agent.messages_lock:
+                    if turn.history:
+                        agent.messages = turn.local_history()
+                    elif not clear_history:
+                        turn.seed_history(agent.messages)
+            elif cached:
                 self._sync_shared_transcript(agent, session_id, resolved_agent_id)
 
             # Create event handler for logging and channel communication
@@ -1984,7 +2049,7 @@ class AgentBridge:
                         try:
                             from agent.tools.agent_delegate.agent_delegate import attach_agent_delegate_to_tool
 
-                            attach_agent_delegate_to_tool(tool, self, context)
+                            attach_agent_delegate_to_tool(tool, self, context, turn)
                         except Exception as e:
                             logger.warning(f"[AgentBridge] Failed to attach delegation context: {e}")
 
@@ -2023,7 +2088,7 @@ class AgentBridge:
             # The reply (assistant/tool messages) is appended step by step as
             # the run goes; later writes skip this already-stored user turn.
             pre_persisted = self._pre_persist_user_message(session_id, query, context, clear_history, resolved_agent_id)
-            if pre_persisted:
+            if pre_persisted and not (turn.depth or turn.reviewing):
                 # Retry and edit address the turn by this seq. Announced now, so
                 # a client that stops the turn or sees it fail still has it.
                 user_seq = self._latest_user_seq(session_id, resolved_agent_id)
@@ -2099,7 +2164,7 @@ class AgentBridge:
             # either: the distinction is what tells a reader whether the result
             # is trustworthy or simply absent.
             if cancel_event is not None and cancel_event.is_set():
-                run_status = "cancelled"
+                run_status = "timeout" if turn.timed_out else "cancelled"
 
             # Persist what this run added beyond the steps already stored
             if writer is not None:
@@ -2165,22 +2230,6 @@ class AgentBridge:
             return Reply(ReplyType.ERROR, f"Agent error: {str(e)}")
 
         finally:
-            if token_key:
-                get_cancel_registry().unregister(token_key)
-            # Hand-off outcomes finished during this turn are stored only now,
-            # after the turn's own messages are persisted: writing them from
-            # inside the tool would interleave rows with the still-open turn
-            # and split it in two. Records queued by a nested delegated hop
-            # carry this same conversation key, so they land here too.
-            try:
-                if session_id and resolved_agent_id:
-                    from agent.tools.agent_delegate.agent_delegate import (
-                        flush_delegation_records,
-                    )
-
-                    flush_delegation_records(self, session_id, resolved_agent_id)
-            except Exception as e:
-                logger.debug(f"[AgentBridge] Delegation record flush skipped: {e}")
             self._end_run(run_store, run_id, run_token, run_status, run_error)
 
     def _schedule_mcp_hot_reload(self, agent):
@@ -2370,13 +2419,17 @@ class AgentBridge:
             if clear_history:
                 store.clear_session(session_id)
             channel_type = (context.get("channel_type") or "") if context else ""
-            user_msg = {
+            user_msg: dict = {
                 "role": "user",
                 "content": [{"type": "text", "text": query}],
             }
             display = context.get("display") if context else None
             if display:
                 user_msg["extras"] = {"display": display}
+            # A page reopened before this speaker's first stored step still
+            # needs an author for the in-flight bubble.
+            if context and context.get("speaker_agent_id"):
+                user_msg.setdefault("extras", {})["speaker_agent_id"] = context.get("speaker_agent_id")
             # 仅在新建会话行时写入创建者；已有会话保持原记录。
             creator_user_id = (context.get("creator_user_id") or "") if context else ""
             return store.append_messages(
