@@ -631,11 +631,16 @@ def _migrate_team_roster():
         from config import conf
 
         team.adopt_legacy_channels(conf())
+    except Exception as e:
+        logger.warning(f"[App] Could not add legacy channels to the roster: {e}")
+
+    # Catalog recovery is independent of channel configuration.
+    try:
         from agent.memory.catalog import reconcile
 
         reconcile()
     except Exception as e:
-        logger.warning(f"[App] Could not add legacy channels to the roster: {e}")
+        logger.warning("[App] Memory recovery failed (%s)", type(e).__name__)
 
 
 def _ensure_user_default_agents():

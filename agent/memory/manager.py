@@ -48,7 +48,14 @@ class MemoryManager:
         self.knowledge_only = knowledge_only
         self._knowledge = None
         if knowledge_only:
-            db_path = self.config.get_conversation_db_path()
+            # A knowledge search must never open an index in the speaking Agent's workspace.
+            from agent.tools.utils.memory_guard import protected_memory
+            from common.state_dir import knowledge_dir, knowledge_index_db
+
+            # Check the resolved directory before SQLite can create any files there.
+            if protected_memory(knowledge_dir()):
+                raise PermissionError("Unsafe knowledge root")
+            db_path = knowledge_index_db()
         else:
             from agent.memory.catalog import transaction
 
@@ -182,7 +189,7 @@ class MemoryManager:
         self.sync_files(force=force)
 
     def sync_files(self, force=False, file_ids=None):
-        """Project rebuilds replace derived tables only. Knowledge stays in its original DB."""
+        """Project rebuilds replace derived tables only. Knowledge has its own shared index."""
         from agent.memory.service import catalog_path, digest, facts
         from agent.memory.catalog import transaction
         from common.state_dir import knowledge_dir

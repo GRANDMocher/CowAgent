@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import time
@@ -366,15 +367,13 @@ class MemoryService:
             return False
         stamp = occurred_at or self.ctx.occurred_at
         day = stamp.date().isoformat()
-        marker = f"<!-- event:{digest(event_id) if event_id else self.ctx.event_id} -->"
+        event = digest(event_id) if event_id else self.ctx.event_id
 
         def update(old):
-            if marker in old:
-                return old
             title, _, rest = body.partition("\n")
-            return old + f"\n## {stamp:%H:%M:%S} · {title}\n{marker}\n{rest}\n"
+            return old + f"\n## {stamp:%H:%M:%S} · {title}\n{rest}\n"
 
-        return self._write(day, update)
+        return self._write(day, update, event_id=event)
 
     def merge(self, text, version, sources, fingerprint):
         additions = facts(text, long_term=True)
@@ -388,14 +387,24 @@ class MemoryService:
             fresh = [line for line in additions.splitlines() if line not in seen]
             if not fresh:
                 return old
-            return old + "\n" + "\n".join(fresh) + "\n<!-- sources:" + ",".join(sources) + " -->\n"
+            return old + "\n" + "\n".join(fresh) + "\n"
 
-        return self._write(None, update, fingerprint)
+        return self._write(None, update, sources=sources, fingerprint=fingerprint)
 
-    def _write(self, day, update, fingerprint=None):
+    def _write(self, day, update, *, event_id=None, sources=(), fingerprint=None):
+        # Keep local writers in order between the intent commit and publication.
+        # A different process can win that gap. Retry against its latest body.
+        with projects._lock:
+            for _ in range(5):
+                result = self._try_write(day, update, event_id, sources, fingerprint)
+                if result is not None:
+                    return result
+        raise RuntimeError("Concurrent memory writers")
+
+    def _try_write(self, day, update, event_id, sources, fingerprint):
         ctx = self.ctx
-        # Reserve the file identity before publication. On interruption a later
-        # sync can reconcile the Markdown hash without inventing a new owner.
+        # Persist only the event, provenance and expected hashes before writing.
+        # No draft or duplicate Markdown body is stored in the catalog.
         with self.authorized() as (db, visible):
             if visible.get(ctx.project_id, {}).get("status") != "active":
                 raise PermissionError("Project not writable")
@@ -422,9 +431,6 @@ class MemoryService:
                     now,
                 ),
             )
-        with self.authorized() as (db, visible):
-            if visible.get(ctx.project_id, {}).get("status") != "active":
-                raise PermissionError("Project no longer writable")
             row = db.execute(
                 "SELECT * FROM memory_files WHERE relative_path=? AND project_id=?", (rel, ctx.project_id)
             ).fetchone()
@@ -432,14 +438,44 @@ class MemoryService:
                 raise PermissionError("File no longer available")
             path = catalog_path(db, row)
             old = path.read_text(encoding="utf8") if path.exists() or row["content_hash"] else ""
+            fid = row["file_id"]
+            before = digest(old)
+            catalog.settle_entry(db, fid, before)
+            if (
+                event_id
+                and db.execute(
+                    "SELECT 1 FROM memory_entries WHERE file_id=? AND event_id=?", (fid, event_id)
+                ).fetchone()
+            ):
+                return False
             body = update(old)
-            if body != old:
-                _publish(path, body)
-            if body and digest(body) != row["content_hash"]:
-                db.execute(
-                    "UPDATE memory_files SET content_hash=?,index_status='pending',updated_at=? WHERE file_id=?",
-                    (digest(body), time.time(), row["file_id"]),
-                )
+            if body == old:
+                if fingerprint:
+                    db.execute(
+                        "UPDATE memory_projects SET dream_hash=? WHERE project_id=?", (fingerprint, ctx.project_id)
+                    )
+                return False
+            after = digest(body)
+            event = event_id or after
+            start = old.count("\n") + 2
+            end = len(body.rstrip().splitlines())
+            db.execute(
+                "INSERT INTO memory_entries VALUES(?,?,?,?,?,?,?)",
+                (fid, event, start, end, json.dumps(list(sources)), before, after),
+            )
+        with self.authorized() as (db, visible):
+            if visible.get(ctx.project_id, {}).get("status") != "active":
+                raise PermissionError("Project no longer writable")
+            row, path = self._file(db, visible, fid, ctx.project_id)
+            if not db.execute(
+                "SELECT 1 FROM memory_entries WHERE file_id=? AND event_id=? AND after_hash=?", (fid, event, after)
+            ).fetchone():
+                return None
+            current = path.read_text(encoding="utf8") if path.exists() or row["content_hash"] else ""
+            if digest(current) != before:
+                raise FileExistsError("Memory changed before publication")
+            _publish(path, body)
+            catalog.settle_entry(db, fid, after)
             if fingerprint:
                 db.execute("UPDATE memory_projects SET dream_hash=? WHERE project_id=?", (fingerprint, ctx.project_id))
-            return body != old
+            return True

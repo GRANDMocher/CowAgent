@@ -8,7 +8,7 @@ Select a project in Memory to open highlights or daily details by Agent and date
 
 ## Storage and recovery
 
-Under the configured `agent_workspace`, the default location is `~/cow/agent_memory/`. Highlights use `long_term/<project_key>.md`, details use `details/<project_key>/<agent_key>/YYYY-MM-DD.md`. Back up these files together with `memory.db` and both registries. Markdown cannot restore historical IDs or archive permissions. Conversations and knowledge stay in their original locations.
+Under the configured `agent_workspace`, the default location is `~/cow/agent_memory/`. Highlights use `long_term/<project_key>.md`, details use `details/<project_key>/<agent_key>/YYYY-MM-DD.md`. Back up these files together with `memory.db` and both registries. Markdown cannot restore historical IDs or archive permissions. Conversations stay in `memory/long-term/index.db` in the default workspace. All Agents share `knowledge/index.db`, built from Markdown on first search. Other Agents no longer need a `memory/` directory.
 
 ## Upgrade
 

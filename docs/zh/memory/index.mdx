@@ -8,7 +8,7 @@ title: 项目记忆
 
 ## 存储与恢复
 
-根目录是实例配置 `agent_workspace` 下的 `agent_memory/`，默认位于 `~/cow/agent_memory/`。要点在 `long_term/<project_key>.md`，详情在 `details/<project_key>/<agent_key>/YYYY-MM-DD.md`。同时备份 Markdown、`memory.db`、项目和 Agent 登记。数据库中的历史身份与归档权限无法从正文重建。原会话库和知识库保持原位。
+根目录是实例配置 `agent_workspace` 下的 `agent_memory/`，默认位于 `~/cow/agent_memory/`。要点在 `long_term/<project_key>.md`，详情在 `details/<project_key>/<agent_key>/YYYY-MM-DD.md`。同时备份 Markdown、`memory.db`、项目和 Agent 登记。数据库中的历史身份与归档权限无法从正文重建。会话库保留在默认工作区的 `memory/long-term/index.db`。所有智能体共用 `knowledge/index.db` 检索知识库，首次检索时从 Markdown 建立索引。其他智能体的工作区不再创建 `memory/` 目录。
 
 ## 旧版本升级
 

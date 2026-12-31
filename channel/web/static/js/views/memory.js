@@ -64,6 +64,13 @@ function resetMemoryFilter(keepType) {
 
 async function loadMemoryView(page = 1) {
     const seq = ++memoryRequest;
+    // 刷新直达记忆页时，先等用户与智能体清单就绪，再判断是否有可用智能体。
+    if (!agentCatalog.length) {
+        _memoryEmptyState(t('memory_loading'));
+        const roster = await (initialAgentCatalog || loadAgentCatalog());
+        if (seq !== memoryRequest || currentView !== 'memory') return;
+        if (!roster && !agentCatalog.length) return _memoryEmptyState(t('memory_error'));
+    }
     const agent = viewingMemoryAgentId();
     const project = document.getElementById('memory-project');
     const author = document.getElementById('memory-author');

@@ -338,3 +338,140 @@ def test_missing_roster_blocks_fallback(instance):
         service.files()
     with pytest.raises(PermissionError):
         capture(USER, "host")
+
+
+def test_v1_markers_upgrade_recovery_and_web(instance, tmp_path, monkeypatch):
+    """Simulate a v1 catalog and a crash just after removing the first marker."""
+    from agent.memory import service
+    from agent.memory.service import digest
+
+    ctx = capture(USER, "host", event_id="first")
+    current_memory.set(ctx)
+    memory = MemoryService(ctx)
+    assert memory.append("Task: first")
+    detail = memory.files()[0]["file_id"]
+    assert memory.merge("Method: smoke", digest(""), [detail], None)
+    summary = memory.files(memory_type="long_term")[0]["file_id"]
+    manager = MemoryManager()
+    try:
+        manager.sync_files(force=True)
+        # Recreate actual v1 layout, including a second task and a multi-source batch.
+        fragment = digest("legacy")
+        old = {
+            detail: f"\n## 10:00:00 · Task: first\n<!-- event:{ctx.event_id} -->\nResult: passed\n"
+            f"\n## 11:00:00 · Task: next\n<!-- event:{digest('next')} -->\n\n",
+            summary: f"\nMethod: smoke\n<!-- sources:{detail},{fragment} -->\n"
+            f"\nLesson: measure\n<!-- sources:{detail} -->\n",
+        }
+        paths = {}
+        with catalog.transaction() as db:
+            for row in db.execute("SELECT * FROM memory_files").fetchall():
+                fid = row["file_id"]
+                paths[fid] = service.catalog_path(db, row)
+                service._publish(paths[fid], old[fid])
+                db.execute("UPDATE memory_files SET content_hash=? WHERE file_id=?", (digest(old[fid]), fid))
+            db.execute("DROP TABLE memory_entries")
+            db.execute("PRAGMA user_version=1")
+        publish = service._publish
+
+        def interrupted(path, body):
+            publish(path, body)
+            raise OSError("simulated interruption")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(service, "_publish", interrupted)
+            with pytest.raises(OSError):
+                catalog.reconcile()
+        catalog.reconcile()
+        catalog.reconcile()
+        assert not memory.append("Task: first")
+        assert not memory.append("Task: next", event_id="next")
+        for fid, path in paths.items():
+            response = instance(f"memory/content?agent_id=host&project_id={ctx.project_id}&file_id={fid}")
+            assert response["content"] == path.read_text(encoding="utf8")
+            assert "<!--" not in response["content"]
+        assert memory.highlights() == "\nMethod: smoke\n\nLesson: measure\n"
+        assert memory.append("Result: later", event_id="later")
+        assert memory.merge("Decision: retain", digest(memory.highlights()), [detail], None)
+        manager.sync_files(force=True)
+        with catalog.transaction() as db:
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            rows = db.execute("SELECT * FROM memory_entries WHERE file_id=? ORDER BY start_line", (summary,)).fetchall()
+            assert [(x["start_line"], x["end_line"], json.loads(x["source_ids"])) for x in rows] == [
+                (2, 2, [detail, fragment]),
+                (4, 4, [detail]),
+                (6, 6, [detail]),
+            ]
+            assert db.execute("SELECT count(*) FROM memory_entries WHERE file_id=?", (detail,)).fetchone()[0] == 3
+            assert not db.execute("SELECT 1 FROM chunks WHERE text LIKE '%<!--%'").fetchone()
+        assert all("<!--" not in p.read_text(encoding="utf8") for p in paths.values())
+        memory.delete_daily(detail)
+        with catalog.transaction() as db:
+            assert not db.execute("SELECT 1 FROM memory_entries WHERE file_id=?", (detail,)).fetchone()
+            assert db.execute("SELECT count(*) FROM memory_entries WHERE file_id=?", (summary,)).fetchone()[0] == 3
+    finally:
+        manager.close()
+
+
+def test_retry_before_publication(instance, monkeypatch):
+    from agent.memory import service
+
+    memory = MemoryService(capture(USER, "host", event_id="retry"))
+
+    def fail(path, body):
+        raise OSError("no space")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "_publish", fail)
+        with pytest.raises(OSError):
+            memory.append("Task: retry")
+    assert not memory.files()
+    assert memory.append("Task: retry")
+    assert not memory.append("Task: retry")
+    assert memory.get_content(memory.files()[0]["file_id"])["content"].count("Task: retry") == 1
+
+
+def test_new_agents_share_knowledge_without_private_memory_dirs(instance, tmp_path, monkeypatch):
+    from agent.assets.manifest import is_asset_path, iter_assets
+    from agent.knowledge.service import KnowledgeService
+    from agent.memory import MemoryConfig, clear_conversation_store_cache, get_conversation_store
+    from agent.tools.utils.memory_guard import protected_memory
+    from common.state_dir import KNOWLEDGE_INDEX_FILES
+
+    # Exercise creation and first use: opening a search used to recreate memory/ here.
+    settings = config.base_conf()
+    monkeypatch.setitem(settings, "knowledge", True)
+    admin = AgentAdminService(str(tmp_path / "config.json"), settings)
+    admin.create_agent("fresh", "Fresh")
+    admin.create_agent("copy", "Copy", clone_from="fresh")
+    kb = tmp_path / "knowledge"
+    (kb / "topic.md").write_text("sharedneedle", encoding="utf8")
+    try:
+        for agent in ("fresh", "copy"):
+            workspace = tmp_path / "agents" / agent
+            assert workspace.is_dir() and not (workspace / "memory").exists()
+            assert not (workspace / "MEMORY.md").exists()
+            current_memory.set(capture(USER, agent))
+            assert MemoryService().append("Result: shared test")
+            store = get_conversation_store(str(workspace))
+            assert store._db_path == tmp_path / "memory" / "long-term" / "index.db"
+            manager = MemoryManager(MemoryConfig(workspace_root=str(workspace)))
+            try:
+                hits = asyncio.run(manager.search("sharedneedle"))
+                assert [hit.path for hit in hits] == ["knowledge/topic.md"]
+                assert manager._knowledge.storage.db_path == kb / "index.db"
+                assert not asyncio.run(manager.search("sharedneedle", knowledge=False))
+                assert not (workspace / "memory").exists()
+                assert not any(rel.startswith("knowledge/index.db") for rel, _ in iter_assets(tmp_path))
+            finally:
+                manager.close()
+        # Index and journal files may not be synced, downloaded or renamed as categories.
+        service = KnowledgeService(str(workspace))
+        for name in KNOWLEDGE_INDEX_FILES:
+            assert not is_asset_path("knowledge/" + name)
+            assert protected_memory(kb / name)
+        with pytest.raises(ValueError):
+            service.rename_category("index.db", "moved")
+        assert (kb / "index.db").is_file() and is_asset_path("knowledge/topic.md")
+    finally:
+        clear_conversation_store_cache()

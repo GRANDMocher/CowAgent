@@ -82,7 +82,9 @@ class MemoryConfig:
     def get_conversation_db_path(self) -> Path:
         from common import state_dir
 
-        return state_dir.memory_index_db(base=self.workspace_root)
+        # Merely resolving a legacy location must not scaffold an Agent workspace.
+        # ConversationStore creates its parent when it actually opens the database.
+        return state_dir.memory_index_db(base=self.workspace_root, ensure=False)
 
     def get_skills_dir(self) -> Path:
         """Get skills directory"""

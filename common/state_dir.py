@@ -4,7 +4,7 @@ Two rules keep later work cheap, and both matter:
 
 1. This is the only module that reads ``agent_workspace`` from config.
 2. This is the only module that knows the directory layout. Callers ask for
-   ``memory_dir()``; they never write ``os.path.join(root, "memory")``. Without
+   ``knowledge_dir()``; they never write ``os.path.join(root, "knowledge")``. Without
    this second rule, inserting the per-user layer means editing every call site
    a second time.
 
@@ -16,11 +16,11 @@ State falls into three kinds, and which kind a path is decided here:
   switched on, not which ones exist. Knowledge is always global: one folder
   shared by every Agent and every console user, with no per-Agent opt-out.
   Skills and the other shared assets still let an Agent opt out by presence.
-- **Per Agent** (``state_root``): persona, sessions, scratch, published files.
+- **Per Agent** (``state_root``): persona, scratch, published files.
   What makes this Agent a different one from that Agent. Scheduled tasks are
   shared (each task carries its own ``agent_id``) so re-binding a channel
   instance never has to move a file.
-- **Per end user** (``user_root``): profile, preferences, memory, task records.
+- **Per end user** (``user_root``): profile, preferences, task records.
   "Wang likes email over phone calls" is a fact about Wang, not about one
   Agent, so it sits beside the Agents rather than under one of them.
 
@@ -178,6 +178,20 @@ def knowledge_dir(identity=None, ensure: bool = False, base=None) -> Path:
     return _ensure(shared_root() / "knowledge", ensure)
 
 
+# SQLite sidecars are runtime state too. Never sync them as knowledge documents.
+KNOWLEDGE_INDEX_FILES = ("index.db", "index.db-wal", "index.db-shm", "index.db-journal")
+
+
+def knowledge_index_db() -> Path:
+    """Share one derived index across Agents, separate from conversation storage."""
+    root = knowledge_dir(ensure=True).resolve()
+    for name in KNOWLEDGE_INDEX_FILES:
+        path = root / name
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+            raise PermissionError("Unsafe knowledge index path")
+    return root / "index.db"
+
+
 def subagents_dir(identity=None, ensure: bool = False, base=None) -> Path:
     """Sub agent templates. Shared like skills: sub agents have no identity of
     their own, they are a way work gets done."""
@@ -303,17 +317,12 @@ def memory_dir(identity=None, ensure: bool = False, base=None) -> Path:
 
 
 def memory_index_db(identity=None, ensure: bool = True, base=None) -> Path:
-    """The index, not the content: one database per Agent, isolated per user by
-    the ``user_id`` and ``scope`` columns rather than by path.
+    """Historical conversation location. Ambient Agent routing must not fork it.
 
-    Deliberately not under ``user_root``, unlike the memory files it indexes.
-    It also holds the sessions and runs tables, which are per Agent, and a
-    database per user would make "what do I know about Wang" a fan-out over N
-    files. Filtering has to be applied at the retrieval entry point instead:
-    miss one query and it is a cross-user leak, so there is exactly one place
-    that may build these WHERE clauses.
+    An explicit base remains supported for the legacy registry-less store.
     """
-    index_dir = _ensure(_agent_base(identity, base) / "memory" / "long-term", ensure)
+    root = Path(base) if base is not None else shared_root()
+    index_dir = _ensure(root / "memory" / "long-term", ensure)
     return index_dir / "index.db"
 
 

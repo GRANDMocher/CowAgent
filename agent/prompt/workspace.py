@@ -90,8 +90,6 @@ class WorkspaceFiles:
 
     agent_path: str
     rule_path: str
-    memory_path: str
-    memory_dir: str
 
 
 def ensure_workspace(
@@ -125,8 +123,6 @@ def ensure_workspace(
 
     # Define file paths
     rule_path = os.path.join(workspace_dir, DEFAULT_RULE_FILENAME)
-    memory_path = os.path.join(workspace_dir, DEFAULT_MEMORY_FILENAME)  # MEMORY.md at the root
-    memory_dir = os.path.join(workspace_dir, "memory")  # daily memory subdirectory
 
     # Skills and knowledge are shared across Agents, so they get scaffolded
     # through state_dir rather than under this workspace: an Agent opts out of
@@ -178,8 +174,6 @@ def ensure_workspace(
     return WorkspaceFiles(
         agent_path=agent_path,
         rule_path=rule_path,
-        memory_path=memory_path,
-        memory_dir=memory_dir,
     )
 
 

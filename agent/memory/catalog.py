@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import time
@@ -40,8 +41,117 @@ CREATE TABLE IF NOT EXISTS memory_archive_access(
  project_id TEXT REFERENCES memory_projects, user_id TEXT NOT NULL, role TEXT NOT NULL,
  archived_at REAL NOT NULL, revoked_at REAL, PRIMARY KEY(project_id,user_id));
 CREATE TABLE IF NOT EXISTS memory_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-PRAGMA user_version=1;
+
 """
+
+
+# Entries belong to the file, not its derived chunks. Source IDs can also be
+# historical migration fragments, so they survive removal of the source detail.
+_ENTRIES = """
+CREATE TABLE IF NOT EXISTS memory_entries(
+ file_id TEXT NOT NULL REFERENCES memory_files(file_id) ON DELETE CASCADE,
+ event_id TEXT NOT NULL, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL,
+ source_ids TEXT NOT NULL, before_hash TEXT, after_hash TEXT,
+ PRIMARY KEY(file_id,event_id), CHECK(start_line>0 AND end_line>=start_line))
+"""
+_MARKER = re.compile(r"<!-- (event|sources):((?:[a-f0-9]{32}|[a-f0-9]{64})(?:,(?:[a-f0-9]{32}|[a-f0-9]{64}))*) -->")
+
+
+def _extract_entries(text, detail):
+    """v1 event markers follow headings, while source lists end a batch."""
+    from agent.memory.service import digest
+
+    lines, entries = [], []
+    boundary = 0
+    for line in text.splitlines(keepends=True):
+        marker = _MARKER.fullmatch(line.strip())
+        if not marker:
+            lines.append(line)
+            continue
+        kind, ids = marker.groups()
+        if detail and kind == "event" and len(ids) == 64 and lines and lines[-1].startswith("## "):
+            entries.append((ids, len(lines), []))
+        elif not detail and kind == "sources" and len(lines) > boundary:
+            start = boundary
+            while start < len(lines) and not lines[start].strip():
+                start += 1
+            if start == len(lines):
+                raise ValueError("Missing memory source batch")
+            entries.append((digest("".join(lines[start:])), start + 1, ids.split(",")))
+            boundary = len(lines)
+        else:
+            raise ValueError("Unexpected memory marker")
+    records = []
+    for i, (event, start, sources) in enumerate(entries):
+        end = entries[i + 1][1] - 1 if i + 1 < len(entries) else len(lines)
+        while end > start and not lines[end - 1].strip():
+            end -= 1
+        records.append((event, start, end, json.dumps(sources)))
+    return "".join(lines), records
+
+
+def _upgrade_entries(db):
+    """Commit all metadata before the first replacement. Interrupted upgrades
+    resume from the remaining annotated files with the same stable keys."""
+    from agent.memory.service import catalog_path, digest, _publish
+
+    db.execute(_ENTRIES)
+    pending = []
+    for row in db.execute("SELECT * FROM memory_files").fetchall():
+        path = catalog_path(db, row)
+        if not path.exists() and not row["content_hash"]:
+            continue
+        text = path.read_text(encoding="utf8")
+        clean, records = _extract_entries(text, row["memory_type"] == "detail")
+        db.executemany(
+            "INSERT OR IGNORE INTO memory_entries VALUES(?,?,?,?,?,NULL,NULL)",
+            [(row["file_id"], *record) for record in records],
+        )
+        if records or digest(clean) != row["content_hash"]:
+            pending.append((row["file_id"], path, digest(text), clean))
+    if pending:
+        db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+            return
+        for fid, path, previous, clean in pending:
+            current = digest(path.read_text(encoding="utf8"))
+            if current != previous:
+                raise RuntimeError("Memory changed during upgrade")
+            if current != digest(clean):
+                _publish(path, clean)
+            db.execute(
+                "UPDATE memory_files SET content_hash=?,index_status='pending' WHERE file_id=?", (digest(clean), fid)
+            )
+            # Never serve the old annotated snippets, even before the next sync.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chunks'").fetchone():
+                db.execute("DELETE FROM chunks WHERE path=?", (fid,))
+                db.execute("DELETE FROM files WHERE path=?", (fid,))
+    db.execute("PRAGMA user_version=2")
+    db.commit()
+    db.execute("BEGIN IMMEDIATE")
+
+
+def settle_entry(db, fid, actual):
+    """A durable intent is completed only if the atomic replacement reached disk."""
+    pending = db.execute(
+        "SELECT before_hash,after_hash FROM memory_entries WHERE file_id=? AND after_hash IS NOT NULL", (fid,)
+    ).fetchone()
+    if not pending:
+        return
+    if actual == pending["after_hash"]:
+        db.execute(
+            "UPDATE memory_entries SET before_hash=NULL,after_hash=NULL WHERE file_id=? AND after_hash IS NOT NULL",
+            (fid,),
+        )
+        db.execute(
+            "UPDATE memory_files SET content_hash=?,index_status='pending',updated_at=? WHERE file_id=?",
+            (actual, time.time(), fid),
+        )
+    elif actual == pending["before_hash"]:
+        db.execute("DELETE FROM memory_entries WHERE file_id=? AND after_hash IS NOT NULL", (fid,))
+    else:
+        raise RuntimeError("Memory changed outside pending write")
 
 
 @contextmanager
@@ -58,9 +168,13 @@ def transaction(root=None):
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if not version:
             db.executescript(_SCHEMA)
-        elif version != 1:
+        elif version not in (1, 2):
             raise ValueError("Unsupported memory catalog version")
         db.execute("BEGIN IMMEDIATE")
+        if db.execute("PRAGMA user_version").fetchone()[0] != 2:
+            if root != project_memory_root() and db.execute("SELECT 1 FROM memory_files").fetchone():
+                raise PermissionError("Unexpected memory root")
+            _upgrade_entries(db)
         yield db
         db.commit()
     finally:
@@ -209,19 +323,20 @@ def reconcile():
     from config import base_conf
     from pathlib import Path
     from agent.registry import AgentRegistry
-    import json
 
     if not (project_memory_root() / "memory.db").exists():
         return
     with projects._lock, transaction() as db:
-        # A crash between replace() and SQL commit leaves the new Markdown
-        # authoritative. Recover only known paths, never discover new ownership.
+        # Resolve both sides of replace(), including a failed first write.
         from agent.memory.service import catalog_path, digest
 
         for item in db.execute("SELECT * FROM memory_files").fetchall():
             path = catalog_path(db, item)
-            if path.is_file():
+            if not path.exists() and not item["content_hash"]:
+                settle_entry(db, item["file_id"], digest(""))
+            elif path.is_file():
                 actual = digest(path.read_text(encoding="utf8"))
+                settle_entry(db, item["file_id"], actual)
                 if actual != item["content_hash"]:
                     db.execute(
                         "UPDATE memory_files SET content_hash=?,index_status='pending' WHERE file_id=?",

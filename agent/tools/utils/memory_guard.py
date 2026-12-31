@@ -116,6 +116,12 @@ def protected_memory(path):
         or re.search(r"/memory/\d{4}-\d\d-\d\d\.md$", real.replace("\\", "/"), re.I)
     ):
         return True
+    # The full-text database is not a knowledge document or a downloadable asset.
+    if parts[-1].startswith("index.db"):
+        from common.state_dir import KNOWLEDGE_INDEX_FILES, knowledge_dir
+
+        if parts[-1] in KNOWLEDGE_INDEX_FILES and _key(os.path.dirname(real)) == _key(knowledge_dir()):
+            return True
     if "memory" not in parts:
         return False
     from common.state_dir import instance_root

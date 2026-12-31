@@ -2,7 +2,7 @@
 title: Deep Dream
 ---
 
-Each completed turn contributes only its own task facts. Deep Dream combines daily details from participating Agents, retaining milestones, decisions with reasons, verified methods and lessons. Markdown comments link to source file IDs. Repeated conclusions are skipped and concurrent edits trigger a new merge.
+Each completed turn contributes only its own task facts. Deep Dream combines daily details from participating Agents, retaining milestones, decisions with reasons, verified methods and lessons. The `memory_entries` table in `memory.db` stores event IDs, line ranges and source IDs. Existing markers migrate automatically. Back up the database and Markdown files together. Repeated conclusions are skipped and concurrent edits trigger a new merge.
 
 Inspect the current project index, rebuild it or distill recent records. Operators can run `python -m agent.memory.rebuild_index` offline to replace derived indexes across the instance.
 

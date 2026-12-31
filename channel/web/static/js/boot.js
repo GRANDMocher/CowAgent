@@ -2,6 +2,9 @@
    Split out of console.js. These are classic scripts sharing one global
    scope; see channel/web/README.md before changing the load order. */
 
+// A direct link can open a view before the startup roster request finishes.
+let initialAgentCatalog = null;
+
 // Everything below reads protected endpoints, so it waits for the auth gate:
 // fired before login it only collects 401s, and the login path never retries
 // it, which left the chat empty after signing in until the next reload.
@@ -10,7 +13,9 @@ requestAuthGatedStart(() => {
     const usersReady = typeof loadUserCatalog === 'function'
         ? loadUserCatalog().catch(() => {})
         : Promise.resolve();
-    usersReady.then(loadAgentCatalog);
+    initialAgentCatalog = usersReady.then(loadAgentCatalog).finally(() => {
+        initialAgentCatalog = null;
+    });
 });
 requestAuthGatedStart(() => {
     fetch('/config').then(r => r.json()).then(data => {

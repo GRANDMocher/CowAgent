@@ -363,8 +363,8 @@ class MemoryStorage:
             try:
                 self.conn = self._open_conn()
             except sqlite3.DatabaseError as e:
-                # The conversation history lives in this file too, so it stays
-                # where it is for manual repair rather than being moved away.
+                # The project catalog can contain non-rebuildable identity and
+                # archive records. Leave an unreadable database in place for repair.
                 if _is_corruption_error(e):
                     from common.log import logger
 

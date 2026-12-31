@@ -4,7 +4,8 @@ Knowledge service for handling knowledge base operations.
 Provides a unified interface for listing, reading, and graphing knowledge files,
 callable from the web console, API, or CLI.
 
-Knowledge file layout (under workspace_root):
+Knowledge file layout (under the shared root):
+    knowledge/index.db          # derived full-text and vector index, shared by all Agents
     knowledge/index.md          # auto-generated path index, read-only in the web app
     knowledge/<category>/<slug>.md
 """
@@ -22,6 +23,7 @@ from urllib.parse import quote, unquote
 
 from common.atomic_write import create_text_exclusive, write_text_atomic
 from common.log import logger
+from common.state_dir import KNOWLEDGE_INDEX_FILES
 from config import conf
 from agent.memory.config import MemoryConfig
 from agent.memory.manager import MemoryManager
@@ -142,8 +144,8 @@ class KnowledgeService:
         from common import state_dir
 
         self.workspace_root = os.path.abspath(workspace_root)
-        # Knowledge is one global folder shared by every Agent and user;
-        # workspace_root only anchors memory-index storage.
+        # Knowledge is one global folder shared by every Agent and user.
+        # Its SQLite search index lives beside the shared Markdown documents.
         self.knowledge_dir = (
             os.path.abspath(knowledge_dir)
             if knowledge_dir is not None
@@ -175,6 +177,10 @@ class KnowledgeService:
             raise ValueError("path is required")
         rel_path = rel_path.replace("\\", "/").strip("/")
         parts = rel_path.split("/")
+
+        # Category operations also accept non-Markdown names, including rename.
+        if parts[0].casefold() in KNOWLEDGE_INDEX_FILES:
+            raise ValueError("protected knowledge index")
         if any(self._is_invalid_name(p) for p in parts):
             raise ValueError("invalid path")
         if kind == "document" and not rel_path.lower().endswith(".md"):

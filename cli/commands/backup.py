@@ -48,6 +48,7 @@ _SKIP_FILES = {".DS_Store"}
 _DATABASES = {
     Path("agent_memory/memory.db"),
     Path("memory/long-term/index.db"),
+    Path("knowledge/index.db"),
     Path("system/tasks.db"),
     Path("guests/data/guest.db"),
 }

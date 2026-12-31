@@ -73,6 +73,7 @@ docker/agent-mail-data/
 
 # Private project memory, migration manifests and snapshots
 agent_memory/
+knowledge/index.db
 *.db-wal
 *.db-shm
 *.db-journal

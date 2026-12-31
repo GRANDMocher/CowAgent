@@ -17,6 +17,8 @@ import stat
 from pathlib import Path
 from typing import Iterator, List, Optional, Set, Tuple
 
+from common.state_dir import KNOWLEDGE_INDEX_FILES
+
 PERSONA_FILES = ("AGENT.md", "AVATAR.md", "RULE.md")
 TREE_DIRS = ("knowledge", "skills")
 MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -92,6 +94,8 @@ def _workspace(root: Path, prefix: str, unread: Set[str]) -> Iterator[Tuple[str,
             directory, rel_dir = pending.pop()
             dirs, files = _listing(directory, rel_dir, unread)
             for name in files:
+                if rel_dir == f"{prefix}knowledge/" and name.casefold() in KNOWLEDGE_INDEX_FILES:
+                    continue
                 if not _skip_file(name):
                     yield f"{rel_dir}{name}", directory / name
             shipped = _shipped_skills() if rel_dir == f"{prefix}skills/" else ()
@@ -126,6 +130,8 @@ def is_asset_path(rel: str) -> bool:
         parts = parts[2:]
     if len(parts) == 1:
         return parts[0] in PERSONA_FILES
+    if parts[0] == "knowledge" and parts[1].casefold() in KNOWLEDGE_INDEX_FILES:
+        return False
     if parts[0] not in TREE_DIRS:
         return False
     if any(p in _SKIP_DIRS or p.startswith(".") for p in parts[1:-1]) or _skip_file(parts[-1]):

@@ -8,7 +8,7 @@ title: プロジェクトメモリ
 
 ## 保存と復元
 
-保存先は `agent_workspace` 直下の `agent_memory/` です。既定は `~/cow/agent_memory/` です。要点は `long_term/<project_key>.md`、詳細は `details/<project_key>/<agent_key>/YYYY-MM-DD.md` にあります。本文、`memory.db`、登録情報を一緒に保存してください。本文だけでは履歴の ID と閲覧権限を復元できません。会話とナレッジの場所は変わりません。
+保存先は `agent_workspace` 直下の `agent_memory/` です。既定は `~/cow/agent_memory/` です。要点は `long_term/<project_key>.md`、詳細は `details/<project_key>/<agent_key>/YYYY-MM-DD.md` にあります。本文、`memory.db`、登録情報を一緒に保存してください。本文だけでは履歴の ID と閲覧権限を復元できません。会話は既定のワークスペースの `memory/long-term/index.db` に残ります。初回検索時に Markdown から作成される `knowledge/index.db` を全 Agent が共有します。他の Agent のワークスペースには `memory/` を作成しません。
 
 ## 移行
 

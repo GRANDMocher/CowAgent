@@ -7,8 +7,7 @@ Design:
 - Pruning: age-based only (sessions not updated within N days are deleted)
 - Thread-safe via a single in-process lock
 
-Storage path: <agent workspace>/memory/long-term/index.db (shared with the
-memory index)
+Storage path: <default Agent workspace>/memory/long-term/index.db
 """
 
 from __future__ import annotations
@@ -3221,8 +3220,8 @@ def get_conversation_store(workspace_root=None) -> ConversationStore:
     still see only that Agent's conversations. The default Agent scopes to the
     empty string, so a single-Agent install behaves exactly as before.
 
-    The conversation tables (sessions / messages) share the file with the
-    memory tables (memory_chunks / file_metadata) as before.
+    Legacy index tables may still exist here. Project memory and knowledge
+    retrieval each have their own database.
     """
     global _store_instance
     db_path, agent_id = _resolve_global_binding(workspace_root)
