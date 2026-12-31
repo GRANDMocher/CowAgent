@@ -5,7 +5,7 @@ CowAgent 是一个开源的 Personal AI Agent 与可扩展的 Agent Harness。�
 > **Fork 说明**
 >
 > - 本仓库 fork 自 [zhayujie/CowAgent](https://github.com/zhayujie/CowAgent)（MIT License），上游基线版本 v2.3.1；本分支仓库为 [GRANDMocher/CowAgent](https://github.com/GRANDMocher/CowAgent)。
-> - 本分支从 [v1.0.0](https://github.com/GRANDMocher/CowAgent/releases/tag/v1.0.0) 开始独立编号。此前显示 v2.3.1 的本分支安装不会自动识别这次更新，请在本分支源码目录运行 `cow update`。
+> - 本分支从 [v0.0.0](https://github.com/GRANDMocher/CowAgent/releases/tag/v0.0.0) 开始独立编号。此前显示 v2.3.1 的本分支安装不会自动识别这次更新，请在本分支源码目录运行 `cow update`。
 > - 为聚焦团队协作与项目管理，本分支**移除了桌面客户端和移动端 App**，仅保留 Web 控制台（`web` 通道）与后端，并精简了大部分上游测试。
 > - `docs/` 目录沿用上游 Mintlify 文档，其中部分内容（尤其界面、安装脚本以及已移除的桌面/移动端）可能与本分支不一致，请以本 README 和当前代码为准。
 
