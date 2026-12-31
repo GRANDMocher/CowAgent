@@ -71,13 +71,8 @@ function docGuardUnsaved(next) {
 
 const memoryEditor = createDocEditor({
     body: () => document.getElementById('memory-viewer-content'),
-    buttons: () => ({
-        edit: document.getElementById('memory-btn-edit'),
-        save: document.getElementById('memory-btn-save'),
-        cancel: document.getElementById('memory-btn-cancel'),
-    }),
-    read: (doc) => docReadFile(doc.relPath, doc.agentId),
-    write: (doc, content, mtime) => docWriteFile(doc.relPath, doc.agentId, content, mtime),
+    buttons: () => ({}),
+    canEdit: () => false,
     render: (doc) => docRenderBody('memory-viewer-content', doc.content),
     onState: (state) => {
         docRenderTitle('memory-viewer-title', memoryEditor.current()?.filename, state);
@@ -94,26 +89,25 @@ function _syncMemoryDeleteButton() {
         !doc || !doc.deletable || memoryEditor.isEditing());
 }
 
-function openMemoryFile(filename) {
+async function openMemoryFile(item) {
+    if (!item?.file_id) return;
     const agent = viewingMemoryAgentId();
-    fetch(`/api/memory/content?filename=${encodeURIComponent(filename)}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
-        if (data.status !== 'success') return;
+    const seq = ++memoryRequest;
+    const params = new URLSearchParams({ agent_id: agent, file_id: item.file_id,
+        project_id: item.project_id, include_archived: item.status === 'archived' ? '1' : '0' });
+    try {
+        const data = await (await fetch('/api/memory/content?' + params)).json();
+        if (seq !== memoryRequest || agent !== viewingMemoryAgentId()) return;
+        if (data.status !== 'success') throw Error();
         document.getElementById('memory-panel-list').classList.add('hidden');
         document.getElementById('memory-panel-viewer').classList.remove('hidden');
         memoryEditor.open({
-            filename: filename,
-            // Snapshot the Agent the file was read from: read/write must stay
-            // on it even if the chat's active Agent differs.
-            agentId: agent || '',
-            // Only daily memory files may be deleted; MEMORY.md stays read-only here.
-            deletable: filename !== 'MEMORY.md',
-            // The memory API reports where the file sits under the workspace
-            // root; the editor addresses it there rather than rebuilding the
-            // path from the filename.
-            relPath: data.rel_path || filename,
+            filename: memoryProjectLabel(item) + ' · ' + (item.memory_date || t('memory_points')),
+            agentId: agent, projectId: item.project_id, fileId: item.file_id,
+            deletable: item.memory_type === 'detail' && data.project_status === 'active',
             content: data.content || '',
         });
-    }).catch(() => {});
+    } catch (_) { _wsToast(t('memory_error')); }
 }
 
 /** Delete the open daily memory file after confirmation. */
@@ -132,7 +126,7 @@ function deleteMemoryDocument() {
                 const res = await fetch(`/api/memory/delete?agent_id=${encodeURIComponent(doc.agentId || '')}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ filename: doc.filename, agent_id: doc.agentId || '' }),
+                    body: JSON.stringify({ file_id: doc.fileId, project_id: doc.projectId }),
                 });
                 const data = await res.json();
                 if (data.status !== 'success') throw new Error(data.message || 'delete failed');

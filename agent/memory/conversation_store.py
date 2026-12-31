@@ -3125,7 +3125,7 @@ def _default_db_path() -> Path:
         default_ws = registry.get(require_enabled=False).workspace
         from agent.memory.config import MemoryConfig
 
-        return MemoryConfig(workspace_root=str(default_ws)).get_db_path().resolve()
+        return MemoryConfig(workspace_root=str(default_ws)).get_conversation_db_path().resolve()
     except Exception:
         return (Path(expand_path("~/cow")) / "memory" / "long-term" / "index.db").resolve()
 
@@ -3138,7 +3138,7 @@ def _resolve_store_path(workspace_root=None) -> Path:
     from common.utils import expand_path
 
     workspace = Path(expand_path(str(workspace_root))).resolve()
-    return MemoryConfig(workspace_root=str(workspace)).get_db_path().resolve()
+    return MemoryConfig(workspace_root=str(workspace)).get_conversation_db_path().resolve()
 
 
 def _resolve_global_binding(workspace_root) -> tuple:

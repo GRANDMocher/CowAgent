@@ -467,7 +467,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                             <i class="fas fa-chevron-right thinking-chevron"></i>
                         </div>
                         <div class="thinking-full"><pre class="thinking-stream-pre"></pre></div>`;
-                    stepsEl.appendChild(currentReasoningEl);
+                    groupTraceStep(stepsEl.appendChild(currentReasoningEl));
                     const preEl = currentReasoningEl.querySelector('.thinking-stream-pre');
                     preEl.appendChild(document.createTextNode(''));
                     currentReasoningEl._streamTextNode = preEl.firstChild;
@@ -598,7 +598,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                         <i class="fas fa-chevron-right tool-chevron"></i>
                     </div>
                     <div class="tool-detail">${details.join('')}</div>`;
-                stepsEl.appendChild(retrievalEl);
+                groupTraceStep(stepsEl.appendChild(retrievalEl));
                 scrollChatToBottom();
 
             } else if (item.type === 'model_fallback' && item.model) {
@@ -619,7 +619,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                             <pre class="tool-detail-content">${escapeHtml(String(item.reason))}</pre>
                         </div>
                     </div>` : ''}`;
-                stepsEl.appendChild(fallbackEl);
+                groupTraceStep(stepsEl.appendChild(fallbackEl));
                 scrollChatToBottom();
 
             } else if (item.type === 'tool_confirm') {
@@ -667,7 +667,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                             <div class="tool-display-output"></div>
                         </div>
                     </div>`;
-                stepsEl.appendChild(toolEl);
+                groupTraceStep(stepsEl.appendChild(toolEl));
                 toolElements.set(item.tool_call_id, toolEl);
 
                 scrollChatToBottom();
@@ -745,7 +745,7 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                     // one-click way to raise this session's permission instead of
                     // leaving the user to decode the model's error text.
                     if (item.permission_denied) {
-                        _appendPermissionDeniedHint(toolEl, item.permission_mode);
+                        _appendPermissionDeniedHint(toolEl.closest('.agent-trace') || toolEl, item.permission_mode);
                     }
                     toolElements.delete(item.tool_call_id);
                 }

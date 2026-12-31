@@ -69,7 +69,7 @@ def projects_root() -> str:
     return str(shared_root() / "projects")
 
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 def _load(*, for_update: bool = False) -> Dict:
@@ -93,7 +93,10 @@ def _entry_path(entry) -> Optional[str]:
 
 
 def _is_member(meta: dict, user_id: str) -> bool:
-    return user_id == (meta.get("creator_user_id") or DEFAULT_USER_ID) or user_id in meta.get("collaborator_ids", [])
+    collaborators = meta.get("collaborator_ids", [])
+    if not isinstance(collaborators, list):
+        return False
+    return user_id == meta.get("creator_user_id", DEFAULT_USER_ID) or user_id in collaborators
 
 
 def _known_project(data: dict, path: str) -> bool:
@@ -112,6 +115,7 @@ def _register_owner(data: dict, path: str, user_id: str) -> dict:
         # for known paths, including projects with a session but no recent entry.
         meta["creator_user_id"] = DEFAULT_USER_ID if _known_project(data, path) else user_id
         data["meta"][path] = meta
+    meta.setdefault("project_id", uuid.uuid4().hex)
     return meta
 
 
@@ -256,6 +260,33 @@ def task_project_scope(session_id: str, project_dir: Optional[str]):
         _task_project.reset(token)
 
 
+def memory_binding(session_id, agent_id):
+    """Read the original binding strictly, even when its directory is offline."""
+    task = _task_project.get()
+    temporary = bool(task and task[0] == session_id)
+    with _lock:
+        data = _load(for_update=True)
+        key = _session_key(session_id, agent_id)
+        if not temporary and key not in data["sessions"]:
+            return "default", "", {}, "default"
+        raw = task[1] if temporary else _entry_path(data["sessions"][key])
+        if not raw:
+            raise PermissionError("Invalid project binding")
+        path = _normalize(raw)
+        if temporary and not _known_project(data, path):
+            return "private", path, {}, os.path.basename(path)
+        # A previously issued ID fixes the original project even if the
+        # filesystem starts resolving the directory through a new symlink.
+        if not temporary and isinstance(data["sessions"][key], dict):
+            existing = data["sessions"][key].get("project_id")
+            if existing and (data["meta"].get(path) or {}).get("project_id") != existing:
+                raise PermissionError("Project registration changed")
+        if not (data["meta"].get(path) or {}).get("project_id"):
+            _register_owner(data, path, DEFAULT_USER_ID)
+            _save(data)
+        return "project", path, data["meta"][path], _display_name(data, path)
+
+
 def get_project_dir(session_id: str, agent_id: Optional[str] = None) -> Optional[str]:
     """Missing bindings or folders fall back to the default workspace."""
     task_project = _task_project.get()
@@ -335,7 +366,8 @@ def set_project_dir(
 
         if user_id and not _is_member(_register_owner(data, real, user_id), user_id):
             raise PermissionError("Only project members can start a conversation")
-        data["sessions"][key] = {"path": real, "ts": time.time()}
+        data["meta"].setdefault(real, {}).setdefault("project_id", uuid.uuid4().hex)
+        data["sessions"][key] = {"path": real, "ts": time.time(), "project_id": data["meta"][real]["project_id"]}
         _touch_recent(data, real)
         _save(data)
         return real
@@ -370,6 +402,7 @@ def register_project(path: str, *, user_id: Optional[str] = None) -> str:
         data = _load(for_update=True)
         if user_id:
             _register_owner(data, real, user_id)
+        data["meta"].setdefault(real, {}).setdefault("project_id", uuid.uuid4().hex)
         _touch_recent(data, real)
         _save(data)
     return real
@@ -432,30 +465,30 @@ def delete_project(path: str, agent_id: Optional[str] = None, *, user_id: Option
     to it revert to the default workspace (their binding is cleared). Returns the
     number of sessions that were unbound.
 
-    ``agent_id`` scopes which sessions are unbound; None means the default agent.
+    All Agents lose this binding, including legacy bare-path entries.
     """
     real = _normalize(path)
-    prefix = f"{agent_id or 'default'}::"
     with _lock:
         data = _load(for_update=True)
 
         # Deleting the record also deletes its membership and pending invitations.
         meta = data["meta"].get(real) or {}
-        if user_id and user_id != (meta.get("creator_user_id") or DEFAULT_USER_ID):
+        if (user_id or DEFAULT_USER_ID) != (meta.get("creator_user_id") or DEFAULT_USER_ID):
             raise PermissionError("Only the creator can delete this project")
         unbound = 0
         for key, entry in list(data.get("sessions", {}).items()):
-            if not key.startswith(prefix):
-                continue
             bound = _entry_path(entry)
-            if bound == real:
+            if bound and os.path.normcase(_normalize(bound)) == os.path.normcase(real):
                 data["sessions"].pop(key, None)
                 unbound += 1
 
         data["recents"] = [r for r in data.get("recents", []) if _entry_path(r) != real]
         (data.get("meta") or {}).pop(real, None)
         data["order"] = [k for k in data.get("order", []) if k != real]
-        _save(data)
+        from agent.memory.catalog import archiving_project
+
+        with archiving_project(meta, real):
+            _save(data)
     logger.info(f"[ProjectStore] Deleted project record: {real} (unbound {unbound} sessions)")
     return unbound
 

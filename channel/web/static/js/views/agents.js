@@ -237,8 +237,6 @@ function loadAgentCatalog() {
             // 右侧正在看某个人的 USER.md 时保持打开，不要因为清单刷新被关掉。
             else if (!selectedUserProfileId) closeAgentDetail();
             renderComposerIdentity();
-            syncMemoryAgentSelection();
-            renderMemoryAgentSelect();
             // A name or avatar may have changed; keep faces already on screen in
             // sync with the roster instead of only new bubbles.
             refreshBubbleAvatars();
@@ -1744,8 +1742,6 @@ function refreshAgentViewForCurrentUser() {
         }
         renderComposerIdentity();
         if (typeof refreshComposerAgentMenuIfOpen === 'function') refreshComposerAgentMenuIfOpen();
-        syncMemoryAgentSelection();
-        renderMemoryAgentSelect();
     };
     const ready = typeof ensureDepartmentCatalog === 'function'
         ? Promise.resolve(ensureDepartmentCatalog(true)).catch(() => {})
@@ -2100,7 +2096,6 @@ function _agentCoreFileOptions() {
             ? { value: 'AVATAR.md', label: 'AVATAR.md', hint: t('agents_core_file_avatar') }
             : { value: 'AGENT.md', label: 'AGENT.md', hint: t('agents_core_file_agent') },
         { value: 'RULE.md', label: 'RULE.md', hint: t('agents_core_file_rule') },
-        { value: 'MEMORY.md', label: 'MEMORY.md', hint: t('agents_core_file_memory') },
     ];
 }
 
@@ -2762,59 +2757,8 @@ function channelBoundAgentId(channelType) {
     return inst ? (inst.agent_id || '') : '';
 }
 
-// 记忆页只能查看当前模拟用户自己的智能体；上次选择按用户分别记忆。
-function memorySelectableAgents() {
-    if (typeof agentBelongsToCurrentUser !== 'function') return agentCatalog.slice();
-    return agentCatalog.filter(agentBelongsToCurrentUser);
-}
-
-function memoryAgentStorageKey() {
-    const uid = typeof currentUserId === 'function' ? currentUserId() : '';
-    // 默认用户沿用旧 key，升级后不丢之前记住的智能体。
-    if (!uid || (typeof DEFAULT_USER_ID !== 'undefined' && uid === DEFAULT_USER_ID)) {
-        return 'cow_memory_agent';
-    }
-    return `cow_memory_agent:${uid}`;
-}
-
-let memoryAgentId = '';
-
-function syncMemoryAgentSelection() {
-    const key = memoryAgentStorageKey();
-    const own = memorySelectableAgents();
-    let stored = '';
-    try { stored = localStorage.getItem(key) || ''; } catch (_) { /* 隐私模式 */ }
-    memoryAgentId = stored && own.some(a => a.id === stored) ? stored : '';
-    if (!memoryAgentId && stored) {
-        try { localStorage.removeItem(key); } catch (_) { /* 隐私模式 */ }
-    }
-}
-
+// Only an enabled Agent belonging to the current user may request project memory.
 function viewingMemoryAgentId() {
-    const own = memorySelectableAgents();
-    if (memoryAgentId && own.some(a => a.id === memoryAgentId)) return memoryAgentId;
-    const activeOwn = own.find(a => a.id === activeAgentId);
-    if (activeOwn) return activeOwn.id;
-    return own.length ? own[0].id : '';
+    const own = agentCatalog.filter(a => a.enabled !== false && agentBelongsToCurrentUser(a));
+    return own.find(a => a.id === activeAgentId)?.id || own[0]?.id || '';
 }
-
-function renderMemoryAgentSelect() {
-    const el = document.getElementById('memory-agent-select');
-    if (!el) return;
-    const own = memorySelectableAgents();
-    if (!own.length) {
-        initDropdown(el, [], '', null, { withAvatar: true, placeholder: t('memory_no_own_agent') });
-        return;
-    }
-    const current = viewingMemoryAgentId();
-    const options = own.map(a => ({ value: a.id, label: a.name || a.id, agent: a }));
-    initDropdown(el, options, current, (value) => selectMemoryAgent(value), { withAvatar: true });
-}
-
-function selectMemoryAgent(agentId) {
-    memoryAgentId = agentId;
-    try { localStorage.setItem(memoryAgentStorageKey(), agentId); } catch (_) { /* 隐私模式 */ }
-    closeMemoryViewer();
-    loadMemoryView(1);
-}
-

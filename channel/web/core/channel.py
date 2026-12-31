@@ -1260,6 +1260,8 @@ class WebChannel(ChatChannel):
             context["agent_id"] = resolved_agent_id
             # 当前模拟用户：会话首次落库时记为对话创建者，供项目列表展示。
             context["creator_user_id"] = _current_user_id()
+            # A missing simulated identity must not authorize another user's memory.
+            context["memory_user_id"] = web.ctx.env.get("HTTP_X_COW_USER_ID")
             # Addressing a teammate hands them the turn. The conversation still
             # belongs to `resolved_agent_id`, so this only changes who answers.
             # The composer already knows who it wrote; parsing the text is the

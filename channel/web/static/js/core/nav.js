@@ -222,10 +222,6 @@ function navigateTo(viewId, tab) {
         memoryEditor.forget();
         document.getElementById('memory-panel-viewer').classList.add('hidden');
         document.getElementById('memory-panel-list').classList.remove('hidden');
-        // 记忆页只允许选择当前模拟用户自己的智能体；切换用户后按该用户
-        // 的记忆恢复选择，旧选择失效时交由 viewingMemoryAgentId 回退。
-        if (typeof syncMemoryAgentSelection === 'function') syncMemoryAgentSelection();
-        renderMemoryAgentSelect();
         switchMemoryTab(tab || 'files');
     }
     // loadKnowledgeView lands on the docs tab itself, so unlike the views

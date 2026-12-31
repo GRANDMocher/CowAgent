@@ -141,6 +141,23 @@ function toggleStepDetail(header) {
     header.parentElement.classList.toggle('expanded');
 }
 
+// Only adjacent process rows share a disclosure. Moving the original nodes
+// keeps live tool updates, lazy details and the user's open state intact.
+function groupTraceStep(step) {
+    let group = step.previousElementSibling;
+    if (!group?.classList.contains('agent-trace')) {
+        group = document.createElement('details');
+        group.className = 'agent-step agent-trace';
+        group.appendChild(document.createElement('summary'));
+        step.before(group);
+    }
+    group.appendChild(step);
+    const count = group.childElementCount - 1; // Exclude the summary.
+    group.firstElementChild.textContent = count === 1
+        ? t('task_trace')
+        : t('task_trace_n').replace('{n}', String(count));
+}
+
 function toolDetailBodyHtml(argsStr, labelText, outputHtml) {
     return `
         <div class="tool-detail-section">
@@ -286,7 +303,7 @@ function splitAssistantTurn(msg) {
 // answer has no text to promote. `carded` holds the paths the message already
 // shows as file cards.
 function renderStepsHtml(steps, keepContent, carded) {
-    if (!steps || steps.length === 0) return { stepsHtml: '', finalContent: '' };
+    if (!steps || steps.length === 0) return { stepsHtml: '', lastContentText: '' };
 
     // Find the index of the last content step — it becomes the main answer, not a step
     let lastContentIdx = -1;
@@ -301,9 +318,8 @@ function renderStepsHtml(steps, keepContent, carded) {
         if (step.type === 'thinking') {
             html += renderThinkingHtml(step.content);
         } else if (step.type === 'content') {
-            if (i === lastContentIdx) {
-                lastContentText = step.content;
-            } else {
+            lastContentText = step.content;
+            if (i !== lastContentIdx) {
                 html += `<div class="agent-step agent-content-step"><div class="agent-content-body">${renderMarkdown(step.content)}</div></div>`;
             }
         } else if (step.type === 'tool') {
@@ -549,7 +565,7 @@ document.addEventListener('keydown', (e) => {
     openBoardDetail(parseInt(card.dataset.taskId, 10));
 });
 
-function createBotMessageEl(content, timestamp, requestId, msg, peer) {
+function createBotMessageEl(content, timestamp, requestId, msg, peer, groupSteps = true) {
     const el = document.createElement('div');
     el.className = 'flex gap-3 px-4 sm:px-6 py-3 bot-message-group';
     if (requestId) el.dataset.requestId = requestId;
@@ -557,6 +573,7 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
 
     let stepsHtml = '';
     let displayContent = localizeCancelMarker(content);
+    let answerInSteps = false;
     // A reply still running, cut off before its answer (a crash), or stopped
     // by the user: none has an answer, so every text stays a step.
     const runState = msg && msg.run_state;
@@ -574,11 +591,13 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
         stepsHtml = renderStepsHtml(steps, true, carded).stepsHtml + replyStatusHtml(status);
         displayContent = '';
     } else if (msg && msg.steps && msg.steps.length > 0) {
-        // New format: ordered steps with interleaved content
-        const result = renderStepsHtml(msg.steps, false, carded);
+        // Moving text past a trailing tool would merge two separate groups.
+        const keepTextInPlace = groupSteps && msg.steps[msg.steps.length - 1].type !== 'content';
+        const result = renderStepsHtml(msg.steps, keepTextInPlace, carded);
         stepsHtml = result.stepsHtml;
-        // The final content (last text after all steps) is the main answer
         displayContent = content || result.lastContentText;
+        // Keep the text available to copy and read aloud without showing it twice.
+        answerInSteps = keepTextInPlace && displayContent === result.lastContentText;
     } else {
         // Legacy format: separate tool_calls + optional reasoning
         const toolCalls = msg && msg.tool_calls;
@@ -617,7 +636,7 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
             <div class="bg-panel border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 text-sm leading-relaxed msg-content text-slate-700 dark:text-slate-200">
                 ${taskLinkHtml}
                 ${stepsHtml ? `<div class="agent-steps">${stepsHtml}</div>` : ''}
-                <div class="answer-content">${renderMarkdown(displayContent)}</div>
+                <div class="answer-content">${answerInSteps ? '' : renderMarkdown(displayContent)}</div>
                 <div class="media-content">${artifactsHtml}${stepTaskCardsHtml(msg && msg.steps)}${stepScheduleCardsHtml(msg && msg.steps)}${scheduleCardHtml(msg && msg.schedule_task_id, '', true)}</div>
                 <div class="bot-audio-slot"></div>
             </div>
@@ -636,6 +655,10 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
             </div>
         </div>
     `;
+    if (groupSteps && stepsHtml) {
+        el.querySelectorAll('.agent-steps > .agent-tool-step, .agent-steps > .agent-thinking-step')
+            .forEach(groupTraceStep);
+    }
     el.querySelector('.answer-content').dataset.rawMd = displayContent;
     if (msg?.extras?.output_truncated) showOutputTruncation(el);
     // Existing TTS attachment (history replay): mount the player up-front.

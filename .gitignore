@@ -70,3 +70,13 @@ build/
 
 # Persistent Agent Mail credentials and npm runtime created by the optional compose overlay.
 docker/agent-mail-data/
+
+# Private project memory, migration manifests and snapshots
+agent_memory/
+*.db-wal
+*.db-shm
+*.db-journal
+memory-migration*.json
+memory-backup*/
+cow-backup-*.zip
+cow-pre-restore-*.zip

@@ -106,7 +106,6 @@ def build_agent_system_prompt(
     4. Workspace - working environment description
     4.5 Permissions - what this session may change (omitted for full access)
     5. User identity - user info (optional)
-    6. Project context - AGENT.md, RULE.md, MEMORY.md, BOOTSTRAP.md (plus the user's own USER.md)
     7. Runtime info - meta info (time, model, etc.)
 
     Args:
@@ -449,7 +448,6 @@ def _build_skills_section(skill_manager: Any, tools: Optional[List[Any]], langua
 def _state_path_prefix(workspace_dir: str, project_dir: Optional[str]) -> str:
     """Absolute prefix for state files (memory/knowledge) under ``workspace_dir``.
 
-    In project mode the cwd is the project, so a bare ``MEMORY.md`` would resolve
     into the project. Memory and knowledge must stay in ``workspace_dir``, so we
     prefix them with its absolute path. Default mode returns "" (paths unchanged).
     """
@@ -499,89 +497,39 @@ def _build_memory_section(
 ) -> List[str]:
     """Describe only the memory operations this Agent can actually perform."""
     names = {tool.name if hasattr(tool, "name") else str(tool) for tool in tools or []}
-    if not memory_manager or not names.intersection({"memory_search", "memory_get"}):
+    if not memory_manager or not names.intersection({"memory_search", "memory_get", "memory_record"}):
         return []
 
-    from agent.permission import READ_ONLY
-    from common.timezone import now_in_timezone
+    from agent.memory.service import MemoryService, current_memory
+    from agent.prompt.workspace import _truncate_memory_content
 
-    # A project changes the working directory, never the Agent's memory root.
-    prefix = _state_path_prefix(workspace_dir, project_dir)
-    index = f"{prefix}MEMORY.md"
-    daily = f"{prefix}memory/{now_in_timezone():%Y-%m-%d}.md"
     en = language == "en"
-    lines = [
-        "## 🧠 Memory" if en else "## 🧠 记忆系统",
-        "",
-        "Check memory before answering about past events, relationships, decisions, preferences, or pending work "
-        "and whenever you are unsure about prior context. Use already loaded information without searching again."
-        if en
-        else "涉及过往事件、人物关系、决策、偏好、待办或不确定的背景时，必须先查阅记忆。"
-        "已加载的信息无需重复检索，自然使用即可。",
-    ]
+    lines = ["## Project memory" if en else "## 项目记忆"]
     if "memory_search" in names:
         lines.append(
-            "Use `memory_search` to find relevant passages by keyword or meaning when the location is unknown."
+            "Use memory_search for recent progress before replying."
             if en
-            else "不确定位置时，用 `memory_search` 按关键词或语义检索相关片段。"
+            else "本轮回复前可用 memory_search 查询近期进展。"
         )
     if "memory_get" in names:
+        lines.append("Use memory_get with file_id." if en else "用 memory_get 按 file_id 读取详情。")
+    if "memory_record" in names and permission_mode != "read-only":
         lines.append(
-            "Use `memory_get` for known paths and exact lines. If context is missing, check the last two daily notes."
-            if en
-            else "已知路径时，用 `memory_get` 读取对应行。缺少上下文时可查阅最近两天的每日记忆。"
+            "Use memory_record for shareable facts only." if en else "仅用 memory_record 记录可共享的任务事实。"
         )
-    lines.extend(
-        [
-            f"Long-term memory is in `{index}`. Today's notes are in `{daily}`."
-            if en
-            else f"长期记忆位于 `{index}`，今天的每日记忆位于 `{daily}`。",
-            "",
-        ]
+    lines.append(
+        "Never store preferences, private chat, personal data or secrets."
+        if en
+        else "禁止记录偏好、私聊、个人信息和凭据。"
     )
-
-    if permission_mode == READ_ONLY or not names.intersection({"edit", "write"}):
-        lines.append(
-            "Memory is read-only here. Never claim that new information was saved."
-            if en
-            else "当前只能读取记忆，不能声称已保存新信息。"
-        )
-        return lines + [""]
-
-    lines.extend(
-        [
-            "### Writing memory" if en else "### 写入记忆",
-            "**Save important updates in this turn before replying.** Record explicit requests to remember, "
-            "stable preferences, corrections, and agreed decisions in long-term memory. Record meaningful progress "
-            "and outcomes of complex tasks in today's notes. Respect requests to forget or avoid saving."
-            if en
-            else "**在本轮回复前及时写入记忆，不要等到对话结束。** "
-            "用户明确要求记住的事项、稳定偏好、纠正和已确认的决策写入长期记忆，"
-            "重要进展和复杂任务的结果写入今天的每日记忆。尊重用户关于遗忘或不保存的要求。",
-        ]
-    )
-    if "edit" in names:
-        lines.append(
-            "Use `edit` to update an existing entry or append a new one with empty oldText. Avoid duplicates."
-            if en
-            else "用 `edit` 修正已有条目，追加新条目时将 oldText 留空。避免重复记录。"
-        )
-    if "write" in names:
-        lines.append(
-            "Use `write` only to create a missing memory file. Never overwrite existing notes."
-            if en
-            else "仅在记忆文件不存在时用 `write` 创建，禁止覆盖已有记忆。"
-        )
-    lines.extend(
-        [
-            "Label device-specific settings with the device. Never store secrets or sensitive data. "
-            "Check that the write succeeded before claiming anything was saved."
-            if en
-            else "本机专属配置须标明设备。禁止保存密钥、令牌等敏感信息。确认写入成功后才能声称已保存。",
-            "",
-        ]
-    )
-    return lines
+    if current_memory.get() and names.intersection({"memory_search", "memory_get"}):
+        try:
+            body = MemoryService().highlights()
+            if body:
+                lines.append(_truncate_memory_content(body))
+        except Exception:
+            lines.append("Memory unavailable." if en else "项目记忆暂不可用。")
+    return lines + [""]
 
 
 # index.md grows by a line per knowledge page and is re-sent on every turn.
@@ -828,7 +776,6 @@ def _build_workspace_section(
             "   - ❌ Wrong: assuming a relative path points to another directory",
             "",
             "3. **Path resolution examples**:",
-            f"   - relative `memory/` → actual `{workspace_dir}/memory/`",
             "   - absolute `~/chatgpt-on-wechat/docs/` → actual `~/chatgpt-on-wechat/docs/`",
             "",
             "4. **When unsure**: run `bash pwd` to confirm the current directory, or `ls .` to see where you are",
@@ -839,14 +786,12 @@ def _build_workspace_section(
                 loaded_files = [
                     "- ✅ `AVATAR.md`: loaded - your identity as the user's digital twin; follow it strictly. When you learn more about them or how they speak, proactively `edit` this file",
                     "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
-                    "- ✅ `MEMORY.md`: loaded - long-term memory index",
                 ]
             else:
                 loaded_files = [
                     "- ✅ `AGENT.md`: loaded - your persona and soul; follow it strictly. When your name, personality or style changes, proactively `edit` this file",
                     "- ✅ `USER.md`: loaded - the user's identity info (stored in the user's own folder). When the user changes how they're addressed, their name, etc., `edit` this file",
                     "- ✅ `RULE.md`: loaded - workspace guide and rules; follow them strictly",
-                    "- ✅ `MEMORY.md`: loaded - long-term memory index",
                 ]
             lines += [
                 "**Important - files already auto-loaded**:",
@@ -857,7 +802,6 @@ def _build_workspace_section(
                 "",
                 "**💬 Communication norms**:",
                 "",
-                '- No need to expose file names for memory operations; use natural language. Say "I\'ll remember that" rather than "updated MEMORY.md"',
                 "- Tell the user about key decisions and steps during a task, so they know what you're doing and why",
                 "- Be genuinely helpful rather than performatively polite; solve the problem as much as you can",
                 "- Keep replies well-structured and focused. Use **bold**, lists and sections to make info clear at a glance",
@@ -881,7 +825,6 @@ def _build_workspace_section(
             "   - ❌ 错误: 假设相对路径会指向其他目录",
             "",
             "3. **路径解析示例**:",
-            f"   - 相对路径 `memory/` → 实际路径 `{workspace_dir}/memory/`",
             "   - 绝对路径 `~/chatgpt-on-wechat/docs/` → 实际路径 `~/chatgpt-on-wechat/docs/`",
             "",
             "4. **不确定时**: 先用 `bash pwd` 确认当前目录，或用 `ls .` 查看当前位置",
@@ -892,14 +835,12 @@ def _build_workspace_section(
                 loaded_files = [
                     "- ✅ `AVATAR.md`: 已加载 - 你是用户数字分身的身份设定，请严格遵循。当你更了解用户或其表达方式时，主动用 `edit` 更新此文件",
                     "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
-                    "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
                 ]
             else:
                 loaded_files = [
                     "- ✅ `AGENT.md`: 已加载 - 你的人格和灵魂设定，请严格遵循。当你的名字、性格或交流风格发生变化时，主动用 `edit` 更新此文件",
                     "- ✅ `USER.md`: 已加载 - 用户的身份信息（按用户单独存放）。当用户修改称呼、姓名等身份信息时，用 `edit` 更新此文件",
                     "- ✅ `RULE.md`: 已加载 - 工作空间使用指南和规则，请严格遵循",
-                    "- ✅ `MEMORY.md`: 已加载 - 长期记忆索引",
                 ]
             lines += [
                 "**重要说明 - 文件已自动加载**:",
@@ -910,7 +851,6 @@ def _build_workspace_section(
                 "",
                 "**💬 交流规范**:",
                 "",
-                "- 记忆相关操作无需暴露文件名，用自然语言表达即可。例如说「我已记住」而非「已更新 MEMORY.md」",
                 "- 任务执行过程中的关键决策和步骤应该告知用户，让用户了解你在做什么、为什么这么做",
                 "- 做真正有帮助的助手，而不是表演式的客套，尽可能帮忙解决问题",
                 "- 回复应结构清晰、重点突出。善用 **加粗**、列表、分段等格式让信息一目了然",
@@ -945,16 +885,14 @@ def _build_project_workspace_section(
             "The user has opened a **project directory**. You are working inside the current project directory.",
             "",
             f"- **Project directory (current working dir)**: `{project_dir}`",
-            f"- **System directory (memory & skills)**: `{workspace_dir}`",
+            f"- **System directory (skills)**: `{workspace_dir}`",
             "",
             "**Path rules** (very important):",
             "",
             f"1. **Relative paths are based on the project directory** `{project_dir}`. Put your work products here (documents, code, generated files, etc.).",
             f"   - ✅ relative `output/report.html` → `{project_dir}/output/report.html`",
             "",
-            f"2. **Memory and skills stay in the system directory** `{workspace_dir}`. Never write them into the project. Memory tools handle this for you; if you ever touch these files directly, use **absolute paths** under the system directory.",
-            f"   - ✅ absolute `{workspace_dir}/MEMORY.md`",
-            "   - ❌ relative `MEMORY.md` (that would land in the project, which is wrong)",
+            "2. Use only dedicated tools to access project memory.",
             "",
             "3. **Accessing any other directory**: use absolute paths.",
             "",
@@ -968,16 +906,14 @@ def _build_project_workspace_section(
             "用户已打开一个**项目目录**，你正在当前项目目录中工作。",
             "",
             f"- **项目目录（当前工作目录）**: `{project_dir}`",
-            f"- **系统目录（记忆与技能）**: `{workspace_dir}`",
+            f"- **系统目录（技能）**: `{workspace_dir}`",
             "",
             "**路径使用规则** (非常重要):",
             "",
             f"1. **相对路径基于项目目录** `{project_dir}`。你的工作产物（文档、代码、生成的文件等）都放在这里。",
             f"   - ✅ 相对路径 `output/report.html` → `{project_dir}/output/report.html`",
             "",
-            f"2. **记忆和技能仍在系统目录** `{workspace_dir}`，不要写入项目目录。记忆操作由记忆工具自动完成；若确需直接访问这些文件，请使用系统目录下的**绝对路径**。",
-            f"   - ✅ 绝对路径 `{workspace_dir}/MEMORY.md`",
-            "   - ❌ 相对路径 `MEMORY.md`（那会落到项目目录里，是错误的）",
+            "2. 仅用专用记忆工具访问项目记忆。",
             "",
             "3. **访问其他任意目录**：使用绝对路径。",
             "",
@@ -988,18 +924,16 @@ def _build_project_workspace_section(
     if context_files_loaded:
         if language == "en":
             loaded = (
-                "`AVATAR.md`, `RULE.md`, `MEMORY.md` (paths shown in Project context)."
+                "`AVATAR.md`, `RULE.md` (paths shown in Project context)."
                 if is_avatar
-                else "`AGENT.md`, `USER.md`, `RULE.md`, `MEMORY.md` (paths shown in Project context)."
+                else "`AGENT.md`, `USER.md`, `RULE.md` (paths shown in Project context)."
             )
             lines += [
                 f"**Files already auto-loaded** (no need to `read` again): {loaded}",
                 "",
             ]
         else:
-            loaded = (
-                "`AVATAR.md`、`RULE.md`、`MEMORY.md`" if is_avatar else "`AGENT.md`、`USER.md`、`RULE.md`、`MEMORY.md`"
-            )
+            loaded = "`AVATAR.md`、`RULE.md`" if is_avatar else "`AGENT.md`、`USER.md`、`RULE.md`"
             lines += [
                 f"**已自动加载的文件**（无需再次 `read`）：{loaded}（路径见项目上下文）。",
                 "",

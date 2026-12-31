@@ -340,7 +340,8 @@ def test_reversible_engine_preserves_workspace(tmp_path, monkeypatch, kind):
     sdk = service._registry(service._load()).get(agent_id)
     spec = spec_from_profile(sdk)
     assert assets.memory_root(spec) == before.workspace
-    assert all("original " + name in assets._core_files(spec) for name in (persona, "RULE.md", "MEMORY.md"))
+    assert all("original " + name in assets._core_files(spec) for name in (persona, "RULE.md"))
+    assert "original MEMORY.md" not in assets._core_files(spec)
     service.update_agent(agent_id, engine=None)
     restored = service._registry(service._load()).get(agent_id)
     assert restored.to_dict() == before.to_dict()
@@ -419,8 +420,16 @@ def test_codex_follows_chat_permissions_on_reconnect(adapter, tmp_path, pinned, 
         owner = external.owner_engine(profile, "chat")
         mode = external.session_mode("chat", profile.id)
         turn = InvokeRequest(
-            "turn", profile.id, "hello", profile.id, profile.name, "chat", (), 0,
-            mode=MODE_SPEAK, permission_mode=mode,
+            "turn",
+            profile.id,
+            "hello",
+            profile.id,
+            profile.name,
+            "chat",
+            (),
+            0,
+            mode=MODE_SPEAK,
+            permission_mode=mode,
         )
         assert external.invoke_owner(owner, turn).ok
         assert runtime.pool.sessions()[0].mode == (permission or "workspace-write")
@@ -471,10 +480,15 @@ def test_web_cancel_stops_sdk_turn(adapter, codex_runtime, tmp_path, monkeypatch
     monkeypatch.setattr(channel, "_get_workspace_root", lambda *_: str(tmp_path))
     monkeypatch.setattr(channel, "web", Mock())
     channel.web.data.return_value = json.dumps({"request_id": "req", "session_id": "chat"})
-    context = Context(kwargs={
-        "session_id": "chat", "request_id": "req", "channel_type": "web", "agent_id": owner.id,
-        "on_event": web._make_sse_callback("req"),
-    })
+    context = Context(
+        kwargs={
+            "session_id": "chat",
+            "request_id": "req",
+            "channel_type": "web",
+            "agent_id": owner.id,
+            "on_event": web._make_sse_callback("req"),
+        }
+    )
     monkeypatch.setattr(session, "CANCEL_GRACE", 0)
     conn = adapter.return_value
     stopped = []
@@ -530,6 +544,7 @@ def test_web_cancel_stops_sdk_turn(adapter, codex_runtime, tmp_path, monkeypatch
     if stop_at == "unresponsive":
         conn.close.assert_called_once()
     else:
+
         def next_prompt(method, params):
             emit("next")
             return Mock(wait=lambda _: True, value=lambda: {})
@@ -588,10 +603,12 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
         start = len(messages)
 
         def run(query):
-            messages.extend([
-                {"role": "user", "content": [{"type": "text", "text": query}]},
-                {"role": "assistant", "content": [{"type": "text", "text": "API answer"}]},
-            ])
+            messages.extend(
+                [
+                    {"role": "user", "content": [{"type": "text", "text": query}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": "API answer"}]},
+                ]
+            )
 
         return Mock(messages=messages, run_start_index=lambda: start, run_stream=run, run_usage=None)
 
@@ -637,7 +654,7 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
     conn.begin.side_effect = reply
     chat.run("continue", sid, Mock(), agent_id=owner.id)
     prompt = conn.request.call_args.args[1]["systemPrompt"]["content"][0]["text"]
-    assert "writer persona" in prompt and "writer memory" in prompt and "private default memory" not in prompt
+    assert "writer persona" in prompt and "writer memory" not in prompt and "private default memory" not in prompt
     assert "earlier API turn" in conn.begin.call_args.args[1]["prompt"][0]["text"]
     # Losing the ephemeral thread must not lose the last exchange in CowAgent.
     runtime.pool.sessions()[0].close()
@@ -650,15 +667,21 @@ def test_session_switch_keeps_transcript_and_identity(adapter, tmp_path, monkeyp
     assert chat._engine_peer(owner.id, sid) is None
     assert not runtime.pool.sessions()
     assert ab.clear_session.call_count == 2
-    assets.write_back.assert_called_once()
-    assert assets.write_back.call_args.args[0] == owner.workspace
+    # No verified migration exists for this legacy workspace. A retired session must not replay its transcript.
+    assets.write_back.assert_not_called()
     api.messages = []
     AgentInitializer(None, ab)._restore_conversation_history(api, sid, owner.workspace, owner.id)
     assert api.messages[-1]["content"][0]["text"] == "SDK answer"
     chat.run("back on API", sid, Mock(), agent_id=owner.id)
     assert [m["content"][0]["text"] for m in store.load_messages(sid)] == [
-        "earlier API turn", "API answer", "continue", "SDK answer", "after reconnect", "SDK answer",
-        "back on API", "API answer",
+        "earlier API turn",
+        "API answer",
+        "continue",
+        "SDK answer",
+        "after reconnect",
+        "SDK answer",
+        "back on API",
+        "API answer",
     ]
     assert select(None, None)["model"]["source"] == "global"
 
@@ -722,7 +745,8 @@ def test_codex_owned_context(tmp_path, monkeypatch):
     (library / "guide.md").write_text("shared guide", encoding="utf-8")
 
     context = assets.session_context(spec)
-    for expected in (*initial.values(), "Alice MEMORY.md", "Alice profile", "shared index"):
+    assert "Initial notes" not in context and "Alice MEMORY.md" not in context
+    for expected in ("Alice identity", "Alice rule", "Alice profile", "shared index"):
         assert expected in context
     for unexpected in ("other owner's content", "other user's template", "Alice AGENT.md", "Alice RULE.md"):
         assert unexpected not in context
@@ -748,7 +772,10 @@ def test_codex_owned_context(tmp_path, monkeypatch):
                 },
             },
         )["result"]
-        assert not result["isError"] and expected in result["content"][0]["text"]
+        if path == "MEMORY.md":
+            assert result["isError"] and expected not in result["content"][0]["text"]
+        else:
+            assert not result["isError"] and expected in result["content"][0]["text"]
 
     # New workspaces keep their initial snapshot. Legacy SDK workspaces
     # without local files use the owner's template until first saved.
@@ -779,6 +806,7 @@ def test_sdk_role_initial_files(tmp_path, monkeypatch, kind):
     assert profile.kind == kind and profile.engine["preset"] == "codex"
     files = default_file_templates(kind)
     files.update(settings[f"{kind}_default_files"])
+    files.pop("MEMORY.md", None)  # Legacy overrides never seed memory.
     assert {p.name for p in profile.workspace_path.glob("*.md")} == set(files)
     for filename, text in files.items():
         assert (profile.workspace_path / filename).read_text(encoding="utf-8") == text

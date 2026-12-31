@@ -16,7 +16,7 @@ from agent.tools.utils.diff import (
     restore_line_endings,
 )
 from agent.tools.utils.file_state import note_write, staleness_warning
-from agent.tools.utils.memory_guard import foreign_memory_hit, foreign_memory_message
+from agent.tools.utils.memory_guard import protected_memory, foreign_memory_message
 from agent.tools.utils.memory_path import feeds_memory_index
 from agent.tools.utils.syntax_check import review as syntax_review
 
@@ -142,10 +142,9 @@ class Write(FileTool):
         absolute = super()._resolve_path(path)
         real = os.path.realpath(absolute)
 
-        # 不允许修改其他智能体的记忆（memory/ 与 MEMORY.md），无论权限模式如何。
-        own_workspace = self._own_workspace()
-        if own_workspace and foreign_memory_hit(real, own_workspace=own_workspace):
-            raise PermissionError(foreign_memory_message(path, own_workspace))
+        # The memory service owns both the project tree and retired paths.
+        if protected_memory(real):
+            raise PermissionError(foreign_memory_message(path))
 
         # Always block the credentials file, mirroring the bash tool's guard.
         # The suffix rule also covers non-home .cow/.env files; the shared guard

@@ -15,6 +15,7 @@ from :meth:`dispatch`, so remote transports keep the read-only surface.
 import base64
 import mimetypes
 import os
+from agent.tools.utils.memory_guard import protected_memory
 import tempfile
 import threading
 import time
@@ -82,6 +83,8 @@ def _decode_utf8(raw: bytes):
 class WorkspaceService:
     def __init__(self, workspace_root: str):
         self.root = os.path.realpath(os.path.expanduser(workspace_root))
+        if protected_memory(self.root):
+            raise ValueError("Protected memory root")
 
     # ------------------------------------------------------------------
     # Path helpers
@@ -90,6 +93,8 @@ class WorkspaceService:
         """Resolve a workspace-relative path, rejecting anything that escapes."""
         rel_path = (rel_path or "").replace("\\", "/").strip("/")
         full = os.path.realpath(os.path.join(self.root, rel_path))
+        if protected_memory(full):
+            raise ValueError("Protected memory path")
         if full != self.root and os.path.commonpath([full, self.root]) != self.root:
             raise ValueError(f"Path escapes the workspace: {rel_path}")
         return full
@@ -156,6 +161,8 @@ class WorkspaceService:
         }
 
     def _describe(self, entry) -> Optional[Dict]:
+        if protected_memory(entry.path):
+            return None
         try:
             stat = entry.stat(follow_symlinks=False)
             is_dir = entry.is_dir(follow_symlinks=False)
@@ -190,7 +197,13 @@ class WorkspaceService:
         walked = 0
 
         for dirpath, dirnames, filenames in os.walk(self.root):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in SEARCH_SKIP_DIRS]
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not d.startswith(".")
+                and d not in SEARCH_SKIP_DIRS
+                and not protected_memory(os.path.join(dirpath, d))
+            ]
             for name in dirnames + filenames:
                 is_dir = name in dirnames
                 if name.startswith("."):
@@ -210,6 +223,8 @@ class WorkspaceService:
         return {"query": query, "results": results[:limit]}
 
     def _match(self, query: str, full: str, name: str, is_dir: bool) -> Optional[Dict]:
+        if protected_memory(full):
+            return None
         """Score one entry against the query. None means it doesn't match."""
         rel = self.to_rel(full)
         score = self._score(query, name.lower(), rel.lower())

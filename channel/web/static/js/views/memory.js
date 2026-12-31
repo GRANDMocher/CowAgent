@@ -29,75 +29,113 @@ function _memoryEmptyState(title) {
 
 /** 切换模拟用户后刷新记忆页：只保留该用户自己的智能体。 */
 function refreshMemoryViewForCurrentUser() {
-    if (typeof syncMemoryAgentSelection === 'function') syncMemoryAgentSelection();
-    if (typeof renderMemoryAgentSelect === 'function') renderMemoryAgentSelect();
-    if (typeof currentView === 'undefined' || currentView !== 'memory') return;
+    ++memoryRequest;
+    document.getElementById('memory-project')?.replaceChildren();
+    document.getElementById('memory-author')?.replaceChildren();
+    document.getElementById('memory-viewer-content')?.replaceChildren();
+    document.getElementById('memory-table-body')?.replaceChildren();
     if (typeof memoryEditor !== 'undefined') memoryEditor.forget();
+    if (typeof currentView === 'undefined' || currentView !== 'memory') return;
     document.getElementById('memory-panel-viewer')?.classList.add('hidden');
     document.getElementById('memory-panel-list')?.classList.remove('hidden');
     loadMemoryView(1);
 }
 
-function loadMemoryView(page) {
-    page = page || 1;
-    memoryPage = page;
-    const agent = viewingMemoryAgentId();
-    if (!agent) {
-        _memoryEmptyState(t('memory_no_own_agent'));
-        document.getElementById('memory-pagination').innerHTML = '';
-        return;
-    }
-    fetch(`/api/memory?page=${page}&page_size=${memoryPageSize}&agent_id=${encodeURIComponent(agent || '')}`).then(r => r.json()).then(data => {
-        if (data.status !== 'success') return;
-        const emptyEl = document.getElementById('memory-empty');
-        const listEl = document.getElementById('memory-list');
-        const files = data.list || [];
-        const total = data.total || 0;
-
-        // A delete can leave the current page past the end; step back so the
-        // user is not stranded on an empty table with the pagination hidden.
-        if (files.length === 0 && total > 0 && page > 1) {
-            loadMemoryView(page - 1);
-            return;
-        }
-
-        if (total === 0) {
-            _memoryEmptyState(currentLang === 'zh' ? '暂无记忆文件' : 'No memory files');
-            return;
-        }
-        emptyEl.classList.add('hidden');
-        listEl.classList.remove('hidden');
-
-        const tbody = document.getElementById('memory-table-body');
-        tbody.innerHTML = '';
-        files.forEach(f => {
-            const tr = document.createElement('tr');
-            tr.className = 'border-b border-slate-100 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer transition-colors';
-            tr.onclick = () => openMemoryFile(f.filename);
-            let typeLabel;
-            if (f.type === 'global') {
-                typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400">Global</span>';
-            } else {
-                typeLabel = '<span class="px-2 py-0.5 rounded-full text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">Daily</span>';
-            }
-            const sizeStr = f.size < 1024 ? f.size + ' B' : (f.size / 1024).toFixed(1) + ' KB';
-            tr.innerHTML = `
-                <td class="px-4 py-3 text-sm font-mono text-slate-700 dark:text-slate-200">${escapeHtml(f.filename)}</td>
-                <td class="px-4 py-3 text-sm">${typeLabel}</td>
-                <td class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">${sizeStr}</td>
-                <td class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">${escapeHtml(f.updated_at)}</td>`;
-            tbody.appendChild(tr);
-        });
-
-        // Pagination
-        const totalPages = Math.ceil(total / memoryPageSize);
-        const pagEl = document.getElementById('memory-pagination');
-        if (totalPages <= 1) { pagEl.innerHTML = ''; return; }
-        let pagHtml = `<span>${page} / ${totalPages}</span><div class="flex gap-2">`;
-        if (page > 1) pagHtml += `<button onclick="loadMemoryView(${page - 1})" class="px-3 py-1 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 text-xs">Prev</button>`;
-        if (page < totalPages) pagHtml += `<button onclick="loadMemoryView(${page + 1})" class="px-3 py-1 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 text-xs">Next</button>`;
-        pagHtml += '</div>';
-        pagEl.innerHTML = pagHtml;
-    }).catch(() => {});
+// Ignore late fetches after changing projects or users.
+let memoryRequest = 0;
+function memoryProjectLabel(item) {
+    const name = item.kind === 'default' ? t('memory_default') : item.project_name;
+    const suffix = item.status === 'archived' ? t('memory_archive') :
+        item.status === 'unavailable' ? t('memory_unavailable') : '';
+    return name + (suffix ? ' · ' + suffix : '') + (item.kind === 'default' ? '' : ' · ' + item.project_id.slice(0, 6));
 }
 
+function memoryAuthorLabel(agent) {
+    if (!agent) return '—';
+    const state = agent.status === 'active' ? '' : ' · ' + t(agent.status === 'disabled' ? 'memory_disabled' : 'memory_deleted');
+    return agent.name + state + ' · ' + agent.agent_uid.slice(0, 6);
+}
+
+function resetMemoryFilter(keepType) {
+    document.getElementById('memory-author').value = '';
+    if (!keepType) document.getElementById('memory-type').value = 'long_term';
+    loadMemoryView(1);
+}
+
+async function loadMemoryView(page = 1) {
+    const seq = ++memoryRequest;
+    const agent = viewingMemoryAgentId();
+    const project = document.getElementById('memory-project');
+    const author = document.getElementById('memory-author');
+    const type = document.getElementById('memory-type').value;
+    const pagination = document.getElementById('memory-pagination');
+    const body = document.getElementById('memory-table-body');
+    pagination.replaceChildren();
+    body.replaceChildren();
+    memoryPage = page;
+    author.hidden = type !== 'detail';
+    if (!agent) return _memoryEmptyState(t('memory_no_own_agent'));
+    const params = new URLSearchParams({ page, page_size: memoryPageSize, agent_id: agent,
+        project_id: project.value, memory_type: type, agent_uid: author.hidden ? '' : author.value,
+        include_archived: document.getElementById('memory-archived').checked ? '1' : '0' });
+    try {
+        const data = await (await fetch('/api/memory?' + params)).json();
+        if (seq !== memoryRequest || agent !== viewingMemoryAgentId()) return;
+        if (data.status !== 'success') {
+            project.replaceChildren();
+            author.replaceChildren();
+            return _memoryEmptyState(t(data.code === 'migration_required' ? 'memory_migration' : 'memory_error'));
+        }
+        project.replaceChildren(...data.projects.map(p => new Option(memoryProjectLabel(p), p.project_id)));
+        project.value = data.project_id;
+        const selected = data.projects.find(p => p.project_id === data.project_id);
+        // New projects often have daily records before the first Deep Dream.
+        const types = document.getElementById('memory-type');
+        for (const option of types.options) {
+            const count = selected?.counts[option.value] || 0;
+            option.disabled = !count;
+            option.textContent = t(option.dataset.i18n) + ' (' + count + ')';
+        }
+        if (selected && !selected.counts[type]) {
+            types.value = type === 'long_term' ? 'detail' : 'long_term';
+            return resetMemoryFilter(true);
+        }
+        const uid = author.value;
+        author.replaceChildren(new Option(t('memory_authors'), ''), ...(selected?.participants || [])
+            .map(a => new Option(memoryAuthorLabel(a), a.agent_uid)));
+        if (uid && selected?.participants.some(a => a.agent_uid === uid)) author.value = uid;
+        else if (uid) return loadMemoryView(1);
+        if (!data.files.length && page > 1) return loadMemoryView(page - 1);
+        if (!data.files.length) return _memoryEmptyState(t('memory_empty'));
+        document.getElementById('memory-empty').classList.add('hidden');
+        document.getElementById('memory-list').classList.remove('hidden');
+        for (const file of data.files) {
+            const row = body.insertRow();
+            row.className = 'border-b border-slate-100 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer';
+            row.onclick = () => openMemoryFile(file);
+            const button = document.createElement('button');
+            button.textContent = file.memory_date || t('memory_points');
+            button.className = 'text-accent font-medium px-4 py-3 text-sm';
+            row.insertCell().append(button);
+            for (const value of [t(file.memory_date ? 'memory_details' : 'memory_points'),
+                memoryAuthorLabel(file.agent), new Date(file.updated_at * 1000).toLocaleString()]) {
+                const cell = row.insertCell();
+                cell.className = 'px-4 py-3 text-sm';
+                cell.textContent = value;
+            }
+        }
+        const pages = Math.ceil(data.total / memoryPageSize);
+        if (pages > 1) {
+            for (const step of [-1, 1]) {
+                const btn = document.createElement('button');
+                btn.textContent = step < 0 ? '←' : '→';
+                btn.disabled = page + step < 1 || page + step > pages;
+                btn.onclick = () => loadMemoryView(page + step);
+                pagination.append(btn);
+                if (step < 0) pagination.append(page + ' / ' + pages);
+            }
+        }
+    } catch (_) {
+        if (seq === memoryRequest) _memoryEmptyState(t('memory_error'));
+    }
+}

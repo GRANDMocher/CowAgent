@@ -136,6 +136,7 @@ class SearchResult:
     source: str
     user_id: Optional[str] = None
     chunk_id: Optional[str] = None
+    provenance: Optional[dict] = None
 
 
 class MemoryStorage:
@@ -832,6 +833,17 @@ class MemoryStorage:
         ]
         conn.executemany(_SQL, params_list)
         vector_backend.upsert([cls._to_vector_record(chunk) for chunk in chunks])
+
+    def replace_file(self, path, source, fingerprint, stat, chunks):
+        """Publish a file and all its chunks together, including deletions."""
+        with self._lock, self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("DELETE FROM chunks WHERE path=?", (path,))
+            self._upsert_chunks(self.conn, self.vector_backend, chunks)
+            self.conn.execute(
+                "INSERT OR REPLACE INTO files(path,source,hash,mtime,size) VALUES(?,?,?,?,?)",
+                (path, source, fingerprint, int(stat.st_mtime), stat.st_size),
+            )
 
     def replace_index(self, chunks, files, chunker_version: int) -> int:
         """Publish a fully prepared rebuild in one transaction, leaving conversation tables alone."""

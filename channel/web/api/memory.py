@@ -1,117 +1,87 @@
-"""The memory view's endpoints: /api/memory.
-
-Lists the Agent's memory files and serves one for the viewer. Editing them
-goes through the workspace write route, which knows where system assets live;
-deletion only applies to daily memory files (MEMORY.md is protected).
-"""
+"""Project memory endpoints. File IDs resolve only inside the authorized catalog."""
 
 import json
 
 import web
 
-from channel.web.api.workspace import _mark_memory_dirty
-from channel.web.core._common import (
-    _get_workspace_root,
-    _request_agent_id,
-    _request_user_id,
-    _require_auth,
-)
+from agent.memory.migrate_legacy import MigrationRequired
+from agent.memory.service import MemoryService, capture
+from channel.web.core._common import _require_auth
 from common.log import logger
 
 
-def _require_owned_agent(params) -> str:
-    """带模拟用户请求时，只允许访问该用户自己的智能体记忆。"""
-    uid = _request_user_id()
-    agent_id = _request_agent_id(params) or ""
-    if uid:
-        from agent.user_settings import agent_owned_by_user
-
-        if not agent_owned_by_user(agent_id, uid):
-            raise PermissionError("you can only view memory of your own agents")
-    return agent_id
+def _request(operation):
+    _require_auth()
+    web.header("Content-Type", "application/json; charset=utf-8")
+    web.header("Cache-Control", "no-store")
+    try:
+        params = web.input(
+            agent_id="",
+            project_id="",
+            file_id="",
+            include_archived="0",
+            page="1",
+            page_size="20",
+            memory_type="",
+            agent_uid="",
+        )
+        # The console uses simulated accounts. Never accept a user from URL or JSON.
+        user = web.ctx.env.get("HTTP_X_COW_USER_ID")
+        service = MemoryService(capture(user, params.agent_id or None, source="browser"))
+        archived = params.include_archived == "1"
+        if operation == "delete":
+            body = json.loads(web.data())
+            service.delete_daily(body["file_id"], body["project_id"])
+            result = {}
+        elif operation == "read":
+            item = service.get_content(params.file_id, params.project_id, archived)
+            result = {"content": item["content"], "file_id": params.file_id, "project_status": item["status"]}
+        else:
+            files = service.files(all_projects=True, include_archived=archived)
+            groups = {}
+            for item in files:
+                group = groups.setdefault(
+                    item["project_id"],
+                    {k: item[k] for k in ("project_id", "project_name", "kind", "status", "participants")},
+                )
+                counts = group.setdefault("counts", {"long_term": 0, "detail": 0})
+                counts[item["memory_type"]] += 1
+            pid = params.project_id if params.project_id in groups else next(iter(groups), "")
+            files = [
+                item
+                for item in files
+                if item["project_id"] == pid
+                and (not params.memory_type or item["memory_type"] == params.memory_type)
+                and (not params.agent_uid or (item["agent"] or {}).get("agent_uid") == params.agent_uid)
+            ]
+            size = max(1, min(100, int(params.page_size)))
+            start = max(0, int(params.page) - 1) * size
+            result = {
+                "projects": list(groups.values()),
+                "project_id": pid,
+                "files": files[start : start + size],
+                "total": len(files),
+            }
+        return json.dumps({"status": "success", **result}, ensure_ascii=False)
+    except MigrationRequired:
+        web.ctx.status = "503 Service Unavailable"
+        return json.dumps({"status": "error", "code": "migration_required"})
+    except Exception as exc:
+        logger.warning("[Memory] Web request denied (%s)", type(exc).__name__)
+        web.ctx.status = "403 Forbidden"
+        return json.dumps({"status": "error", "message": "Memory unavailable"})
 
 
 class MemoryHandler:
     def GET(self):
-        _require_auth()
-        web.header("Content-Type", "application/json; charset=utf-8")
-        try:
-            from agent.memory.service import MemoryService
-
-            params = web.input(page="1", page_size="20", agent_id="")
-            agent_id = _require_owned_agent(params)
-            workspace_root = _get_workspace_root(agent_id=agent_id)
-            service = MemoryService(workspace_root)
-            # `list_files` clamps both through `page_window`, which is what that
-            # helper exists for (and what /api/sessions calls directly). Casting
-            # here first defeated it: `?page=` or a stale bookmark raised
-            # ValueError inside the handler, and the view showed the Python
-            # message instead of the first page.
-            result = service.list_files(
-                page=params.page,
-                page_size=params.page_size,
-            )
-            return json.dumps({"status": "success", **result}, ensure_ascii=False)
-        except PermissionError as e:
-            return json.dumps({"status": "error", "message": str(e)})
-        except Exception as e:
-            logger.error(f"[WebChannel] Memory API error: {e}")
-            return json.dumps({"status": "error", "message": str(e)})
+        return _request("list")
 
 
 class MemoryContentHandler:
     def GET(self):
-        _require_auth()
-        web.header("Content-Type", "application/json; charset=utf-8")
-        try:
-            from agent.memory.service import MemoryService
-
-            params = web.input(filename="", agent_id="")
-            if not params.filename:
-                return json.dumps({"status": "error", "message": "filename required"})
-            agent_id = _require_owned_agent(params)
-            workspace_root = _get_workspace_root(agent_id=agent_id)
-            service = MemoryService(workspace_root)
-            result = service.get_content(params.filename)
-            return json.dumps({"status": "success", **result}, ensure_ascii=False)
-        except ValueError:
-            return json.dumps({"status": "error", "message": "invalid filename"})
-        except PermissionError as e:
-            return json.dumps({"status": "error", "message": str(e)})
-        except FileNotFoundError:
-            return json.dumps({"status": "error", "message": "file not found"})
-        except Exception as e:
-            logger.error(f"[WebChannel] Memory content API error: {e}")
-            return json.dumps({"status": "error", "message": str(e)})
+        return _request("read")
 
 
 class MemoryDeleteHandler:
-    """Delete one daily memory file; MEMORY.md is never deletable here."""
-
     def POST(self):
-        _require_auth()
-        web.header("Content-Type", "application/json; charset=utf-8")
-        try:
-            from agent.memory.service import MemoryService
-
-            body = json.loads(web.data() or b"{}")
-            filename = (body.get("filename") or "").strip()
-            if not filename:
-                return json.dumps({"status": "error", "message": "filename required"})
-            agent_id = _require_owned_agent(body)
-            workspace_root = _get_workspace_root(agent_id=agent_id)
-            result = MemoryService(workspace_root).delete_daily(filename)
-            # The search index is built from the files on disk; flag it stale
-            # so the next search drops the deleted file's chunks.
-            _mark_memory_dirty(agent_id)
-            logger.info(f"[WebChannel] Memory file deleted: {result['filename']} (agent={agent_id or 'default'})")
-            return json.dumps({"status": "success", **result}, ensure_ascii=False)
-        except ValueError as e:
-            return json.dumps({"status": "error", "message": str(e)})
-        except PermissionError as e:
-            return json.dumps({"status": "error", "message": str(e)})
-        except FileNotFoundError:
-            return json.dumps({"status": "error", "message": "file not found"})
-        except Exception as e:
-            logger.error(f"[WebChannel] Memory delete API error: {e}")
-            return json.dumps({"status": "error", "message": str(e)})
+        return _request("delete")

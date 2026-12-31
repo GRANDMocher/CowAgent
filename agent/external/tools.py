@@ -21,7 +21,7 @@ from agent.tools.memory import MEMORY_TOOLS
 from common.log import logger
 
 SERVER_NAME = "cowagent"
-TOOL_NAMES = tuple(MEMORY_TOOLS)
+TOOL_NAMES = ("memory_get", "memory_search")
 _PATH = "/mcp"
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _MAX_BODY = 1 << 20
@@ -42,7 +42,7 @@ def _tools(workspace: str) -> list:
 
     # Check both list and call so an existing session cannot use a disabled tool.
     disabled = disabled_tool_names()
-    allowed = [cls for name, cls in MEMORY_TOOLS.items() if name not in disabled]
+    allowed = [cls for name, cls in MEMORY_TOOLS.items() if name in TOOL_NAMES and name not in disabled]
     if not allowed:
         return []
     manager = memory_manager(workspace)
@@ -72,6 +72,7 @@ def _result(tool_result) -> dict:
 class ToolBridge:
     def __init__(self):
         self._grants: Dict[str, str] = {}
+        self._contexts = {}
         self._lock = threading.Lock()
         self._server: Optional[ThreadingHTTPServer] = None
         self.slots = threading.BoundedSemaphore(_MAX_CONCURRENT)
@@ -87,7 +88,10 @@ class ToolBridge:
             return None
         token = secrets.token_urlsafe(32)
         with self._lock:
+            from agent.memory.service import current_memory
+
             self._grants[token] = workspace
+            self._contexts[token] = current_memory.get()
         entry = {
             "type": "http",
             "name": SERVER_NAME,
@@ -100,6 +104,7 @@ class ToolBridge:
         if token:
             with self._lock:
                 self._grants.pop(token, None)
+                self._contexts.pop(token, None)
 
     def workspace_for(self, header: str) -> Optional[str]:
         scheme, _, token = (header or "").partition(" ")
@@ -128,6 +133,7 @@ class ToolBridge:
         with self._lock:
             server, self._server = self._server, None
             self._grants.clear()
+            self._contexts.clear()
         if server is not None:
             server.shutdown()
             server.server_close()
@@ -220,7 +226,15 @@ def _handler_for(bridge: ToolBridge):
                     400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
                 )
             messages = payload if isinstance(payload, list) else [payload]
-            replies = [r for r in (bridge.handle(workspace, m) for m in messages if isinstance(m, dict)) if r]
+            # The grant carries the immutable project, never a tool-supplied identity.
+            from agent.memory.service import current_memory
+
+            key = self.headers.get("Authorization", "").partition(" ")[2].strip()
+            token = current_memory.set(bridge._contexts.get(key))
+            try:
+                replies = [r for r in (bridge.handle(workspace, m) for m in messages if isinstance(m, dict)) if r]
+            finally:
+                current_memory.reset(token)
             if not replies:
                 return self._send(202)
             self._send(200, replies if isinstance(payload, list) else replies[0])

@@ -210,6 +210,10 @@ class Bash(BaseTool):
             )
 
         # Security check: Prevent direct access to the credential file and device directories
+        from agent.tools.utils.memory_guard import protected_memory, requires_memory_sandbox
+
+        if protected_memory(self.cwd) or re.search(r"agent_memory|memory\.md|(?:^|[\s/\\])memory[/\\]", command, re.I):
+            return ToolResult.fail("Protected memory path")
         if re.search(r"\.cow[/\\](\.env|device)", command) or any(p and p in command for p in credential_paths()):
             return ToolResult.fail(DENIED_MESSAGE)
 
@@ -284,6 +288,10 @@ class Bash(BaseTool):
                     command = f"chcp 65001 >nul 2>&1 & {command}"
 
             sandboxed = self._sandboxed(command)
+            if not sandboxed and requires_memory_sandbox():
+                if temp_script_path:
+                    os.remove(temp_script_path)
+                return ToolResult.fail("Multi-user project memory requires an isolated shell.")
 
             if run_in_background:
                 # Ownership of temp_script_path passes to the registry - the
@@ -330,7 +338,13 @@ class Bash(BaseTool):
             logger.debug(f"[Bash] Stderr length: {len(result.stderr)}")
 
             # Workaround for exit code 126 with no output
-            if isinstance(command, str) and result.returncode == 126 and not result.stdout and not result.stderr:
+            if (
+                not sandboxed
+                and isinstance(command, str)
+                and result.returncode == 126
+                and not result.stdout
+                and not result.stderr
+            ):
                 logger.warning("[Bash] Exit 126 with no output - trying alternative execution method")
                 # Try using argument list instead of shell=True
                 import shlex

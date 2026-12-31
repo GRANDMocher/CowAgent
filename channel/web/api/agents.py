@@ -167,8 +167,13 @@ def _reload_agent_runtime(service, changed_agent_ids=None) -> None:
 
 
 _ENGINE_ACTIONS = (
-    "list_engines", "check_engine", "install_engine", "engine_job", "engine_sign_in",
-    "codex_usage", "set_codex_tool_mode",
+    "list_engines",
+    "check_engine",
+    "install_engine",
+    "engine_job",
+    "engine_sign_in",
+    "codex_usage",
+    "set_codex_tool_mode",
 )
 
 

@@ -5,56 +5,13 @@ description: "Memory and knowledge commands: run memory dream to distill recent 
 
 ## memory
 
-Manage the Agent's long-term memory system.
-
-### memory status
-
-Show the current memory index status, including database path, indexed files and chunks (total and embedded), active embedding provider / model / dimension, and warnings when vectors are missing, mismatched in dimension, or built with an older chunker.
+Inspect the current project index, rebuild it or distill recent records. Operators can run `python -m agent.memory.rebuild_index` offline to replace derived indexes across the instance.
 
 ```text
 /memory status
-```
-
-- Alias: `/memory info`
-- Requires the Agent to be initialized (send a normal message first if not yet started)
-
-### memory rebuild-index
-
-Clear and rebuild the vector index for all memory and knowledge files using the current embedding configuration in `config.json`. Required after switching the embedding provider or model.
-
-```text
 /memory rebuild-index
+/memory dream 3
 ```
-
-- Aliases: `/memory rebuild_index`, `/memory rebuild`
-- Runs asynchronously in the background on local channels and notifies you in chat when complete
-- Requires the Agent to be initialized and an embedding provider configured in `config.json`
-
-### memory dream
-
-Manually trigger memory distillation (Deep Dream) — consolidate recent daily memories into MEMORY.md and generate a dream diary.
-
-```text
-/memory dream [N]
-```
-
-- `N`: Consolidate the last N days of memory (default 3, max 30)
-- Runs asynchronously in the background; you'll be notified in chat when complete
-- Works without Agent initialization — can be used before the first conversation
-
-**Examples:**
-
-```text
-/memory dream       # Consolidate last 3 days
-/memory dream 7     # Consolidate last 7 days
-/memory dream 30    # Consolidate last 30 days (full)
-```
-
-On the Web console, the completion notification includes clickable links to view the updated MEMORY.md and dream diary.
-
-<Tip>
-  The system automatically runs distillation daily at 23:55 (lookback 1 day). Manual trigger is useful for consolidating historical memories after first deployment, or when you need an immediate memory update.
-</Tip>
 
 ## knowledge
 

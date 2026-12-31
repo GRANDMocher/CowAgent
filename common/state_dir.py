@@ -68,6 +68,22 @@ def state_root(identity: Optional[RuntimeIdentity] = None) -> Path:
     return Path(profile.workspace)
 
 
+def instance_root() -> Path:
+    """The configured instance survives changes of default Agent and cwd."""
+    from agent.team import instance_root as configured
+    from config import base_conf
+
+    return configured(base_conf()).resolve()
+
+
+def project_memory_root() -> Path:
+    """Never follow a redirected memory tree into another instance."""
+    root = instance_root() / "agent_memory"
+    if root.is_symlink() or root.resolve() != root:
+        raise PermissionError("Invalid memory root")
+    return root
+
+
 def shared_root() -> Path:
     """Root of the assets every Agent draws on.
 

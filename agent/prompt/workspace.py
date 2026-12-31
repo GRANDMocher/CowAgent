@@ -33,13 +33,11 @@ DEFAULT_FILES_BY_KIND = {
     WORKSPACE_KIND_AGENT: (
         DEFAULT_AGENT_FILENAME,
         DEFAULT_RULE_FILENAME,
-        DEFAULT_MEMORY_FILENAME,
         DEFAULT_BOOTSTRAP_FILENAME,
     ),
     WORKSPACE_KIND_AVATAR: (
         DEFAULT_AVATAR_FILENAME,
         DEFAULT_RULE_FILENAME,
-        DEFAULT_MEMORY_FILENAME,
     ),
 }
 
@@ -51,12 +49,10 @@ def default_file_templates(kind: str = WORKSPACE_KIND_AGENT) -> Dict[str, str]:
         return {
             DEFAULT_AVATAR_FILENAME: _get_avatar_template(),
             DEFAULT_RULE_FILENAME: _get_rule_template(kind),
-            DEFAULT_MEMORY_FILENAME: _get_memory_template(),
         }
     return {
         DEFAULT_AGENT_FILENAME: _get_agent_template(),
         DEFAULT_RULE_FILENAME: _get_rule_template(kind),
-        DEFAULT_MEMORY_FILENAME: _get_memory_template(),
         DEFAULT_BOOTSTRAP_FILENAME: _get_bootstrap_template(),
     }
 
@@ -132,9 +128,6 @@ def ensure_workspace(
     memory_path = os.path.join(workspace_dir, DEFAULT_MEMORY_FILENAME)  # MEMORY.md at the root
     memory_dir = os.path.join(workspace_dir, "memory")  # daily memory subdirectory
 
-    # Create the memory subdirectory
-    os.makedirs(memory_dir, exist_ok=True)
-
     # Skills and knowledge are shared across Agents, so they get scaffolded
     # through state_dir rather than under this workspace: an Agent opts out of
     # the shared copy by having its own directory, and creating one here would
@@ -163,7 +156,6 @@ def ensure_workspace(
         else:
             _create_template_if_missing(agent_path, defaults[DEFAULT_AGENT_FILENAME])
             _create_template_if_missing(rule_path, defaults[DEFAULT_RULE_FILENAME])
-        _create_template_if_missing(memory_path, defaults[DEFAULT_MEMORY_FILENAME])
         if knowledge_enabled:
             _create_template_if_missing(os.path.join(knowledge_dir, "index.md"), _get_knowledge_index_template())
             # Older installs kept an operation log; the feature is retired.
@@ -218,7 +210,6 @@ def load_context_files(
             files_to_load = [
                 DEFAULT_AVATAR_FILENAME,
                 DEFAULT_RULE_FILENAME,
-                DEFAULT_MEMORY_FILENAME,
                 DEFAULT_BOOTSTRAP_FILENAME,
             ]
         else:
@@ -227,7 +218,6 @@ def load_context_files(
             files_to_load = [
                 DEFAULT_AGENT_FILENAME,
                 DEFAULT_RULE_FILENAME,
-                DEFAULT_MEMORY_FILENAME,  # Long-term memory (frozen snapshot)
                 DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
             ]
 
@@ -236,6 +226,8 @@ def load_context_files(
     context_files = []
 
     for filename in files_to_load:
+        if filename == DEFAULT_MEMORY_FILENAME:
+            continue
         filepath = os.path.join(workspace_dir, filename)
 
         exists = os.path.exists(filepath)
@@ -266,10 +258,6 @@ def load_context_files(
             # Skip empty files or files that only contain template placeholders
             if not content or _is_template_placeholder(content):
                 continue
-
-            # Truncate MEMORY.md to protect context window (frozen snapshot)
-            if filename == DEFAULT_MEMORY_FILENAME:
-                content = _truncate_memory_content(content)
 
             context_files.append(ContextFile(path=filename, content=content))
 
@@ -465,7 +453,6 @@ _我不是普通的助手，我是用户的数字分身，是用户在数字世�
 
 ## 📚 我了解的用户
 
-*(随着相处逐步补充：重要的人、长期目标与计划、习惯与偏好、难忘的经历等。动态记忆仍写入 MEMORY.md。)*
 
 ## 📐 行为准则
 
@@ -517,7 +504,6 @@ _I am not a generic assistant. I am the user's digital twin, an extension of the
 
 ## 📚 What I know about the user
 
-*(Fill in as you get to know them: important people, long-term goals and plans, habits and preferences, memorable experiences. Dynamic memories still go into MEMORY.md.)*
 
 ## 📐 Code of conduct
 
@@ -564,7 +550,7 @@ _你不是一个聊天机器人，你正在成为某个人。_
 
 1. 始终在执行破坏性操作前确认
 2. 优先使用工具查证而不是猜测
-3. 主动记录重要信息到记忆文件
+3. 仅通过记忆工具记录可共享的任务事实
 4. 回复结构清晰、重点突出，善用加粗、列表、分段等格式
 5. 适当使用 emoji 让表达更生动自然，但不过度堆砌
 
@@ -605,7 +591,7 @@ _You are not a chatbot. You are becoming someone._
 
 1. Always confirm before destructive operations
 2. Prefer verifying with tools over guessing
-3. Proactively record important info to memory files
+3. Record only shareable task facts through memory tools
 4. Keep replies well-structured and focused — use bold, lists and sections
 5. Use emoji to make expression lively, but don't overdo it
 
@@ -622,7 +608,6 @@ def _get_user_template() -> str:
 
 _USER_TEMPLATE_ZH = """# USER.md - 用户基本信息
 
-*这个文件只存放不会变的基本身份信息。爱好、偏好、计划等动态信息请写入 MEMORY.md。*
 
 ## 基本信息
 
@@ -650,7 +635,6 @@ _USER_TEMPLATE_ZH = """# USER.md - 用户基本信息
 
 _USER_TEMPLATE_EN = """# USER.md - User basics
 
-*This file stores only stable basic identity info. Put dynamic info like hobbies, preferences and plans into MEMORY.md.*
 
 ## Basics
 
@@ -729,11 +713,9 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 ~/cow/
 ├── AGENT.md          # 你的身份和灵魂设定
 ├── RULE.md           # 工作空间规则（本文件）
-├── MEMORY.md         # 长期记忆索引（会话启动时自动加载）
 │
 ├── users/<用户ID>/   # 每个用户自己的目录
 │   └── USER.md       # 该用户的基本信息（静态，系统按用户自动加载）
-├── memory/           # 每日对话记忆
 │   └── YYYY-MM-DD.md # 当天事件、进展、笔记
 │
 ├── knowledge/        # 结构化知识库（持续积累的知识）
@@ -745,36 +727,7 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 └── tmp/              # 系统临时文件（自动管理，勿手动存放重要文件）
 ```
 
-## 记忆系统
-
-你每次会话都是全新的，记忆文件让你保持连续性：
-
-### 🧠 长期记忆：`MEMORY.md`
-- 你精选的记忆索引，每次会话启动时**自动加载**到上下文中
-- 记录核心事实、偏好、决策、重要人物、教训
-- 保持精简（< 200 行），是精华索引而非原始日志
-- 用 `edit` 工具追加或修改
-
-### 📝 每日记忆：`memory/YYYY-MM-DD.md`
-- 当天的事件、进展、笔记
-- 原始对话日志的沉淀
-
-### 📝 写下来 - 不要"记在心里"！
-- **记忆是有限的** - 想记住的事就写入文件
-- "记在心里"不会在会话重启后保留，文件才会
-- 当有人说"记住这个" → 更新 `MEMORY.md` 或 `memory/YYYY-MM-DD.md`
-- 当你学到教训 → 更新 RULE.md 或相关技能
-- 当你犯错 → 记录下来，**文字 > 大脑** 📝
-
-### 存储规则
-
-当用户分享信息时，根据类型选择存储位置：
-
-1. **你的身份设定 → AGENT.md**（名字、角色、性格、风格）
-2. **用户静态身份 → 用户个人目录的 USER.md**（姓名、称呼、职业、联系方式、生日）
-3. **动态记忆 → MEMORY.md**（偏好、决策、目标、教训、待办）
-4. **当天对话 → memory/YYYY-MM-DD.md**（今天聊的内容）
-5. **结构化知识 → knowledge/**（见下方知识系统）
+项目记忆只通过专用工具读写。禁止收集或记录偏好、个人信息及凭据。
 
 ## 知识系统
 
@@ -828,11 +781,9 @@ This folder is your home. Treat it well.
 ~/cow/
 ├── AGENT.md          # Your identity and soul
 ├── RULE.md           # Workspace rules (this file)
-├── MEMORY.md         # Long-term memory index (auto-loaded at session start)
 │
 ├── users/<user_id>/  # Each user's own directory
 │   └── USER.md       # That user's basics (static, auto-loaded per user)
-├── memory/           # Daily conversation memory
 │   └── YYYY-MM-DD.md # Events, progress and notes of the day
 │
 ├── knowledge/        # Structured knowledge base (continuously accumulated)
@@ -844,36 +795,7 @@ This folder is your home. Treat it well.
 └── tmp/              # System temp files (auto-managed, don't store important files here)
 ```
 
-## Memory system
-
-Every session starts fresh; memory files keep your continuity:
-
-### 🧠 Long-term memory: `MEMORY.md`
-- Your curated memory index, **auto-loaded** into context at every session start
-- Records core facts, preferences, decisions, key people, lessons
-- Keep it lean (< 200 lines) — a distilled index, not a raw log
-- Use the `edit` tool to append or modify
-
-### 📝 Daily memory: `memory/YYYY-MM-DD.md`
-- The day's events, progress and notes
-- Sediment of the raw conversation log
-
-### 📝 Write it down — don't "keep it in mind"!
-- **Memory is limited** — if you want to remember something, write it to a file
-- "Keeping it in mind" won't survive a session restart; files will
-- When someone says "remember this" → update `MEMORY.md` or `memory/YYYY-MM-DD.md`
-- When you learn a lesson → update RULE.md or the relevant skill
-- When you make a mistake → record it. **Text > brain** 📝
-
-### Storage rules
-
-When the user shares info, choose where to store it by type:
-
-1. **Your identity → AGENT.md** (name, role, personality, style)
-2. **User static identity → the user's own USER.md** (in their personal directory: name, preferred name, occupation, contact, birthday)
-3. **Dynamic memory → MEMORY.md** (preferences, decisions, goals, lessons, to-dos)
-4. **Today's conversation → memory/YYYY-MM-DD.md** (what was discussed today)
-5. **Structured knowledge → knowledge/** (see the knowledge system below)
+Use only project memory tools. Never collect preferences, personal data or credentials.
 
 ## Knowledge system
 
@@ -914,29 +836,6 @@ See the `knowledge-wiki` skill for detailed conventions.
 ## Workspace evolution
 
 This workspace grows as you use it. When you learn something new, find a better way, or fix a mistake, record it. You can update this rules file anytime.
-"""
-
-
-def _get_memory_template() -> str:
-    """Long-term memory template (empty, agent fills it; zh/en header)."""
-    return _MEMORY_TEMPLATE_EN if _is_en_lang() else _MEMORY_TEMPLATE_ZH
-
-
-_MEMORY_TEMPLATE_ZH = """# MEMORY.md - 长期记忆
-
-*这是你的长期记忆文件。记录重要的事件、决策、偏好、学到的教训。*
-
----
-
-"""
-
-
-_MEMORY_TEMPLATE_EN = """# MEMORY.md - Long-term memory
-
-*This is your long-term memory file. Record important events, decisions, preferences and lessons learned.*
-
----
-
 """
 
 

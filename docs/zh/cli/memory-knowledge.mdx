@@ -5,56 +5,13 @@ description: "记忆与知识库命令参考：用 memory dream 手动触发记�
 
 ## memory
 
-管理 Agent 的长期记忆系统。
-
-### memory status
-
-查看当前记忆索引状态，包括索引数据库路径、已索引的文件数和 chunk 数（总数与已向量化数）、当前生效的 embedding provider / model / 维度，以及向量缺失、维度不一致或旧版切分算法等健康提示。
+查看当前项目索引统计、重建当前项目索引、提炼最近若干天的要点。实例管理员可离线运行 `python -m agent.memory.rebuild_index` 重建全库派生索引。
 
 ```text
 /memory status
-```
-
-- 别名：`/memory info`
-- 需要 Agent 已初始化（若尚未启动，先发送一条普通消息后再试）
-
-### memory rebuild-index
-
-按当前 `config.json` 中的 embedding 配置清空并重建所有记忆和知识文件的向量索引。切换 embedding provider 或模型后必须执行。
-
-```text
 /memory rebuild-index
+/memory dream 3
 ```
-
-- 别名：`/memory rebuild_index`、`/memory rebuild`
-- 在本地渠道中于后台异步执行，完成后会在对话中通知结果
-- 需要 Agent 已初始化且 `config.json` 中已配置可用的 embedding provider
-
-### memory dream
-
-手动触发记忆蒸馏（Deep Dream），整理近期的天级记忆，蒸馏合并到 MEMORY.md，并生成梦境日记。
-
-```text
-/memory dream [N]
-```
-
-- `N`：整理近 N 天的记忆，默认 3 天，最大 30 天
-- 蒸馏在后台异步执行，完成后会在对话中通知结果
-- 无需等待 Agent 初始化，首次对话前即可使用
-
-**示例：**
-
-```text
-/memory dream       # 整理近 3 天
-/memory dream 7     # 整理近 7 天
-/memory dream 30    # 整理近 30 天（全量）
-```
-
-蒸馏完成后，Web 端会收到带有跳转链接的通知，可直接查看更新后的 MEMORY.md 和梦境日记。
-
-<Tip>
-  系统每天 23:55 会自动执行一次蒸馏（lookback 1 天）。手动触发适用于首次部署后的历史整理，或需要立即更新记忆时使用。
-</Tip>
 
 ## knowledge
 

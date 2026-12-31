@@ -1038,6 +1038,7 @@ def _execute_agent_task(task: dict, agent_bridge, agent_id: str = None, output_s
         # Use Agent to execute the task
         # Mark this as a scheduled task execution to prevent recursive task creation
         context["is_scheduled_task"] = True
+        context["creator_user_id"] = task.get("creator_user_id")
         context["delegated_permission_mode"] = _task_permission_mode(task, agent_id)
 
         try:
@@ -1335,10 +1336,14 @@ def _execute_skill_call(task: dict, agent_bridge, agent_id: str = None, output_s
         # tool for a scheduled run, so this task cannot create another one, and
         # an empty skill result is a legitimate outcome instead of a retry.
         context["is_scheduled_task"] = True
+        context["creator_user_id"] = task.get("creator_user_id")
         context["delegated_permission_mode"] = _task_permission_mode(task, agent_id)
 
         try:
-            reply = agent_bridge.agent_reply(query, context=context, on_event=None, clear_history=True)
+            from agent.workspace.project_store import task_project_scope
+
+            with task_project_scope(scheduler_session_id, action.get("project_dir")):
+                reply = agent_bridge.agent_reply(query, context=context, on_event=None, clear_history=True)
         except Exception as e:
             logger.error(f"[Scheduler] Failed to execute skill via Agent: {e}")
             import traceback

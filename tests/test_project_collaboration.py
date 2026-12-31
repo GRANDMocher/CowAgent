@@ -19,9 +19,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(project_store, "projects_root", lambda: str(tmp_path))
     monkeypatch.setattr(session_prefs, "members_index", lambda: {})
     monkeypatch.setattr(users, "user_exists", lambda settings, uid: uid in ("alice", "bob", "eve"))
-    profiles = [
-        registry.AgentProfile(uid, uid, str(tmp_path / uid), user_id=uid) for uid in ("alice", "bob", "eve")
-    ]
+    profiles = [registry.AgentProfile(uid, uid, str(tmp_path / uid), user_id=uid) for uid in ("alice", "bob", "eve")]
     roster = registry.AgentRegistry(profiles, "alice")
     monkeypatch.setattr(registry, "get_agent_registry", lambda: roster)
     stores = {p.workspace: ConversationStore(tmp_path / f"{p.id}.db", agent_id=p.id) for p in profiles}

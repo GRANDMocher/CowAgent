@@ -371,6 +371,7 @@ def _run_agent(task: dict, agent_id: str, prompt: str, token: str, outcome: dict
     context["task_id"] = str(task["id"])
     context["task_source"] = "task"
     origin = task.get("origin") or {}
+    context["creator_user_id"] = origin.get("creator_user_id")
     permission_mode = origin.get("permission_mode")
     if permission_mode:
         context["delegated_permission_mode"] = permission_mode

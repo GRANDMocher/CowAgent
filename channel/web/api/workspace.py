@@ -35,8 +35,8 @@ def _workspace_service(session_id: Optional[str] = None, agent_id: Optional[str]
 
 # one of these resolves against the project and misses; we fall back to the
 # system directory so preview/@ still work.
-_SYSTEM_ASSET_PREFIXES = ("memory/", "memory\\", "knowledge/", "knowledge\\")
-_SYSTEM_ASSET_FILES = ("MEMORY.md", "AGENT.md", "RULE.md")
+_SYSTEM_ASSET_PREFIXES = ("knowledge/", "knowledge\\")
+_SYSTEM_ASSET_FILES = ("AGENT.md", "RULE.md")
 
 
 def _is_system_asset_rel(rel_path: str) -> bool:

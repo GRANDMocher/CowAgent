@@ -121,7 +121,9 @@ def sensitive_locations() -> Tuple[List[str], List[str]]:
     workspaces = _workspace_roots()
     data_root = _data_root()
     exposed = [home, guests_root()] + workspaces
-    no_entry = [guests_root()]
+    from common.state_dir import project_memory_root
+
+    no_entry = [guests_root(), str(project_memory_root())]
     if data_root:
         exposed.append(data_root)
         no_entry.append(data_root)

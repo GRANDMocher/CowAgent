@@ -65,7 +65,9 @@ def protected_paths() -> List[str]:
     except Exception:
         pass
     try:
-        from common.state_dir import shared_root
+        from common.state_dir import shared_root, project_memory_root
+
+        paths.append(str(project_memory_root()))
         from agent.workspace import project_store, session_prefs
 
         base = str(shared_root())
@@ -328,14 +330,6 @@ def _inside(path: str, root: str) -> bool:
         return False
 
 
-def _write_back(session: ExternalSession) -> None:
-    from agent.external import assets
-
-    root = assets.memory_root(session.spec)
-    if root:
-        assets.write_back(root, session.exchanges())
-
-
 class ExternalAgentTransport(PeerTransport):
     """Reaches the roster Agents that run on an external engine.
 
@@ -346,7 +340,7 @@ class ExternalAgentTransport(PeerTransport):
     def __init__(self, loader: Callable[[], Dict[str, ExternalAgentSpec]] = registry_specs):
         super().__init__()
         self._loader = loader
-        self.pool = _SessionPool(on_retire=_write_back)
+        self.pool = _SessionPool()
         atexit.register(self.pool.close_all)
 
     def specs(self) -> Dict[str, ExternalAgentSpec]:
@@ -377,6 +371,29 @@ class ExternalAgentTransport(PeerTransport):
             self.pool.discard(spec.id, request.root_session_id)
             return InvokeResult(status="done", agent_id=spec.id, agent_name=spec.name)
 
+        from agent.memory.service import current_memory, begin_task
+        from common.runtime_identity import current_identity
+
+        parent = current_memory.get()
+        if parent:
+            from agent.memory.service import inherit_task
+
+            token = inherit_task(parent, spec.id, request.request_id)
+        else:
+            token = begin_task(
+                current_identity().user_id,
+                spec.id,
+                request.root_session_id,
+                owner_agent_id=request.source_id,
+                event_id=request.request_id,
+                source="external",
+            )
+        try:
+            return self._invoke_turn(request, spec, on_event)
+        finally:
+            current_memory.reset(token)
+
+    def _invoke_turn(self, request, spec, on_event):
         started = time.monotonic()
         mode = effective_mode(spec, request.permission_mode)
         try:
@@ -445,6 +462,13 @@ class ExternalAgentTransport(PeerTransport):
         if turn.denied:
             content += "\n\nNot allowed by the permission mode:\n" + "\n".join(f"- {d}" for d in turn.denied[:5])
         session.record(request.task, content)
+        from agent.memory.service import current_memory
+
+        if current_memory.get() and assets.memory_root(spec):
+            assets.write_back(
+                assets.memory_root(spec),
+                [{"role": "user", "content": request.task}, {"role": "assistant", "content": content}],
+            )
         files = list(
             dict.fromkeys(f for root, before in files_before.items() for f in files_changed_in_dir(root, before))
         )

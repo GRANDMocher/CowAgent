@@ -32,7 +32,6 @@ from agent.memory.reranker import (
     create_reranker,
     register_reranker_provider,
 )
-from agent.memory.summarizer import ensure_daily_memory_file
 from agent.memory.vector_backend import (
     SQLiteVectorBackend,
     VectorBackend,
@@ -64,5 +63,4 @@ __all__ = [
     "clear_conversation_store_cache",
     "get_conversation_store",
     "migrate_conversations_to_global",
-    "ensure_daily_memory_file",
 ]

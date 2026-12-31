@@ -492,7 +492,8 @@ function boardLastUserText() {
 // there folded under a toggle. The chat's own bubble supplies the body, so
 // the steps, files and live stream look the same as in a conversation.
 function boardAgentItem(msg, ts, peer, task, roundNo, traceKey) {
-    const bubble = createBotMessageEl((msg && msg.content) || '', ts, null, msg, peer);
+    // The board already has its own trace toggle for the entire reply.
+    const bubble = createBotMessageEl((msg && msg.content) || '', ts, null, msg, peer, false);
     const box = bubble.querySelector('.msg-content');
     box.classList.add('td-card');
     const speaker = peer ? (findAgent(peer.id) || peer) : boardTaskAgent(task);

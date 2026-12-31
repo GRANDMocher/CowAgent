@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import threading
+import uuid
 from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional
@@ -21,11 +22,11 @@ from common.log import logger
 from common.utils import expand_path
 
 
-CORE_FILES = ("AGENT.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
+CORE_FILES = ("AGENT.md", "RULE.md", "BOOTSTRAP.md")
 # 每个模拟用户都有的默认智能体名称。
 DEFAULT_AGENT_NAME = "CowAgent"
 # A digital twin's persona lives in AVATAR.md; USER.md 按用户存放在 users/<user_id>/。
-AVATAR_CORE_FILES = ("AVATAR.md", "RULE.md", "MEMORY.md", "BOOTSTRAP.md")
+AVATAR_CORE_FILES = ("AVATAR.md", "RULE.md", "BOOTSTRAP.md")
 MAX_CORE_FILE_BYTES = 1024 * 1024
 
 # What a cloned Agent starts from: how it behaves, not what it learned.
@@ -161,6 +162,10 @@ class AgentAdminService:
         stored = dict(settings)
         if stored.get("agents"):
             stored["agents"] = team.compact(stored["agents"], settings, stored.get("default_agent_id") or "")
+        if stored.get("agents"):
+            registry = self._registry(settings)
+            for raw in stored["agents"]:
+                raw["agent_uid"] = registry.get(raw["id"], require_enabled=False).agent_uid
         team.write(settings, stored)
         team.retire_legacy(self.config_path if self._settings is None else None)
         if self._settings is not None:
@@ -372,6 +377,7 @@ class AgentAdminService:
                 self._blank_default_workspace(workspace)
                 profile = AgentProfile(
                     id=agent_id,
+                    agent_uid=uuid.uuid4().hex,
                     name=DEFAULT_AGENT_NAME,
                     workspace=workspace,
                     default_for_user=True,
@@ -624,6 +630,7 @@ class AgentAdminService:
                         avatar_copied = True
                 profile = AgentProfile(
                     id=agent_id,
+                    agent_uid=uuid.uuid4().hex,
                     name=name,
                     workspace=workspace,
                     description=(description or "").strip() or None,
@@ -820,6 +827,7 @@ class AgentAdminService:
             )
             updated = AgentProfile(
                 id=current.id,
+                agent_uid=current.agent_uid,
                 name=new_name,
                 workspace=current.workspace,
                 description=new_description,
@@ -894,14 +902,21 @@ class AgentAdminService:
             candidate["default_agent_id"] = registry.default_agent_id
             # Validate the resulting roster before writing anything.
             self._registry(candidate)
-            self._commit(
-                {
-                    "agents": profiles,
-                    "channel_instances": instances,
-                    "default_agent_id": registry.default_agent_id,
-                },
-                revision,
-            )
+            from agent.memory.catalog import retiring_agent
+            from agent.memory.migrate_legacy import check_cleanup
+
+            root = self._instance_root(settings)
+            if profile.workspace_path == root / "agents" / agent_id:
+                check_cleanup(root, profile.workspace_path)
+            with retiring_agent(root, profile):
+                self._commit(
+                    {
+                        "agents": profiles,
+                        "channel_instances": instances,
+                        "default_agent_id": registry.default_agent_id,
+                    },
+                    revision,
+                )
 
             sanctioned = self._instance_root(settings) / "agents" / agent_id
             workspace = profile.workspace_path
@@ -983,21 +998,13 @@ class AgentAdminService:
     # Core persona files
     # ------------------------------------------------------------------
     def _core_path(self, agent_id: str, filename: str) -> Path:
-        from common import state_dir
-
         registry = self._registry(self._load())
         profile = registry.get(agent_id, require_enabled=False)
         allowed = AVATAR_CORE_FILES if profile.kind == "avatar" else CORE_FILES
         if filename not in allowed:
             raise AgentAdminError(f"unsupported core file: {filename}")
         workspace = profile.workspace_path.resolve()
-        # Resolved through state_dir rather than joined, so the console edits the
-        # same MEMORY.md the Agent reads even once that file moves under a
-        # per-user root.
-        if filename == "MEMORY.md":
-            path = Path(state_dir.memory_file(base=workspace)).resolve()
-        else:
-            path = (workspace / filename).resolve()
+        path = (workspace / filename).resolve()
         if path != workspace / filename and not _is_strictly_within(path, workspace):
             raise AgentAdminError("core file escapes the agent workspace")
         return path

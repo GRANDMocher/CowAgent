@@ -17,6 +17,7 @@ from common.utils import expand_path
 # Directories under the workspace that hold agent-internal state, never artifacts.
 INTERNAL_DIRS = {
     "memory",
+    "agent_memory",
     "knowledge",
     "skills",
     "tmp",

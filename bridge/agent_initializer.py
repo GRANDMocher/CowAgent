@@ -3,7 +3,6 @@ Agent Initializer - Handles agent initialization logic
 """
 
 import os
-import asyncio
 import datetime
 import json
 import re
@@ -18,14 +17,6 @@ from common.utils import expand_path, message_text
 
 # Module-level lock to serialize scheduler init across concurrent sessions
 _scheduler_init_lock = threading.Lock()
-
-# Guards the in-flight memory-sync set below so concurrent session inits for
-# the same workspace don't each dispatch a redundant background sync thread.
-_memory_sync_lock = threading.Lock()
-# Workspaces with a memory sync currently running in the background. A new
-# request for the same workspace is dropped instead of forking another thread,
-# so a burst of messages can't stack up dozens of embedding HTTP calls.
-_memory_sync_inflight: set = set()
 
 # How much of a teammate's delegated reply is replayed in later turns. The
 # whole exchange is already summarised by the Agent that handed the work out,
@@ -219,7 +210,8 @@ class AgentInitializer:
             tools=tools,
             context_files=context_files,
             skill_manager=skill_manager,
-            memory_manager=memory_manager,
+            # This fallback is cached across turns. Only the live prompt may contain project facts.
+            memory_manager=None,
             runtime_info=runtime_info,
         )
 
@@ -872,7 +864,6 @@ class AgentInitializer:
             reranker = self._init_reranker()
 
             memory_manager = MemoryManager(memory_config, embedding_provider=embedding_provider, reranker=reranker)
-            self._sync_memory(memory_manager, session_id)
 
             if session_id is None:
                 logger.info("[AgentInitializer] Memory system initialized")
@@ -907,50 +898,6 @@ class AgentInitializer:
         from agent.memory.reranker import create_default_reranker
 
         return create_default_reranker()
-
-    def _sync_memory(self, memory_manager, session_id: Optional[str] = None):
-        """Bring the memory index up to date with the workspace files.
-
-        Runs entirely on a background daemon thread. sync() re-embeds any file
-        whose hash changed (MEMORY.md / memory/*.md / knowledge/*.md), and each
-        embed_batch is a blocking HTTP call that can take 20-50s from China-side
-        networks. Daily memory files change on nearly every session, so keeping
-        this on the init path made every user's first message wait for that
-        round-trip. The index is only read on the *next* memory search, so a
-        slightly stale index for the current turn is an acceptable trade-off —
-        the same design MCP tool loading already uses.
-
-        Idempotent per workspace: a burst of concurrent session inits dispatches
-        at most one sync thread, so messages can't stack up embedding calls.
-        """
-        workspace_key = None
-        try:
-            workspace_key = str(memory_manager.config.get_workspace())
-        except Exception:
-            workspace_key = None
-
-        with _memory_sync_lock:
-            if workspace_key is not None and workspace_key in _memory_sync_inflight:
-                return
-            if workspace_key is not None:
-                _memory_sync_inflight.add(workspace_key)
-
-        def _run():
-            try:
-                loop = asyncio.new_event_loop()
-                try:
-                    asyncio.set_event_loop(loop)
-                    loop.run_until_complete(memory_manager.sync())
-                finally:
-                    loop.close()
-            except Exception as e:
-                logger.warning(f"[AgentInitializer] Memory sync failed: {e}")
-            finally:
-                if workspace_key is not None:
-                    with _memory_sync_lock:
-                        _memory_sync_inflight.discard(workspace_key)
-
-        threading.Thread(target=_run, daemon=True, name="memory-sync").start()
 
     def _load_tools(
         self,
@@ -1379,40 +1326,13 @@ class AgentInitializer:
         if not agents:
             return
 
-        # Phase 1: flush daily summaries
-        flushed = 0
-        flush_threads = []
-        dream_candidates = {}
+        # Each turn was summarized under its captured project. Never replay the
+        # session here: the conversation may have switched projects overnight.
+        seen = set()
         for label, agent in agents:
-            try:
-                if not agent.memory_manager:
-                    continue
-                dream_candidates.setdefault(agent.agent_id, agent.memory_manager.flush_manager)
-                with agent.messages_lock:
-                    messages = list(agent.messages)
-                if not messages:
-                    continue
-                result = agent.memory_manager.flush_manager.create_daily_summary(messages)
-                if result:
-                    flushed += 1
-                    t = agent.memory_manager.flush_manager._last_flush_thread
-                    if t:
-                        flush_threads.append(t)
-            except Exception as e:
-                logger.warning(f"[DailyFlush] Failed for session {label}: {e}")
-
-        if flushed:
-            logger.info(f"[DailyFlush] Flushed {flushed}/{len(agents)} agent session(s)")
-
-        # Wait for all flush threads to finish before dreaming
-        for t in flush_threads:
-            t.join(timeout=60)
-
-        # Phase 2: Deep Dream — distill daily memories → MEMORY.md + dream diary
-        for agent_id, dream_candidate in dream_candidates.items():
-            try:
-                result = dream_candidate.deep_dream()
-                if result:
-                    logger.info(f"[DeepDream] Memory distillation completed for agent={agent_id}")
-            except Exception as e:
-                logger.warning(f"[DeepDream] Failed for agent={agent_id}: {e}")
+            if agent.memory_manager and agent.agent_id not in seen:
+                seen.add(agent.agent_id)
+                try:
+                    agent.memory_manager.flush_manager.dream_projects(agent.agent_id)
+                except Exception as exc:
+                    logger.warning("[DeepDream] Agent unavailable (%s)", type(exc).__name__)

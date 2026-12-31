@@ -914,7 +914,9 @@ def _session_start_error(session_id: str, agent_id: Optional[str], *, project_di
         return None
     if not owned:
         web.ctx.status = "403 Forbidden"
-        return json.dumps({"status": "error", "code": "agent_owner_only", "message": "Start a chat with your own Agent"})
+        return json.dumps(
+            {"status": "error", "code": "agent_owner_only", "message": "Start a chat with your own Agent"}
+        )
     return _project_forbidden()
 
 
@@ -1076,6 +1078,10 @@ def _serve_allowed_roots() -> list:
 
 
 def _is_path_allowed(real_path: str) -> bool:
+    from agent.tools.utils.memory_guard import protected_memory
+
+    if protected_memory(real_path):
+        return False
     roots = _serve_allowed_roots()
     if os.sep in roots:
         return True

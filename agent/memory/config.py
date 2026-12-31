@@ -73,10 +73,13 @@ class MemoryConfig:
         """Get memory files directory"""
         from common import state_dir
 
-        return state_dir.memory_dir(base=self.workspace_root)
+        return state_dir.project_memory_root()
 
     def get_db_path(self) -> Path:
-        """Get SQLite database path for long-term memory index"""
+        """The project catalog never contains conversation rows."""
+        return self.get_memory_dir() / "memory.db"
+
+    def get_conversation_db_path(self) -> Path:
         from common import state_dir
 
         return state_dir.memory_index_db(base=self.workspace_root)

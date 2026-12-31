@@ -4,32 +4,23 @@ Memory get tool
 Allows agents to read specific sections from memory files
 """
 
-import os
-
 from agent.tools.base_tool import BaseTool
 from agent.tools.utils.truncate import split_lines
-from agent.tools.utils.credentials import DENIED_MESSAGE, is_credential_path
+from agent.tools.utils.credentials import is_credential_path
 
 
 class MemoryGetTool(BaseTool):
     """Tool for reading memory file contents"""
 
     name: str = "memory_get"
-    _USAGE = (
-        "\n\nUse when you know the path or need to verify the context of a search result. "
-        "Use start_line and num_lines for a specific passage.\n"
-        "This tool only reads. When the user asks you to remember something, corrects a fact, or confirms "
-        "a lasting preference or decision, update MEMORY.md before replying if permitted. "
-        "Use edit for existing entries and write only for missing files. Never store secrets."
-    )
-    description: str = "Read a memory file or a range of lines." + _USAGE
-    params: dict = {
+    description = "Read project memory by file_id.\n\nUse when verifying an earlier result before replying."
+    params = {
         "type": "object",
         "properties": {
-            "path": {
-                "type": "string",
-                "description": "Relative path to the memory file (e.g. 'MEMORY.md', 'memory/2026-01-01.md')",
-            },
+            "file_id": {"type": "string"},
+            "project_id": {"type": "string"},
+            "include_archived": {"type": "boolean"},
+            "path": {"type": "string", "description": "knowledge/... only"},
             "start_line": {
                 "type": "integer",
                 "description": "Starting line number (optional, default: 1)",
@@ -40,27 +31,16 @@ class MemoryGetTool(BaseTool):
                 "description": "Number of lines to read (optional, reads all if not specified)",
             },
         },
-        "required": ["path"],
     }
 
     def __init__(self, memory_manager=None):
         """Allow metadata discovery without opening an Agent's memory."""
         super().__init__()
         self.memory_manager = memory_manager
-
         from config import conf
 
         if conf().get("knowledge", True):
-            self.description = "Read a memory file, knowledge page, or range of lines." + self._USAGE
-            self.params = {**self.params}
-            self.params["properties"] = {**self.params["properties"]}
-            self.params["properties"]["path"] = {
-                "type": "string",
-                "description": (
-                    "Relative path to a memory or knowledge file, e.g. 'MEMORY.md', "
-                    "'memory/2026-01-01.md', or 'knowledge/concepts/moe.md'."
-                ),
-            }
+            self.description += " Provide a path only for knowledge pages."
 
     def execute(self, args: dict):
         """
@@ -74,75 +54,29 @@ class MemoryGetTool(BaseTool):
         """
         from agent.tools.base_tool import ToolResult
 
-        path = args.get("path")
+        from agent.memory.service import MemoryService
+        from common.state_dir import knowledge_dir
+        from config import conf
+
         start_line = args.get("start_line", 1)
         num_lines = args.get("num_lines")
-
-        if not path:
-            return ToolResult.fail("Error: path parameter is required")
-        if num_lines is not None and num_lines <= 0:
-            return ToolResult.fail(f"Error: num_lines must be a positive number of lines (got {num_lines})")
-
         try:
-            workspace_dir = self.memory_manager.config.get_workspace()
-
-            # Auto-prepend memory/ if not present and not absolute path
-            # Exceptions: MEMORY.md in root, knowledge/ files at workspace root.
-            # On Windows the model may send 'memory\\x.md' or 'C:\\...';
-            # ntpath.isabs('/x') is False, so a leading '/' is checked too.
-            norm_path = path.replace("\\", "/")
-            if (
-                not norm_path.startswith("memory/")
-                and not norm_path.startswith("knowledge/")
-                and not norm_path.startswith("/")
-                and not os.path.isabs(path)
-                and norm_path != "MEMORY.md"
-            ):
-                norm_path = f"memory/{norm_path}"
-            path = norm_path
-
-            # Roots this path may legitimately resolve under. A "knowledge/"
-            # path goes through state_dir, which sends an Agent with no private
-            # copy of its own to the shared root — the same fallback sync()
-            # indexes through. Resolving it under the workspace alone means the
-            # "knowledge/..." key memory_search just returned cannot be opened
-            # here, which is how such an Agent used to lose every knowledge
-            # page it had just been told about (#3175 follow-up).
-            allowed_roots = [workspace_dir]
-            if path.startswith("knowledge/"):
-                from common import state_dir
-
-                knowledge_root = state_dir.knowledge_dir(base=workspace_dir)
-                file_path = (knowledge_root / path[len("knowledge/") :]).resolve()
-                allowed_roots.append(knowledge_root)
+            if num_lines is not None and num_lines <= 0:
+                return ToolResult.fail("Invalid line count")
+            path = args.get("file_id") or args.get("path", "")
+            if args.get("file_id"):
+                content = MemoryService().get_content(
+                    path, args.get("project_id"), args.get("include_archived") is True
+                )["content"]
+            elif path.startswith("knowledge/") and conf().get("knowledge", True):
+                root = knowledge_dir().resolve()
+                file_path = (root / path[len("knowledge/") :]).resolve()
+                file_path.relative_to(root)
+                if file_path.suffix.lower() != ".md" or is_credential_path(str(file_path)):
+                    return ToolResult.fail("Access denied")
+                content = file_path.read_text(encoding="utf-8-sig")
             else:
-                file_path = (workspace_dir / path).resolve()
-
-            # Use os.path.realpath + os.sep for cross-platform path validation.
-            # str(Path).startswith(str + '/') fails on Windows where Path uses
-            # backslashes — see MemoryService._resolve_path for the same pattern.
-            # Traversal out of a root ("knowledge/../../etc/passwd") still fails
-            # here, because the check runs on the resolved path.
-            def _contained(real_path: str, root) -> bool:
-                real_root = os.path.realpath(str(root))
-                return real_path == real_root or real_path.startswith(real_root + os.sep)
-
-            real_file = os.path.realpath(str(file_path))
-            if not any(_contained(real_file, root) for root in allowed_roots):
-                return ToolResult.fail("Error: Access denied: path outside workspace")
-
-            if is_credential_path(str(file_path)):
-                return ToolResult.fail(DENIED_MESSAGE)
-
-            if not file_path.exists():
-                return ToolResult.fail(f"Error: File not found: {path}")
-
-            if not file_path.is_file():
-                return ToolResult.fail(f"Error: {path} is not a regular file")
-
-            # utf-8-sig: match the read tool so a Windows BOM is not part
-            # of the first line and does not hide a leading heading marker.
-            content = file_path.read_text(encoding="utf-8-sig")
+                return ToolResult.fail("A valid memory file_id is required")
             lines = split_lines(content)
 
             # Handle line range
@@ -171,5 +105,5 @@ class MemoryGetTool(BaseTool):
 
             return ToolResult.success("\n".join(output))
 
-        except Exception as e:
-            return ToolResult.fail(f"Error reading memory file: {str(e)}")
+        except Exception:
+            return ToolResult.fail("Memory unavailable")

@@ -2,8 +2,7 @@
 
 Its core files (persona, user profile, rules) open each of its sessions.
 Switching engines keeps the Agent's memory. SDK profiles configured to share
-use their owner's default Agent instead. Turns are summarized into daily memory,
-which Deep Dream distills into MEMORY.md; MEMORY.md and the knowledge index
+use the same authorized project. Project highlights and the knowledge index
 open its sessions; and memory and knowledge search are served to it as tools
 (see :mod:`agent.external.tools`).
 """
@@ -12,7 +11,6 @@ from __future__ import annotations
 
 import os
 import threading
-from datetime import datetime
 from typing import Dict, Iterable, List
 
 from common.log import logger
@@ -93,38 +91,12 @@ def write_back(workspace: str, exchanges: List[dict], reason: str = "session_end
 
 
 def daily(sessions: Iterable, workspaces: Iterable[str]) -> None:
-    """The nightly pass: summarize live sessions' turns, then distill each
-    memory workspace that gained daily memory today."""
-    threads = []
+    """Only distill captured turns, never replay unscoped session history."""
     for session in sessions:
-        exchanges = session.exchanges()
-        root = memory_root(session.spec) if exchanges else ""
+        root = memory_root(session.spec)
         manager = memory_manager(root) if root else None
-        if manager is None:
-            continue
-        try:
-            if manager.flush_manager.create_daily_summary(exchanges):
-                manager.mark_dirty()
-                if manager.flush_manager._last_flush_thread:
-                    threads.append(manager.flush_manager._last_flush_thread)
-        except Exception as e:
-            logger.warning(f"[ExternalAgent] daily summary failed for {session.spec.id}: {e}")
-    for thread in threads:
-        thread.join(timeout=60)
-
-    today = datetime.now().strftime("%Y-%m-%d")
-    for workspace in {os.path.realpath(w) for w in workspaces if w}:
-        if not os.path.isfile(os.path.join(workspace, "memory", f"{today}.md")):
-            continue
-        manager = memory_manager(workspace)
-        if manager is None:
-            continue
-        try:
-            if manager.flush_manager.deep_dream():
-                manager.mark_dirty()
-                logger.info(f"[DeepDream] Memory distillation completed for {workspace}")
-        except Exception as e:
-            logger.warning(f"[DeepDream] Failed for {workspace}: {e}")
+        if manager:
+            manager.flush_manager.dream_projects(session.spec.id)
 
 
 def publish_dir(spec) -> str:
@@ -178,7 +150,6 @@ def _core_files(spec) -> List[str]:
     from agent.prompt.workspace import (
         DEFAULT_AGENT_FILENAME,
         DEFAULT_AVATAR_FILENAME,
-        DEFAULT_MEMORY_FILENAME,
         DEFAULT_RULE_FILENAME,
         DEFAULT_USER_FILENAME,
         load_context_files,
@@ -192,7 +163,7 @@ def _core_files(spec) -> List[str]:
     uid = spec.user_id or DEFAULT_USER_ID
     is_avatar = spec.kind == "avatar"
     persona = DEFAULT_AVATAR_FILENAME if is_avatar else DEFAULT_AGENT_FILENAME
-    names = [persona, DEFAULT_RULE_FILENAME, DEFAULT_MEMORY_FILENAME]
+    names = [persona, DEFAULT_RULE_FILENAME]
     defaults = None
     if any(not os.path.exists(os.path.join(workspace, name)) for name in names):
         from agent.admin import AgentAdminService
@@ -204,14 +175,25 @@ def _core_files(spec) -> List[str]:
         profile = load_user_context_file(uid)
         if profile is not None:
             files[DEFAULT_USER_FILENAME] = profile.content
-    ordered = [persona, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME, DEFAULT_MEMORY_FILENAME]
+    ordered = [persona, DEFAULT_USER_FILENAME, DEFAULT_RULE_FILENAME]
     return [files[name] for name in ordered if name in files]
 
 
 def _shared_memory(root: str) -> List[str]:
-    from agent.prompt.workspace import DEFAULT_MEMORY_FILENAME, load_context_files
+    from agent.memory.service import current_memory, MemoryService
+    from agent.prompt.workspace import _truncate_memory_content
 
-    parts = [f.content for f in load_context_files(root, [DEFAULT_MEMORY_FILENAME])]
+    parts = []
+    ctx = current_memory.get()
+    if ctx:
+        # Include the ID in the session cache key even when both projects are empty.
+        parts.append("Project memory " + ctx.project_id + " / " + ctx.agent_uid)
+        try:
+            body = MemoryService(ctx).highlights()
+            if body:
+                parts.append(_truncate_memory_content(body))
+        except Exception:
+            logger.warning("[Memory] External context unavailable")
     try:
         from agent.prompt.builder import _compact_knowledge_index
         from common import state_dir

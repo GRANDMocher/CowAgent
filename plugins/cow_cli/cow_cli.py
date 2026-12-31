@@ -1601,6 +1601,20 @@ class CowCliPlugin(Plugin):
     # ------------------------------------------------------------------
 
     def _cmd_memory(self, args: str, e_context, session_id: str = "", **_) -> str:
+        from agent.memory.service import begin_task, current_memory
+
+        ctx = e_context["context"] if e_context else {}
+        token = begin_task(
+            ctx.get("creator_user_id") or None, self._current_agent_id(e_context), session_id, source="cli"
+        )
+        try:
+            if not current_memory.get():
+                return _t("当前项目记忆不可用", "Project memory unavailable")
+            return self._scoped_memory(args, e_context, session_id)
+        finally:
+            current_memory.reset(token)
+
+    def _scoped_memory(self, args, e_context, session_id):
         parts = args.strip().split()
         sub = parts[0].lower() if parts else ""
 
@@ -1678,7 +1692,9 @@ class CowCliPlugin(Plugin):
                 logger.warning(f"[CowCli] /memory dream failed: {e}")
                 self._notify(e_context, _t(f"❌ 记忆蒸馏失败: {e}", f"❌ Memory distillation failed: {e}"))
 
-        threading.Thread(target=_run, daemon=True).start()
+        from common.runtime_identity import wrap
+
+        threading.Thread(target=wrap(_run), daemon=True).start()
         return _t(
             f"🌙 记忆蒸馏已启动 (整理近 {days} 天的记忆)\n\n整理在后台执行，完成后会通知你。",
             f"🌙 Memory distillation started (processing the last {days} days)\n\nRunning in the background; you'll be notified when it's done.",
@@ -1760,7 +1776,7 @@ class CowCliPlugin(Plugin):
             )
             return "\n".join(lines)
 
-        stats = memory_manager.storage.get_stats()
+        stats = memory_manager.visible_stats()
         db_path = memory_manager.config.get_db_path()
         embedded = stats.get("embedded", 0)
         chunks = stats.get("chunks", 0)
@@ -1855,12 +1871,6 @@ class CowCliPlugin(Plugin):
                 f"⚠️ Failed to build embedding provider from current config: {e}",
             )
 
-        if fresh_provider is None:
-            return _t(
-                "⚠️ 当前没有可用的 embedding provider。\n"
-                "请检查 config.json 中的 embedding 相关配置 (provider / api key)。",
-                "⚠️ No embedding provider available.\nCheck the embedding settings in config.json (provider / api key).",
-            )
         memory_manager.embedding_provider = fresh_provider
 
         model_label = getattr(fresh_provider, "model", "?")
@@ -1898,12 +1908,13 @@ class CowCliPlugin(Plugin):
                 logger.exception("[CowCli] /memory rebuild-index failed")
                 self._notify(e_context, _t(f"❌ 索引重建失败: {e}", f"❌ Index rebuild failed: {e}"))
 
-        threading.Thread(target=_run, daemon=True).start()
+        from common.runtime_identity import wrap
+
+        threading.Thread(target=wrap(_run), daemon=True).start()
         return _t(
-            f"🔧 索引重建已启动 (model={model_label}, dim={dim_label})\n\n"
-            f"将重新向量化所有记忆和知识文件，完成后会通知你。",
+            f"🔧 索引重建已启动 (model={model_label}, dim={dim_label})\n\n将重新索引当前项目记忆，完成后会通知你。",
             f"🔧 Index rebuild started (model={model_label}, dim={dim_label})\n\n"
-            f"Re-vectorizing all memory and knowledge files; you'll be notified when done.",
+            f"Rebuilding the current project index; you'll be notified when done.",
         )
 
     @staticmethod
@@ -1993,11 +2004,7 @@ class CowCliPlugin(Plugin):
         """Build the memory distillation completion message."""
         lines = [_t("✅ 记忆蒸馏完成", "✅ Memory distillation complete")]
 
-        if is_web:
-            lines.append(_t("\n[MEMORY.md](/memory/MEMORY.md)", "\n[MEMORY.md](/memory/MEMORY.md)"))
-        else:
-            lines.append(_t("\nMEMORY.md 已更新", "\nMEMORY.md updated"))
-
+        lines.append(_t("项目要点已更新", "Project highlights updated"))
         return "\n".join(lines)
 
     @staticmethod

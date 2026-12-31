@@ -59,7 +59,7 @@ def test_runtime_descriptions_follow_context(monkeypatch):
         monkeypatch.setitem(conf(), "knowledge", enabled)
         for tool in (MemoryGetTool(), MemorySearchTool()):
             assert "\n\nUse when " in tool.description
-            assert "before replying" in tool.description and "MEMORY.md" in tool.description
+            assert "before replying" in tool.description and "MEMORY.md" not in tool.description
             assert ("knowledge" in tool.description) == enabled
 
 
@@ -92,7 +92,7 @@ def test_memory_tool_controls(console, tmp_path, monkeypatch):
     toggle("memory_search", False)
     (reader,) = load(names)
     assert reader.name == "memory_get" and reader.memory_manager is manager
-    assert "Preference: green" in reader.execute({"path": "MEMORY.md"}).result
+    assert "Preference: green" not in reader.execute({"path": "MEMORY.md"}).result
     listing = json.loads(console.request("/api/tools").data)["tools"]
     assert not next(item["enabled"] for item in listing if item["name"] == "memory_search")
 
@@ -117,7 +117,8 @@ def test_memory_prompt_respects_available_tools(lang):
     search = prompt(["memory_search", "edit", "write"])
     assert "memory_search" in search and "memory_get" not in search
     assert ("before replying" if lang == "en" else "本轮回复前") in search
-    assert "`edit`" in search and "`write`" in search
+    assert "`edit`" not in search and "`write`" not in search
+    assert "memory_record" in prompt(["memory_search", "memory_record"])
     read_only = prompt(["memory_get", "edit", "write"], "read-only")
     assert "memory_get" in read_only and "memory_search" not in read_only
     assert "`edit`" not in read_only and "`write`" not in read_only

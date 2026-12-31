@@ -1,47 +1,24 @@
 ---
-title: memory - メモリ & ナレッジ
-description: "memory_search と memory_get は、キーワードとベクトルのハイブリッド検索で長期記憶とナレッジベースを探し、ファイルを読み込みます。過去の情報が必要なときに使われます。"
+title: プロジェクトメモリ
 ---
 
-メモリToolには `memory_search`（メモリ検索）と `memory_get`（メモリまたはナレッジファイル読み取り）の2つのサブToolがあります。
+### memory_search
 
-[ナレッジベース](/ja/memory/knowledge) 機能が有効な場合、両ツールとも `knowledge/` ディレクトリのファイルへのアクセスもサポートします。
+既定では現在のプロジェクトを検索します。横断検索の対象は許可された手法と教訓です。詳細には対象のプロジェクトを明示します。
 
-## 依存関係
+```json
+{"query":"smoke","cross_project":true}
+{"query":"smoke","project_id":"<id>","memory_type":"detail","agent_uid":"<uid>","date_from":"2026-12-01","date_to":"2026-12-31","include_archived":true}
+```
 
-追加の依存関係は不要で、デフォルトで利用可能です。Agent Coreのメモリシステムによって管理されます。
+### memory_get
 
-## memory_search
+```json
+{"file_id":"<file_id>","project_id":"<id>","include_archived":true}
+```
 
-キーワードとベクトルのハイブリッド検索で過去のメモリとナレッジベースの内容を検索します。
+### memory_record
 
-| パラメータ | 型 | 必須 | 説明 |
-| --- | --- | --- | --- |
-| `query` | string | はい | 検索クエリ |
-| `max_results` | integer | いいえ | 返す結果の最大数、デフォルトは `10` |
-| `min_score` | number | いいえ | 最小関連度スコア（0-1）、デフォルトは `0.1` |
-| `date_from` | string | いいえ | `YYYY-MM-DD`。この日付以降の日次メモリファイルのみ検索します。`MEMORY.md` とナレッジページは対象外です |
-| `date_to` | string | いいえ | `YYYY-MM-DD`。この日付以前の日次メモリファイルのみ検索します。範囲内に日次メモリがない場合は全期間の結果を返します |
-
-## memory_get
-
-特定のメモリファイルまたはナレッジファイルの内容を読み取ります。
-
-| パラメータ | 型 | 必須 | 説明 |
-| --- | --- | --- | --- |
-| `path` | string | はい | ファイルの相対パス（例：`MEMORY.md`、`memory/2026-01-01.md`、`knowledge/concepts/rag.md`） |
-| `start_line` | integer | いいえ | 開始行番号、デフォルトは `1` |
-| `num_lines` | integer | いいえ | 読み取る行数。省略するとファイルの末尾まで読み取ります |
-
-## 仕組み
-
-Agentは以下のシナリオでメモリToolを自動的に呼び出します：
-
-- ユーザーが重要な情報を共有した場合 → メモリに保存
-- 過去のコンテキストが必要な場合 → 関連するメモリを検索
-- 会話が一定の長さに達した場合 → 要約を抽出して保存
-- 専門知識について議論する場合 → ナレッジベースから関連ページを検索
-
-<Note>
-  設定で `knowledge` が `false` に設定されている場合、ツールの説明と検索範囲は自動的にメモリファイルのみに調整されます。
-</Note>
+```json
+{"fact":"Verification: smoke tests passed"}
+```

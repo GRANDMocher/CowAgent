@@ -1069,7 +1069,6 @@ class Agent:
         # context_summary_callback path used by automatic trimming, but sync).
         # Falls back to a plain-text digest when no LLM is available.
         summary = ""
-        llm_summary = False
         flush_mgr = None
         if self.memory_manager:
             flush_mgr = getattr(self.memory_manager, "flush_manager", None)
@@ -1077,7 +1076,6 @@ class Agent:
             try:
                 raw = flush_mgr._summarize_messages(discarded_messages, max_messages=0) or ""
                 summary = flush_mgr._clean_summary_output(raw)
-                llm_summary = bool(summary.strip())
             except Exception as e:
                 logger.warning(f"[Agent] compact summarize failed: {e}")
 
@@ -1089,16 +1087,7 @@ class Agent:
                     fragments.append(f"{msg.get('role', '?')}: {text[:200]}")
             summary = "\n".join(fragments[-20:])
 
-        # Persist the same LLM summary to daily memory (no second LLM call).
-        # Skip when we only have the plain-text fallback — it isn't worth
-        # recording as long-term memory.
-        if flush_mgr and llm_summary:
-            try:
-                user_id = getattr(self, "_current_user_id", None)
-                flush_mgr.write_daily_summary(summary, user_id=user_id, reason="trim")
-            except Exception as e:
-                logger.debug(f"[Agent] compact write_daily_summary skipped: {e}")
-
+        # Manual compaction can span projects. Never persist this combined digest.
         # Rebuild kept turns, injecting the summary into the first kept user
         # text block (same as auto-trim) to avoid two adjacent user messages
         # that would break strict user/assistant alternation on some providers.

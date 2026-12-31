@@ -56,8 +56,8 @@ def test_legacy_records_and_malformed_entries(tmp_path, store_file):
     assert projects.get_project_map("a") == {"1": root}
     assert projects.get_project_dir("broken", "a") is None
     assert projects.list_recents() == [{"path": root, "name": tmp_path.name}]
-    assert projects.delete_project(root, "a") == 1
-    assert projects.get_project_dir("1", "b") == root
+    assert projects.delete_project(root, "a") == 2
+    assert projects.get_project_dir("1", "b") is None
     assert projects.get_project_dir("1", "a") is None
 
 

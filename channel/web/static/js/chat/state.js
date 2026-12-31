@@ -650,15 +650,10 @@ messagesDiv.addEventListener('click', (e) => {
     const a = e.target.closest('a');
     if (!a) return;
     const href = a.getAttribute('href') || '';
-    // Links the Agent writes into its answers. A /memory/MEMORY.md link opens
-    // the file viewer on top of the files tab instead of doing a page load.
-    // navigateTo puts the view up in one synchronous step.
+    // Old chat links can still open the authorized list, never a raw path.
     if (href === '/memory/MEMORY.md') {
-        // Not a route: which file the viewer holds is deliberately not in the
-        // URL, so this opens the file on top of the files tab.
         e.preventDefault();
         navigateTo('memory', 'files');
-        openMemoryFile('MEMORY.md');
     }
 });
 const attachmentPreview = document.getElementById('attachment-preview');

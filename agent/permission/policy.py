@@ -1252,6 +1252,18 @@ def check_tool_call(
     tool_name = (tool_name or "").strip()
     args = arguments if isinstance(arguments, dict) else {}
 
+    from agent.tools.utils.memory_guard import protected_memory
+
+    if tool_name == "memory_record" and normalize_mode(mode) == READ_ONLY:
+        return _deny_foreign_memory("project memory")
+    if tool_name == "bash" and re.search(
+        r"agent_memory|memory\.md|(?:^|[\s/\\])memory[/\\]", str(args.get("command", "")), re.I
+    ):
+        return _deny_foreign_memory("project memory")
+    for field in ("path", "file_path", "directory", "cwd"):
+        raw = args.get(field)
+        if isinstance(raw, str) and raw and protected_memory(os.path.join(cwd or "", os.path.expanduser(raw))):
+            return _deny_foreign_memory(raw)
     # 跨智能体记忆写保护：优先于权限模式判断，full-access 也不允许。
     memory_decision = _check_foreign_memory(
         tool_name,

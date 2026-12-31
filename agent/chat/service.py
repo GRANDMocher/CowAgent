@@ -89,6 +89,21 @@ class ChatService:
         try:
             while True:
                 error = ""
+                from agent.memory.service import current_memory, begin_task
+                from common.runtime_identity import current_identity
+
+                token = (
+                    begin_task(
+                        current_identity().user_id,
+                        speaker_agent_id or resolved_agent_id,
+                        session_id,
+                        owner_agent_id=resolved_agent_id,
+                        event_id=request_id,
+                        source=channel_type,
+                    )
+                    if persist
+                    else current_memory.set(None)
+                )
                 try:
                     current = self._run_turn(
                         turn,
@@ -113,6 +128,8 @@ class ChatService:
                         raise
                     logger.warning(f"[ChatService] Speaker {turn.speaker} failed: {exc}")
                     error = str(exc) or "Speaker failed"
+                finally:
+                    current_memory.reset(token)
                 # A remote conversation has exactly one driver, at its origin.
                 if peer_turn is not None:
                     return usage
@@ -628,6 +645,14 @@ class ChatService:
         # can be queried via the HISTORY interface. Steps already stored at
         # turn_end are skipped.
         writer.finish(new_messages)
+        # Only this completed turn belongs to the captured project.
+        manager = getattr(agent, "memory_manager", None)
+        if manager and persist and not turn.cancelled:
+            manager.flush_memory(
+                [{"role": "user", "content": query}, {"role": "assistant", "content": response}],
+                reason="task",
+                max_messages=0,
+            )
 
         # Store executor reference for files_to_send access
         agent.stream_executor = executor

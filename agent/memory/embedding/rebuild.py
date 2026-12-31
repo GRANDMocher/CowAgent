@@ -75,7 +75,7 @@ def clear_index(db_path, storage=None) -> int:
     return int(before)
 
 
-def rebuild_in_process(memory_manager) -> RebuildResult:
+def rebuild_in_process(memory_manager, *, instance=False) -> RebuildResult:
     """
     Rebuild the index using an existing, fully-initialized MemoryManager.
 
@@ -85,26 +85,23 @@ def rebuild_in_process(memory_manager) -> RebuildResult:
     """
     if memory_manager is None:
         return RebuildResult(ok=False, error="memory_manager is None")
-    if memory_manager.embedding_provider is None:
-        return RebuildResult(ok=False, error="embedding_provider is not initialized")
+    from agent.memory.service import MemoryService
 
-    # Probe the embedding endpoint BEFORE clearing the index. A bad
-    # provider/model/key would otherwise leave the user with an empty index
-    # that not even keyword search can serve.
+    # A chat command never fans out to other projects. Only the local operator
+    # entry point can publish a whole-instance replacement.
+    ids = None if instance else {f["file_id"] for f in MemoryService().files()}
+    if memory_manager.embedding_provider:
+        try:
+            memory_manager.embedding_provider.embed_query("ping")
+        except Exception:
+            return RebuildResult(ok=False, error="Embedding endpoint unavailable")
     try:
-        memory_manager.embedding_provider.embed_query("ping")
-    except Exception as e:
-        logger.error(f"[RebuildIndex] embedding probe failed, aborting rebuild: {e}")
-        return RebuildResult(ok=False, error=f"embedding endpoint not reachable: {e}")
-
-    try:
-        removed = memory_manager.sync_files(force=True)
+        removed = memory_manager.sync_files(force=True, file_ids=ids)
     except Exception as e:
         logger.exception("[RebuildIndex] rebuild failed")
         return RebuildResult(ok=False, error=f"re-embed failed: {e}")
 
-    cleanup_legacy_state_file(memory_manager.config.get_db_path())
-    stats = memory_manager.storage.get_stats()
+    stats = memory_manager.storage.get_stats() if instance else memory_manager.visible_stats()
     return RebuildResult(
         ok=True,
         removed=removed,
@@ -131,14 +128,14 @@ def main() -> int:
     from agent.memory.embedding import create_default_embedding_provider
 
     embedding_provider = create_default_embedding_provider()
-    if embedding_provider is None:
-        logger.error(
-            "[RebuildIndex] No embedding provider could be initialized. Check your config.json. Aborting rebuild."
-        )
-        return 1
+    from agent.memory.migrate_legacy import require_ready
 
+    require_ready()
     manager = MemoryManager(memory_config, embedding_provider=embedding_provider)
-    result = rebuild_in_process(manager)
+    try:
+        result = rebuild_in_process(manager, instance=True)
+    finally:
+        manager.close()
     if not result.ok:
         logger.error(f"[RebuildIndex] {result.error}")
         return 1

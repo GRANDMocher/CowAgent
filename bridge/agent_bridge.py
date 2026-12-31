@@ -1872,6 +1872,7 @@ class AgentBridge:
         run_store = None
         run_status = "done"
         run_error = ""
+        memory_token = None
         try:
             # Extract session_id from context for user isolation
             if context:
@@ -1918,6 +1919,33 @@ class AgentBridge:
             creator_user_id = (context.get("creator_user_id") or "") if context else ""
             turn.owner = resolved_agent_id
             remote_speaker = self._peer_speaker(addressed, resolved_agent_id)
+            speaker_agent_id = (
+                remote_speaker.id if remote_speaker is not None else self._resolve_speaker(resolved_agent_id, context)
+            )
+            from common.runtime_identity import current_identity
+
+            memory_user = (
+                context.get("memory_user_id")
+                if context and "memory_user_id" in context.kwargs
+                else creator_user_id or current_identity().user_id
+            )
+            from agent.memory.service import begin_task, current_memory
+
+            # The host owns the binding, while the speaker owns this record.
+            parent = current_memory.get()
+            if parent and context and context.get("is_delegated_task"):
+                from agent.memory.service import inherit_task
+
+                memory_token = inherit_task(parent, speaker_agent_id, request_id)
+            else:
+                memory_token = begin_task(
+                    memory_user,
+                    speaker_agent_id,
+                    session_id,
+                    owner_agent_id=resolved_agent_id,
+                    event_id=request_id,
+                    source=channel_type or "task",
+                )
             if remote_speaker is not None:
                 turn.speaker = remote_speaker.id
                 reply = self._speak_on_peer(
@@ -1935,7 +1963,6 @@ class AgentBridge:
                 if channel_type == "web":
                     context["output_truncated"] = getattr(reply, "output_truncated", False)
                 return reply
-            speaker_agent_id = self._resolve_speaker(resolved_agent_id, context)
             turn.speaker = speaker_agent_id
             cancel_event = turn.speaker_stop()
             if speaker_agent_id == resolved_agent_id:
@@ -2175,6 +2202,13 @@ class AgentBridge:
                     new_messages = new_messages[1:]
                 writer.finish(new_messages)
 
+            manager = getattr(agent, "memory_manager", None)
+            if manager and run_status == "done" and current_memory.get():
+                manager.flush_memory(
+                    [{"role": "user", "content": query}, {"role": "assistant", "content": response}],
+                    reason="task",
+                    max_messages=0,
+                )
             self.remember_context_usage(agent, session_id, resolved_agent_id)
 
             # Post-message hot-reload: detect edits to ~/cow/mcp.json and
@@ -2230,6 +2264,8 @@ class AgentBridge:
             return Reply(ReplyType.ERROR, f"Agent error: {str(e)}")
 
         finally:
+            if memory_token is not None:
+                current_memory.reset(memory_token)
             self._end_run(run_store, run_id, run_token, run_status, run_error)
 
     def _schedule_mcp_hot_reload(self, agent):

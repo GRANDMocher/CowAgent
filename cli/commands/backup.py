@@ -45,7 +45,12 @@ _SKIP_DIRS = {".git", "__pycache__", "tmp"}
 _SKIP_FILES = {".DS_Store"}
 
 # SQLite files owned by CowAgent, relative to each Agent's workspace.
-_DATABASES = {Path("memory/long-term/index.db"), Path("system/tasks.db"), Path("guests/data/guest.db")}
+_DATABASES = {
+    Path("agent_memory/memory.db"),
+    Path("memory/long-term/index.db"),
+    Path("system/tasks.db"),
+    Path("guests/data/guest.db"),
+}
 _JOURNALS = ("-wal", "-shm", "-journal")
 
 
@@ -190,7 +195,22 @@ def create_backup_archive(
             files = list(_iter_workspace_files(source, excluded, nested))
         else:
             files = [path for path in workspace_files if path.resolve() not in excluded]
-        databases = {p for p in files if p.relative_to(source) in _DATABASES and _is_sqlite(p)}
+        # A custom default Agent may be outside the instance. Pack the central
+        # catalog under the default archive root used for portable restores.
+        central = workspace / "agent_memory"
+        if workspace_files is None and profile.id == default_agent_id and source != workspace and central.is_dir():
+            if central.resolve() != central or (source / "agent_memory").exists():
+                raise ValueError("Ambiguous or redirected project memory root")
+            files.extend(_iter_workspace_files(central, excluded, set()))
+            users_file = workspace / "agents" / "users.json"
+            if users_file.is_file() and not users_file.is_symlink():
+                files.append(users_file)
+        databases = {
+            p
+            for p in files
+            if (p == central / "memory.db" or (_is_within(p, source) and p.relative_to(source) in _DATABASES))
+            and _is_sqlite(p)
+        }
         sidecars = {path for db in databases for path in _sidecars(db)}
         files = [p for p in files if p not in sidecars]
         archive_root = f"agents/{profile.id}/workspace" if explicit_registry else "workspace"
@@ -242,7 +262,8 @@ def create_backup_archive(
             for profile, source, archive_root, files, databases in workspace_entries:
                 size = 0
                 for path in files:
-                    member = f"{archive_root}/{path.relative_to(source).as_posix()}"
+                    base = source if _is_within(path, source) else workspace
+                    member = f"{archive_root}/{path.relative_to(base).as_posix()}"
                     if path in databases:
                         _archive_database(archive, path, member, temp_dir)
                     else:

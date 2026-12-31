@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Tuple
 
 from agent.guest import policy, store
-from agent.guest.paths import WORK, GuestPathError, PathGuard
+from agent.guest.paths import GuestPathError, PathGuard
 from agent.guest.share import ShareState
 from agent.guest.tools import build_guest_tools
 from agent.protocol.agent import Agent
@@ -43,8 +43,6 @@ from common.log import logger
 AGENT_IDLE_SECONDS = 60 * 60
 RESTORE_TURNS = 10
 MAX_CONCURRENT_RUNS_PER_PROFILE = 4
-MEMORY_FILE = "MEMORY.md"
-MEMORY_PROMPT_CHARS = 4000
 # Same budget the console's stream gives a tool result.
 MAX_TOOL_RESULT_CHARS = 2000
 _CANCEL_MARKER_RE = re.compile(r"_\(Cancelled(?: by user)?\)_")
@@ -370,20 +368,6 @@ def _apply_model(model, cfg: Dict[str, Any]) -> None:
         model.set_agent_default(cfg.get("provider") or None, cfg["model"])
 
 
-def _visitor_memory(guard: PathGuard) -> str:
-    """The visitor's MEMORY.md as the prompt carries it, cut to a bounded size."""
-    try:
-        real = guard.resolve(f"{WORK}/{MEMORY_FILE}")
-        with open(real, "rb") as f:
-            raw = f.read(MEMORY_PROMPT_CHARS * 4 + 1)
-    except (GuestPathError, OSError):
-        return ""
-    text = raw.decode("utf-8", errors="ignore").strip()
-    if len(text) > MEMORY_PROMPT_CHARS:
-        text = text[:MEMORY_PROMPT_CHARS] + "\n..."
-    return text
-
-
 def _check_id(value: str, what: str) -> None:
     if not isinstance(value, str) or not _ID_RE.match(value):
         raise GuestError(400, f"Invalid {what}.", f"invalid_{what.replace(' ', '_')}")
@@ -445,7 +429,6 @@ class GuestService:
         guard = self.guard_for(state, session.session_id)
         tools = build_guest_tools(cfg, guard)
         mounts = guard.describe()
-        memory = _visitor_memory(guard) if any(t.name in ("write", "edit") for t in tools) else None
         skill_list = [
             {
                 "name": s["name"],
@@ -475,7 +458,6 @@ class GuestService:
                 "skills": skill_list,
                 "notices": notices,
                 "language": language,
-                "memory": memory,
             },
             work_dir=guard.work_dir,
         )

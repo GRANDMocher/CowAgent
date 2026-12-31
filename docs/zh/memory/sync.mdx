@@ -1,9 +1,11 @@
 ---
 title: 设备同步
-description: "在多台 CowAgent 设备之间同步记忆、知识、技能、Agent 设定等数据资产，支持以一台设备为主设备或通过私有 Git 仓库中转。"
+description: "在多台 CowAgent 设备之间同步知识、技能、Agent 设定等数据资产，支持以一台设备为主设备或通过私有 Git 仓库中转。"
 ---
 
-设备同步让多台 CowAgent（电脑、服务器等）使用同一份记忆、知识、技能和 Agent 设定。同步范围与 [版本管理](/zh/memory/history) 的记录范围一致，对话记录、任务、模型配置和凭证不会同步。
+项目记忆不进入通用资产历史或设备同步。使用完整实例备份恢复。
+
+设备同步让多台 CowAgent（电脑、服务器等）使用同一份知识、技能和 Agent 设定。同步范围与 [版本管理](/zh/memory/history) 的记录范围一致，对话记录、任务、模型配置和凭证不会同步。
 
 <Frame>
   <img src="https://cdn.link-ai.tech/doc/sync-devices-v3-zh.png" alt="数据同步" width="800" />
@@ -35,7 +37,6 @@ description: "在多台 CowAgent 设备之间同步记忆、知识、技能、Ag
 
 两台设备修改了同一个文件时：
 
-- **记忆文件**（`MEMORY.md`、`memory/` 下的每日记忆）：两边的内容都会保留。
 - **知识库索引**（`knowledge/index.md`）：合并后自动重建。
 - **其他文件**：先保留较晚的修改，并在收件箱中生成冲突提醒，查看差异后选择保留哪个版本。
 

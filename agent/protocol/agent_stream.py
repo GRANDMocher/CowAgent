@@ -2436,13 +2436,6 @@ class AgentStreamExecutor:
                 error_type = "context overflow" if is_context_overflow else "message format error"
                 logger.error(f"💥 {error_type} detected: {e}")
 
-                # Flush memory before trimming to preserve context that will be lost
-                if is_context_overflow and self.agent.memory_manager:
-                    user_id = getattr(self.agent, "_current_user_id", None)
-                    self.agent.memory_manager.flush_memory(
-                        messages=self.messages, user_id=user_id, reason="overflow", max_messages=0
-                    )
-
                 # Smart-compaction recovery — reuse the same strategy as the
                 # proactive _trim_messages (discard the older half + inject an
                 # LLM summary, or compress to text-only when turns are few),

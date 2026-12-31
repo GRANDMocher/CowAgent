@@ -442,6 +442,10 @@ class ExternalSession:
         except Exception as e:
             logger.debug(f"[ExternalAgent] sandbox unavailable: {e}")
             wrapped = None
+        from agent.tools.utils.memory_guard import protected_memory, requires_memory_sandbox
+
+        if protected_memory(self.cwd) or (not wrapped and requires_memory_sandbox()):
+            raise AcpError("External engine requires an isolated workspace for multi-user memory")
         return wrapped or argv
 
     def ensure_started(self) -> None:

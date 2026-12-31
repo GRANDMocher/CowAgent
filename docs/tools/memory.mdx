@@ -1,47 +1,24 @@
 ---
-title: memory - Memory & Knowledge
-description: "The memory tools, memory_search and memory_get, search long-term memory and the knowledge base with hybrid keyword and vector retrieval and read specific files when the agent needs past context."
+title: Project memory
 ---
 
-The memory tool contains two sub-tools: `memory_search` (search memory) and `memory_get` (read memory or knowledge files).
+### memory_search
 
-When the [knowledge base](/memory/knowledge) feature is enabled, both tools also support accessing files under the `knowledge/` directory.
+Search defaults to the current project. Cross-project searches return authorized methods and lessons. Explicitly select a source project for details.
 
-## Dependencies
+```json
+{"query":"smoke","cross_project":true}
+{"query":"smoke","project_id":"<id>","memory_type":"detail","agent_uid":"<uid>","date_from":"2026-12-01","date_to":"2026-12-31","include_archived":true}
+```
 
-No extra dependencies, available by default. Managed by the Agent Core memory system.
+### memory_get
 
-## memory_search
+```json
+{"file_id":"<file_id>","project_id":"<id>","include_archived":true}
+```
 
-Search historical memory and knowledge base content with hybrid keyword and vector retrieval.
+### memory_record
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `query` | string | Yes | Search query |
-| `max_results` | integer | No | Maximum number of results to return, default `10` |
-| `min_score` | number | No | Minimum relevance score (0-1), default `0.1` |
-| `date_from` | string | No | `YYYY-MM-DD`; only daily memory files on or after this date are searched. `MEMORY.md` and knowledge pages are not filtered |
-| `date_to` | string | No | `YYYY-MM-DD`; only daily memory files on or before this date are searched. If the range contains no daily memory, results from all dates are returned |
-
-## memory_get
-
-Read the content of a specific memory or knowledge file.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `path` | string | Yes | Relative path to the file (e.g. `MEMORY.md`, `memory/2026-01-01.md`, `knowledge/concepts/rag.md`) |
-| `start_line` | integer | No | Line number to start reading from, default `1` |
-| `num_lines` | integer | No | Number of lines to read; reads to the end of the file if omitted |
-
-## How It Works
-
-The Agent automatically invokes memory tools in these scenarios:
-
-- When the user shares important information → stores to memory
-- When historical context is needed → searches relevant memory
-- When conversation reaches a certain length → extracts summary for storage
-- When discussing domain knowledge → retrieves relevant pages from the knowledge base
-
-<Note>
-  When `knowledge` is set to `false` in config, the tool descriptions and search scope automatically adjust to include only memory files.
-</Note>
+```json
+{"fact":"Verification: smoke tests passed"}
+```

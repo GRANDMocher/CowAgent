@@ -631,6 +631,9 @@ def _migrate_team_roster():
         from config import conf
 
         team.adopt_legacy_channels(conf())
+        from agent.memory.catalog import reconcile
+
+        reconcile()
     except Exception as e:
         logger.warning(f"[App] Could not add legacy channels to the roster: {e}")
 

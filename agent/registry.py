@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import threading
+import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -64,6 +65,15 @@ class AgentProfile:
     #: 是否为该用户的默认智能体（CowAgent）：每个模拟用户各有一个，
     #: 核心文件空白、不可删除。
     default_for_user: bool = False
+    agent_uid: str = ""
+
+    def __post_init__(self):
+        # Legacy profiles have no stored UID. Their first roster edit persists
+        # this deterministic value. New instances always get a random UUID.
+        if not self.agent_uid:
+            object.__setattr__(self, "agent_uid", uuid.uuid5(uuid.NAMESPACE_URL, "cowagent:" + self.id).hex)
+        elif not re.fullmatch("[0-9a-f]{32}", self.agent_uid):
+            raise AgentRegistryError("invalid agent_uid")
 
     @property
     def workspace_path(self) -> Path:
@@ -76,6 +86,7 @@ class AgentProfile:
     def to_dict(self) -> Dict[str, Any]:
         data: Dict[str, Any] = {
             "id": self.id,
+            "agent_uid": self.agent_uid,
             "name": self.name,
             "workspace": self.workspace,
             "enabled": self.enabled,
@@ -216,6 +227,7 @@ def _profile_from_mapping(raw: Mapping[str, Any], default_workspace: Optional[st
         kind=kind,
         user_id=user_id.strip(),
         default_for_user=default_for_user,
+        agent_uid=raw.get("agent_uid", ""),
     )
 
 
@@ -239,6 +251,8 @@ class AgentRegistry:
 
         if not self._profiles:
             raise AgentRegistryError("at least one agent profile is required")
+        if len({p.agent_uid for p in self.list()}) != len(self.list()):
+            raise AgentRegistryError("duplicate agent_uid")
         self._validate_default(default_agent_id)
 
     @classmethod

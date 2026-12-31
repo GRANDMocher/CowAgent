@@ -14,16 +14,19 @@ class MemorySearchTool(BaseTool):
 
     name: str = "memory_search"
     _USAGE = (
-        "\n\nUse when the answer depends on past conversations, preferences, or decisions and the "
-        "source is unknown. Search before answering. Date filters apply to daily notes.\n"
-        "This tool only searches. When the user asks you to remember something or confirms an important "
-        "decision, save it before replying if permitted. Record lasting facts in MEMORY.md and progress "
-        "in memory/YYYY-MM-DD.md. Use edit for existing files and write for new ones. Never store secrets."
+        "\n\nUse when checking task history before replying. Search current project by default. "
+        "Cross-project results contain methods only. "
+        "For details specify project_id and memory_type=detail. Archives require include_archived."
     )
     description: str = "Find relevant passages in long-term memory by meaning or keyword." + _USAGE
     params: dict = {
         "type": "object",
         "properties": {
+            "project_id": {"type": "string"},
+            "agent_uid": {"type": "string"},
+            "memory_type": {"type": "string", "enum": ["detail", "long_term"]},
+            "include_archived": {"type": "boolean"},
+            "cross_project": {"type": "boolean"},
             "query": {"type": "string", "description": "Search query (can be natural language question or keywords)"},
             "max_results": {
                 "type": "integer",
@@ -87,30 +90,22 @@ class MemorySearchTool(BaseTool):
             date_from, date_to = date_to, date_from
 
         try:
-
-            def run(start, end):
-                return asyncio.run(
-                    self.memory_manager.search(
-                        query=query,
-                        user_id=self.user_id,
-                        max_results=max_results,
-                        min_score=min_score,
-                        include_shared=True,
-                        date_from=start,
-                        date_to=end,
-                    )
+            results = asyncio.run(
+                self.memory_manager.search(
+                    query=query,
+                    user_id=self.user_id,
+                    max_results=max_results,
+                    min_score=min_score,
+                    knowledge=self._knowledge_search_allowed(),
+                    project_id=args.get("project_id"),
+                    agent_uid=args.get("agent_uid"),
+                    memory_type=args.get("memory_type"),
+                    include_archived=args.get("include_archived") is True,
+                    cross_project=args.get("cross_project") is True,
+                    date_from=date_from,
+                    date_to=date_to,
                 )
-
-            notice = ""
-            results = run(date_from, date_to)
-            if (date_from or date_to) and not self._has_diary_hit(results):
-                # A wrong or too narrow range must not hide what an unfiltered
-                # search would have found.
-                results = run(None, None)
-                notice = "No daily memory found in the given date range; showing results from all dates.\n"
-            # 知识库权限为“不可访问”时，过滤掉知识库条目的搜索结果（记忆检索不受影响）。
-            if not self._knowledge_search_allowed():
-                results = [r for r in results if not self._is_knowledge_result(r)]
+            )
 
             if not results:
                 # Return clear message that no memories exist yet
@@ -122,7 +117,7 @@ class MemorySearchTool(BaseTool):
                 )
 
             # Format results
-            output = [f"{notice}Found {len(results)} relevant memories:\n"]
+            output = [f"Found {len(results)} relevant memories:\n"]
 
             # The knowledge section of the prompt names this root too, but it is
             # skipped entirely when there is no index.md, and these paths are
@@ -133,13 +128,17 @@ class MemorySearchTool(BaseTool):
 
             for i, result in enumerate(results, 1):
                 output.append(f"\n{i}. {result.path} (lines {result.start_line}-{result.end_line})")
+                if result.provenance:
+                    import json
+
+                    output.append(json.dumps(result.provenance, ensure_ascii=False))
                 output.append(f"   Score: {result.score:.3f}")
                 output.append(f"   Snippet: {result.snippet}")
 
             return ToolResult.success("\n".join(output))
 
-        except Exception as e:
-            return ToolResult.fail(f"Error searching memory: {str(e)}")
+        except Exception:
+            return ToolResult.fail("Memory search unavailable")
 
     @staticmethod
     def _parse_date(value) -> Optional[date]:
@@ -149,12 +148,6 @@ class MemorySearchTool(BaseTool):
             return date.fromisoformat(str(value).strip()[:10])
         except ValueError:
             raise ValueError(f"invalid date '{value}', expected YYYY-MM-DD") from None
-
-    @staticmethod
-    def _has_diary_hit(results) -> bool:
-        from agent.memory.manager import _diary_date
-
-        return any(_diary_date(str(r.path)) is not None for r in results)
 
     def _knowledge_search_allowed(self) -> bool:
         """当前会话是否允许检索知识库（知识库不可访问时返回 False）。"""
@@ -168,11 +161,6 @@ class MemorySearchTool(BaseTool):
             except Exception:
                 pass
         return True
-
-    @staticmethod
-    def _is_knowledge_result(result) -> bool:
-        path = str(getattr(result, "path", "")).replace("\\", "/")
-        return path.startswith("knowledge/") or path.startswith("./knowledge/")
 
     def _knowledge_root_hint(self, results) -> Optional[str]:
         """Where the "knowledge/..." paths below actually live, when that is not

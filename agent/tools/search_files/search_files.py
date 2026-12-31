@@ -486,6 +486,10 @@ class SearchFiles(BaseTool):
 
     def _is_credential_path(self, absolute_path: str) -> bool:
         """Block ~/.cow (like ls.py) and /proc/*/environ (like read.py #2913)."""
+        from agent.tools.utils.memory_guard import protected_memory
+
+        if protected_memory(absolute_path):
+            return True
         candidates = set()
         try:
             candidates.add(os.path.normpath(absolute_path).replace(os.sep, "/"))

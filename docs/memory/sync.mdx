@@ -1,9 +1,11 @@
 ---
 title: Device Sync
-description: "Sync data assets such as memory, knowledge, skills and agent settings across CowAgent devices, through one main device or a private Git repository."
+description: "Sync data assets such as knowledge, skills and agent settings across CowAgent devices, through one main device or a private Git repository."
 ---
 
-Device sync lets several CowAgent installs (computers, servers and so on) share the same memory, knowledge, skills and agent settings. What is synced matches what [Version History](/memory/history) records; conversations, tasks, model settings and credentials are not synced.
+Project memory is excluded from general asset history and device sync. Restore it from a full instance backup.
+
+Device sync lets several CowAgent installs (computers, servers and so on) share the same knowledge, skills and agent settings. What is synced matches what [Version History](/memory/history) records; conversations, tasks, model settings and credentials are not synced.
 
 <Frame>
   <img src="https://cdn.jsdelivr.net/gh/zhayujie/cowagent-assets@main/screenshots/en/sync-devices.png" alt="Data sync" width="800" />
@@ -35,7 +37,6 @@ Once on, devices sync automatically: about every minute with a main device and a
 
 When two devices change the same file:
 
-- **Memory files** (`MEMORY.md` and the daily memory under `memory/`): both sides' content is kept.
 - **Knowledge base index** (`knowledge/index.md`): rebuilt automatically after the merge.
 - **Other files**: the later change is kept for now and a conflict notice appears in the inbox, where you can compare the two and choose which version to keep.
 

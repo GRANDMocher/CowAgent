@@ -1,15 +1,9 @@
-"""Cross-Agent memory write guard.
-
-每个智能体的记忆位于自己的工作区下：``memory/`` 目录与 ``MEMORY.md``。
-多个智能体的工作区可能并列存放，甚至默认智能体的工作区就是其他智能体的
-父目录，因此仅靠“写入工作区内”的权限判断，无法阻止 A 在 B 的 memory/ 里
-补充记忆。这里的工具函数识别“其他智能体”的记忆区域，并判断一次写入是否
-落在其中，供文件工具与权限策略共同使用。
-"""
+"""Keep centralized and retired memory paths out of general file tools."""
 
 from __future__ import annotations
 
 import os
+import re
 from typing import List, Optional
 
 from common.utils import expand_path
@@ -31,7 +25,7 @@ def _key(path: str) -> str:
 def _mentions_memory(real_path: str) -> bool:
     """快速预筛：路径里至少出现 memory 目录或 MEMORY.md 文件名才继续检查。"""
     parts = [p for p in real_path.replace("\\", "/").split("/") if p]
-    if any(p.lower() == MEMORY_DIR_NAME for p in parts):
+    if any(p.lower() in (MEMORY_DIR_NAME, "agent_memory") for p in parts):
         return True
     return bool(parts) and parts[-1].lower() == MEMORY_FILE_NAME.lower()
 
@@ -68,9 +62,12 @@ def _other_workspaces(own_workspace: str) -> List[str]:
 
 def foreign_memory_paths(own_workspace: Optional[str]) -> List[str]:
     """所有其他智能体的记忆区域（真实路径，保留原始大小写）。"""
+    from common.state_dir import instance_root
+
+    guarded = [str(instance_root() / "agent_memory")]
     if not own_workspace:
-        return []
-    guarded: List[str] = []
+        return guarded
+    guarded.extend(agent_memory_paths(own_workspace))
     seen = set()
     for workspace in _other_workspaces(str(own_workspace)):
         for path in agent_memory_paths(workspace):
@@ -88,7 +85,7 @@ def foreign_memory_hit(
     own_workspace: Optional[str] = None,
 ) -> Optional[str]:
     """若 ``path`` 落在其他智能体的记忆区域，返回命中的真实路径，否则 None。"""
-    if not path or not own_workspace:
+    if not path:
         return None
     raw = expand_path(str(path))
     absolute = raw if os.path.isabs(raw) else os.path.join(cwd or os.getcwd(), raw)
@@ -104,12 +101,41 @@ def foreign_memory_hit(
 
 
 def foreign_memory_message(path: str, own_workspace: Optional[str] = None) -> str:
-    """拒绝写入其他智能体记忆时给模型的提示，并指明应写入自己的记忆目录。"""
-    own = ""
-    if own_workspace:
-        try:
-            own = os.path.join(_real(str(own_workspace)), MEMORY_DIR_NAME)
-        except Exception:
-            own = ""
-    hint = f" Write to this Agent's own memory folder instead: {own}." if own else ""
-    return f"'{path}' is another Agent's memory, which this Agent may not modify.{hint}"
+    return "Memory is protected. Use project memory tools with authorized file IDs."
+
+
+def protected_memory(path):
+    """Shared guard for previews, uploads and file tools, including aliases."""
+    if not path:
+        return False
+    real = _real(str(path))
+    parts = real.replace("\\", "/").casefold().split("/")
+    if (
+        "agent_memory" in parts
+        or parts[-1] == "memory.md"
+        or re.search(r"/memory/\d{4}-\d\d-\d\d\.md$", real.replace("\\", "/"), re.I)
+    ):
+        return True
+    if "memory" not in parts:
+        return False
+    from common.state_dir import instance_root
+
+    root = str(instance_root())
+    return bool(
+        foreign_memory_hit(real, own_workspace=root)
+        or (os.path.normcase(real).startswith(os.path.normcase(root + os.sep)) and "users" in parts)
+    )
+
+
+def requires_memory_sandbox():
+    """A shell running as the host account cannot enforce per-user membership."""
+    from agent import users
+    from config import base_conf
+    from agent.registry import get_agent_registry
+
+    try:
+        return len(users.list_users(base_conf(), for_update=True)) > 1 or any(
+            p.user_id != users.DEFAULT_USER_ID for p in get_agent_registry().list()
+        )
+    except Exception:
+        return True

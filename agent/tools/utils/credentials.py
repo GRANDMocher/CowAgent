@@ -48,6 +48,10 @@ def is_credential_path(absolute_path: str) -> bool:
       2. Symlinks resolving to ~/.cow/.env; an exact abspath match keeps the
          link target and can be bypassed.
     """
+    from agent.tools.utils.memory_guard import protected_memory
+
+    if protected_memory(absolute_path):
+        return True
     # Compare on both the normalized path and the symlink-resolved path,
     # in POSIX form so the /proc regex matches regardless of os.sep.
     candidates = set()
@@ -95,7 +99,9 @@ def credential_paths() -> List[str]:
     path; the sandbox runs commands in a PID namespace of their own, where the
     agent's process is not visible.
     """
-    return [_credential_file(), *_device_dirs()]
+    from common.state_dir import project_memory_root
+
+    return [_credential_file(), *_device_dirs(), str(project_memory_root())]
 
 
 def _is_secret_name(name: str) -> bool:

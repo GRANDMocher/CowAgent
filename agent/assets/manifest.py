@@ -17,8 +17,8 @@ import stat
 from pathlib import Path
 from typing import Iterator, List, Optional, Set, Tuple
 
-PERSONA_FILES = ("AGENT.md", "AVATAR.md", "RULE.md", "MEMORY.md")
-TREE_DIRS = ("memory", "knowledge", "skills")
+PERSONA_FILES = ("AGENT.md", "AVATAR.md", "RULE.md")
+TREE_DIRS = ("knowledge", "skills")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 
 _SKIP_DIRS = {"long-term", "node_modules", "__pycache__", ".git", ".venv", "venv"}
@@ -92,7 +92,7 @@ def _workspace(root: Path, prefix: str, unread: Set[str]) -> Iterator[Tuple[str,
             directory, rel_dir = pending.pop()
             dirs, files = _listing(directory, rel_dir, unread)
             for name in files:
-                if not _skip_file(name) and (tree != "memory" or name.endswith(".md")):
+                if not _skip_file(name):
                     yield f"{rel_dir}{name}", directory / name
             shipped = _shipped_skills() if rel_dir == f"{prefix}skills/" else ()
             pending.extend(
@@ -132,7 +132,7 @@ def is_asset_path(rel: str) -> bool:
         return False
     if parts[0] == "skills" and len(parts) > 2 and parts[1] in _shipped_skills():
         return False
-    return parts[0] != "memory" or parts[-1].endswith(".md")
+    return True
 
 
 def merge_policy(rel: str) -> str:

@@ -1,47 +1,24 @@
 ---
-title: memory - 记忆与知识
-description: "memory 工具包含 memory_search 和 memory_get：通过关键词与向量混合检索搜索长期记忆和知识库，并读取指定的记忆或知识文件，Agent 会在需要参考历史信息时自动调用。"
+title: 项目记忆
 ---
 
-记忆工具包含两个子工具：`memory_search`（搜索记忆）和 `memory_get`（读取记忆或知识文件）。
+### memory_search
 
-当 [知识库](/zh/memory/knowledge) 功能开启时，这两个工具同时支持访问 `memory/` 和 `knowledge/` 目录下的文件。
+默认仅检索当前项目。跨项目只检索有权访问的方法和教训，详情需明确指定来源项目。
 
-## 依赖
+```json
+{"query":"smoke","cross_project":true}
+{"query":"smoke","project_id":"<id>","memory_type":"detail","agent_uid":"<uid>","date_from":"2026-12-01","date_to":"2026-12-31","include_archived":true}
+```
 
-无额外依赖，默认可用。由 Agent Core 的记忆系统管理。
+### memory_get
 
-## memory_search
+```json
+{"file_id":"<file_id>","project_id":"<id>","include_archived":true}
+```
 
-搜索历史记忆和知识库内容，支持关键词和向量混合检索。
+### memory_record
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `query` | string | 是 | 搜索查询 |
-| `max_results` | integer | 否 | 最多返回的结果数，默认 `10` |
-| `min_score` | number | 否 | 最低相关性分数（0-1），默认 `0.1` |
-| `date_from` | string | 否 | `YYYY-MM-DD`，只检索该日期及之后的天级记忆文件；`MEMORY.md` 和知识页不受影响 |
-| `date_to` | string | 否 | `YYYY-MM-DD`，只检索该日期及之前的天级记忆文件；范围内没有天级记忆时返回全部日期的结果 |
-
-## memory_get
-
-读取特定记忆文件或知识库文件的内容。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `path` | string | 是 | 文件的相对路径（如 `MEMORY.md`、`memory/2026-01-01.md`、`knowledge/concepts/rag.md`） |
-| `start_line` | integer | 否 | 起始行号，默认 `1` |
-| `num_lines` | integer | 否 | 读取的行数，不填则读到文件末尾 |
-
-## 工作方式
-
-Agent 会在以下场景自动调用记忆工具：
-
-- 用户分享重要信息时 → 存储到记忆
-- 需要参考历史信息时 → 搜索相关记忆
-- 对话达到一定长度时 → 提取摘要存储
-- 讨论到专业知识时 → 检索知识库中的相关页面
-
-<Note>
-  当 `knowledge` 配置为 `false` 时，工具的描述和搜索范围会自动调整为仅包含记忆文件。
-</Note>
+```json
+{"fact":"Verification: smoke tests passed"}
+```

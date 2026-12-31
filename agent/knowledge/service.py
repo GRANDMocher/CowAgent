@@ -206,6 +206,7 @@ class KnowledgeService:
             self._memory_manager = MemoryManager(
                 MemoryConfig(workspace_root=self.workspace_root),
                 embedding_provider=embedding_provider,
+                knowledge_only=True,
             )
         return self._memory_manager
 
